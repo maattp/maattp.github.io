@@ -16,27 +16,27 @@ G = f'{HERE}/data/obja/glb'; O = f'{APP}/cars'; os.makedirs(O, exist_ok=True)
 GEN, PAINT, CHROME, GLASS, HEAD, TAIL, BLINK, TYRE = range(8)
 # file, real length m, wheelbase m, yaw deg applied so the nose ends at -z, paint materials, and overrides {material regex: class}
 C = {
- 'f150': dict(L=5.89, wb=3.68, yaw=0, paint='Color_008$|^Color_007$'), 'ram': dict(L=5.82, wb=3.57, yaw=0, paint='^Base$|0-body'), 'model3': dict(L=4.69, wb=2.875, yaw=0, paint='^primary$'),
- 'civic': dict(L=4.63, wb=2.70, yaw=90, paint='main_material'), 'tucson': dict(L=4.48, wb=2.67, yaw=0, paint='varnish'), 'q7': dict(L=5.05, wb=2.994, yaw=0, paint='varnish'), 'bronco': dict(L=4.81, wb=2.95, yaw=0, paint='Carbonized'),
- 'suburban': dict(L=5.70, wb=3.302, yaw=90, paint='^default$'), 'compass': dict(L=4.40, wb=2.636, yaw=0, paint='mat_13_'), 'passat': dict(L=4.77, wb=2.79, yaw=0, paint='pri', drop='Default_Mat|Platform|platforma'), 'camaro': dict(L=4.84, wb=2.852, yaw=0, paint='Yellow', drop='Asphalt'),
- 'corvette': dict(L=4.63, wb=2.722, yaw=0, paint='Body_Color', drop='Invisible|Engine'), 'cruze': dict(L=4.60, wb=2.685, yaw=0, paint='material_0$'), 'mustang': dict(L=4.79, wb=2.72, yaw=0, paint='^Paint$|paint1', drop='engine'), 'sprinter': dict(L=5.91, wb=3.665, yaw=0, paint=''),
- 'cascadia': dict(L=9.1, wb=0, yaw=0, paint='Material__26|Material__30|Material__25'), 'dump': dict(L=8.0, wb=0, yaw=0, paint='', pca=1), 'crownvic': dict(L=5.4, wb=2.913, yaw=0, paint=''), 'explorer': dict(L=5.05, wb=3.025, yaw=0, paint='', pca=1),
- 'tractor': dict(L=5.2, wb=0, yaw=90, paint=''), 'sedan10': dict(L=4.75, wb=2.8, yaw=90, paint='solar_body'), 'suvgen': dict(L=4.75, wb=2.75, yaw=90, paint='dust_body'), 'pickup90': dict(L=5.4, wb=3.34, yaw=90, paint='^body$'),
- 'cessna': dict(L=7.85, wb=0, yaw=0, paint='', plane=1), 'piper': dict(L=7.25, wb=0, yaw=90, paint='', plane=1), 'harley': dict(L=2.4, wb=0, yaw=0, paint='body_color', drop='wingblack'),
+ 'f150': dict(tol=.006, L=5.89, wb=3.68, yaw=180, paint='beige_ford|ford_blue'), 'ram': dict(L=5.82, wb=3.57, yaw=180, paint='^Base$|0-body'), 'model3': dict(L=4.69, wb=2.875, yaw=180, paint='^primary$'),
+ 'civic': dict(L=4.63, wb=2.70, yaw=90, paint='main_material'), 'tucson': dict(L=4.48, wb=2.67, yaw=180, paint='varnish'), 'q7': dict(L=5.05, wb=2.994, yaw=180, paint='varnish'), 'bronco': dict(L=4.81, wb=2.95, yaw=180, paint='Carbonized'),
+ 'suburban': dict(L=5.70, wb=3.302, yaw=90, paint='^default$'), 'compass': dict(L=4.40, wb=2.636, yaw=180, paint='mat_13_'), 'passat': dict(L=4.77, wb=2.79, yaw=0, paint='pri', drop='Default_Mat|Platform|platforma'), 'camaro': dict(L=4.84, wb=2.852, yaw=180, paint='Yellow', drop='Asphalt'),
+ 'corvette': dict(L=4.63, wb=2.722, yaw=0, paint='Body_Color', drop='Invisible|Engine'), 'cruze': dict(L=4.60, wb=2.685, yaw=180, paint='material_0$'), 'mustang': dict(L=4.79, wb=2.72, yaw=180, paint='^Paint$|paint1', drop='engine'), 'sprinter': dict(L=5.91, wb=3.665, yaw=180, paint=''),
+ 'cascadia': dict(L=9.1, wb=0, yaw=180, paint='Material__26'), 'dump': dict(L=8.0, wb=0, yaw=180, paint='', pca=1), 'crownvic': dict(L=5.4, wb=2.913, yaw=0, paint=''), 'explorer': dict(L=5.05, wb=3.025, yaw=0, paint='', pca=1),
+ 'tractor': dict(L=5.2, wb=0, yaw=270, paint=''), 'sedan10': dict(L=4.75, wb=2.8, yaw=90, paint='solar_body'), 'suvgen': dict(L=4.75, wb=2.75, yaw=90, paint='dust_body'), 'pickup90': dict(L=5.4, wb=3.34, yaw=90, paint='^body$'),
+ 'cessna': dict(L=7.85, wb=0, yaw=180, paint='', plane=1), 'piper': dict(L=7.25, wb=0, yaw=90, paint='', plane=1), 'harley': dict(L=2.4, wb=0, yaw=0, paint='body_color', drop='wingblack'),
 }
-for n, k, L in [('schoolbus', 'school_bus', 9.6), ('firetruck', 'fire_truck', 9.6), ('ambulance', 'ambulance', 6.9), ('garbage', 'garbage_truck', 9.2), ('towtruck', 'towtruck', 7.9), ('postvan', 'postvan', 5.9), ('service', 'rdservtruck', 5.6)]: C[n] = dict(f='civil', nodes='^' + k, L=L, wb=0, yaw=0, paint='', pca=1)
+for n, k, L in [('schoolbus', 'school_bus', 9.6), ('firetruck', 'fire_truck', 9.6), ('ambulance', 'ambulance', 6.9), ('garbage', 'garbage_truck', 9.2), ('towtruck', 'towtruck', 7.9), ('postvan', 'postvan', 5.9), ('service', 'rdservtruck', 5.6)]: C[n] = dict(f='civil', nodes='^' + k, L=L, wb=0, yaw=180 if n in ('schoolbus', 'firetruck', 'garbage', 'towtruck') else 0, paint='', pca=1)
 for n, k, w, L in [('minivan', 'minivan', 'D', 4.95), ('hatch', 'Hatchback', 'B', 4.1), ('compact', 'Compact', 'C', 3.9)]: C[n] = dict(f='pack', nodes=f'^{k}|^Wheel_{w}\\d*_', L=L, wb=0, yaw=0, paint='', pca=1)
 s2l = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4); l2s = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055)
 def weld(p, q): _, i = np.unique(np.round(p / q).astype('i8') @ np.array([1, 2097169, 4398050705407]), return_inverse=True); return i.ravel()
 def comps(p, t, q=1e-4): i = weld(p, q); a = i[t]; n = i.max() + 1; _, l = connected_components(coo_matrix((np.ones(len(a) * 2), (np.r_[a[:, 0], a[:, 1]], np.r_[a[:, 1], a[:, 2]])), shape=(n, n)), directed=False); return l[a[:, 0]]
-def visible(P, T, glass, L):
+def visible(P, T, glass, L, single, tol=.035):
     """Triangles seen from around and above (glass does not hide anything)."""
-    a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]; ar = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2; k = np.clip((ar / .0006).astype(int) + 2, 2, 4000); ti = np.repeat(np.arange(len(T)), k); r = np.random.default_rng(1); u, v = r.random((2, len(ti))); m = u + v > 1; u[m], v[m] = 1 - u[m], 1 - v[m]
+    a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]; gn = np.cross(b - a, c - a); ar = np.linalg.norm(gn, axis=1) / 2; k = np.clip((ar / .0006).astype(int) + 2, 2, 4000); ti = np.repeat(np.arange(len(T)), k); r = np.random.default_rng(1); u, v = r.random((2, len(ti))); m = u + v > 1; u[m], v[m] = 1 - u[m], 1 - v[m]
     S = a[ti] + (b - a)[ti] * u[:, None] + (c - a)[ti] * v[:, None]; vis = np.zeros(len(T), bool); op = ~glass[ti]; res = L / 260
     for el in (-4, 12, 35, 65, 89):
         for az in (range(0, 360, 30) if el < 80 else [0]):
             e, z = math.radians(el), math.radians(az + el); d = np.array([math.cos(e) * math.sin(z), math.sin(e), math.cos(e) * math.cos(z)]); x = np.array([math.cos(z), 0, -math.sin(z)]); y = np.cross(d, x)
-            i = ((S @ x) / res + 400).astype(int) * 1024 + ((S @ y) / res + 400).astype(int); h = S @ d; D = np.full(1024 * 1024, -1e9); np.maximum.at(D, i[op], h[op]); vis[ti[h > D[i] - .035]] = True
+            i = ((S @ x) / res + 400).astype(int) * 1024 + ((S @ y) / res + 400).astype(int); h = S @ d; D = np.full(1024 * 1024, -1e9); np.maximum.at(D, i[op], h[op]); vis[ti[(h > D[i] - tol) & (~single | (gn @ d > 0))[ti]]] = True   # single-sided faces only count from the front: SketchUp exports both skins
     return vis
 def simp(V, T, n, err, at):
     if len(T) <= n: return T
@@ -85,6 +85,7 @@ def one(name):
         al = f[3]; h = np.array(f[:3]); red = h[0] > .25 and h[1] < .25 * h[0] and h[2] < .3 * h[0]; amb = h[0] > .5 and .2 < h[1] < .75 * h[0] and h[2] < .2 * h[0]; k = GEN
         blend = d.get('alphaMode') == 'BLEND'
         if c['paint'] and re.search(c['paint'], n): k = PAINT
+        elif re.search(r'^chrome1$|0-flares_chr', n): k = CHROME; me, ro = 1, .12; h = np.array([.55, .56, .57])
         elif re.search(r'(?i)decal|sticker|logo|plate|badge', n): k = GEN
         elif (re.search(r'(?i)red', n) or red) and (blend or re.search(r'(?i)tail|brake|lampu|emit|light|tembus|glassred', n)): k = TAIL
         elif amb and (blend or re.search(r'(?i)blink|signal|kuning|turn', n)): k = BLINK
@@ -97,7 +98,7 @@ def one(name):
     if name == 'cessnab': pass
     K = np.array([cls[m] for m in M]); glass = K == GLASS
     # ---- keep what can be seen
-    if not c.get('plane') and len(T) > 9000: keep = visible(P, T, glass, c['L']); T, M, ND, K, part, glass = T[keep], M[keep], ND[keep], K[keep], part[keep], glass[keep]
+    if not c.get('plane') and len(T) > 9000: keep = visible(P, T, glass, c['L'], np.array([m >= 0 and not mats_[m].get('doubleSided') for m in M]), c.get('tol', .035)); T, M, ND, K, part, glass = T[keep], M[keep], ND[keep], K[keep], part[keep], glass[keep]
     # ---- atlas: textures whose uv stays inside one tile; others collapse to their mean colour
     im = {}; use = []
     def img(ti):
@@ -142,11 +143,12 @@ def one(name):
         for G2 in (False, True):
             o = []
             for w in range(len(wh) + 1):
-                t = T2[(gl == G2) & (pt2 == w)]
-                if len(t):
-                    n_, e_, t0 = (tb if w == 0 else tw) if not G2 else tb // 8, err if w == 0 else err * 1.5, t; t = simp(pos, t0, n_, e_, at)
+                whole = T2[(gl == G2) & (pt2 == w)]; pk = (V['k'][whole] & 15 == PAINT).all(1) if len(whole) else np.zeros(0, bool)
+                for t in (whole[pk], whole[~pk]):      # paint is simplified on its own so it never bleeds into trim
+                  if len(t):
+                    n_, e_, t0 = (tb if w == 0 else tw) if not G2 else tb // 8, err if w == 0 else err * 1.5, t; n_ = max(int(n_ * (.5 if 0 < pk.sum() < len(pk) else 1)), 12); t = simp(pos, t0, n_, e_, at)
                     while li == 0 and len(t) > n_ * 1.35 and e_ < .03: e_ *= 2; t = simp(pos, t0, n_, e_, at)
-                o.append(t)
+                  o.append(t)
             o = np.concatenate(o); sg.append((sum(len(a) for a in ix) * 3, len(o) * 3)); ix.append(o)
         lods.append(sg)
     I = np.concatenate(ix); used, I = np.unique(I, return_inverse=True); I = I.reshape(-1, 3); V = {k: v[used] for k, v in V.items()}; nv = len(used); s = np.abs(V['p']).max() / 32767
