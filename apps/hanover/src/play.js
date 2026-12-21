@@ -7,6 +7,7 @@ import { trunks } from './trees.js';
 import { AIR } from './airport.js';
 import { Body, loadModel, LIT } from './cars.js';
 import { Car, SPEC, groundY } from './physics.js';
+import { W } from './weather.js';
 import * as Tr from './traffic.js';
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = s => document.querySelector(s), keys = new Set(), PIO = Math.PI;
 export const P = { pos: v3(), v: v3(), yaw: 0, pitch: 0, car: null, view: 0, ox: 0, oy: 0, idle: 9, lights: false, flap: 0, thr: 0, on: false, cy: 0, cp: v3(), shake: 0, bob: 0 };
@@ -40,7 +41,7 @@ function walk(dt, g) {
   const g2 = groundY(P.pos.x, P.pos.z, P.pos.y + 1); if (P.pos.y <= g2) { P.pos.y = g2; if (P.v.y < 0) P.v.y = 0; } else if (!air && P.pos.y < g2 + .35 && P.v.y <= 0) P.pos.y = g2; const h = Math.hypot(P.v.x, P.v.z); P.bob += h * dt * 1.9; P.step = h;
 }
 export function stepPlay(dt, cam) {
-  const g = pad(), c = P.car, K = (...a) => a.some(k => keys.has(k)) ? 1 : 0; if (hit('KeyE') || g && g.buttons[3].pressed && !P.g3) { if (c) { if (c.v.length() < 6 || !c.plane) exit(); } else { const n = near(); if (n) enter(n); } } P.g3 = g?.buttons[3].pressed; if (hit('KeyC') || g && g.buttons[8].pressed && !P.g8) P.view = (P.view + 1) % 3; P.g8 = g?.buttons[8].pressed; if (hit('KeyL')) P.lights = !P.lights; if (hit('KeyT')) S.tod = (S.tod + 1) % 24;
+  const g = pad(), c = P.car, K = (...a) => a.some(k => keys.has(k)) ? 1 : 0; if (hit('KeyE') || g && g.buttons[3].pressed && !P.g3) { if (c) { if (c.v.length() < 6 || !c.plane) exit(); } else { const n = near(); if (n) enter(n); } } P.g3 = g?.buttons[3].pressed; if (hit('KeyC') || g && g.buttons[8].pressed && !P.g8) P.view = (P.view + 1) % 3; P.g8 = g?.buttons[8].pressed; if (hit('KeyL')) P.lights = !P.lights; if (hit('KeyY')) say(W.next()); if (hit('KeyT')) S.tod = (S.tod + 1) % 24;
   const car = P.car; P.idle += dt; if (car) { let i; if (car.plane) { P.thr = clamp(P.thr + dt * .55 * (K('KeyW', 'ShiftLeft') - K('KeyS', 'ControlLeft')) + (g ? (g.buttons[7].value - g.buttons[6].value) * dt * .6 : 0), 0, 1); if (hit('KeyF')) P.flap = P.flap >= 1 ? 0 : P.flap + .5; i = { thr: P.thr, brk: K('Space', 'KeyB') * .8 + (P.thr < .02 && car.on > 1 && K('KeyS') ? .6 : 0), pitch: K('ArrowDown') - K('ArrowUp') + (g ? dz(g.axes[1]) : 0), roll: K('ArrowRight') - K('ArrowLeft') + (g ? dz(g.axes[0]) : 0), yaw: K('KeyD') - K('KeyA') + (g ? g.buttons[5].value - g.buttons[4].value : 0), flap: P.flap }; i.steer = clamp(i.yaw + (car.on > 1 ? i.roll : 0), -1, 1); i.pitch = clamp(i.pitch, -1, 1); }
     else { i = { thr: Math.max(K('KeyW', 'ArrowUp'), g?.buttons[7].value || 0), brk: Math.max(K('KeyS', 'ArrowDown'), g?.buttons[6].value || 0), steer: clamp(K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + (g ? dz(g.axes[0]) : 0), -1, 1), hb: !!K('Space') || !!g?.buttons[0].pressed }; if (hit('KeyR')) { const p = car.b.pos; car.place(p.x, p.z, Math.atan2(-car.f.x, -car.f.z)); car.p.y += .3; } }
     if (P.auto) i = { ...i, ...P.auto(car) }; P.in = i; car.step(dt, i); let l = P.lights || U.night.value > .3 ? LIT.head : 0; if (!car.plane) { if (i.brk > .05 && !car.rev || i.hb) l |= LIT.brake; if (car.rev && i.brk) l |= LIT.reverse; } car.b.lit = l; P.pos.copy(car.b.pos); P.v.copy(car.v); P.honk = K('KeyH'); if (car.hit > 2) P.shake = Math.min(1, P.shake + car.hit * .04); } else walk(dt, g);
@@ -55,6 +56,7 @@ export function camera(dt, cam) {
   if (P.shake > .01) { cam.position.x += (Math.random() - .5) * P.shake * .16; cam.position.y += (Math.random() - .5) * P.shake * .16; } cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 6));
 }
 // ---- instruments
+const say = t => { const e = $('#note'); if (!e) return; e.textContent = { fair: 'Fair weather', clear: 'Clear sky', broken: 'Broken cloud', overcast: 'Overcast', rain: 'Rain on the way' }[t] || t; e.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => e.classList.remove('on'), 2200); };
 let mm, mg, hudT = 0, lastRoad = '', prompt = ''; const COL = ['#f1c453', '#f3efe2', '#d9d6ca', '#b7b8b0', '#8b8f88', '#77807a', '#66705f'];
 export function hud(dt, cam) {
   if (!mm) { mm = $('#map'); if (!mm) return; mg = mm.getContext('2d'); mm.width = mm.height = 440; } hudT -= dt; if (hudT > 0) return; hudT = 1 / 24; const c = P.car, sp = P.v.length() * 3.6, gsp = c?.plane; $('#hud').classList.toggle('drive', !!c); if (c) { $('#kmh').textContent = gsp ? Math.round(c.v.length() * 1.944) : Math.round(Math.abs(c.fwd) * 3.6); $('#unit').textContent = gsp ? 'knots' : 'km/h'; $('#sub').textContent = gsp ? `${Math.round((c.p.y - 4) * 3.281 / 10) * 10} ft   ${Math.round(((-Math.atan2(c.f.x, c.f.z) * 180 / PIO + 180 + 9.5) % 360 + 360) % 360).toString().padStart(3, '0')}°   throttle ${Math.round(P.thr * 100)}%${P.flap ? '   flaps ' + P.flap * 40 + '°' : ''}${c.stall ? '   STALL' : ''}` : c.rev ? 'Reverse' : `${c.s.n}`; }
