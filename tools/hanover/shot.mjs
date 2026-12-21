@@ -18,7 +18,7 @@ const t0 = Date.now(); await cdp('Page.navigate', { url: `http://127.0.0.1:${por
 let ok = false; for (let i = 0; i < 300; i++) { await zz(200); const s = await ev('window.__h?({r:__h.ready,e:__h.errors.length}):null'); if (s?.r) { ok = true; break; } if (s?.e && i > 20) break; }
 console.log('boot', ok ? 'ok' : 'FAILED', Date.now() - t0, 'ms');
 if (ok) { await zz(500); if (process.env.JS) console.log('js', JSON.stringify(await ev(process.env.JS)));
-  for (const [i, v] of views.entries()) { if (v.startsWith('js:')) { console.log('js', JSON.stringify(await ev(v.slice(3)))); } else if (v !== '-') await ev(`__h.look(${v})`);
+  for (const [i, v] of views.entries()) { if (v.startsWith('js:')) await ev(v.slice(3)); else if (v !== '-') await ev(`__h.look(${v})`);
     await ev('__h.f0=__h.frames;__h.ts=performance.now()'); await zz(WAIT); const fps = await ev('((__h.frames-__h.f0)/(performance.now()-__h.ts)*1000).toFixed(1)+" fps, js "+(__h.ft.slice(-30).reduce((a,b)=>a+b,0)/30).toFixed(1)+" ms, tris "+(__h.renderer.info.render.triangles/1e6).toFixed(2)+"M, calls "+__h.renderer.info.render.drawCalls');
     if (out !== '-') { const s = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 88 }); fs.writeFileSync(`${out}${i}.jpg`, Buffer.from(s.data, 'base64')); } console.log(i, v, '|', fps); } }
 for (const [s, n] of log) console.log(n + 'x', s); for (const e of (await ev('__h?.errors')) || []) console.log('ERR', e.slice(0, 900)); clearTimeout(kill); bye(ok ? 0 : 1);

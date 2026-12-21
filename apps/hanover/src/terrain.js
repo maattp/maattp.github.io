@@ -37,7 +37,7 @@ export async function makeTerrain(scene) {
   const shade = Fn(() => {
     // jitter the class lookup so 4 m cells meet along ragged natural edges
     const j = vec2(mx_noise_float(vec3(wxz.mul(.31), 0)), mx_noise_float(vec3(wxz.mul(.31), 7))).mul(3.2), k = klassAt(wxz.add(j)), macro = texture(macroTex, wxz.add(HALF).div(SIZE)).rgb.mul(.5).toVar();
-    const near = smoothstep(260, 25, dist), n1 = mx_noise_float(vec3(wxz.mul(.045), 3)), n2 = mx_noise_float(vec3(wxz.mul(.9), 1)), lay = int(0).toVar(), tint = macro.toVar(), rough = float(.95).toVar(), bump = float(.6).toVar();
+    const near = smoothstep(260, 25, dist), n1 = mx_noise_float(vec3(wxz.mul(.045), 3)), n2 = mx_noise_float(vec3(wxz.mul(.9), 1)), lay = int(0).toVar(), tint = macro.toVar(), rough = float(.95).toVar(), bump = float(.6).toVar(), lawn = float(0).toVar();
     const G = vec3(.052, .078, .022), is = v => k.equal(v);
     If(is(1), () => { lay.assign(1); tint.assign(mix(macro, vec3(.060, .046, .026), near.mul(.85))); })
       .ElseIf(is(2), () => { lay.assign(6); tint.assign(vec3(.045, .042, .026)); })
@@ -47,10 +47,10 @@ export async function makeTerrain(scene) {
       .ElseIf(is(10), () => { lay.assign(3); tint.assign(mix(macro, vec3(.27, .22, .15), .6)); })
       .ElseIf(is(13), () => { lay.assign(3); tint.assign(mix(macro, vec3(.16, .14, .1), smoothstep(-.1, .35, n1))); })
       .ElseIf(is(12), () => { tint.assign(mix(macro, vec3(.05, .06, .025), .5)); })
-      .ElseIf(is(9).or(is(11)), () => { tint.assign(mix(macro, G, .72).mul(n1.mul(.25).add(1))); })
+      .ElseIf(is(9).or(is(11)), () => { lawn.assign(1); tint.assign(mix(macro, mix(vec3(.066, .118, .024), vec3(.105, .128, .040), smoothstep(.0, .55, n1.add(n2.mul(.35)))), .86)); })
       .Else(() => { tint.assign(mix(macro, G.mul(1.1), .35).mul(n1.mul(.2).add(1))); });
     const mean = vec3(.32, .236, .106).toVar(); If(lay.equal(1), () => { mean.assign(MEAN(1)); }).ElseIf(lay.equal(2), () => { mean.assign(MEAN(2)); }).ElseIf(lay.equal(3), () => { mean.assign(MEAN(3)); }).ElseIf(lay.equal(6), () => { mean.assign(MEAN(6)); });
-    const det = detail(lay, wxz).div(mean.mul(mean)), lum = dot(det, vec3(.3, .55, .15)), c = tint.mul(mix(vec3(1), mix(vec3(lum), det, .35), near.mul(.8).add(.06))).mul(n2.mul(.12).mul(near).add(1));
+    const det = detail(lay, wxz).div(mean.mul(mean)), lum = dot(det, vec3(.3, .55, .15)), c = tint.mul(mix(vec3(1), mix(vec3(lum), det, mix(float(.35), float(.06), lawn)), near.mul(mix(float(.8), float(.42), lawn)).add(.06))).mul(n2.mul(.12).mul(near).add(1));
     return vec4(max(c, 0), bump.mul(near));
   })().toVar();
   m.colorNode = vec4(shade.rgb, 1); m.roughnessNode = float(.93);

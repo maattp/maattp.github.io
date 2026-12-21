@@ -1,6 +1,7 @@
 // Frame pipeline: lit scene (jittered, scaled) -> ambient occlusion -> atmosphere -> temporal upscale -> bloom -> tone map.
 import { THREE, U, S } from './core.js';
 import { skyLookup } from './sky.js';
+import { VP } from './cars.js';
 import { Fn, vec2, vec3, vec4, float, int, ivec2, uv, uniform, texture, textureLoad, mrt, output, normalView, screenCoordinate, If, Loop, mix, clamp, max, min, dot, exp, pow, sqrt, abs, normalize, length, smoothstep, cos, sin, fract, floor, select, interleavedGradientNoise, cross, sign, materialRoughness } from 'three/tsl';
 const V3 = THREE.Vector3, HFT = THREE.HalfFloatType;
 const rt = (o = {}) => new THREE.RenderTarget(8, 8, { type: HFT, depthBuffer: false, ...o });
@@ -84,8 +85,8 @@ export function makePost(renderer, scene, camera) {
     begin() {                                // call before anything reads the camera this frame
       camera.updateMatrixWorld(); camera.updateProjectionMatrix(); PJ.copy(camera.projectionMatrix); const n = 32, k = i % n + 1; u.jit.value.set(halton(k, 2) - .5, halton(k, 3) - .5); if (S.nojit) u.jit.value.set(0, 0);
     },
-    render() {
-      const r = u.res.value; if (!first) u.prev.value.copy(vp); vp.multiplyMatrices(PJ, camera.matrixWorldInverse); if (first) u.prev.value.copy(vp);
+    render(pre) {
+      const r = u.res.value; if (!first) u.prev.value.copy(vp); vp.multiplyMatrices(PJ, camera.matrixWorldInverse); if (first) u.prev.value.copy(vp); VP.cur.value.copy(vp); VP.prev.value.copy(u.prev.value); pre?.();
       camera.projectionMatrix.copy(PJ); camera.projectionMatrix.elements[8] -= u.jit.value.x * 2 / r.x; camera.projectionMatrix.elements[9] += u.jit.value.y * 2 / r.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       u.inv.value.copy(vp).invert(); u.pinv.value.copy(PJ).invert(); u.proj.value.copy(PJ); u.view.value.copy(camera.matrixWorldInverse); U.cam.value.copy(camera.position);
       renderer.setMRT(sceneMRT); renderer.setRenderTarget(main); renderer.setClearColor(0x000000, 0); renderer.render(scene, camera); renderer.setMRT(null);

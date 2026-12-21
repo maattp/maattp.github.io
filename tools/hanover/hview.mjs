@@ -1,0 +1,4 @@
+// eye-level house views beside a world position, camera on the street looking at the front: node hview.mjs out era n [skip]
+import { execFileSync } from 'node:child_process'; const [out, era, n = 4, skip = 0] = process.argv.slice(2), V = [];
+for (let i = 0; i < +n; i++) V.push(`js:(()=>{const h=__h,l=h.C.list.filter(b=>b.era==='${era}'&&b.u&&b.front&&b.dr<32&&b.dr>9),b=l[Math.floor(l.length*(${i}+.37+${skip}*.13)/${n})],f=b.front,d=${process.env.D || 17},s=${i % 2 ? -1 : 1}*5,x=f.x+f.nx*d-f.nz*s,z=f.z+f.nz*d+f.nx*s;h.trees.visible=${process.env.TREES ? 'true' : 'false'};h.look(x,z,2.4,Math.atan2(-(f.x-x),-(f.z-z))*180/Math.PI,2,15.2)})()`);
+let r; try { r = execFileSync('node', ['shot.mjs', out, ...V], { encoding: 'utf8', env: { ...process.env, WAIT: 700, W: 1100, H: 700 } }); } catch (e) { r = String(e.stdout); } console.log(r.split('\n').filter(l => !/^\d js:/.test(l)).join('\n').slice(0, 1500));
