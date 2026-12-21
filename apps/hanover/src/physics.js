@@ -69,6 +69,7 @@ const box = c => { const f = c.f, l = Math.hypot(f.x, f.z) || 1, fx = f.x / l, f
 export function overlap(p, q) {
   const a = box(p), b = box(q), dx = a.x - b.x, dz = a.z - b.z; if (Math.abs(dx) + Math.abs(dz) > 22 || a.y > b.y + b.t || b.y > a.y + a.t) return null; let best = 1e9, n = null;
   for (const [x, z] of [[a.fx, a.fz], [a.rx, a.rz], [b.fx, b.fz], [b.rx, b.rz]]) { const ra = Math.abs(a.fx * x + a.fz * z) * a.l + Math.abs(a.rx * x + a.rz * z) * a.w, rb = Math.abs(b.fx * x + b.fz * z) * b.l + Math.abs(b.rx * x + b.rz * z) * b.w, d = dx * x + dz * z, o = ra + rb - Math.abs(d); if (o <= 0) return null; if (o < best) { best = o; const s = Math.sign(d) || 1; n = [x * s, z * s]; } }
+  if (!n) return null;                         // a car whose model is still loading has no size yet
   let X = 0, Z = 0, k = 0; for (const [s, o] of [[a, b], [b, a]]) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { const x = s.x + s.fx * s.l * j + s.rx * s.w * i, z = s.z + s.fz * s.l * j + s.rz * s.w * i, u = (x - o.x) * o.fx + (z - o.z) * o.fz, v = (x - o.x) * o.rx + (z - o.z) * o.rz; if (Math.abs(u) < o.l + .05 && Math.abs(v) < o.w + .05) { X += x; Z += z; k++; } }
   return { n: v3(n[0], 0, n[1]), d: best, at: k ? v3(X / k, a.y + .5, Z / k) : v3((a.x + b.x) / 2, a.y + .5, (a.z + b.z) / 2) };
 }
