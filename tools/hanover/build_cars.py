@@ -73,6 +73,7 @@ def one(name):
     if wh and c['wb']:
         z = np.array([w[2] for w in wh]); s = c['wb'] / (z.max() - z.min()) if z.max() - z.min() > 1 else 1
         if .85 < s < 1.18: P *= s; lo *= s; hi *= s; ct *= s; sz *= s; wh = [[v * s for v in w] for w in wh]
+    if name == 'tractor': f = wh[0][2]; wh += [[x, 1.05, f + 3.15, 1.05, .6] for x in (-1.45, 1.45)]        # rear tyres are fused to the fenders
     zc = (max(w[2] for w in wh) + min(w[2] for w in wh)) / 2 if wh and not c.get('plane') else 0; gy = min(w[1] - w[3] for w in wh) if wh else 0; P -= [0, gy, zc]; lo -= [0, gy, zc]; hi -= [0, gy, zc]; ct -= [0, gy, zc]; wh = [[w[0], w[1] - gy, w[2] - zc, w[3], w[4]] for w in wh]; wh.sort(key=lambda w: (round(w[2]), w[0]))
     part = np.zeros(len(T), 'i8')
     for k, w in enumerate(wh):

@@ -1,6 +1,7 @@
 // Road graph plus its surfaces: pavement, gravel, kerbs, sidewalks, junction pads, driveways and bridges.
 import { THREE, gz, U, HALF, rng, clamp } from './core.js';
 import { height } from './ground.js';
+import { buildAirport } from './airport.js';
 import { scan, scanN } from './terrain.js';
 import { Fn, vec2, vec3, vec4, float, int, attribute, positionWorld, normalWorld, mix, smoothstep, abs, fract, step, max, min, select, length, cameraViewMatrix, normalize, fwidth, mx_noise_float, If, dot, floor, sin } from 'three/tsl';
 export const R = { nodes: [], edges: [], names: [] }; const CH = 512, NC = 44;
@@ -81,6 +82,7 @@ export function buildRoads(scene, buildings) {
     const c = chunk(n.x, n.z), g = E.filter(e => e.g).length * 2 > E.length ? 1 : 6, y = (x, z) => { const r = roadAt(x, z, e => E.includes(e), 8); return (r ? r.y : n.y) + .031; }, o = c.v(n.x, n.y + .036, n.z, 0, 1, 0, 0, 0, g, 0, -9, 0, 0, 99), v = pts.map(p => c.v(p[0], y(p[0], p[1]), p[1], 0, 1, 0, p[0] - n.x, p[1] - n.z, g, 0, -9, 0, 0, 99)); for (let k = 0; k < v.length; k++) c.i.push(o, v[(k + 1) % v.length], v[k]);
   });
   buildings?.driveways?.forEach(d => { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 1.5) return; const n = Math.max(2, Math.ceil(L / 2)), dx = (d.x1 - d.x0) / L, dz = (d.z1 - d.z0) / L, f = []; for (let i = 0; i <= n; i++) { const t = i / n, x = d.x0 + (d.x1 - d.x0) * t, z = d.z0 + (d.z1 - d.z0) * t, e = t > .9 ? .5 : 0; f.push({ x, z, y: Math.max(height(x, z), height(x - dz * d.w / 2, z + dx * d.w / 2), height(x + dz * d.w / 2, z - dx * d.w / 2)) * (1 - t ** 4) + d.y1 * t ** 4 + .035, nx: -dz, nz: dx, s: t * L, l: -d.w / 2 - e, r: d.w / 2 + e, q: [0, 0, 0, d.w / 2] }); } strip(f, d.k, d.w); });
+  buildAirport(strip, chunk);
   const m = roadMaterial(), g = new THREE.Group(); g.name = 'roads'; for (const c of chunks.values()) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(c.p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(c.n, 3)); q.setAttribute('rA', new THREE.Float32BufferAttribute(c.a, 4)); q.setAttribute('rB', new THREE.Float32BufferAttribute(c.b, 4)); q.setIndex(c.i); q.computeBoundingSphere(); const o = new THREE.Mesh(q, m); o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); } chunks.clear(); scene.add(g); return g;
 }
 function roadMaterial() {
@@ -105,6 +107,9 @@ function roadMaterial() {
       .ElseIf(is(4), () => { c.assign(vec3(.088, .087, .084).mul(mix(vec3(1), old, nr.mul(.7))).mul(n.mul(.3).add(1.05))); })
       .ElseIf(is(7), () => { c.assign(vec3(.24, .20, .145).mul(mix(vec3(1), gr, nr.mul(.6)))); r.assign(.97); })
       .ElseIf(is(8), () => { c.assign(vec3(.30, .285, .25).mul(con.mul(.5).add(.5)).mul(n.mul(.2).add(1))); })
+      .ElseIf(is(10), () => { const cr = smoothstep(.035, .01, abs(fract(A.y.div(24)).sub(.5)).mul(2)); c.assign(vec3(.125, .123, .118).mul(mix(vec3(1), asp.mul(.7).add(old.mul(.3)), nr.mul(.8))).mul(n.mul(.25).add(1)).mul(cr.mul(nr).mul(-.4).add(1))); })
+      .ElseIf(is(11), () => { c.assign(vec3(.62).mul(smoothstep(-.6, .2, n2.add(.25)).mul(.3).add(.7))); })
+      .ElseIf(is(12), () => { c.assign(vec3(.60, .40, .05)); })
       .Else(() => { c.assign(vec3(.35)); r.assign(.45); });
     r.assign(mix(r, float(.12), U.wet.mul(.8))); c.mulAssign(float(1).sub(U.wet.mul(.45))); return vec4(max(c, 0), r);
   })().toVar();

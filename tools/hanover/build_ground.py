@@ -146,6 +146,8 @@ h4 = np.where(water > 0, np.minimum(h4, wl - .25 - np.minimum(dep * .12, 1.8)), 
 
 # ---------------------------------------------------------------- conform ground to roads
 Q = np.concatenate([np.c_[e['Q'], np.full(len(e['Q']), e['w'] / 2 + (1.8 if e['c'] < 4 and not e['u'] else .9 if e['c'] < 4 else .3))] for e in edges if not e['br'] and e['c'] < 6])
+from build_airport import aero
+Q = np.concatenate([Q] + [np.c_[np.array(s['p']), np.full(len(s['p']), s['w'] / 2 + 3)] for s in aero(H)])      # runways and taxiways too
 T = cKDTree(Q[:, [0, 2]]); rm = np.zeros((G, G), 'u1'); ij = np.floor((Q[:, [0, 2]] + HALF) / 4).astype(int).clip(0, G - 1); rm[ij[:, 1], ij[:, 0]] = 1
 rm = cv2.dilate(rm, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))); zi, xi = np.nonzero(rm)
 C = np.c_[xi * 4 - HALF + 2, zi * 4 - HALF + 2]; num = np.zeros(len(C)); den = np.zeros(len(C)); dd, ii = T.query(C, k=6, workers=-1)
