@@ -3,7 +3,7 @@ import * as G from './ground.js';
 import { makeTerrain } from './terrain.js';
 import { makePost } from './post.js';
 import { updateSky, sunLight, lightDir } from './sky.js';
-import { loadRoads, shapeGround, buildRoads, R, roadAt } from './roads.js';
+import { loadRoads, shapeGround, clearTrees, buildRoads, R, roadAt } from './roads.js';
 import { loadCity, buildCity, makeDriveways, C, SignAtlas } from './city.js';
 import { loadTrees, makeTrees, T } from './trees.js';
 import { loadClouds, cloudShadow, CU } from './clouds.js';
@@ -26,11 +26,12 @@ const say = (t, f) => { msg.textContent = t; bar.style.width = f * 100 + '%'; };
 const tick = () => new Promise(r => setTimeout(r));
 async function boot() {
   if (!navigator.gpu) throw new Error('This game needs WebGPU. Open it in a current version of Chrome.');
-  const renderer = H.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true, trackTimestamp: Q.has('perf'), requiredLimits: {} });
+  const lim = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.limits.maxSampledTexturesPerShaderStage ?? 16;      // the ground reads about 20 textures
+  const renderer = H.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true, trackTimestamp: Q.has('perf'), requiredLimits: { maxSampledTexturesPerShaderStage: Math.min(lim, 32) } });
   await renderer.init(); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; $('#view').append(renderer.domElement); renderer.autoClear = true;
   const scene = H.scene = new THREE.Scene(), camera = H.camera = new THREE.PerspectiveCamera(60, 1, .12, 60000);
-  say('Lidar terrain', .1); await Promise.all([G.loadGround(), loadScans(), loadRoads(), loadCity(), loadTrees(), loadClouds(), loadWater(), loadAirport()]); say('Ground', .4); shapeGround(); H.R = R; H.C = C;
+  say('Lidar terrain', .1); await Promise.all([G.loadGround(), loadScans(), loadRoads(), loadCity(), loadTrees(), loadClouds(), loadWater(), loadAirport()]); say('Ground', .4); shapeGround(); clearTrees(T); H.R = R; H.C = C;
   const terrain = await makeTerrain(scene); H.water = buildWater(scene); await tick(); say('Buildings', .5); const atlas = new SignAtlas(), city = buildCity(scene, atlas); await tick(); say('Roads', .7); makeDriveways(); H.roads = buildRoads(scene, C); atlas.texture(); await tick(); say('Trees', .85); const trees = await makeTrees(renderer, scene, C.shrubs, C.driveways); H.trees = trees; H.T = T;
   Cars.initCars(scene); H.Cars = Cars;
   sunLight.castShadow = true; sunLight.shadow.mapSize.set(2048, 2048); sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 3000; sunLight.shadow.bias = -.0002; sunLight.shadow.normalBias = .06; scene.add(sunLight, sunLight.target);
