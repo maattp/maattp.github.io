@@ -6,6 +6,8 @@ const M = i => vec3(...texMean[i]), GM = i => vec3(...gMean[i]);
 export const gravelTint = vec3(.262, .236, .192);
 // pale crushed limestone, shared by gravel roads, shoulders and lots
 export const gravel = (w, dx, dy, k, nr) => { const a = gc(0, w.mul(.62), dx.mul(.62), dy.mul(.62), k).rgb.div(GM(0)), b = sc(3, w.mul(.31), dx.mul(.31), dy.mul(.31), k).rgb.div(M(3)); return gravelTint.mul(mix(vec3(1), a.mul(.62).add(b.mul(.38)), nr)); };
+// brick pavers in running bond, 100 x 200 mm: x tone, y joint
+export const pavers = (p, px) => { const row = floor(p.y.div(.1)), q = vec2(p.x.div(.2).add(fract(row.mul(.5))), p.y.div(.1)), f = fract(q), j = min(min(f.x, f.x.oneMinus()).mul(.2), min(f.y, f.y.oneMinus()).mul(.1)), k = smoothstep(.10, .02, px), h = hash2(floor(q)); return vec2(mix(float(.93), h.mul(.34).add(.83).mul(smoothstep(.0015, .006, j).mul(.45).add(.55)), k), j); };
 export function roadMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), A = varying(attribute('rA', 'vec4'), 'vRA'), B = varying(attribute('rB', 'vec4'), 'vRB'), N0 = varying(attribute('normal', 'vec3'), 'vRN'), w = positionWorld.xz, d = length(positionWorld.sub(U.cam)), bump = property('vec3', 'roadBump');
   // far off, hold the surface clear of the coarser terrain
@@ -62,6 +64,8 @@ export function roadMaterial() {
       c.assign(vec3(.335, .322, .288).mul(mix(vec3(1), con, nr.mul(.6))).mul(h.sub(.5).mul(.24).add(1)).mul(n1.y.sub(.5).mul(.34).add(1)).mul(n0.x.sub(.5).mul(.25).add(1))); const jm = smoothstep(px.add(.012), .004, j).mul(min(float(1), float(.022).div(px))); const ck = crack(w.div(9), dx.div(9), dy.div(9)).r.mul(select(h.greaterThan(.72), float(1), float(0)));
       c.mulAssign(max(jm.mul(.62), ck.mul(.6)).oneMinus()); c.assign(mix(c, vec3(.05, .07, .02), jm.mul(step(.6, n1.z)).mul(.6))); const e = hw.sub(abs(u)); c.assign(mix(c, vec3(.10, .095, .055), smoothstep(.16, .0, e.sub(n1.w.sub(.45).mul(.3))).mul(.6))); const sp = smoothstep(.66, .74, nz(w.div(2.7), dx.div(2.7), dy.div(2.7)).x); c.mulAssign(sp.mul(.16).oneMinus());
       r.assign(.88); nx.assign(sn(5, w.mul(.4), dx.mul(.4), dy.mul(.4), k0).xy.mul(2).sub(1).mul(nr).mul(.35).add(vec2(hash1(i.add(h)), hash1(i.add(h).add(9))).sub(.5).mul(.05))); flat.assign(smoothstep(.62, .72, n1.x).mul(.8));
+    }).ElseIf(is(15).or(is(16)), () => {        // pavers laid in the road, and the concrete band beside them
+      const b = pavers(vec2(u, l), px), wr = n1.y.sub(.5).mul(.5).add(1); c.assign(select(is(15), vec3(.150, .108, .088).mul(b.x), vec3(.34, .325, .285).mul(n1.w.mul(.4).add(.8))).mul(wr)); r.assign(.85); c.mulAssign(smoothstep(.55, .1, abs(abs(l.sub(1.2)).sub(2.6))).mul(.16).oneMinus());
     }).ElseIf(is(3), () => {
       const con = sc(5, w.mul(.7), dx.mul(.7), dy.mul(.7), k0).rgb.div(M(5)), j = abs(fract(l.div(3)).sub(.5)).sub(.5).abs().mul(3), gut = smoothstep(.0, -.05, u), h = hash1(floor(l.div(3)));
       c.assign(vec3(.35, .336, .30).mul(mix(vec3(1), con, nr.mul(.6))).mul(h.sub(.5).mul(.2).add(1)).mul(n1.y.sub(.5).mul(.3).add(1))); c.mulAssign(smoothstep(px.add(.01), .003, j).mul(min(float(1), float(.02).div(px))).mul(.5).oneMinus()); c.assign(mix(c, vec3(.115, .10, .076), gut.mul(smoothstep(-.42, -.02, u)).mul(n1.z.mul(.9)).mul(.8))); c.assign(mix(c, vec3(.06), smoothstep(.0, .02, u).mul(smoothstep(.10, .03, u)).mul(smoothstep(.55, .7, n1.w)).mul(.45))); r.assign(.85);
