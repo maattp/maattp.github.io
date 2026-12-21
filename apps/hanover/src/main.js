@@ -7,7 +7,7 @@ import { loadRoads, buildRoads, R, roadAt } from './roads.js';
 import { loadCity, buildCity, makeDriveways, C, SignAtlas } from './city.js';
 import { loadTrees, makeTrees, T } from './trees.js';
 import { loadGrass, makeGrass } from './grass.js';
-import { loadCrops, makeCrops, fieldAt } from './crops.js';
+import { loadCrops, makeCrops, fieldAt, trample } from './crops.js';
 import { loadClouds, cloudShadow, CU } from './clouds.js';
 import { loadWater, buildWater } from './water.js';
 import { positionWorld } from 'three/tsl';
@@ -46,7 +46,7 @@ async function boot() {
     const dt = Math.min((now - last) / 1000, .1); last = now; U.time.value += dt; U.dt.value = dt; CU.wind.value.set(-U.time.value * 7, -U.time.value * 2.5); stepWeather(dt); if (!H.pause) { S.tod = (S.tod + dt / 180) % 24; if (!H.free) { Play.stepPlay(dt, camera); } Tr.stepTraffic(dt, camera, H.free ? null : P); if (!H.free) { Play.camera(dt, camera); Play.hud(dt, camera); stepAudio(dt, P, Tr, camera); } } post.begin(); updateSky(renderer, scene, now / 1000, n === 0);
     sunLight.position.copy(camera.position).addScaledVector(lightDir, 500); sunLight.target.position.copy(camera.position); sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld();
     const y = U.sunDir.value.y; post.u.expo.value = y > 0 ? lerp(1.5, .52, clamp(Math.pow(y, .45) * 1.05, 0, 1)) : lerp(.62, 5, clamp(-y / .15, 0, 1));
-    terrain.userData.update(camera); city.userData.update(camera); trees.userData.update(camera); grass.userData.update(camera); crops.userData.update(camera); props.userData.update(camera); post.lights(Tr, P, camera); post.render(() => Cars.drawCars(camera)); H.ft.push(performance.now() - now); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
+    terrain.userData.update(camera); city.userData.update(camera); trees.userData.update(camera); grass.userData.update(camera); crops.userData.update(camera); trample(P.car); props.userData.update(camera); post.lights(Tr, P, camera); post.render(() => Cars.drawCars(camera)); H.ft.push(performance.now() - now); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
   };
   renderer.setAnimationLoop(frame); say('Click to start', 1); const go = () => { P.on = true; startAudio(); $('#load').classList.add('gone'); $('#hud').classList.add('on'); if (!Q.has('test')) renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }; if (Q.has('test')) go(); else { $('#load').addEventListener('click', go, { once: true }); $('#keys').classList.add('on'); } H.ready = true;
 }

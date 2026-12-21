@@ -102,9 +102,9 @@ def conifer(g, H, R, B, o, kind):
                 for z in range(int(l * 1.5)): b = T.p[-1 - int(g.integers(0, max(1, int(l / .34 * .6))))]; e = nrm(V(np.cos(a + g.normal(0, .8)), g.uniform(.05, .6), np.sin(a + g.normal(0, .8)))); C.append((b, e, nrm(V(0, 1, 0) + g.normal(0, .5, 3)), g.uniform(.7, 1.05)))
             y += g.uniform(.65, 1.15)
     else:                                                             # cedar: upswept fans in a tight column
-        n = 2400; t = g.random(n) ** 1.18; t = np.sort(t)
+        n = 4800; t = g.random(n) ** 1.18; t = np.sort(t)
         for f in t:
-            y = B + (H - B - .25) * f; prof = R * ((1 - f) ** .62) * (min(1, .72 + f * 3) if B < 1 else min(1, .5 + f * 2.4)); a = g.random() * 6.283; lob = 1 + .16 * np.sin(a * 3 + y * 1.7) + .10 * np.sin(a * 5 - y * 2.3); rr = prof * lob * g.uniform(.45, 1.0) ** .6; out = V(np.cos(a), 0, np.sin(a)); b = out * max(0, rr - .28) + V(w[0] * y, y - .12, w[1] * y); e = nrm(out * g.uniform(.35, .9) + V(0, g.uniform(.5, 1.0), 0) + g.normal(0, .22, 3)); C.append((b, e, nrm(out * g.uniform(.2, 1.) + g.normal(0, .75, 3)), g.uniform(.75, 1.15)))
+            y = B + (H - B - .25) * f; prof = R * ((1 - f) ** .62) * (min(1, .72 + f * 3) if B < 1 else min(1, .5 + f * 2.4)); a = g.random() * 6.283; lob = 1 + .16 * np.sin(a * 3 + y * 1.7) + .10 * np.sin(a * 5 - y * 2.3); rr = prof * lob * g.uniform(.45, 1.0) ** .6; out = V(np.cos(a), 0, np.sin(a)); b = out * max(0, rr - .18) + V(w[0] * y, y - .12, w[1] * y); e = nrm(out * g.uniform(.35, .9) + V(0, g.uniform(.5, 1.0), 0) + g.normal(0, .22, 3)); C.append((b, e, nrm(out * g.uniform(.2, 1.) + g.normal(0, .75, 3)), g.uniform(.54, .86)))
         for y in np.arange(max(B, .5), H * .9, .45): a = g.random() * 6.283; f = (y - B) / (H - B); limb(y, a, R * (1 - f) ** .62 * .7, .02, .6, .1, .3, False)
     if o.get('dead'):
         for y in np.arange(1.1, B + 1.2, .30 if kind != 'cedar' else .22):
