@@ -6,6 +6,7 @@ import { AIR } from './airport.js';
 import { Body, loadModel, LIT, M } from './cars.js';
 import { Car, overlap, bump, groundY, SPEC } from './physics.js';
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z), rnd = Math.random;
+import { STALLS } from './strip.js';
 const MIX = [['f150', 9], ['ram', 6], ['pickup90', 4], ['civic', 9], ['compact', 5], ['hatch', 5], ['minivan', 7], ['suvgen', 7], ['tucson', 7], ['compass', 6], ['q7', 2], ['model3', 3], ['cruze', 6], ['passat', 4], ['sedan10', 5], ['suburban', 3], ['bronco', 1.4], ['mustang', 1], ['camaro', .8], ['corvette', .25]], WORK = [['sprinter', 3], ['service', 1.5], ['postvan', 1.5], ['schoolbus', .6], ['garbage', .6], ['towtruck', .8], ['cascadia', 2.2], ['dump', 1.6], ['crownvic', .7], ['ambulance', .3]];
 const pick = (a, r) => { let t = a.reduce((s, q) => s + q[1], 0) * r; for (const q of a) if ((t -= q[1]) <= 0) return q[0]; return a[0][0]; };
 export const PAINT = [[0xd9d9d6, 24], [0x0c0d0f, 20], [0x4c4f53, 18], [0x9b9ea1, 14], [0x7a0d10, 8], [0x14305c, 8], [0x2f3b45, 4], [0x3d1c12, 2], [0x1f3a2a, 2], [0x8a7a5a, 2]];
@@ -72,7 +73,7 @@ export function stepTraffic(dt, cam, player, want = 90) {
   for (let i = 0; i < loose.length; i++) { const a = loose[i]; for (let j = i + 1; j < loose.length; j++) { const h = overlap(a, loose[j]); if (h) bump(a, loose[j], h); } if (player?.car && a !== player.car) { const h = overlap(player.car, a); if (h) bump(player.car, a, h); } if (a.v.length() > .08 || a.w.length() > .05 || !a.rest) { a.step(dt, { thr: 0, brk: a.plane ? .3 : .55, steer: 0, hb: false, park: a.v.length() < 1, pitch: 0, roll: 0, yaw: 0 }); a.rest = a.v.length() < .06 ? (a.rest || 0) + dt > .5 : 0; } a.age = (a.age || 0) + dt; if (!a.keep && a.age > 20 && a.b.pos.distanceTo(eye) > 260) { a.b.free(); loose.splice(i--, 1); } }
   for (let i = cars.length - 1; i >= 0; i--) { const d = cars[i], far = Math.hypot(d.b.pos.x - eye.x, d.b.pos.z - eye.z); if (d.crash || d.done || far > 1150) { if (!d.crash) d.b.free(); cars.splice(i, 1); } }
   if (cars.length < want && M.get('civic')?.h) for (let t = 0; t < (seen ? 4 : 400) && cars.length < want; t++) spawn(cam, !seen); seen = true;
-  park(eye);
+  park(eye); parkLots(eye);
 }
 export function release(d) { if (!d.b.model) return null; const c = new Car(d.b, d.b.model.h, d.yaw); c.v.set(d.fv.x * d.v, 0, d.fv.z * d.v); c.b.lit = LIT.left | LIT.right | LIT.brake; d.crash = true; loose.push(c); return c; }
 function spawn(cam, first) {
@@ -82,5 +83,9 @@ function spawn(cam, first) {
 let pk = 0; function park(p) {              // a car in most driveways, always the same one
   const D = C.driveways; for (let n = 0; n < 60 && D.length; n++) { pk = (pk + 1) % D.length; const d = D[pk], q = (d.x0 - p.x) ** 2 + (d.z0 - p.z) ** 2, has = parked.get(pk); if (q > 420 * 420) { if (has) has.b.free(); if (parked.has(pk)) parked.delete(pk); continue; } if (parked.has(pk) || q > 330 * 330) continue; const r = rng(pk * 77 + 5); if (r() < .38) { parked.set(pk, null); continue; } const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 7.5) { parked.set(pk, null); continue; } const name = pick(MIX, r()); if (!M.get(name)?.h) continue;
     const ux = (d.x1 - d.x0) / L, uz = (d.z1 - d.z0) / L, out = r() < .25, s = d.b?.drives?.length ? 3.4 + r() * .8 : 2.5 + r() * Math.min(3, L - 7), o = d.w > 5 ? (r() < .5 ? -1.35 : 1.35) : 0, x = d.x0 + ux * s - uz * o, z = d.z0 + uz * s + ux * o, yaw = Math.atan2(out ? -ux : ux, out ? -uz : uz) + (r() - .5) * .06, b = new Body(name, FIX[name] ?? paint(r())); b.pos.set(x, 0, z); const c = new Car(b, M.get(name).h, yaw); parked.set(pk, { b, yaw, f: { x: -Math.sin(yaw), z: -Math.cos(yaw) }, hw: c.hw, zf: c.zf, zb: c.zb }); }
+}
+let lk = 0, ln = 0; function parkLots(p) {     // the shops' lots: stalls that hold a car, from strip.js
+  for (let n = 0; n < 60 && n < STALLS.length; n++) { lk = (lk + 1) % STALLS.length; const d = STALLS[lk], key = 's' + lk, q = (d.x - p.x) ** 2 + (d.z - p.z) ** 2, has = parked.get(key); if (q > 300 * 300) { if (d.on) { has?.b.free(); parked.delete(key); d.on = 0; ln--; } continue; } if (d.on || q > 250 * 250 || ln >= 260) continue; const r = rng(lk * 91 + 13), name = d.m ? d.m[r() * d.m.length | 0] : pick(MIX, r()); if (!M.get(name)?.h) continue;
+    const b = new Body(name, FIX[name] ?? paint(r())); b.pos.set(d.x, 0, d.z); const c = new Car(b, M.get(name).h, d.yaw); parked.set(key, { b, yaw: d.yaw, f: { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, hw: c.hw, zf: c.zf, zb: c.zb }); d.on = 1; ln++; }
 }
 export function takeParked(k) { const p = parked.get(k); parked.set(k, null); return p; }

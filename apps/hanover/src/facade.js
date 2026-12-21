@@ -5,12 +5,12 @@ import { K } from './city.js';
 import { height } from './ground.js';
 import { skyLookup } from './sky.js';
 import { cloudShadow } from './clouds.js';
-import { attribute, texture, uv, vec3, vec4, float, mix, dot, pow, abs, normalize, normalWorld, positionWorld, max, cameraViewMatrix, smoothstep } from 'three/tsl';
+import { attribute, texture, uv, vec3, vec4, float, mix, dot, pow, abs, normalize, normalWorld, positionWorld, max, cameraViewMatrix, smoothstep, length, mx_noise_float } from 'three/tsl';
 export const lin = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 class Mesh { constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.i = []; }
   quad(a, b, c, d, n, col, x = 0, uvs) { const o = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); for (let i = 0; i < 4; i++) { this.n.push(...n); this.c.push(col[0], col[1], col[2], x); } this.u.push(...(uvs || [0, 1, 1, 1, 1, 0, 0, 0])); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
   geo() { const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); f('position', this.p, 3); f('normal', this.n, 3); f('fc', this.c, 4); f('uv', this.u, 2); g.setIndex(this.i); g.computeBoundingSphere(); return g; } }
-export const X = { sign: new Map(), cut: new Map(), glass: new Map(), room: new Map() };
+export const X = { sign: new Map(), cut: new Map(), glass: new Map(), room: new Map(), mark: new Map() };
 const tile = (m, x, z) => { const k = Math.floor(x / 90) * 4096 + Math.floor(z / 90); let q = m.get(k); if (!q) m.set(k, q = new Mesh()); return q; };
 // ---- one big sign sheet, packed in shelves
 export const AT = 4096, AH = 8192, at = { c: new OffscreenCanvas(AT, AH), x: 0, y: 0, h: 0 }; at.g = at.c.getContext('2d');
@@ -28,6 +28,7 @@ const FL = {}; function bloom(kind) { if (FL[kind]) return FL[kind]; const r = r
 export const bg = (g, w, h, c) => { g.fillStyle = c; g.fillRect(0, 0, w, h); };
 export class Fr {
   constructor(o) { Object.assign(this, o); this.pan = []; this.ho = []; this.rm = []; this.rc = []; this.L = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]); this.r = [(o.b[0] - o.a[0]) / this.L, (o.b[1] - o.a[1]) / this.L]; this.n = [-this.r[1], this.r[0]]; const m = [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2]; this.m = m; this.y0 = o.y0 ?? height(m[0] + this.n[0] * .5, m[1] + this.n[1] * .5) + .1; this.rnd = rng(o.seed || 7); for (const k in X) this['_' + k] = tile(X[k], m[0], m[1]); }
+  marks() { return new Mesh(); }
   p(t, y, o = 0) { return [this.a[0] + this.r[0] * t + this.n[0] * o, this.y0 + y, this.a[1] + this.r[1] * t + this.n[1] * o]; }
   get N() { return [this.n[0], 0, this.n[1]]; }
   box(t0, t1, y0, y1, o0, o1, k, c, bits = 63, ex = 0) { const q = this.p((t0 + t1) / 2, (y0 + y1) / 2, (o0 + o1) / 2); this.D.box(q[0], q[1], q[2], this.r[0], this.r[1], (t1 - t0) / 2, (y1 - y0) / 2, (o1 - o0) / 2, k, c, bits, ex); }
@@ -114,6 +115,8 @@ export function facadeMeshes(scene) {
   const c = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); c.colorNode = vec4(t.rgb.mul(A.rgb).mul(.82), 1); c.opacityNode = t.a; c.alphaTest = .45; c.roughnessNode = float(.6); c.normalNode = normalize(cameraViewMatrix.mul(vec4(attribute('normal', 'vec3'), 0)).xyz); c.emissiveNode = t.rgb.mul(A.w).mul(U.night.mul(.9).add(.05));
   const G = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false }), v = normalize(U.cam.sub(positionWorld)), f = pow(float(1).sub(abs(dot(normalWorld, v))), 4); G.colorNode = vec4(.012, .016, .016, 1); G.opacityNode = mix(float(.20), float(.97), f); G.roughnessNode = float(.035); G.metalnessNode = float(0); G.envMapIntensity = 2.2;
   const R = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), amb = dot(skyLookup(vec3(0, 1, 0)), vec3(.33)).mul(.35).add(U.sunCol.g.mul(max(U.sunDir.y, 0)).mul(.03)), on = smoothstep(-.9, -.1, A.w), lamp = vec3(1, .86, .68).mul(on.mul(U.night.mul(-.55).add(.80)).add(.012)); R.colorNode = vec4(A.rgb.mul(vec3(amb).add(lamp)).add(A.rgb.mul(max(A.w, 0)).mul(1.6)), 1);
-  for (const [k, m] of [['sign', s], ['cut', c], ['room', R], ['glass', G]]) for (const q of X[k].values()) { if (!q.i.length) continue; const o = new THREE.Mesh(q.geo(), m); o.matrixAutoUpdate = false; o.castShadow = false; o.receiveShadow = k !== 'room' && k !== 'glass'; o.renderOrder = k === 'glass' ? 2 : 0; o.userData.d = k === 'cut' || k === 'sign' ? 900 : 700; g.add(o); }
+  // paint on the ground: worn, just clear of it, gone before it shimmers
+  const P = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), q0 = attribute('position', 'vec3'), pd = length(positionWorld.sub(U.cam)); P.positionNode = q0.add(vec3(0, length(q0.sub(U.cam)).mul(.0016).min(3), 0)); P.colorNode = vec4(A.rgb, 1); P.roughnessNode = float(.8); P.opacityNode = t.a.mul(smoothstep(-.8, -.1, mx_noise_float(positionWorld.mul(1.7))).mul(.35).add(.55)).mul(smoothstep(330, 120, pd));
+  for (const [k, m] of [['mark', P], ['sign', s], ['cut', c], ['room', R], ['glass', G]]) for (const q of X[k].values()) { if (!q.i.length) continue; const o = new THREE.Mesh(q.geo(), m); o.matrixAutoUpdate = false; o.castShadow = false; o.receiveShadow = k !== 'room' && k !== 'glass'; o.renderOrder = k === 'glass' ? 2 : k === 'mark' ? 1 : 0; o.userData.d = k === 'mark' ? 340 : k === 'cut' || k === 'sign' ? 900 : 700; g.add(o); }
   g.userData.update = cam => { for (const o of g.children) o.visible = o.geometry.boundingSphere.center.distanceTo(cam.position) - o.geometry.boundingSphere.radius < o.userData.d; }; scene.add(g); return g;
 }
