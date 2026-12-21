@@ -15,7 +15,7 @@ sock.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { wait[m.id]?.(m
 const ev = async x => { const r = await cdp('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) { note('EVAL ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return null; } return r.result?.value; }, zz = ms => new Promise(r => setTimeout(r, ms));
 await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Page.enable'); await cdp('Emulation.setDeviceMetricsOverride', { width: W, height: Hh, deviceScaleFactor: +(process.env.DPR || 1), mobile: false });
 const t0 = Date.now(); await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/index.html?test=1&${process.env.QS || ''}` });
-let ok = false; for (let i = 0; i < 300; i++) { await zz(200); const s = await ev('window.__h?({r:__h.ready,e:__h.errors.length}):null'); if (s?.r) { ok = true; break; } if (s?.e && i > 20) break; }
+let ok = false; for (let i = 0; i < 300; i++) { await zz(200); const s = await ev('window.__h?({r:__h.ready,e:__h.errors.length}):null'); if (s?.r) { ok = true; break; } if (s?.e && i > 20 || [...log.keys()].some(k => /SyntaxError|does not provide an export/.test(k))) break; }
 console.log('boot', ok ? 'ok' : 'FAILED', Date.now() - t0, 'ms');
 if (ok) { await zz(500); if (process.env.JS) console.log('js', JSON.stringify(await ev(process.env.JS)));
   for (const [i, v] of views.entries()) { if (v.startsWith('js:')) await ev(v.slice(3)); else if (v !== '-') await ev(`__h.look(${v})`);
