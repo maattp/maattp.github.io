@@ -6,7 +6,7 @@ import { HALF, SIZE } from './core.js';
 import { march, CU } from './clouds.js';
 import { heightAt } from './terrain.js';
 import { VP } from './cars.js';
-import { Fn, vec2, vec3, vec4, float, int, ivec2, uv, uniform, uniformArray, texture, textureLoad, mrt, output, normalView, screenCoordinate, If, Loop, mix, clamp, max, min, dot, exp, pow, sqrt, abs, normalize, length, smoothstep, cos, sin, fract, floor, select, interleavedGradientNoise, cross, sign, materialRoughness } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, ivec2, uv, uniform, uniformArray, texture, textureLoad, mrt, output, normalView, screenCoordinate, If, Break, Loop, mix, clamp, max, min, dot, exp, pow, sqrt, abs, normalize, length, smoothstep, cos, sin, fract, floor, select, interleavedGradientNoise, cross, sign, roughness } from 'three/tsl';
 const V3 = THREE.Vector3, HFT = THREE.HalfFloatType;
 const rt = (o = {}) => new THREE.RenderTarget(8, 8, { type: HFT, depthBuffer: false, ...o });
 const quad = f => { const m = new THREE.NodeMaterial(); m.fragmentNode = f; m.depthTest = m.depthWrite = false; m.toneMapped = false; return new THREE.QuadMesh(m); };
@@ -18,8 +18,8 @@ export function makePost(renderer, scene, camera) {
   main.textures[1].type = THREE.UnsignedByteType; main.textures[2].type = HFT; main.textures.slice(1).forEach(t => t.minFilter = t.magFilter = THREE.NearestFilter);
   main.depthTexture = new THREE.DepthTexture(8, 8, THREE.FloatType); main.depthTexture.format = THREE.DepthFormat;
   const cloudRT = rt(), aoRT = rt({ type: THREE.UnsignedByteType }), comp = rt(), hist = [rt(), rt()], bl = [0, 1, 2, 3, 4, 5].map(() => rt()), up = [0, 1, 2, 3, 4].map(() => rt());
-  const sceneMRT = mrt({ output, normal: vec4(normalView.mul(.5).add(.5), 1), velocity: vec4(0, 0, 0, 0) });
-  const u = { res: uniform(new THREE.Vector2()), out: uniform(new THREE.Vector2()), jit: uniform(new THREE.Vector2()), inv: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()), pinv: uniform(new THREE.Matrix4()), view: uniform(new THREE.Matrix4()), proj: uniform(new THREE.Matrix4()), near: uniform(.1), reset: uniform(1), expo: uniform(1), fogY: uniform(280), blend: uniform(.1), shutter: uniform(.45), dbg: uniform(0) };
+  const sceneMRT = mrt({ output, normal: vec4(normalView.mul(.5).add(.5), select(roughness.lessThan(.001), float(1), roughness)), velocity: vec4(0, 0, 0, 0) });
+  const u = { res: uniform(new THREE.Vector2()), out: uniform(new THREE.Vector2()), jit: uniform(new THREE.Vector2()), inv: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()), pinv: uniform(new THREE.Matrix4()), view: uniform(new THREE.Matrix4()), proj: uniform(new THREE.Matrix4()), near: uniform(.12), ssr: uniform(1), reset: uniform(1), expo: uniform(1), fogY: uniform(280), blend: uniform(.1), shutter: uniform(.45), dbg: uniform(0) };
   // night lamps and headlights: light is added in proportion to what the dim ambient already shows of the surface
   const HL = 28, hlP = uniformArray([...Array(HL)].map(() => new THREE.Vector4(0, -1e5, 0, 0)), 'vec4'), hlD = uniformArray([...Array(HL)].map(() => new THREE.Vector4(0, 0, 1, 0)), 'vec4'), hlN = uniform(0, 'int');
   const col = texture(main.textures[0]), nrm = texture(main.textures[1]), vel = texture(main.textures[2]), dep = texture(main.depthTexture);
@@ -61,6 +61,18 @@ export function makePost(renderer, scene, camera) {
         const n = textureLoad(main.textures[1], px).xyz.mul(2).sub(1), wn = u.view.transpose().mul(vec4(n, 0)).xyz, gy = LAMPY(w.xz), E = vec3(1, .80, .52).mul(texture(LM.tex, w.xz.add(HALF).div(SIZE)).level(0).x.mul(5.2)).mul(smoothstep(9.5, 5.5, w.y.sub(gy))).mul(wn.y.mul(.55).add(.45)).toVar();
         Loop({ start: int(0), end: hlN, name: 'h', type: 'int' }, ({ h }) => { const p0 = hlP.element(h), dv = hlD.element(h), L = w.sub(p0.xyz), l = length(L), D2 = L.div(max(l, .01)), c0 = dot(D2, dv.xyz), side = abs(dot(D2, vec3(dv.z.negate(), 0, dv.x))), up2 = D2.y.add(.012), beam = smoothstep(.55, .0, side).mul(smoothstep(.02, -.03, up2)).mul(smoothstep(.72, .9, c0)); E.addAssign(vec3(1, .93, .82).mul(beam.mul(p0.w).mul(620).div(l.mul(l).add(16))).mul(max(dot(wn, D2.negate()), 0).mul(.75).add(.25))); });
         c.addAssign(c.mul(vec3(1.45, 1, .62)).mul(E).mul(U.night).mul(4.6));
+      });
+      // --- reflections: march the depth buffer, swapping the sky already reflected there for what is really in the way
+      const nr = textureLoad(main.textures[1], px).toVar(), rg = nr.w; If(rg.lessThan(.42).and(d.greaterThan(.0004)).and(u.ssr.greaterThan(.5)), () => {
+        const v = viewAt(p, d), n = nr.xyz.mul(2).sub(1).normalize(), V = normalize(v), R = V.sub(n.mul(dot(V, n).mul(2))).toVar(), F = pow(clamp(float(1).add(dot(V, n)), 0, 1), 5).mul(.94).add(.045).mul(smoothstep(.42, .16, rg)), z0 = v.z.negate(), ns = interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mul(5.588238))), hit = float(0).toVar(), huv = vec2(0).toVar(), t = z0.mul(.012).add(.06).mul(ns.add(.6)).toVar(), pt = float(0).toVar(), o = v.add(n.mul(z0.mul(.002).add(.01)));
+        const pj = q => { const c4 = u.proj.mul(vec4(q, 1)), s = c4.xy.div(c4.w); return vec2(s.x.mul(.5).add(.5), s.y.mul(-.5).add(.5)); };
+        If(F.greaterThan(.012), () => { Loop({ start: int(0), end: int(26), name: 'i', type: 'int' }, () => {
+          const q = o.add(R.mul(t)), s = pj(q); If(q.z.greaterThan(-.15).or(s.x.lessThan(0)).or(s.x.greaterThan(1)).or(s.y.lessThan(0)).or(s.y.greaterThan(1)), () => { Break(); });
+          const sd = D(ivec2(floor(s.mul(u.res)))), sz = u.near.div(max(sd, 1e-7)), dz = q.z.negate().sub(sz); If(dz.greaterThan(0).and(dz.lessThan(t.sub(pt).mul(1.4).add(.25))), () => {
+            const a = pt.toVar(), b = t.toVar(); Loop({ start: int(0), end: int(5), name: 'k', type: 'int' }, () => { const m = a.add(b).mul(.5), qm = o.add(R.mul(m)), sm = pj(qm), zm = u.near.div(max(D(ivec2(floor(sm.mul(u.res)))), 1e-7)); If(qm.z.negate().greaterThan(zm), () => { b.assign(m); }).Else(() => { a.assign(m); }); }); huv.assign(pj(o.add(R.mul(b)))); hit.assign(1); Break(); });
+          pt.assign(t); t.mulAssign(1.27); });
+          If(hit.greaterThan(.5), () => { const e = huv.sub(.5).abs(), fd = smoothstep(.5, .42, max(e.x, e.y)), wr = u.view.transpose().mul(vec4(R, 0)).xyz, hc = min(textureLoad(main.textures[0], ivec2(floor(huv.mul(u.res)))).rgb, vec3(12)); c.assign(max(c.add(hc.sub(skyLookup(normalize(vec3(wr.x, max(wr.y, .02), wr.z)))).mul(F).mul(fd)), c.mul(.25))); });
+        });
       });
       const dist = length(ray), H = 900, k = ray.y.div(H), dens = exp(U.cam.y.sub(u.fogY).max(-50).div(-H)).mul(select(abs(k).lessThan(.001), float(1), float(1).sub(exp(k.negate())).div(k))), od = dist.mul(dens).mul(U.haze);
       const T = exp(vec3(1.15e-5, 2.0e-5, 4.1e-5).mul(1.35).add(1.9e-5).mul(od).negate()), hz = vec3(dir.x, max(dir.y, .015), dir.z).normalize(), S1 = skyLookup(hz), g = pow(max(dot(dir, U.sunDir), 0), 8).mul(.25).add(.92); c.assign(c.mul(T).add(S1.mul(g).mul(vec3(1).sub(T))));
