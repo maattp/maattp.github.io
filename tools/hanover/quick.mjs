@@ -1,0 +1,4 @@
+// Frame period and main-thread time per frame while driving: node quick.mjs   (JSFLAGS=--jitless imitates a locked-down work Chrome)
+import { execFileSync } from 'node:child_process';
+const js = `(async()=>{const h=__h,w=ms=>new Promise(r=>setTimeout(r,ms));let cpu=0;const f=h.frame;h.renderer.setAnimationLoop(t=>{const a=performance.now();f(t);cpu+=performance.now()-a});await w(4000);const o=[];for(let i=0;i<3;i++){cpu=0;const n0=h.frames,t=performance.now();await w(3000);const n=h.frames-n0;o.push('frame '+((performance.now()-t)/n).toFixed(1)+' ms, main thread '+(cpu/n).toFixed(1)+' ms')}return o.join(' | ')+' | wasm '+(typeof WebAssembly)+' px '+h.post.u.res.value.x})()`;
+console.log(execFileSync('node', ['shot.mjs', '-'], { encoding: 'utf8', env: { W: 1728, H: 1117, DPR: 2, MAX: 170000, ...process.env, QS: 'play=1', JS: js } }));
