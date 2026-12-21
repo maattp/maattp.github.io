@@ -6,3 +6,8 @@ worker/.wrangler/
 tools/.venv/
 tools/__pycache__/
 tools/kw/data
+
+# Hanover: source rasters and tool environment (re-fetched by tools/hanover)
+tools/hanover/data/
+tools/hanover/.venv/
+tools/hanover/__pycache__/

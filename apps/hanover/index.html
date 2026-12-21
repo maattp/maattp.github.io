@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0d0c">
+<title>Hanover</title>
+<link rel="icon" href="data:,">
+<style>
+:root{font:15px/1.4 "Avenir Next","Helvetica Neue",sans-serif;color:#eef0ea;background:#0b0d0c}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden}
+#view,#view canvas{position:fixed;inset:0;width:100%!important;height:100%!important;display:block;outline:none}
+#load{position:fixed;inset:0;z-index:9;background:#0b0d0c;display:flex;flex-direction:column;justify-content:flex-end;padding:6vh 5vw;transition:opacity .9s}
+#load.gone{opacity:0;pointer-events:none}
+#load h1{font-size:clamp(52px,11vw,170px);line-height:.86;letter-spacing:-.05em;font-weight:700;margin:0 0 3vh}
+#load .t{height:2px;background:#2a2f2b}#bar{height:2px;width:0;background:#e9c46a;transition:width .3s}
+#msg{margin-top:12px;min-height:1.4em;color:#a9b0a6}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js","three/webgpu":"./vendor/three.webgpu.js","three/tsl":"./vendor/three.tsl.js","three/addons/":"./vendor/jsm/"}}</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="load"><h1>Hanover</h1><div class="t"><div id="bar"></div></div><div id="msg"></div></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

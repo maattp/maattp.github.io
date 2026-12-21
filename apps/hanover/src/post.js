@@ -1,0 +1,101 @@
+// Frame pipeline: lit scene (jittered, scaled) -> ambient occlusion -> atmosphere -> temporal upscale -> bloom -> tone map.
+import { THREE, U, S } from './core.js';
+import { skyLookup } from './sky.js';
+import { Fn, vec2, vec3, vec4, float, int, ivec2, uv, uniform, texture, textureLoad, mrt, output, normalView, screenCoordinate, If, Loop, mix, clamp, max, min, dot, exp, pow, sqrt, abs, normalize, length, smoothstep, cos, sin, fract, floor, select, interleavedGradientNoise, cross, sign, materialRoughness } from 'three/tsl';
+const V3 = THREE.Vector3, HFT = THREE.HalfFloatType;
+const rt = (o = {}) => new THREE.RenderTarget(8, 8, { type: HFT, depthBuffer: false, ...o });
+const quad = f => { const m = new THREE.NodeMaterial(); m.fragmentNode = f; m.depthTest = m.depthWrite = false; m.toneMapped = false; return new THREE.QuadMesh(m); };
+const lum = c => dot(c, vec3(.2126, .7152, .0722));
+const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = i / b | 0; } return r; };
+export function makePost(renderer, scene, camera) {
+  const main = new THREE.RenderTarget(8, 8, { count: 3, type: HFT, depthBuffer: true, samples: 0 }); main.textures[0].name = 'output'; main.textures[1].name = 'normal'; main.textures[2].name = 'velocity';
+  main.textures[1].type = THREE.UnsignedByteType; main.textures[2].type = HFT; main.textures.slice(1).forEach(t => t.minFilter = t.magFilter = THREE.NearestFilter);
+  main.depthTexture = new THREE.DepthTexture(8, 8, THREE.FloatType); main.depthTexture.format = THREE.DepthFormat;
+  const aoRT = rt({ type: THREE.UnsignedByteType }), comp = rt(), hist = [rt(), rt()], bl = [0, 1, 2, 3, 4, 5].map(() => rt()), up = [0, 1, 2, 3, 4].map(() => rt());
+  const sceneMRT = mrt({ output, normal: vec4(normalView.mul(.5).add(.5), 1), velocity: vec4(0, 0, 0, 0) });
+  const u = { res: uniform(new THREE.Vector2()), out: uniform(new THREE.Vector2()), jit: uniform(new THREE.Vector2()), inv: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()), pinv: uniform(new THREE.Matrix4()), view: uniform(new THREE.Matrix4()), proj: uniform(new THREE.Matrix4()), near: uniform(.1), reset: uniform(1), expo: uniform(1), fogY: uniform(280), blend: uniform(.1), dbg: uniform(0) };
+  const col = texture(main.textures[0]), nrm = texture(main.textures[1]), vel = texture(main.textures[2]), dep = texture(main.depthTexture);
+  const D = p => textureLoad(main.depthTexture, p).x;
+  const worldAt = (p, d) => { const n = vec4(p.x.mul(2).sub(1), p.y.oneMinus().mul(2).sub(1), d, 1), w = u.inv.mul(n); return w.xyz.div(w.w); };
+  const viewAt = (p, d) => { const w = u.pinv.mul(vec4(p.x.mul(2).sub(1), p.y.oneMinus().mul(2).sub(1), d, 1)); return w.xyz.div(w.w); };
+  // --- horizon AO: 3 slices, 2 x 5 steps, noise resolved by the temporal pass
+  const ao = quad(Fn(() => {
+    const p = uv(), px = ivec2(floor(p.mul(u.res))), d = D(px), r = float(1).toVar();
+    If(d.greaterThan(.00004), () => {
+      const v = viewAt(p, d), n = textureLoad(main.textures[1], px).xyz.mul(2).sub(1).normalize(), V = normalize(v.negate()), rad = float(1.6).add(v.z.negate().mul(.012)), sp = u.proj.element(1).element(1).mul(rad).div(v.z.negate()).mul(.5).min(.22), ns = interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mul(5.588238))), ns2 = interleavedGradientNoise(screenCoordinate.yx.add(U.frame.mul(3.19)).add(37)), sum = float(0).toVar();
+      Loop(3, ({ i }) => {
+        const a = float(i).add(ns).mul(Math.PI / 3), dir = vec2(cos(a).mul(u.res.y.div(u.res.x)), sin(a)).mul(sp);
+        Loop({ start: int(0), end: int(2), name: 'k', type: 'int' }, ({ k }) => {
+          const sg = float(k).mul(2).sub(1), h = float(0).toVar();
+          Loop({ start: int(0), end: int(5), name: 'j', type: 'int' }, ({ j }) => {
+            const q = p.add(dir.mul(sg).mul(float(j).add(ns2).add(.15).div(5).pow(1.7))), qd = D(ivec2(floor(clamp(q, 0, .9999).mul(u.res)))), dv = viewAt(q, qd).sub(v), l = length(dv), c = dot(dv, n).div(max(l, 1e-3)).sub(.06), f = clamp(float(1).sub(l.div(rad)), 0, 1); h.assign(max(h, c.mul(f)));
+          }); sum.addAssign(h);
+        });
+      }); r.assign(clamp(float(1).sub(sum.div(6).mul(1.35)), 0, 1));
+    }); return vec4(r, r, r, 1);
+  })());
+  const aoT = texture(aoRT.texture);
+  // --- atmosphere: exponential height haze, coloured by the sky behind it
+  const comb = quad(Fn(() => {
+    const p = uv(), px = ivec2(floor(p.mul(u.res))), d = D(px), w = worldAt(p, max(d, 1e-7)), ray = w.sub(U.cam), dir = normalize(ray), c = textureLoad(main.textures[0], px).rgb.toVar();
+    If(d.lessThan(1e-7), () => {
+      const s = skyLookup(dir), mu = dot(dir, U.sunDir), disc = smoothstep(.99996, .999975, mu).mul(400).add(pow(max(mu, 0), 900).mul(1.2)); c.assign(s.add(U.sunCol.mul(disc).mul(smoothstep(-.01, .0, dir.y))));
+      c.assign(mix(c, textureLoad(main.textures[0], px).rgb, textureLoad(main.textures[0], px).a));
+    }).Else(() => {
+      const a1 = aoT.sample(p).x, q = vec2(1).div(u.res).mul(1.5), a = a1.mul(2).add(aoT.sample(p.add(q)).x).add(aoT.sample(p.sub(q)).x).add(aoT.sample(p.add(vec2(q.x, q.y.negate()))).x).add(aoT.sample(p.add(vec2(q.x.negate(), q.y))).x).div(6); c.mulAssign(mix(vec3(a), vec3(1), c.mul(.06).min(.35)));
+      const dist = length(ray), H = 900, k = ray.y.div(H), dens = exp(U.cam.y.sub(u.fogY).max(-50).div(-H)).mul(select(abs(k).lessThan(.001), float(1), float(1).sub(exp(k.negate())).div(k))), od = dist.mul(dens).mul(U.haze);
+      const T = exp(vec3(1.15e-5, 2.0e-5, 4.1e-5).mul(1.35).add(1.9e-5).mul(od).negate()), hz = vec3(dir.x, max(dir.y, .015), dir.z).normalize(), S1 = skyLookup(hz), g = pow(max(dot(dir, U.sunDir), 0), 8).mul(.25).add(.92); c.assign(c.mul(T).add(S1.mul(g).mul(vec3(1).sub(T))));
+    }); return vec4(max(c, 0), 1);
+  })());
+  // --- temporal upscale
+  const ci = texture(comp.texture), hi = texture(hist[0].texture), YC = c => vec3(dot(c, vec3(.25, .5, .25)), dot(c, vec3(.5, 0, -.5)), dot(c, vec3(-.25, .5, -.25))), RGB = c => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z)), tm = c => c.div(lum(c).add(1)), itm = c => c.div(max(float(1).sub(lum(c)), .002));
+  const taa = quad(Fn(() => {
+    const p = uv(), pos = p.mul(u.res), base = floor(pos), m1 = vec3(0).toVar(), m2 = vec3(0).toVar(), acc = vec3(0).toVar(), ws = float(0).toVar(), wm = float(0).toVar(), bd = float(-1).toVar(), bp = ivec2(base).toVar();
+    Loop({ start: int(-1), end: int(1), name: 'y', type: 'int', condition: '<=' }, ({ y }) => Loop({ start: int(-1), end: int(1), name: 'x', type: 'int', condition: '<=' }, ({ x }) => {
+      const q = clamp(ivec2(base).add(ivec2(x, y)), ivec2(0), ivec2(u.res).sub(1)), c = YC(tm(textureLoad(comp.texture, q).rgb)), o = vec2(q).add(.5).sub(u.jit).sub(pos), w = exp(dot(o, o).mul(-2.6)); acc.addAssign(c.mul(w)); ws.addAssign(w); wm.assign(max(wm, w)); m1.addAssign(c); m2.addAssign(c.mul(c));
+      const d = D(q); If(d.greaterThan(bd), () => { bd.assign(d); bp.assign(q); });
+    }));
+    const cur = acc.div(max(ws, 1e-4)), mu = m1.div(9), sd = sqrt(max(m2.div(9).sub(mu.mul(mu)), 0)), vv = textureLoad(main.textures[2], bp), wp = worldAt(p, max(bd, 1e-7)), pc = u.prev.mul(vec4(wp, 1)), puv0 = vec2(pc.x.div(pc.w).mul(.5).add(.5), pc.y.div(pc.w).mul(-.5).add(.5)), puv = select(vv.a.greaterThan(.5), p.sub(vv.xy), puv0);
+    // 5-tap Catmull-Rom history
+    const sp = puv.mul(u.out), t1 = floor(sp.sub(.5)).add(.5), f = sp.sub(t1), w0 = f.mul(f.mul(f.mul(-.5).add(1)).sub(.5)), w1 = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1), w2 = f.mul(f.mul(f.mul(-1.5).add(2)).add(.5)), w3 = f.mul(f).mul(f.mul(.5).sub(.5)), w12 = w1.add(w2), t0 = t1.sub(1).div(u.out), t3 = t1.add(2).div(u.out), t12 = t1.add(w2.div(w12)).div(u.out), hs = (x, y) => hi.sample(vec2(x, y)).level(0);
+    const a = w12.x.mul(w0.y), b = w0.x.mul(w12.y), c = w12.x.mul(w12.y), d = w3.x.mul(w12.y), e = w12.x.mul(w3.y), h = hs(t12.x, t0.y).mul(a).add(hs(t0.x, t12.y).mul(b)).add(hs(t12.x, t12.y).mul(c)).add(hs(t3.x, t12.y).mul(d)).add(hs(t12.x, t3.y).mul(e)).div(a.add(b).add(c).add(d).add(e));
+    const hc = YC(tm(max(h.rgb, 0))), mv = length(puv.sub(p).mul(u.out)), gm = mix(float(1.35), float(.9), smoothstep(0, 12, mv)), dlt = hc.sub(mu), r = abs(dlt).div(max(sd.mul(gm), 1e-4)), mr = max(r.x, max(r.y, r.z)), cl = select(mr.greaterThan(1), mu.add(dlt.div(mr)), hc);
+    const off = puv.x.lessThan(0).or(puv.y.lessThan(0)).or(puv.x.greaterThan(1)).or(puv.y.greaterThan(1)), al = clamp(u.blend.mul(wm).add(smoothstep(0, 40, mv).mul(.08)).add(.012), 0, 1), k = select(off.or(u.reset.greaterThan(.5)), float(1), al);
+    return vec4(max(itm(RGB(mix(cl, cur, k))), 0), 1);
+  })());
+  // --- bloom pyramid
+  const src = texture(hist[0].texture), tx = uniform(new THREE.Vector2()), down = quad(Fn(() => { const p = uv(), s = (x, y) => src.sample(p.add(vec2(x, y).mul(tx))).level(0).rgb, k = c => c.div(lum(c).mul(.04).add(1)); return vec4(k(s(0, 0)).mul(.5).add(k(s(-1, -1)).add(k(s(1, -1))).add(k(s(-1, 1))).add(k(s(1, 1))).mul(.125)), 1); })());
+  const lo = texture(bl[0].texture), hi2 = texture(bl[0].texture), upq = quad(Fn(() => { const p = uv(), s = (x, y) => lo.sample(p.add(vec2(x, y).mul(tx))).level(0).rgb; return vec4(hi2.sample(p).level(0).rgb.add(s(0, 0).mul(4).add(s(1, 0).add(s(-1, 0)).add(s(0, 1)).add(s(0, -1)).mul(2)).add(s(1, 1)).add(s(-1, 1)).add(s(1, -1)).add(s(-1, -1)).div(16)).mul(.5), 1); })());
+  // --- exposure is measured on the CPU side from sun height; grade + sharpen + encode
+  const fi = texture(hist[0].texture), bt = texture(up[0].texture), fin = quad(Fn(() => {
+    const p = uv(), t = vec2(1).div(u.out), s = (x, y) => tm(fi.sample(p.add(vec2(x, y).mul(t))).level(0).rgb), c0 = s(0, 0), n = s(0, -1), e = s(1, 0), w = s(-1, 0), so = s(0, 1), mn = min(c0, min(min(n, e), min(w, so))), mx = max(c0, max(max(n, e), max(w, so))), sh = clamp(c0.add(c0.mul(4).sub(n).sub(e).sub(w).sub(so).mul(.22)), mn.mul(.92), mx.mul(1.06));
+    const c = itm(clamp(sh, 0, .998)).mul(.95).add(bt.sample(p).level(0).rgb.mul(.028)).mul(u.expo).toVar(), v = p.sub(.5); c.mulAssign(float(1).sub(dot(v, v).mul(.32)));
+    // ACES fit (Hill), then a touch of saturation
+    const a = vec3(dot(c, vec3(.59719, .35458, .04823)), dot(c, vec3(.076, .90834, .01566)), dot(c, vec3(.0284, .13383, .83777))), b = a.mul(a.add(.0245786)).sub(.000090537).div(a.mul(a.mul(.983729).add(.432951)).add(.238081)), r = vec3(dot(b, vec3(1.60475, -.53108, -.07367)), dot(b, vec3(-.10208, 1.10813, -.00605)), dot(b, vec3(-.00327, -.07276, 1.07602))), g = clamp(mix(vec3(lum(r)), r, 1.06), 0, 1);
+    const enc = select(g.lessThanEqual(.0031308), g.mul(12.92), pow(g, 1 / 2.4).mul(1.055).sub(.055)), dn = interleavedGradientNoise(screenCoordinate.xy.add(U.frame)).sub(.5).div(255); return vec4(enc.add(dn), 1);
+  })());
+  let i = 0, first = true; const vp = new THREE.Matrix4(), PJ = new THREE.Matrix4(), size = new THREE.Vector2();
+  const post = { scale: .67, main, u, sceneMRT, maxOut: 2560 * 1600,
+    resize(w, h) {
+      const pr = Math.min(devicePixelRatio, Math.sqrt(this.maxOut / (w * h))); renderer.setPixelRatio(pr); renderer.setSize(w, h); renderer.getDrawingBufferSize(size); const o = size, r = [Math.round(o.x * this.scale), Math.round(o.y * this.scale)];
+      main.setSize(...r); comp.setSize(...r); aoRT.setSize(...r); hist.forEach(t => t.setSize(o.x, o.y)); bl.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1))); up.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1)));
+      u.res.value.set(...r); u.out.value.copy(o); u.reset.value = 1; first = true; camera.aspect = w / h; camera.updateProjectionMatrix();
+    },
+    begin() {                                // call before anything reads the camera this frame
+      camera.updateMatrixWorld(); camera.updateProjectionMatrix(); PJ.copy(camera.projectionMatrix); const n = 32, k = i % n + 1; u.jit.value.set(halton(k, 2) - .5, halton(k, 3) - .5); if (S.nojit) u.jit.value.set(0, 0);
+    },
+    render() {
+      const r = u.res.value; if (!first) u.prev.value.copy(vp); vp.multiplyMatrices(PJ, camera.matrixWorldInverse); if (first) u.prev.value.copy(vp);
+      camera.projectionMatrix.copy(PJ); camera.projectionMatrix.elements[8] -= u.jit.value.x * 2 / r.x; camera.projectionMatrix.elements[9] += u.jit.value.y * 2 / r.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      u.inv.value.copy(vp).invert(); u.pinv.value.copy(PJ).invert(); u.proj.value.copy(PJ); u.view.value.copy(camera.matrixWorldInverse); U.cam.value.copy(camera.position);
+      renderer.setMRT(sceneMRT); renderer.setRenderTarget(main); renderer.setClearColor(0x000000, 0); renderer.render(scene, camera); renderer.setMRT(null);
+      camera.projectionMatrix.copy(PJ); camera.projectionMatrixInverse.copy(PJ).invert();
+      const go = (q, t) => { renderer.setRenderTarget(t); q.render(renderer); };
+      go(ao, aoRT); go(comb, comp); const a = hist[i & 1], b = hist[i + 1 & 1]; hi.value = a.texture; go(taa, b); u.reset.value = 0;
+      src.value = b.texture; tx.value.set(1 / u.out.value.x, 1 / u.out.value.y); go(down, bl[0]);
+      for (let k = 1; k < 6; k++) { src.value = bl[k - 1].texture; tx.value.set(1 / bl[k - 1].width, 1 / bl[k - 1].height); go(down, bl[k]); }
+      for (let k = 4; k >= 0; k--) { lo.value = k === 4 ? bl[5].texture : up[k + 1].texture; hi2.value = bl[k].texture; tx.value.set(1 / lo.value.image.width, 1 / lo.value.image.height); go(upq, up[k]); }
+      fi.value = b.texture; go(fin, null); i++; first = false; U.frame.value = i % 64;
+    } };
+  return post;
+}
