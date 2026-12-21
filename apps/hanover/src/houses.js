@@ -339,6 +339,6 @@ export function streamHouses(group, mat) {
     for (const c of live) if (dist(c) > R + 26) drop(c);
     for (let i = Math.floor((p.x - R - 20) / CS); i <= Math.floor((p.x + R + 20) / CS); i++) for (let j = Math.floor((p.z - R - 20) / CS); j <= Math.floor((p.z + R + 20) / CS); j++) { const c = cells.get(key(i, j)); if (c && !c.on) { const d = dist(c); if (d < R) near.push([d, c]); } }
     if (!near.length) return; near.sort((a, b) => a[0] - b[0]); const t0 = performance.now(), budget = jump ? 400 : 1.2;
-    for (const [, c] of near) { live.add(c); c.buf ||= pool.pop() || [new Buf(60000), new Buf(4000)]; while (c.n < c.h.length) { const b = c.h[c.n++]; const t1 = performance.now(); house(b, c.buf[0], c.buf[0], true); yard(b, c.buf[0], true, c.buf[1]); S.worst = Math.max(S.worst, performance.now() - t1); if (performance.now() - t0 > budget && c.n < c.h.length) return; } finish(c); if (performance.now() - t0 > budget) return; }
+    for (const [, c] of near) { live.add(c); c.buf ||= pool.pop() || [new Buf(60000), new Buf(4000)]; for (const n = c.h.length * 2; c.n < n;) { const b = c.h[c.n >> 1], t1 = performance.now(); if (c.n++ & 1) yard(b, c.buf[0], true, c.buf[1]); else house(b, c.buf[0], c.buf[0], true); S.worst = Math.max(S.worst, performance.now() - t1); if (performance.now() - t0 > budget) return; } finish(c); if (performance.now() - t0 > budget) return; }
   };
 }
