@@ -1,16 +1,21 @@
 // Continuous-LOD terrain over a 22.5 km heightfield, shaded from land class + aerial colour + scanned detail.
 import { THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap } from './core.js';
 import { H16, KL } from './ground.js';
+import { fineAt } from './field.js';
 import { cropGround } from './crops.js';
-import { Fn, vec2, vec3, vec4, float, int, ivec2, attribute, positionGeometry, textureLoad, texture, floor, fract, mix, smoothstep, clamp, max, min, length, varying, normalize, cameraViewMatrix, dot, abs, sin, select, pow, mx_noise_float, dFdx, dFdy, If, step } from 'three/tsl';
-const GRID = 48, LEAF = 128, LV = 5, ROOT = LEAF << LV - 1, RANGE = 2.6;
+import { landSurface, loadLand } from './land.js';
+import { Fn, vec2, vec3, vec4, float, int, ivec2, attribute, positionGeometry, textureLoad, texture, floor, fract, mix, smoothstep, clamp, max, min, length, varying, normalize, cameraViewMatrix, dot, abs, sin, select, pow, If, step, Discard, property, positionWorld } from 'three/tsl';
+const GRID = 48, LEAF = 32, LV = 7, ROOT = LEAF << LV - 1, RANGE = 2.6;
 export let hTex, kTex, macroTex, tileArr, tileMap;
 export const matTiles = { size: 512, layers: 48 };
 // u16 heights travel as two 8-bit channels: 16-bit norm/uint textures are not exposed by the renderer
 const tex16 = (d, n) => { const t = new THREE.DataTexture(new Uint8Array(d.buffer, d.byteOffset, d.byteLength), n, n, THREE.RGFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; };
 const tex8 = (d, n) => { const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; };
 const hAt = p => dot(textureLoad(hTex, clamp(p, ivec2(0), ivec2(HN - 1))).xy, vec2(255, 65280));
-export const heightAt = Fn(([w]) => {        // bilinear, metres
+export const heightAt = Fn(([w]) => {        // metres: the 4 m field, and near the camera the metre-scale ground beside roads
+  const c = coarseAt(w).toVar(), d = length(w.sub(U.cam.xz)); If(d.lessThan(405), () => { const f = fineAt(w); c.assign(mix(c, f.x, smoothstep(400, 330, d).mul(select(f.y.lessThan(90), float(1), float(0))))); }); return c;
+});
+export const coarseAt = Fn(([w]) => {        // bilinear, metres
   const g = w.add(HALF).div(CELL).sub(.5), b = floor(g), f = g.sub(b), i = ivec2(b);
   return mix(mix(hAt(i), hAt(i.add(ivec2(1, 0))), f.x), mix(hAt(i.add(ivec2(0, 1))), hAt(i.add(ivec2(1, 1))), f.x), f.y).mul(.01).add(200);
 });
@@ -22,7 +27,7 @@ export const scanN = (layer, uv) => texture(texN, uv).depth(int(layer)).xyz;
 // two scales plus rotation, so a 3 m scan does not tile visibly across a field
 export const detail = Fn(([l, w]) => { const a = scan(l, w.mul(.37)), b = scan(l, vec2(w.x.mul(.83).sub(w.y.mul(.55)), w.x.mul(.55).add(w.y.mul(.83))).mul(.071)); return a.mul(b); });
 export async function makeTerrain(scene) {
-  hTex = tex16(H16, HN); kTex = tex8(KL, HN);
+  await loadLand(); hTex = tex16(H16, HN); kTex = tex8(KL, HN);
   const mb = await bitmap('data/macro.webp'); macroTex = new THREE.Texture(mb); macroTex.colorSpace = THREE.SRGBColorSpace; macroTex.minFilter = THREE.LinearMipmapLinearFilter; macroTex.generateMipmaps = true; macroTex.anisotropy = 8; macroTex.flipY = false; macroTex.needsUpdate = true;
   const g = new THREE.PlaneGeometry(1, 1, GRID, GRID); g.rotateX(-Math.PI / 2); g.translate(.5, 0, .5);
   const ig = new THREE.InstancedBufferGeometry(); ig.index = g.index; ig.setAttribute('position', g.attributes.position); ig.setAttribute('normal', g.attributes.normal);
@@ -34,31 +39,13 @@ export async function makeTerrain(scene) {
     const q = P.mul(GRID), odd = fract(q.mul(.5)).mul(2); return w0.sub(odd.mul(s.div(GRID)).mul(k));
   })();
   const wxz = varying(world, 'vWorldXZ'); m.positionNode = vec3(world.x, heightAt(world), world.y);
-  const dist = length(vec3(wxz.x, heightAt(wxz), wxz.y).sub(U.cam));
-  const shade = Fn(() => {
-    // jitter the class lookup so 4 m cells meet along ragged natural edges
-    const j = vec2(mx_noise_float(vec3(wxz.mul(.31), 0)), mx_noise_float(vec3(wxz.mul(.31), 7))).mul(3.2), k = klassAt(wxz.add(j)), macro = texture(macroTex, wxz.add(HALF).div(SIZE)).rgb.mul(.5).toVar();
-    const near = smoothstep(260, 25, dist), n1 = mx_noise_float(vec3(wxz.mul(.045), 3)), n2 = mx_noise_float(vec3(wxz.mul(.9), 1)), lay = int(0).toVar(), tint = macro.toVar(), rough = float(.95).toVar(), bump = float(.6).toVar(), lawn = float(0).toVar();
-    const G = vec3(.052, .078, .022), is = v => k.equal(v);
-    If(is(1), () => { lay.assign(1); tint.assign(mix(macro, vec3(.060, .046, .026), near.mul(.85))); })
-      .ElseIf(is(2), () => { lay.assign(6); tint.assign(vec3(.045, .042, .026)); })
-      .ElseIf(is(3), () => { tint.assign(mix(macro, vec3(.05, .066, .024), .4)); })
-      .ElseIf(is(4).or(is(5)), () => { lay.assign(2); tint.assign(mix(macro, vec3(.10, .068, .04), near.mul(.75))); bump.assign(1); })
-      .ElseIf(is(6), () => { lay.assign(2); tint.assign(mix(macro, vec3(.23, .17, .085), .45)); })
-      .ElseIf(is(10), () => { lay.assign(3); tint.assign(mix(macro, vec3(.27, .22, .15), .6)); })
-      .ElseIf(is(13), () => { lay.assign(3); tint.assign(mix(macro, vec3(.16, .14, .1), smoothstep(-.1, .35, n1))); })
-      .ElseIf(is(12), () => { tint.assign(mix(macro, vec3(.05, .06, .025), .5)); })
-      .ElseIf(is(9).or(is(11)), () => { lawn.assign(1); tint.assign(mix(macro, mix(vec3(.066, .118, .024), vec3(.105, .128, .040), smoothstep(.0, .55, n1.add(n2.mul(.35)))), .86)); })
-      .Else(() => { tint.assign(mix(macro, G.mul(1.1), .35).mul(n1.mul(.2).add(1))); });
-    const crop = cropGround(wxz.add(j.mul(.3)), macro, dist).toVar(); If(crop.a.lessThan(.1).and(k.greaterThan(3)).and(k.lessThan(7)), () => { lay.assign(0); tint.assign(mix(macro, G.mul(1.1), .7).mul(n1.mul(.2).add(1))); }); tint.assign(mix(tint, crop.rgb, crop.a));
-    const mean = vec3(.32, .236, .106).toVar(); If(lay.equal(1), () => { mean.assign(MEAN(1)); }).ElseIf(lay.equal(2), () => { mean.assign(MEAN(2)); }).ElseIf(lay.equal(3), () => { mean.assign(MEAN(3)); }).ElseIf(lay.equal(6), () => { mean.assign(MEAN(6)); });
-    const det = detail(lay, wxz).div(mean.mul(mean)), lum = dot(det, vec3(.3, .55, .15)), c = tint.mul(mix(vec3(1), mix(vec3(lum), det, mix(float(.35), float(.06), lawn)), near.mul(mix(float(.8), float(.42), lawn)).add(.06))).mul(n2.mul(.12).mul(near).add(1));
-    return vec4(max(c, 0), bump.mul(near));
+  const dist = length(positionWorld.sub(U.cam));
+  const bump = property('vec3', 'landBump'), shade = Fn(() => {
+    const w = wxz.toVar(), ds = dist.toVar(), fg = vec4(0, 99, 4, 0).toVar(); If(ds.lessThan(405), () => { fg.assign(fineAt(w)); }); If(fg.y.lessThan(-.04).and(fg.y.greaterThan(-2.4)).and(ds.lessThan(330)), () => { Discard(); });
+    const land = landSurface(w, ds, fg, bump), crop = cropGround(w, texture(macroTex, w.add(HALF).div(SIZE)).rgb.mul(.5), ds); return mix(land, crop.rgb.mul(float(1).sub(U.wet.mul(.3))), crop.a.mul(smoothstep(2, 5, fg.y)));
   })().toVar();
-  m.colorNode = vec4(shade.rgb, 1); m.roughnessNode = float(.93);
-  m.normalNode = Fn(() => {
-    const n = groundNormal(wxz, max(dist.mul(.004), 2.)).toVar(), t = scanN(0, wxz.mul(.37)).xy.mul(2).sub(1).mul(shade.a.mul(.7)); n.assign(normalize(vec3(n.x.add(t.x), n.y, n.z.sub(t.y)))); return cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
-  })();
+  m.colorNode = vec4(shade, 1); m.roughnessNode = bump.z.add(shade.x.mul(0));
+  m.normalNode = Fn(() => { const z = shade.x.mul(0), n = groundNormal(wxz, clamp(dist.mul(.006), .7, 24)).toVar(); return cameraViewMatrix.mul(vec4(normalize(vec3(n.x.add(bump.x.mul(.75)).add(z), n.y, n.z.sub(bump.y.mul(.75)))), 0)).xyz.normalize(); })();
   const mesh = new THREE.Mesh(ig, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.name = 'terrain'; scene.add(mesh);
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), box = new THREE.Box3(); let lo = [], hi = [];
   for (let l = 0; l < LV; l++) {             // min/max height pyramid for culling
