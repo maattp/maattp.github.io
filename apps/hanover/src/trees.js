@@ -2,6 +2,7 @@
 import { THREE, gz, U, HALF, rng, clamp } from './core.js';
 import { height } from './ground.js';
 import { scan } from './terrain.js';
+import { cloudShadow } from './clouds.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, attribute, instancedArray, storage, instanceIndex, vertexIndex, positionGeometry, normalGeometry, uv, texture, varying, mix, smoothstep, abs, fract, floor, step, max, min, select, length, dot, cross, normalize, sin, cos, sign, cameraViewMatrix, uniform, uniformArray, atomicAdd, atomicStore, If, positionLocal, positionWorld, normalLocal, transformNormalToView, mrt, Discard, output, faceDirection, interleavedGradientNoise, screenCoordinate, clamp as tcl, pow, mx_noise_float, cameraPosition } from 'three/tsl';
 export const T = { cells: null, x: null, z: null, h: null, r: null, ty: null, n: 0, CN: 88 };
 const NS = 7, F = 8, FP = 128, CAP0 = 2600, CAP1 = 9000, CAPI = 1000000, D0 = 55, D1 = 190;
@@ -77,7 +78,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   const capC = Fn(() => { const b = instanceIndex, cap = select(b.lessThan(NS), uint(CAP0), select(b.lessThan(NS * 2), uint(CAP1), uint(CAPI))), a = aInd.element(b.mul(5).add(1)), n = atomicAdd(a, uint(0)); If(n.greaterThan(cap), () => { atomicStore(a, cap); }); })().compute(NB);
   const G = new THREE.Group(); G.name = 'trees'; scene.add(G);
   const lit = (m, alb, nW, thick, ao) => { // light leaking through leaves
-    const L = U.sunDir, V = normalize(positionWorld.sub(U.cam)), back = pow(max(dot(V, L), 0), 3).mul(.4).add(max(dot(nW, L).negate(), 0).mul(.22)); m.emissiveNode = alb.mul(vec3(1.05, 1.15, .45)).mul(U.sunCol).mul(back).mul(thick).mul(ao).mul(.22).mul(step(0, L.y)); };
+    const L = U.sunDir, V = normalize(positionWorld.sub(U.cam)), back = pow(max(dot(V, L), 0), 3).mul(.4).add(max(dot(nW, L).negate(), 0).mul(.22)); m.emissiveNode = alb.mul(vec3(1.05, 1.15, .45)).mul(U.sunCol).mul(back).mul(thick).mul(ao).mul(.22).mul(step(0, L.y)).mul(varying(cloudShadow(positionWorld))); };
   for (let b = 0; b < NS * 2; b++) {
     const lod = b < NS ? 0 : 1, sp = b % NS, g = geo[lod][sp]; g.setIndirect(ind, b * 20); const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: .42 }), id = list.element(instanceIndex.add(uint(base[b]))), p = bP.element(id), mt = bM.element(id), rr = mt.bitAnd(255).toFloat().mul(.05), sd = mt.shiftRight(8).bitAnd(255).toFloat().div(255), a = sd.mul(6.2832), ca = cos(a), sa = sin(a), rot = v => vec3(v.x.mul(ca).sub(v.z.mul(sa)), v.y, v.x.mul(sa).add(v.z.mul(ca)));
     const wmask = tA.x, sc = vec3(rr, p.w.mul(.5), rr), local = positionGeometry.mul(sc).add(attribute('tO', 'vec3').mul(pow(rr.mul(rr).mul(p.w).mul(.5), 1 / 3))), ph = U.time.mul(1.3).add(p.x.mul(.05)).add(p.z.mul(.07)), sway = tA.z.mul(tA.z).mul(p.w).mul(.0045).mul(U.wind), fl = sin(U.time.mul(4.5).add(tA.y.mul(40)).add(sd.mul(17))).mul(.022).mul(wmask).mul(U.wind);
