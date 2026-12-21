@@ -48,7 +48,9 @@ def raster(ps, val=1, n=G, res=4, out=None, dtype='u1'):
     return out
 
 # ---------------------------------------------------------------- roads
-bl = [Polygon(ll2w(*np.array(b['g']['coordinates'][0] if b['g']['type'] == 'Polygon' else b['g']['coordinates'][0][0]).T[:2]) and np.array(ll2w(*np.array(b['g']['coordinates'][0] if b['g']['type'] == 'Polygon' else b['g']['coordinates'][0][0]).T[:2])).T).centroid for b in json.load(open(f'{RAW}/overture.json'))]
+BJ = f'{MID}/buildings.json'                              # after the first pass this includes lidar-found and traced houses
+if __import__('os').path.exists(BJ): bl = [Polygon(b['p']).centroid for b in json.load(open(BJ))]
+else: bl = [Polygon(np.c_[ll2w(*np.array(b['g']['coordinates'][0] if b['g']['type'] == 'Polygon' else b['g']['coordinates'][0][0])[:, :2].T)]).centroid for b in json.load(open(f'{RAW}/overture.json'))]
 BT = cKDTree(np.array([(p.x, p.y) for p in bl]))
 CLS = {'primary': 0, 'secondary': 1, 'secondary_link': 1, 'tertiary': 2, 'unclassified': 3, 'residential': 3, 'service': 4, 'track': 5, 'path': 6, 'footway': 6, 'cycleway': 6}
 ways = [w for w in W.values() if w.get('tags', {}).get('highway') in CLS and w['tags'].get('area') != 'yes']

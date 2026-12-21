@@ -11,6 +11,6 @@ def out(n, o): b = gzip.compress(json.dumps(o, separators=(',', ':')).encode(), 
 out('roads', dict(names=names, nodes=N, edges=E))
 B = []
 for b in json.load(open(f'{HERE}/data/mid/buildings.json')):
-    o = [b['k'], c(b['y']), c(b['lo']), c(b['f']), c(b['dr']), b['dt'] | b['u'] << 1 | (b['s'] == 'n') << 2, [[c(v) for v in w[:4]] + [int(round(w[4] * 1e4)), w[5], c(w[6]), c(w[7])] for w in b['R']], [c(v) for p in b['p'] for v in p]]
+    o = [b['k'], c(b['y']), c(b['lo']), c(b['f']), c(b['dr']), b['dt'] | b['u'] << 1 | (b['s'] == 'n' or b['k'] == 'house' and 1655 < b['R'][0][0] < 2360 and -1310 < b['R'][0][1] < -790) << 2, [[c(v) for v in w[:4]] + [int(round(w[4] * 1e4)), w[5], c(w[6]), c(w[7])] for w in b['R']], [c(v) for p in b['p'] for v in p]]
     x = {k: b[k] for k in ('n', 'shops', 'no', 'lv', 'mat', 'rc') if k in b}; B.append(o + ([x] if x else []))
 out('buildings', B)

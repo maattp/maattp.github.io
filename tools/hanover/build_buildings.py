@@ -51,7 +51,7 @@ print('registered', len(mv), 'median move', np.median(mv), 'p90', np.percentile(
 mask = np.zeros(nd.shape, 'u1')
 for b in B: cv2.fillPoly(mask, [np.round((np.array(b['P'].buffer(2.5).exterior.coords) + HALF) * 16 - 8).astype('i4')], 1, shift=4)
 lap = np.abs(cv2.Laplacian(nd, cv2.CV_32F)); rough = cv2.blur(np.minimum(lap, 4), (3, 3))
-cand = ((nd > 2.3) & (nd < 14) & (rough < 1.1) & (mask == 0)).astype('u1'); cand = cv2.morphologyEx(cand, cv2.MORPH_OPEN, np.ones((4, 4), 'u1')); cand = cv2.dilate(cand, np.ones((3, 3), 'u1')) & (nd > 1.9) & (mask == 0)
+cand = ((nd > 2.3) & (nd < 14) & (rough < 1.1) & (mask == 0)).astype('u1'); cand = cv2.morphologyEx(cand, cv2.MORPH_OPEN, np.ones((4, 4), 'u1')); 
 n, lab, st, _ = cv2.connectedComponentsWithStats(cand.astype('u1'), connectivity=4); det = 0
 RT = cKDTree(np.array([(q[0], q[2]) for e in roads['edges'] if e['c'] < 5 for q in e['p']]))
 for i in range(1, n):
@@ -60,10 +60,15 @@ for i in range(1, n):
     m = (lab[y:y + h, x:x + w] == i).astype('u1'); v = nd[y:y + h, x:x + w][m > 0]; r = rough[y:y + h, x:x + w][m > 0]
     m = cv2.morphologyEx(np.pad(m, 2), cv2.MORPH_CLOSE, np.ones((3, 3), 'u1')); cs, _ = cv2.findContours(m, 0, 2); c = max(cs, key=cv2.contourArea); A = cv2.contourArea(c) + 1; (rc, (rw, rh), ra) = cv2.minAreaRect(c); rw += 1; rh += 1
     fill = A / (rw * rh); hull = A / (cv2.contourArea(cv2.convexHull(c)) + 1)
-    if fill < .74 or hull < .86 or min(rw, rh) < 5 or np.median(r) > .55 or np.percentile(v, 90) - np.percentile(v, 15) > 5.5: continue
+    med = float(np.median(r)); spread = np.percentile(v, 90) - np.percentile(v, 15); smooth = med < .40 and 70 < A < 1500 and spread < 5.5   # roofs are far smoother than any crown
+    if min(rw, rh) < 5 or spread > 5.5 or not (smooth and fill > .55 and hull > .74 or fill > .74 and hull > .86 and med < .55): continue
     cx, cz = x - 2 + rc[0] + .5 - HALF, y - 2 + rc[1] + .5 - HALF
     if RT.query((cx, cz))[0] > 420: continue                    # far from any road: a smooth cedar clump, not a building
-    p = affinity.translate(affinity.rotate(box(-rw / 2, -rh / 2, rw / 2, rh / 2), ra, origin=(0, 0)), cx, cz); B.append(dict(P=p, src='lidar', c='', n='')); det += 1
+    p = affinity.translate(affinity.rotate(box(-rw / 2, -rh / 2, rw / 2, rh / 2), ra, origin=(0, 0)), cx, cz)
+    if smooth and fill < .84:                                   # L and T plans: keep the outline, squared to its main axis
+        q = Polygon(cv2.approxPolyDP(c, 1.3, True)[:, 0] + np.array([x - 2 + .5 - HALF, y - 2 + .5 - HALF])).buffer(.8, join_style=2)
+        if q.is_valid and q.geom_type == 'Polygon' and q.area > 60: p = q
+    B.append(dict(P=p, src='lidar', c='', n='')); det += 1
 print('lidar-detected', det, flush=True)
 # ------------------------------------------------ names, kinds, addresses
 ob, named = [], []
