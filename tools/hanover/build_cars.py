@@ -38,10 +38,10 @@ def visible(P, T, glass, L, single, tol=.035):
             e, z = math.radians(el), math.radians(az + el); d = np.array([math.cos(e) * math.sin(z), math.sin(e), math.cos(e) * math.cos(z)]); x = np.array([math.cos(z), 0, -math.sin(z)]); y = np.cross(d, x)
             i = ((S @ x) / res + 400).astype(int) * 1024 + ((S @ y) / res + 400).astype(int); h = S @ d; D = np.full(1024 * 1024, -1e9); np.maximum.at(D, i[op], h[op]); vis[ti[(h > D[i] - tol) & (~single | (gn @ d > 0))[ti]]] = True   # single-sided faces only count from the front: SketchUp exports both skins
     return vis
-def simp(V, T, n, err, at):
+def simp(V, T, n, err, at, lock=False):
     if len(T) <= n: return T
-    ix = T.astype('u4').ravel().copy(); d = np.empty_like(ix); k = mo.simplify_with_attributes(d, ix, V.astype('f4'), at.astype('f4'), np.full(at.shape[1], .35, 'f4'), target_index_count=n * 3, target_error=err, options=mo.SIMPLIFY_PRUNE); o = d[:k].reshape(-1, 3)
-    if len(o) > n * 1.5 and err > .02: d = np.empty_like(ix); k = mo.simplify_sloppy(d, ix, V.astype('f4'), target_index_count=n * 3, target_error=err * 2.5); o = d[:k].reshape(-1, 3)
+    ix = T.astype('u4').ravel().copy(); d = np.empty_like(ix); k = mo.simplify_with_attributes(d, ix, V.astype('f4'), at.astype('f4'), np.full(at.shape[1], .35, 'f4'), target_index_count=n * 3, target_error=err, options=mo.SIMPLIFY_PRUNE | (mo.SIMPLIFY_LOCK_BORDER if lock else 0)); o = d[:k].reshape(-1, 3)
+    if not lock and len(o) > n * 1.5 and err > .02: d = np.empty_like(ix); k = mo.simplify_sloppy(d, ix, V.astype('f4'), target_index_count=n * 3, target_error=err * 2.5); o = d[:k].reshape(-1, 3)
     return o.astype('i8')
 def one(name):
     c = C[name]; g, b = load(f"{G}/{c.get('f', name)}.glb"); W = mats(g); P, N, UV, T, M, ND = [], [], [], [], [], []; off = 0
@@ -147,8 +147,8 @@ def one(name):
                 whole = T2[(gl == G2) & (pt2 == w)]; pk = (V['k'][whole] & 15 == PAINT).all(1) if len(whole) else np.zeros(0, bool)
                 for t in (whole[pk], whole[~pk]):      # paint is simplified on its own so it never bleeds into trim
                   if len(t):
-                    n_, e_, t0 = (tb if w == 0 else tw) if not G2 else tb // 8, err if w == 0 else err * 1.5, t; n_ = max(int(n_ * (.5 if 0 < pk.sum() < len(pk) else 1)), 12); t = simp(pos, t0, n_, e_, at)
-                    while li == 0 and len(t) > n_ * 1.35 and e_ < .03: e_ *= 2; t = simp(pos, t0, n_, e_, at)
+                    n_, e_, t0 = (tb if w == 0 else tw) if not G2 else tb // 8, err if w == 0 else err * 1.5, t; n_ = max(int(n_ * (.5 if 0 < pk.sum() < len(pk) else 1)), 12); lk = li == 0 and w == 0; t = simp(pos, t0, n_, e_, at, lk)      # panel edges stay put close up, or the shut lines tear open
+                    while li == 0 and len(t) > n_ * 1.35 and e_ < .03: e_ *= 2; t = simp(pos, t0, n_, e_, at, lk)
                   o.append(t)
             o = np.concatenate(o); sg.append((sum(len(a) for a in ix) * 3, len(o) * 3)); ix.append(o)
         lods.append(sg)
