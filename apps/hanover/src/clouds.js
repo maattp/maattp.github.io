@@ -25,7 +25,7 @@ export const march = Fn(([o, dir, tMax, ns]) => {
       const p = o.add(dir.mul(t)), d = dens(p, float(1)).toVar();
       If(d.greaterThan(.004), () => {
         const od = float(0).toVar(); Loop({ start: 0, end: 5, name: 'q', type: 'int' }, ({ q }) => { const l = float(q).add(.6).pow(1.6).mul(38); od.addAssign(dens(p.add(U.sunDir.mul(l)), float(0)).mul(float(q).add(1).mul(24))); });
-        const h = clamp(p.y.sub(CU.base).div(CU.thick), 0, 1), k = .034, S = od.mul(k), L = exp(S.negate()).mul(ph).add(exp(S.mul(-.22)).mul(.075)).add(exp(S.mul(-.06)).mul(.022)), amb = mix(hor.mul(.55), zen.mul(.8).add(hor.mul(.55)), h.mul(1.6).min(1)).mul(.42), src = U.sunCol.mul(L).mul(2.1).add(amb), dT = exp(d.mul(st).mul(-k));
+        const h = clamp(p.y.sub(CU.base).div(CU.thick), 0, 1), k = .034, S = od.mul(k), L = exp(S.negate()).mul(ph).add(exp(S.mul(-.22)).mul(.075)).add(exp(S.mul(-.06)).mul(.022)), amb = mix(hor.mul(.55), zen.mul(.8).add(hor.mul(.55)), h.mul(1.6).min(1)).mul(.42), src = U.sunCol.mul(L).mul(2.1).mul(overcast().mul(.8).oneMinus()).add(amb), dT = exp(d.mul(st).mul(-k));
         col.addAssign(src.mul(T).mul(dT.oneMinus())); dep.addAssign(t.mul(T).mul(dT.oneMinus())); T.mulAssign(dT);
       }); t.addAssign(st);
     });
