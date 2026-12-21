@@ -165,6 +165,8 @@ put(lambda t: t.get('landuse') in ('residential', 'retail', 'commercial', 'indus
 put(lambda t: t.get('natural') == 'wood' or t.get('landuse') == 'forest', 1); put(lambda t: t.get('natural') == 'wetland', 3); put(lambda t: t.get('natural') == 'scrub', 14)
 put(lambda t: t.get('landuse') in ('quarry', 'landfill', 'construction'), 10)
 put(lambda t: t.get('landuse') in ('cemetery', 'grass', 'recreation_ground', 'religious') or t.get('leisure') in ('park', 'pitch', 'golf_course', 'playground') or t.get('aeroway') == 'aerodrome', 11)
+if __import__('os').path.exists(BJ):                     # yards: mown grass around every house, whatever canopy hangs over it
+    yard = np.zeros((G, G), 'u1'); raster([Polygon(b['p']).buffer(24 if b['k'] == 'house' else 12) for b in json.load(open(BJ)) if b['k'] in ('house', 'shop', 'church', 'school', 'apartment')], 1, out=yard); kl[(yard > 0) & (kl != 10) & (kl != 13)] = 9
 kl[small > 0] = 12; kl[water > 0] = 2
 print('classes', dict(zip(*[v.tolist() for v in np.unique(kl, return_counts=True)])), flush=True)
 np.save(f'{MID}/height.npy', h4.astype('f4')); np.save(f'{MID}/klass.npy', kl); np.save(f'{MID}/water.npy', wl)
