@@ -1,6 +1,6 @@
 // Fair-weather cumulus: one density field shared by the ray-marched view and the shadows it throws on the land.
 import { THREE, U, gz } from './core.js';
-import { skyLookup } from './sky.js';
+import { skyLookup, overcast } from './sky.js';
 import { Fn, vec2, vec3, vec4, float, texture3D, uniform, mix, smoothstep, clamp, max, min, exp, pow, dot, Loop, If, Break, length, abs, select } from 'three/tsl';
 export const CU = { base: uniform(1420), thick: uniform(1050), wind: uniform(new THREE.Vector2()) };
 let ct; export async function loadClouds() { const t = ct = new THREE.Data3DTexture(new Uint8Array(await gz('data/cloud.bin')), 128, 128, 128); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; }
@@ -14,7 +14,7 @@ const dens = Fn(([p, fine]) => {
     out.assign(clamp(d.mul(3.2), 0, 1));
   }); return out;
 });
-export const cloudShadow = Fn(([w]) => { const s = max(U.sunDir.y, .12), p = w.add(U.sunDir.mul(CU.base.add(CU.thick.mul(.16)).sub(w.y).div(s))); return mix(float(1), float(.24), smoothstep(.0, .5, dens(p, float(0)))); });
+export const cloudShadow = Fn(([w]) => { const s = max(U.sunDir.y, .12), p = w.add(U.sunDir.mul(CU.base.add(CU.thick.mul(.16)).sub(w.y).div(s))); const o = overcast(); return mix(float(1), float(.24), smoothstep(.0, .5, dens(p, float(0)))).mul(mix(float(1), float(.12), o)); });
 // rgb = light scattered in, a = transmittance
 export const march = Fn(([o, dir, tMax, ns]) => {
   const col = vec3(0).toVar(), T = float(1).toVar(), y0 = CU.base.sub(o.y), y1 = y0.add(CU.thick), dy = select(abs(dir.y).lessThan(.0005), float(.0005), dir.y), a = y0.div(dy), b = y1.div(dy), t0 = max(min(a, b), 0).toVar(), t1 = min(min(max(a, b), tMax), 42000).toVar(), dep = float(0).toVar();

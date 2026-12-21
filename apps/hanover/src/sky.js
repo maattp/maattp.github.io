@@ -28,28 +28,29 @@ const scatter = Fn(([d, sun]) => {
     R.addAssign(T.mul(den.x)); M.addAssign(T.mul(den.y)); ms.addAssign(exp(bR.mul(od.x).negate().sub(od.y.mul(BM * 1.1))).mul(den.x.add(den.y.mul(.3))).mul(smoothstep(-.16, .3, sun.y))); od.addAssign(den.mul(.5));
   });
   const mu = dot(d, sun), gg = .78, pr = mu.mul(mu).add(1).mul(3 / (16 * PI)), pm = mu.mul(mu).add(1).mul(3 / (8 * PI) * (1 - gg * gg) / (2 + gg * gg)).div(pow(float(1 + gg * gg).sub(mu.mul(2 * gg)), 1.5));
-  return R.mul(bR).mul(pr).add(M.mul(BM).mul(pm)).add(ms.mul(bR).mul(.05)).mul(SUN).add(vec3(.0016, .0026, .0058).mul(U.night));
+  return R.mul(bR).mul(pr).add(M.mul(BM).mul(pm)).add(ms.mul(bR).mul(.05)).mul(SUN).add(vec3(.0042, .0062, .0105).mul(U.night));
 });
 const quad = (fn) => { const m = new THREE.NodeMaterial(); m.fragmentNode = fn; m.depthTest = m.depthWrite = false; return new THREE.QuadMesh(m); };
-const bakeSky = quad(Fn(() => { const p = uv(), e = p.y.oneMinus().sub(.5).mul(2), el = sign(e).mul(e.mul(e)).mul(PI / 2), az = p.x.sub(.5).mul(2 * PI); return vec4(scatter(vec3(cos(el).mul(cos(az)), sin(max(el, .0)), cos(el).mul(sin(az))).normalize(), U.sunDir), 1); })());
+export const overcast = () => smoothstep(.45, .92, U.cloud);            // 0 fair, 1 a closed grey sky
+const bakeSky = quad(Fn(() => { const p = uv(), e = p.y.oneMinus().sub(.5).mul(2), el = sign(e).mul(e.mul(e)).mul(PI / 2), az = p.x.sub(.5).mul(2 * PI); const c = scatter(vec3(cos(el).mul(cos(az)), sin(max(el, .0)), cos(el).mul(sin(az))).normalize(), U.sunDir), o = overcast(), g = vec3(.94, .99, 1.06).mul(dot(U.sunCol, vec3(.2, .7, .1)).mul(max(U.sunDir.y, 0)).mul(.085).add(dot(c, vec3(.33)).mul(.35)).add(U.night.mul(.0035))).mul(sin(max(el, 0)).mul(.45).add(.75)); return vec4(mix(c, g, o), 1); })());
 const bakeEnv = quad(Fn(() => {
   const p = uv(), el = p.y.sub(.5).mul(PI), az = p.x.sub(.5).mul(2 * PI), d = vec3(cos(el).mul(cos(az)), sin(el), cos(el).mul(sin(az))), sky = skyLookup(vec3(d.x, max(d.y, .004), d.z).normalize());
-  const lit = U.sunCol.mul(max(U.sunDir.y, 0)).mul(1 / PI).add(skyLookup(vec3(0, 1, 0))), g = vec3(.062, .066, .046).mul(lit), cl = mix(sky, vec3(lit).mul(.62), U.cloud.mul(.35).mul(smoothstep(0, .25, d.y)));
+  const lit = U.sunCol.mul(max(U.sunDir.y, 0)).mul(1 / PI).add(skyLookup(vec3(0, 1, 0))), g = vec3(.062, .066, .046).mul(lit), cl = mix(sky, vec3(dot(lit, vec3(.33))).mul(.62), U.cloud.mul(.6).min(.5).mul(smoothstep(0, .25, d.y)));
   return vec4(mix(g, cl, smoothstep(-.03, .02, d.y)), 1);
 })());
-let last = null, lastT = -1e9;
+let last = null, lastT = -1e9, lastC = 0;
 export const sunLight = new THREE.DirectionalLight(0xffffff, 1);
 export function setSun(tod) {                // mid-July at 44.15 N; tod is local daylight time
   const dec = 21.5 * PI / 180, lat = 44.15 * PI / 180, H = (tod - 13.48) / 12 * PI, sy = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H), x = -Math.cos(dec) * Math.sin(H), n = Math.cos(lat) * Math.sin(dec) - Math.sin(lat) * Math.cos(dec) * Math.cos(H);
   const d = U.sunDir.value.set(x, sy, -n).normalize();
   const t = optical(350, Math.max(d.y, -.02)), up = clamp((d.y + .012) / .035, 0, 1); U.night.value = clamp((-d.y + .02) / .16, 0, 1);
   U.sunCol.value.setRGB(t[0] * SUN * up, t[1] * SUN * up, t[2] * SUN * up); sunLight.color.copy(U.sunCol.value); sunLight.intensity = 1;
-  if (d.y < 0) { sunLight.color.setRGB(.05, .065, .1).multiplyScalar(U.night.value * 1.2); }
+  if (d.y < 0) { sunLight.color.setRGB(.085, .105, .15).multiplyScalar(U.night.value * 1.3); }
 }
 export const lightDir = new THREE.Vector3();
 export function updateSky(renderer, scene, now, force) {
   setSun(S.tod); const d = U.sunDir.value; lightDir.copy(d); if (d.y < -.02) lightDir.set(-.4, .75, .35).normalize(); else lightDir.y = Math.max(lightDir.y, .03);
-  if (!force && last && (last.angleTo(d) < .004 || now - lastT < .25)) return; last = d.clone(); lastT = now;
+  if (!force && last && (last.angleTo(d) < .004 && Math.abs(U.cloud.value - lastC) < .01 || now - lastT < .25)) return; last = d.clone(); lastT = now; lastC = U.cloud.value;
   const rt = renderer.getRenderTarget(); renderer.setRenderTarget(skyRT); bakeSky.render(renderer); renderer.setRenderTarget(envRT); bakeEnv.render(renderer); renderer.setRenderTarget(rt);
   envRT.texture.needsPMREMUpdate = true; if (scene.environment !== envRT.texture) scene.environment = envRT.texture;
 }

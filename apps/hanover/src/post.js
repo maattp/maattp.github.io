@@ -10,6 +10,7 @@ import { Fn, vec2, vec3, vec4, float, int, ivec2, uv, uniform, uniformArray, tex
 const V3 = THREE.Vector3, HFT = THREE.HalfFloatType;
 const rt = (o = {}) => new THREE.RenderTarget(8, 8, { type: HFT, depthBuffer: false, ...o });
 const quad = f => { const m = new THREE.NodeMaterial(); m.fragmentNode = f; m.depthTest = m.depthWrite = false; m.toneMapped = false; return new THREE.QuadMesh(m); };
+const step2 = (a, b) => b.greaterThan(a).select(float(1), float(0));
 const lum = c => dot(c, vec3(.2126, .7152, .0722));
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = i / b | 0; } return r; };
 export function makePost(renderer, scene, camera) {
@@ -18,7 +19,7 @@ export function makePost(renderer, scene, camera) {
   main.depthTexture = new THREE.DepthTexture(8, 8, THREE.FloatType); main.depthTexture.format = THREE.DepthFormat;
   const cloudRT = rt(), aoRT = rt({ type: THREE.UnsignedByteType }), comp = rt(), hist = [rt(), rt()], bl = [0, 1, 2, 3, 4, 5].map(() => rt()), up = [0, 1, 2, 3, 4].map(() => rt());
   const sceneMRT = mrt({ output, normal: vec4(normalView.mul(.5).add(.5), 1), velocity: vec4(0, 0, 0, 0) });
-  const u = { res: uniform(new THREE.Vector2()), out: uniform(new THREE.Vector2()), jit: uniform(new THREE.Vector2()), inv: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()), pinv: uniform(new THREE.Matrix4()), view: uniform(new THREE.Matrix4()), proj: uniform(new THREE.Matrix4()), near: uniform(.1), reset: uniform(1), expo: uniform(1), fogY: uniform(280), blend: uniform(.1), dbg: uniform(0) };
+  const u = { res: uniform(new THREE.Vector2()), out: uniform(new THREE.Vector2()), jit: uniform(new THREE.Vector2()), inv: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()), pinv: uniform(new THREE.Matrix4()), view: uniform(new THREE.Matrix4()), proj: uniform(new THREE.Matrix4()), near: uniform(.1), reset: uniform(1), expo: uniform(1), fogY: uniform(280), blend: uniform(.1), shutter: uniform(.45), dbg: uniform(0) };
   // night lamps and headlights: light is added in proportion to what the dim ambient already shows of the surface
   const HL = 28, hlP = uniformArray([...Array(HL)].map(() => new THREE.Vector4(0, -1e5, 0, 0)), 'vec4'), hlD = uniformArray([...Array(HL)].map(() => new THREE.Vector4(0, 0, 1, 0)), 'vec4'), hlN = uniform(0, 'int');
   const col = texture(main.textures[0]), nrm = texture(main.textures[1]), vel = texture(main.textures[2]), dep = texture(main.depthTexture);
@@ -49,13 +50,17 @@ export function makePost(renderer, scene, camera) {
     const p = uv(), px = ivec2(floor(p.mul(u.res))), d = D(px), w = worldAt(p, max(d, 1e-7)), ray = w.sub(U.cam), dir = normalize(ray), c = textureLoad(main.textures[0], px).rgb.toVar();
     If(d.lessThan(1e-7), () => {
       const s = skyLookup(dir), mu = dot(dir, U.sunDir), disc = smoothstep(.99996, .999975, mu).mul(400).add(pow(max(mu, 0), 900).mul(1.2)); c.assign(s.add(U.sunCol.mul(disc).mul(smoothstep(-.01, .0, dir.y))));
+      If(U.night.greaterThan(.05).and(dir.y.greaterThan(0)), () => {     // stars on a cube grid, the moon where its light comes from
+        const a = abs(dir), m = max(a.x, max(a.y, a.z)), f = select(a.y.equal(m), vec3(dir.xz.div(m), 1), select(a.x.equal(m), vec3(dir.yz.div(m), 2), vec3(dir.xy.div(m), 3))), g = f.xy.mul(170), id = floor(g), hs = k => fract(sin(dot(vec3(id, f.z), vec3(127.1, 311.7, 74.7)).add(k)).mul(43758.5453)), o = vec2(hs(1.7), hs(5.3)).mul(.7).add(.15), r = length(fract(g).sub(o)), mag = pow(hs(9.1), 22).mul(3).add(step2(.93, hs(3.3)).mul(.10)), st = smoothstep(.13, .0, r).mul(mag); c.addAssign(mix(vec3(1, .85, .7), vec3(.75, .85, 1), hs(2.2)).mul(st).mul(.11).mul(U.night).mul(smoothstep(0, .25, dir.y)));
+        const md = normalize(vec3(-.4, .75, .35)), mc = dot(dir, md), on = smoothstep(.999962, .999972, mc), ph = smoothstep(-.35, .5, dot(normalize(dir.sub(md).add(vec3(0, 1e-7, 0))), normalize(vec3(.8, .2, -.5))).mul(length(dir.sub(md)).div(.0088))); c.addAssign(vec3(1, .97, .9).mul(on.mul(ph).mul(.9).add(pow(max(mc, 0), 1800).mul(.012))).mul(U.night));
+      });
       c.assign(mix(c, textureLoad(main.textures[0], px).rgb, textureLoad(main.textures[0], px).a));
     }).Else(() => {
       const a1 = aoT.sample(p).x, q = vec2(1).div(u.res).mul(1.5), a = a1.mul(2).add(aoT.sample(p.add(q)).x).add(aoT.sample(p.sub(q)).x).add(aoT.sample(p.add(vec2(q.x, q.y.negate()))).x).add(aoT.sample(p.add(vec2(q.x.negate(), q.y))).x).div(6); c.mulAssign(mix(vec3(a), vec3(1), c.mul(.06).min(.35)));
       If(U.night.greaterThan(.04), () => {
         const n = textureLoad(main.textures[1], px).xyz.mul(2).sub(1), wn = u.view.transpose().mul(vec4(n, 0)).xyz, gy = LAMPY(w.xz), E = vec3(1, .80, .52).mul(texture(LM.tex, w.xz.add(HALF).div(SIZE)).level(0).x.mul(5.2)).mul(smoothstep(9.5, 5.5, w.y.sub(gy))).mul(wn.y.mul(.55).add(.45)).toVar();
         Loop({ start: int(0), end: hlN, name: 'h', type: 'int' }, ({ h }) => { const p0 = hlP.element(h), dv = hlD.element(h), L = w.sub(p0.xyz), l = length(L), D2 = L.div(max(l, .01)), c0 = dot(D2, dv.xyz), side = abs(dot(D2, vec3(dv.z.negate(), 0, dv.x))), up2 = D2.y.add(.012), beam = smoothstep(.55, .0, side).mul(smoothstep(.02, -.03, up2)).mul(smoothstep(.72, .9, c0)); E.addAssign(vec3(1, .93, .82).mul(beam.mul(p0.w).mul(620).div(l.mul(l).add(16))).mul(max(dot(wn, D2.negate()), 0).mul(.75).add(.25))); });
-        const amb = float(.055); c.addAssign(c.div(amb.add(lum(c).mul(.0))).mul(E).mul(U.night).mul(.55));
+        c.addAssign(c.mul(vec3(1.45, 1, .62)).mul(E).mul(U.night).mul(4.6));
       });
       const dist = length(ray), H = 900, k = ray.y.div(H), dens = exp(U.cam.y.sub(u.fogY).max(-50).div(-H)).mul(select(abs(k).lessThan(.001), float(1), float(1).sub(exp(k.negate())).div(k))), od = dist.mul(dens).mul(U.haze);
       const T = exp(vec3(1.15e-5, 2.0e-5, 4.1e-5).mul(1.35).add(1.9e-5).mul(od).negate()), hz = vec3(dir.x, max(dir.y, .015), dir.z).normalize(), S1 = skyLookup(hz), g = pow(max(dot(dir, U.sunDir), 0), 8).mul(.25).add(.92); c.assign(c.mul(T).add(S1.mul(g).mul(vec3(1).sub(T))));
@@ -77,13 +82,22 @@ export function makePost(renderer, scene, camera) {
     const off = puv.x.lessThan(0).or(puv.y.lessThan(0)).or(puv.x.greaterThan(1)).or(puv.y.greaterThan(1)), al = clamp(u.blend.mul(wm).add(smoothstep(0, 40, mv).mul(.08)).add(.012), 0, 1), k = select(off.or(u.reset.greaterThan(.5)), float(1), al);
     return vec4(max(itm(RGB(mix(cl, cur, k))), 0), 1);
   })());
+  // --- motion blur: half-shutter along the screen velocity
+  const mbRT = rt(), mbSrc = texture(hist[0].texture), mblur = quad(Fn(() => {
+    const p = uv(), q = ivec2(floor(p.mul(u.res))), d = D(q), vv = textureLoad(main.textures[2], q), pc = u.prev.mul(vec4(worldAt(p, max(d, 1e-7)), 1)), v = select(vv.a.greaterThan(.5), vv.xy, p.sub(vec2(pc.x.div(pc.w).mul(.5).add(.5), pc.y.div(pc.w).mul(-.5).add(.5)))).mul(u.shutter).toVar(), l = length(v.mul(u.out)).toVar(); v.mulAssign(min(float(1), float(42).div(max(l, 1)))); const c = mbSrc.sample(p).level(0).rgb.toVar(), w = float(1).toVar(), ns = interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mul(3.7)));
+    If(l.greaterThan(1.2), () => { Loop({ start: int(0), end: int(10), name: 'i', type: 'int' }, ({ i }) => { const t = float(i).add(ns).div(10).sub(.5), s = clamp(p.add(v.mul(t)), .001, .999), sv = textureLoad(main.textures[2], ivec2(floor(s.mul(u.res)))).a, k = select(sv.greaterThan(.5).equal(vv.a.greaterThan(.5)), float(1), float(.05)); c.addAssign(mbSrc.sample(s).level(0).rgb.mul(k)); w.addAssign(k); }); }); return vec4(c.div(w), 1);
+  })());
+  const exRT = [0, 1].map(() => { const t = new THREE.RenderTarget(1, 1, { type: HFT, depthBuffer: false }); t.texture.minFilter = t.texture.magFilter = THREE.NearestFilter; return t; }), exPrev = texture(exRT[0].texture), exSrc = texture(bl[4].texture), expo = quad(Fn(() => {
+    const s = float(0).toVar(), w = float(0).toVar(); Loop({ start: int(0), end: int(12), name: 'y', type: 'int' }, ({ y }) => Loop({ start: int(0), end: int(12), name: 'x', type: 'int' }, ({ x }) => { const p = vec2(float(x), float(y)).add(.5).div(12), k = exp(dot(p.sub(vec2(.5, .58)), p.sub(vec2(.5, .58))).mul(-5)); s.addAssign(clamp(lum(exSrc.sample(p).level(0).rgb).mul(u.expo).max(1e-4).log2(), -9, 3).mul(k)); w.addAssign(k); }));
+    const avg = s.div(w), want = clamp(float(-1.9).sub(avg).mul(.55), -.7, 1.9), pr = exPrev.sample(vec2(.5)).x, k = select(u.reset.greaterThan(.5).or(U.frame.lessThan(2)), float(1), U.dt.mul(select(want.greaterThan(pr), float(1.1), float(2.4))).min(1)); return vec4(mix(pr, want, k), avg, 0, 1);
+  })()), exT = texture(exRT[0].texture);
   // --- bloom pyramid
   const src = texture(hist[0].texture), tx = uniform(new THREE.Vector2()), down = quad(Fn(() => { const p = uv(), s = (x, y) => src.sample(p.add(vec2(x, y).mul(tx))).level(0).rgb, k = c => c.div(lum(c).mul(.04).add(1)); return vec4(k(s(0, 0)).mul(.5).add(k(s(-1, -1)).add(k(s(1, -1))).add(k(s(-1, 1))).add(k(s(1, 1))).mul(.125)), 1); })());
   const lo = texture(bl[0].texture), hi2 = texture(bl[0].texture), upq = quad(Fn(() => { const p = uv(), s = (x, y) => lo.sample(p.add(vec2(x, y).mul(tx))).level(0).rgb; return vec4(hi2.sample(p).level(0).rgb.add(s(0, 0).mul(4).add(s(1, 0).add(s(-1, 0)).add(s(0, 1)).add(s(0, -1)).mul(2)).add(s(1, 1)).add(s(-1, 1)).add(s(1, -1)).add(s(-1, -1)).div(16)).mul(.5), 1); })());
   // --- exposure is measured on the CPU side from sun height; grade + sharpen + encode
   const fi = texture(hist[0].texture), bt = texture(up[0].texture), fin = quad(Fn(() => {
     const p = uv(), t = vec2(1).div(u.out), s = (x, y) => tm(fi.sample(p.add(vec2(x, y).mul(t))).level(0).rgb), c0 = s(0, 0), n = s(0, -1), e = s(1, 0), w = s(-1, 0), so = s(0, 1), mn = min(c0, min(min(n, e), min(w, so))), mx = max(c0, max(max(n, e), max(w, so))), sh = clamp(c0.add(c0.mul(4).sub(n).sub(e).sub(w).sub(so).mul(.22)), mn.mul(.92), mx.mul(1.06));
-    const c = itm(clamp(sh, 0, .998)).mul(.95).add(bt.sample(p).level(0).rgb.mul(.028)).mul(u.expo).toVar(), v = p.sub(.5); c.mulAssign(float(1).sub(dot(v, v).mul(.32)));
+    const c = itm(clamp(sh, 0, .998)).mul(.95).add(bt.sample(p).level(0).rgb.mul(.028)).mul(u.expo).mul(exp(exT.sample(vec2(.5)).x.mul(.6931))).toVar(), v = p.sub(.5); c.mulAssign(float(1).sub(dot(v, v).mul(.32)));
     // ACES fit (Hill), then a touch of saturation
     const a = vec3(dot(c, vec3(.59719, .35458, .04823)), dot(c, vec3(.076, .90834, .01566)), dot(c, vec3(.0284, .13383, .83777))), b = a.mul(a.add(.0245786)).sub(.000090537).div(a.mul(a.mul(.983729).add(.432951)).add(.238081)), r = vec3(dot(b, vec3(1.60475, -.53108, -.07367)), dot(b, vec3(-.10208, 1.10813, -.00605)), dot(b, vec3(-.00327, -.07276, 1.07602))), g = clamp(mix(vec3(lum(r)), r, 1.06), 0, 1);
     const enc = select(g.lessThanEqual(.0031308), g.mul(12.92), pow(g, 1 / 2.4).mul(1.055).sub(.055)), dn = interleavedGradientNoise(screenCoordinate.xy.add(U.frame)).sub(.5).div(255); return vec4(enc.add(dn), 1);
@@ -92,7 +106,7 @@ export function makePost(renderer, scene, camera) {
   const post = { scale: .67, main, u, sceneMRT, maxOut: 2560 * 1600,
     resize(w, h) {
       const pr = Math.min(devicePixelRatio, Math.sqrt(this.maxOut / (w * h))); renderer.setPixelRatio(pr); renderer.setSize(w, h); renderer.getDrawingBufferSize(size); const o = size, r = [Math.round(o.x * this.scale), Math.round(o.y * this.scale)];
-      main.setSize(...r); comp.setSize(...r); aoRT.setSize(...r); cloudRT.setSize(...r.map(v => Math.ceil(v / 2))); hist.forEach(t => t.setSize(o.x, o.y)); bl.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1))); up.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1)));
+      main.setSize(...r); comp.setSize(...r); aoRT.setSize(...r); cloudRT.setSize(...r.map(v => Math.ceil(v / 2))); hist.forEach(t => t.setSize(o.x, o.y)); mbRT.setSize(o.x, o.y); bl.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1))); up.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1)));
       u.res.value.set(...r); u.out.value.copy(o); u.reset.value = 1; first = true; camera.aspect = w / h; camera.updateProjectionMatrix();
     },
     lights(Tr, P, cam) {
@@ -108,11 +122,11 @@ export function makePost(renderer, scene, camera) {
       renderer.setMRT(sceneMRT); renderer.setRenderTarget(main); renderer.setClearColor(0x000000, 0); renderer.render(scene, camera); renderer.setMRT(null);
       camera.projectionMatrix.copy(PJ); camera.projectionMatrixInverse.copy(PJ).invert();
       const go = (q, t) => { renderer.setRenderTarget(t); q.render(renderer); };
-      go(ao, aoRT); go(cloudQ, cloudRT); go(comb, comp); const a = hist[i & 1], b = hist[i + 1 & 1]; hi.value = a.texture; go(taa, b); u.reset.value = 0;
-      src.value = b.texture; tx.value.set(1 / u.out.value.x, 1 / u.out.value.y); go(down, bl[0]);
+      go(ao, aoRT); go(cloudQ, cloudRT); go(comb, comp); const a = hist[i & 1], b = hist[i + 1 & 1]; hi.value = a.texture; go(taa, b); mbSrc.value = b.texture; go(mblur, mbRT); if (post.over?.children[0]?.visible) { renderer.autoClear = false; renderer.setRenderTarget(mbRT); renderer.render(post.over, camera); renderer.autoClear = true; }
+      src.value = mbRT.texture; tx.value.set(1 / u.out.value.x, 1 / u.out.value.y); go(down, bl[0]);
       for (let k = 1; k < 6; k++) { src.value = bl[k - 1].texture; tx.value.set(1 / bl[k - 1].width, 1 / bl[k - 1].height); go(down, bl[k]); }
       for (let k = 4; k >= 0; k--) { lo.value = k === 4 ? bl[5].texture : up[k + 1].texture; hi2.value = bl[k].texture; tx.value.set(1 / lo.value.image.width, 1 / lo.value.image.height); go(upq, up[k]); }
-      fi.value = b.texture; go(fin, null); i++; first = false; U.frame.value = i % 64;
+      const e0 = exRT[i & 1], e1 = exRT[i + 1 & 1]; exPrev.value = e0.texture; exSrc.value = bl[4].texture; go(expo, e1); exT.value = e1.texture; u.reset.value = 0; fi.value = mbRT.texture; go(fin, null); i++; first = false; U.frame.value = i % 64;
     } };
   return post;
 }
