@@ -34,7 +34,7 @@ function mkMats(h, tex) {
     const col = select(textured, tc.mul(select(is(1), inf.rgb, vec3(1))), select(is(1), inf.rgb, base)); m.colorNode = vec4(mix(col, vec3(.16, .135, .10), dirt.mul(select(is(3), float(0), float(1)))), 1);
     m.roughnessNode = select(is(1), float(.42), select(is(7), float(.92), mr.y)).add(dirt.mul(.6)).min(1); m.metalnessNode = select(is(1), float(.35), mr.x); m.clearcoatNode = select(is(1), float(1), float(0)).mul(dirt.mul(2.4).oneMinus()); m.clearcoatRoughnessNode = float(.04).add(dirt.mul(.5));
     const hd = bit(LIT.head), br = bit(LIT.brake), bl = step(.5, fract(U.time.mul(1.45))).mul(select(lpv.x.lessThan(0), bit(LIT.left), bit(LIT.right))), rearRed = lpv.z.greaterThan(0);
-    m.emissiveNode = select(is(4), select(front, vec3(1, .93, .8).mul(hd.mul(U.night.mul(26).add(5)).add(.02)), vec3(0)), select(is(5), vec3(1, .035, .02).mul(br.mul(7).add(hd.mul(1.3))), select(is(6), vec3(1, .32, .02).mul(bl.mul(8)), vec3(0))));
+    m.emissiveNode = select(is(4), select(front, vec3(1, .93, .8).mul(hd.mul(U.night.mul(26).add(5)).add(.02)), vec3(0)), select(is(5), vec3(1, .035, .02).mul(br.mul(3.2).add(hd.mul(mix(float(1.2), float(.35), U.night)))), select(is(6), vec3(1, .32, .02).mul(bl.mul(8)), vec3(0))));
     return m;
   }; return [mk(false), mk(true)];
 }

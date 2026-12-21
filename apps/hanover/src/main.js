@@ -13,6 +13,8 @@ import { groundY } from './physics.js';
 import { AIR, loadAirport } from './airport.js';
 import * as Play from './play.js';
 import * as Tr from './traffic.js';
+import { buildProps, LM } from './props.js';
+import { startAudio, stepAudio } from './audio.js';
 import * as Cars from './cars.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 const $ = s => document.querySelector(s), bar = $('#bar'), msg = $('#msg');
@@ -31,17 +33,18 @@ async function boot() {
   Cars.initCars(scene); H.Cars = Cars;
   sunLight.castShadow = true; sunLight.shadow.mapSize.set(2048, 2048); sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 3000; sunLight.shadow.bias = -.0002; sunLight.shadow.normalBias = .06; scene.add(sunLight, sunLight.target);
   const csm = new CSMShadowNode(sunLight, { cascades: 4, maxFar: 900, mode: 'custom', lightMargin: 400, customSplitsCallback: (n, a, f, o) => o.push(14 / 900, 60 / 900, 240 / 900, 1) }); csm.fade = true; sunLight.shadow.shadowNode = csm.mul(cloudShadow(positionWorld)); H.csm = csm;
+  Tr.initTraffic(); const props = buildProps(scene);
   const post = H.post = makePost(renderer, scene, camera); const fit = () => { post.resize(innerWidth, innerHeight); csm.updateFrustums?.(); }; fit(); addEventListener('resize', fit);
   const [px, pz, py, yaw, pitch] = (Q.get('at') || '0,60,40,0,-8').split(',').map(Number); camera.rotation.order = 'YXZ'; camera.position.set(px, G.height(px, pz) + py, pz); camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0); if (Q.has('tod')) S.tod = +Q.get('tod');
   H.look = (x, z, up, yaw, pitch, tod) => { camera.position.set(x, G.height(x, z) + up, z); camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0); if (tod != null) S.tod = tod; post.u.reset.value = 1; };
-  say('Vehicles', .95); Tr.initTraffic(); await Play.initPlay(renderer); const P = H.P = Play.P; H.Tr = Tr; H.Play = Play; H.air = AIR; H.road = roadAt; H.gy = groundY; H.free = (Q.has('test') || Q.has('at')) && !Q.has('play');
+  say('Vehicles', .95); await Play.initPlay(renderer); const P = H.P = Play.P; H.Tr = Tr; H.Play = Play; H.air = AIR; H.road = roadAt; H.gy = groundY; H.free = (Q.has('test') || Q.has('at')) && !Q.has('play');
   const t0 = performance.now(); let last = t0, n = 0; H.ft = [];
   const frame = H.frame = now => {
-    const dt = Math.min((now - last) / 1000, .1); last = now; U.time.value += dt; U.dt.value = dt; CU.wind.value.set(-U.time.value * 7, -U.time.value * 2.5); if (!H.pause) { S.tod = (S.tod + dt / 180) % 24; if (!H.free) { Play.stepPlay(dt, camera); } Tr.stepTraffic(dt, camera, H.free ? null : P); if (!H.free) { Play.camera(dt, camera); Play.hud(dt, camera); } } post.begin(); updateSky(renderer, scene, now / 1000, n === 0);
+    const dt = Math.min((now - last) / 1000, .1); last = now; U.time.value += dt; U.dt.value = dt; CU.wind.value.set(-U.time.value * 7, -U.time.value * 2.5); if (!H.pause) { S.tod = (S.tod + dt / 180) % 24; if (!H.free) { Play.stepPlay(dt, camera); } Tr.stepTraffic(dt, camera, H.free ? null : P); if (!H.free) { Play.camera(dt, camera); Play.hud(dt, camera); stepAudio(dt, P, Tr, camera); } } post.begin(); updateSky(renderer, scene, now / 1000, n === 0);
     sunLight.position.copy(camera.position).addScaledVector(lightDir, 500); sunLight.target.position.copy(camera.position); sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld();
     const y = U.sunDir.value.y; post.u.expo.value = y > 0 ? lerp(1.5, .52, clamp(Math.pow(y, .45) * 1.05, 0, 1)) : lerp(.62, 5, clamp(-y / .15, 0, 1));
-    terrain.userData.update(camera); city.userData.update(camera); trees.userData.update(camera); post.render(() => Cars.drawCars(camera)); H.ft.push(performance.now() - now); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
+    terrain.userData.update(camera); city.userData.update(camera); trees.userData.update(camera); props.userData.update(camera); post.lights(Tr, P, camera); post.render(() => Cars.drawCars(camera)); H.ft.push(performance.now() - now); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
   };
-  renderer.setAnimationLoop(frame); say('Click to start', 1); const go = () => { P.on = true; $('#load').classList.add('gone'); $('#hud').classList.add('on'); if (!Q.has('test')) renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }; if (Q.has('test')) go(); else { $('#load').addEventListener('click', go, { once: true }); $('#keys').classList.add('on'); } H.ready = true;
+  renderer.setAnimationLoop(frame); say('Click to start', 1); const go = () => { P.on = true; startAudio(); $('#load').classList.add('gone'); $('#hud').classList.add('on'); if (!Q.has('test')) renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }; if (Q.has('test')) go(); else { $('#load').addEventListener('click', go, { once: true }); $('#keys').classList.add('on'); } H.ready = true;
 }
 boot().catch(e => { H.errors.push(String(e.stack || e)); say(e.message, 0); console.error(e); });

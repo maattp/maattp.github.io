@@ -4,7 +4,7 @@ import { height } from './ground.js';
 import { buildAirport } from './airport.js';
 import { scan, scanN } from './terrain.js';
 import { Fn, vec2, vec3, vec4, float, int, attribute, positionWorld, normalWorld, mix, smoothstep, abs, fract, step, max, min, select, length, cameraViewMatrix, normalize, fwidth, mx_noise_float, If, dot, floor, sin } from 'three/tsl';
-export const R = { nodes: [], edges: [], names: [] }; const CH = 512, NC = 44;
+export const R = { nodes: [], edges: [], names: [] }; const CH = 1408, NC = 16;
 export async function loadRoads() {
   const j = JSON.parse(new TextDecoder().decode(await gz('data/roads.json.gz'))); R.names = j.names;
   R.nodes = j.nodes.map(n => ({ x: n[0] / 100, y: n[1] / 100, z: n[2] / 100, k: n[3], e: [] }));

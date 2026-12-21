@@ -1,9 +1,12 @@
 // Frame pipeline: lit scene (jittered, scaled) -> ambient occlusion -> atmosphere -> temporal upscale -> bloom -> tone map.
 import { THREE, U, S } from './core.js';
 import { skyLookup } from './sky.js';
+import { LM } from './props.js';
+import { HALF, SIZE } from './core.js';
 import { march, CU } from './clouds.js';
+import { heightAt } from './terrain.js';
 import { VP } from './cars.js';
-import { Fn, vec2, vec3, vec4, float, int, ivec2, uv, uniform, texture, textureLoad, mrt, output, normalView, screenCoordinate, If, Loop, mix, clamp, max, min, dot, exp, pow, sqrt, abs, normalize, length, smoothstep, cos, sin, fract, floor, select, interleavedGradientNoise, cross, sign, materialRoughness } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, ivec2, uv, uniform, uniformArray, texture, textureLoad, mrt, output, normalView, screenCoordinate, If, Loop, mix, clamp, max, min, dot, exp, pow, sqrt, abs, normalize, length, smoothstep, cos, sin, fract, floor, select, interleavedGradientNoise, cross, sign, materialRoughness } from 'three/tsl';
 const V3 = THREE.Vector3, HFT = THREE.HalfFloatType;
 const rt = (o = {}) => new THREE.RenderTarget(8, 8, { type: HFT, depthBuffer: false, ...o });
 const quad = f => { const m = new THREE.NodeMaterial(); m.fragmentNode = f; m.depthTest = m.depthWrite = false; m.toneMapped = false; return new THREE.QuadMesh(m); };
@@ -16,8 +19,10 @@ export function makePost(renderer, scene, camera) {
   const cloudRT = rt(), aoRT = rt({ type: THREE.UnsignedByteType }), comp = rt(), hist = [rt(), rt()], bl = [0, 1, 2, 3, 4, 5].map(() => rt()), up = [0, 1, 2, 3, 4].map(() => rt());
   const sceneMRT = mrt({ output, normal: vec4(normalView.mul(.5).add(.5), 1), velocity: vec4(0, 0, 0, 0) });
   const u = { res: uniform(new THREE.Vector2()), out: uniform(new THREE.Vector2()), jit: uniform(new THREE.Vector2()), inv: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()), pinv: uniform(new THREE.Matrix4()), view: uniform(new THREE.Matrix4()), proj: uniform(new THREE.Matrix4()), near: uniform(.1), reset: uniform(1), expo: uniform(1), fogY: uniform(280), blend: uniform(.1), dbg: uniform(0) };
+  // night lamps and headlights: light is added in proportion to what the dim ambient already shows of the surface
+  const HL = 28, hlP = uniformArray([...Array(HL)].map(() => new THREE.Vector4(0, -1e5, 0, 0)), 'vec4'), hlD = uniformArray([...Array(HL)].map(() => new THREE.Vector4(0, 0, 1, 0)), 'vec4'), hlN = uniform(0, 'int');
   const col = texture(main.textures[0]), nrm = texture(main.textures[1]), vel = texture(main.textures[2]), dep = texture(main.depthTexture);
-  const D = p => textureLoad(main.depthTexture, p).x;
+  const LAMPY = p => heightAt(p), D = p => textureLoad(main.depthTexture, p).x;
   const worldAt = (p, d) => { const n = vec4(p.x.mul(2).sub(1), p.y.oneMinus().mul(2).sub(1), d, 1), w = u.inv.mul(n); return w.xyz.div(w.w); };
   const viewAt = (p, d) => { const w = u.pinv.mul(vec4(p.x.mul(2).sub(1), p.y.oneMinus().mul(2).sub(1), d, 1)); return w.xyz.div(w.w); };
   // --- horizon AO: 3 slices, 2 x 5 steps, noise resolved by the temporal pass
@@ -47,6 +52,11 @@ export function makePost(renderer, scene, camera) {
       c.assign(mix(c, textureLoad(main.textures[0], px).rgb, textureLoad(main.textures[0], px).a));
     }).Else(() => {
       const a1 = aoT.sample(p).x, q = vec2(1).div(u.res).mul(1.5), a = a1.mul(2).add(aoT.sample(p.add(q)).x).add(aoT.sample(p.sub(q)).x).add(aoT.sample(p.add(vec2(q.x, q.y.negate()))).x).add(aoT.sample(p.add(vec2(q.x.negate(), q.y))).x).div(6); c.mulAssign(mix(vec3(a), vec3(1), c.mul(.06).min(.35)));
+      If(U.night.greaterThan(.04), () => {
+        const n = textureLoad(main.textures[1], px).xyz.mul(2).sub(1), wn = u.view.transpose().mul(vec4(n, 0)).xyz, gy = LAMPY(w.xz), E = vec3(1, .80, .52).mul(texture(LM.tex, w.xz.add(HALF).div(SIZE)).level(0).x.mul(5.2)).mul(smoothstep(9.5, 5.5, w.y.sub(gy))).mul(wn.y.mul(.55).add(.45)).toVar();
+        Loop({ start: int(0), end: hlN, name: 'h', type: 'int' }, ({ h }) => { const p0 = hlP.element(h), dv = hlD.element(h), L = w.sub(p0.xyz), l = length(L), D2 = L.div(max(l, .01)), c0 = dot(D2, dv.xyz), side = abs(dot(D2, vec3(dv.z.negate(), 0, dv.x))), up2 = D2.y.add(.012), beam = smoothstep(.55, .0, side).mul(smoothstep(.02, -.03, up2)).mul(smoothstep(.72, .9, c0)); E.addAssign(vec3(1, .93, .82).mul(beam.mul(p0.w).mul(620).div(l.mul(l).add(16))).mul(max(dot(wn, D2.negate()), 0).mul(.75).add(.25))); });
+        const amb = float(.055); c.addAssign(c.div(amb.add(lum(c).mul(.0))).mul(E).mul(U.night).mul(.55));
+      });
       const dist = length(ray), H = 900, k = ray.y.div(H), dens = exp(U.cam.y.sub(u.fogY).max(-50).div(-H)).mul(select(abs(k).lessThan(.001), float(1), float(1).sub(exp(k.negate())).div(k))), od = dist.mul(dens).mul(U.haze);
       const T = exp(vec3(1.15e-5, 2.0e-5, 4.1e-5).mul(1.35).add(1.9e-5).mul(od).negate()), hz = vec3(dir.x, max(dir.y, .015), dir.z).normalize(), S1 = skyLookup(hz), g = pow(max(dot(dir, U.sunDir), 0), 8).mul(.25).add(.92); c.assign(c.mul(T).add(S1.mul(g).mul(vec3(1).sub(T))));
     }); If(d.lessThan(1e-7).or(U.cam.y.greaterThan(CU.base)), () => { const k = cloudT.sample(p); c.assign(c.mul(k.a).add(k.rgb)); }); return vec4(max(c, 0), 1);
@@ -85,6 +95,9 @@ export function makePost(renderer, scene, camera) {
       main.setSize(...r); comp.setSize(...r); aoRT.setSize(...r); cloudRT.setSize(...r.map(v => Math.ceil(v / 2))); hist.forEach(t => t.setSize(o.x, o.y)); bl.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1))); up.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1)));
       u.res.value.set(...r); u.out.value.copy(o); u.reset.value = 1; first = true; camera.aspect = w / h; camera.updateProjectionMatrix();
     },
+    lights(Tr, P, cam) {
+      let n = 0; if (U.night.value > .04) { const a = []; const add = (b, h, own) => { const d = b.pos.distanceTo(cam.position); if (d < 420 && b.lit & 1) a.push([own ? -1 : d, b, h]); }; if (P?.car) add(P.car.b, P.car.h, 1); for (const d of Tr.cars) if (!d.crash && d.b.model) add(d.b, d.b.model.h); for (const c of Tr.loose) add(c.b, c.h); a.sort((x, y) => x[0] - y[0]);
+        for (const [, b, h] of a) { if (n >= HL) break; const q = hlD.array[n].set(0, -.02, -1, 0), v = new V3(0, 0, -1).applyQuaternion(b.quat), o = new V3(0, .72, h.lo[2] + .1).applyQuaternion(b.quat).add(b.pos); q.set(v.x, v.y, v.z, 0); hlP.array[n].set(o.x, o.y, o.z, 1); n++; } } hlN.value = n; },
     begin() {                                // call before anything reads the camera this frame
       camera.updateMatrixWorld(); camera.updateProjectionMatrix(); PJ.copy(camera.projectionMatrix); const n = 32, k = i % n + 1; u.jit.value.set(halton(k, 2) - .5, halton(k, 3) - .5); if (S.nojit) u.jit.value.set(0, 0);
     },

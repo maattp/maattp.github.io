@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0d0c">
 <title>Hanover</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="icon-192.png">
 <style>
 :root{font:15px/1.4 "Avenir Next","Helvetica Neue",sans-serif;color:#eef0ea;background:#0b0d0c}
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden}
@@ -13,6 +13,7 @@
 #load{position:fixed;inset:0;z-index:9;background:#0b0d0c;display:flex;flex-direction:column;justify-content:flex-end;padding:6vh 5vw;transition:opacity .9s}
 #load.gone{opacity:0;pointer-events:none}
 #load h1{font-size:clamp(52px,11vw,170px);line-height:.86;letter-spacing:-.05em;font-weight:700;margin:0 0 3vh}
+#ver{font-size:16px;letter-spacing:0;font-weight:500;color:#a9b0a6}
 #load .t{height:2px;background:#2a2f2b}#bar{height:2px;width:0;background:#e9c46a;transition:width .3s}
 #msg{margin-top:12px;min-height:1.4em;color:#a9b0a6}
 #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .6s;text-shadow:0 1px 3px #000a}#hud.on{opacity:1}
@@ -28,7 +29,7 @@
 <body>
 <div id="view"></div>
 <div id="hud"><canvas id="map"></canvas><div id="where"><div id="road"></div><div id="clock"></div></div><div id="gauge"><span id="kmh">0</span><span id="unit">km/h</span><div id="sub"></div></div><div id="ask"></div></div>
-<div id="load"><h1>Hanover</h1><div id="keys"><div><b>W A S D</b>walk, drive</div><div><b>E</b>get in or out</div><div><b>Plane: W S</b>throttle</div><div><b>Mouse</b>look</div><div><b>Space</b>handbrake, jump</div><div><b>Arrow keys</b>pitch and roll</div><div><b>Shift</b>run</div><div><b>C</b>change view</div><div><b>A D</b>rudder</div><div><b>L</b>headlights</div><div><b>R</b>set car upright</div><div><b>F</b>flaps</div></div><div class="t"><div id="bar"></div></div><div id="msg"></div></div>
+<div id="load"><h1>Hanover <span id="ver">v1</span></h1><div id="keys"><div><b>W A S D</b>walk, drive</div><div><b>E</b>get in or out</div><div><b>Plane: W S</b>throttle</div><div><b>Mouse</b>look</div><div><b>Space</b>handbrake, jump</div><div><b>Arrow keys</b>pitch and roll</div><div><b>Shift</b>run</div><div><b>C</b>change view</div><div><b>A D</b>rudder</div><div><b>L</b>headlights</div><div><b>R</b>set car upright</div><div><b>F</b>flaps</div></div><div class="t"><div id="bar"></div></div><div id="msg"></div></div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

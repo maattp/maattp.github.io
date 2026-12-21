@@ -1,0 +1,28 @@
+# Hanover
+
+A realistic 1:1 open world of Hanover, Ontario and 11 km around it. Desktop Chrome with WebGPU only; tuned for an M4 Max, developed on an M2 Pro.
+Summer. Drive any vehicle, fly from the real airport, walk. Everything is written from scratch: no code from Auto.
+
+## Frame of reference
+Metres, x east, z south, y elevation. Origin UTM 17N (497713, 4888721) = 44.1517, -81.0286. `HALF` = 11264. Heightfield 5632^2 at 4 m.
+Vehicles: nose at -z, x right, origin on the ground midway between axles.
+
+## Modules (`src/`)
+core (shared uniforms `U`, state `S`, loaders) · ground (CPU height/class) · terrain (CDLOD mesh) · sky, clouds · water · roads (graph `R`, `roadAt`, `surface`) · airport ·
+city (buildings, material kinds `K`) · houses (period styles) · trees (GPU-culled) · props (poles, wires, signs, lamps, lamp-light map) · cars (instanced renderer) · physics · traffic · play (player, camera, HUD) · audio · post (AO, haze, night light, temporal upscale, bloom, grade) · main (boot and loop)
+
+## Laws
+- Rendering is reversed-Z, three MRT targets: colour, normal, velocity. A moving material must write `velocity`; alpha 0 means static and is reprojected from depth.
+- Internal resolution is .67 of output, resolved by the temporal pass. Thin things must fade below one pixel, not alias.
+- `patch` is reserved in WGSL. 16-bit red textures are not available: heights travel as RG8.
+- Light is physical-ish: sun 22, exposure from sun height in main.js. Judge colours in the render, not in the code.
+- Houses are styled by era (vic, war, mid, eig, late, nw) from lidar roof pitch, eave, size and neighbours; the look comes from Street View comparison. Do not copy its imagery.
+- Traffic is kinematic on lanes until something hits it; then it is a rigid body.
+- Night light multiplies the ambient already on a surface (post.js); there are no point lights.
+
+## Checking (from `tools/hanover/`)
+`node shot.mjs out "x,z,up,yaw,pitch,tod"` headless pictures · `node hview.mjs out era n` houses from the street · `node play.mjs out foot drive fly climb night` the game itself · `node park.mjs out model...` vehicles · `node drive.mjs` physics, flight and traffic numbers · `node prof.mjs` frame cost.
+Look at the pictures. Run one Chrome per task; timings are only valid with nothing else on the GPU.
+
+## Data (`tools/hanover/`)
+Order: fetch_*.py, build_buildings.py, build_ground.py (also airport), build_trees.py, pack_city.py, build_noise.py; vehicles with build_cars.py. Raw data is gitignored in `data/`.

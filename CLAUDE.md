@@ -268,6 +268,18 @@ prices, so its free list is the hand-kept `GEMINI_FREE_MODELS` in
 through DOMPurify; user text renders as text nodes. Local testing:
 `?api=http://localhost:8787` (honoured only on localhost) against `wrangler dev`.
 
+## Hanover App
+
+### Version Management
+
+**IMPORTANT:** Increment the version in `/apps/hanover/index.html`
+(`<span id="ver">vN</span>`) once per PR.
+
+Desktop-only (Chrome, WebGPU, no fallback) open world of Hanover, Ontario at
+1:1 scale: drive, fly from CYHS, walk. Three.js r188 + TSL, vendored. Terrain,
+buildings, trees and roads are built from lidar and OSM by `tools/hanover/`.
+Shares nothing with Auto. Read `apps/hanover/CLAUDE.md` first.
+
 ## PWA App
 
 ### Version Management

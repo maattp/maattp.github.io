@@ -11,6 +11,7 @@ export async function loadTrees() {
 }
 // trees whose trunk is within reach of a point, for collisions: calls f(x, z, trunkRadius)
 export function trunks(x, z, reach, f) {
+  if (T.extra) for (let i = Math.floor((x - reach) / 32); i <= Math.floor((x + reach) / 32); i++) for (let j = Math.floor((z - reach) / 32); j <= Math.floor((z + reach) / 32); j++) for (const p of T.extra.get(i * 4096 + j) || []) if (Math.abs(p[0] - x) < reach && Math.abs(p[1] - z) < reach) f(p[0], p[1], p[2]);
   for (let cz = Math.floor((z - reach + HALF) / 256); cz <= Math.floor((z + reach + HALF) / 256); cz++) for (let cx = Math.floor((x - reach + HALF) / 256); cx <= Math.floor((x + reach + HALF) / 256); cx++) { if (cx < 0 || cz < 0 || cx >= T.CN || cz >= T.CN) continue; const q = cz * T.CN + cx, x0 = cx * 256 - HALF, z0 = cz * 256 - HALF; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const dx = x0 + T.X[i] + .5 - x; if (dx > reach || dx < -reach) continue; const dz = z0 + T.Z[i] + .5 - z; if (dz > reach || dz < -reach || T.H[i] < 18) continue; f(dx + x, dz + z, clamp(T.H[i] * .2 * .013, .07, .4)); } }
 }
 const species = i => { const w = T.ty[i] & 2, c = (T.ty[i] & 1) && (w || (T.sd[i] * 7 & 255) < 105), s = T.sd[i], h = T.H[i] * .2; if (c) return s < (w ? 150 : 70) ? 4 : s < 215 ? 5 : 6; if (h < 5) return 3; return s < 120 ? 0 : s < 200 ? 1 : 2; };
