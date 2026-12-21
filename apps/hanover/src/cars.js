@@ -1,6 +1,7 @@
 // Vehicle models and their instanced renderer. One storage record per vehicle; wheels spin and steer in the vertex shader.
 import { THREE, gz, U, S, clamp } from './core.js';
-import { Fn, vec2, vec3, vec4, float, int, uint, attribute, storage, texture, uniform, uniformArray, varying, mix, smoothstep, select, step, max, min, abs, fract, sin, cos, normalize, dot, pow, cross, cameraViewMatrix, positionWorld, mrt, If, mx_noise_float, length } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, uint, attribute, storage, texture, varying, mix, smoothstep, select, step, max, min, abs, fract, sin, cos, normalize, dot, pow, cross, cameraViewMatrix, positionWorld, mrt, If, mx_noise_float, length } from 'three/tsl';
+import { uniform, uniformArray } from './fast.js';
 export const MAXV = 640, REC = 9, data = new Float32Array(MAXV * REC * 4), M = new Map();
 const buf = new THREE.StorageBufferAttribute(data, 4), rec = storage(buf, 'vec4', MAXV * REC).toReadOnly();
 export const VP = { cur: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()) };   // unjittered view-projection, for motion vectors
@@ -15,7 +16,7 @@ export async function loadModel(name) {
     const at = { position: new THREE.BufferAttribute(P, 3), normal: new THREE.BufferAttribute(N, 4, true), vA: new THREE.BufferAttribute(A, 4), vC: new THREE.BufferAttribute(Cc, 4, true), vT: new THREE.BufferAttribute(T, 2, true) }, ix = new THREE.BufferAttribute(idx, 1);
     let tex = null; if (h.tex) { tex = await new THREE.TextureLoader().loadAsync(`cars/${name}.webp`); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; }
     const m = { name, h, lods: [], tex, mats: mkMats(h, tex) }; let zz = 0;
-    for (const [l, seg] of h.lods.entries()) { const ids = new THREE.InstancedBufferAttribute(new Uint32Array(96), 1); ids.gpuType = THREE.IntType; ids.setUsage(THREE.DynamicDrawUsage); const L = { ids, n: 0, mesh: [] }; seg.forEach(([a, c], k) => { if (!c) return; const g = new THREE.InstancedBufferGeometry(); for (const q in at) g.setAttribute(q, at[q]); g.setIndex(ix); g.setAttribute('cid', ids); g.setDrawRange(a, c); g.instanceCount = 0; const o = new THREE.Mesh(g, m.mats[k]); o.frustumCulled = false; o.visible = false; o.castShadow = !k && l < 2; o.receiveShadow = !k; o.renderOrder = k ? 5 : 0; o.matrixAutoUpdate = false; scene.add(o); L.mesh.push(o); }); m.lods.push(L); }
+    for (const [l, seg] of h.lods.entries()) { const ids = new THREE.InstancedBufferAttribute(new Uint32Array(96), 1); ids.gpuType = THREE.IntType; ids.setUsage(THREE.DynamicDrawUsage); const L = { ids, n: 0, mesh: [] }; seg.forEach(([a, c], k) => { if (!c) return; const g = new THREE.InstancedBufferGeometry(); for (const q in at) g.setAttribute(q, at[q]); g.setIndex(ix); g.setAttribute('cid', ids); g.setDrawRange(a, c); g.instanceCount = 0; const o = new THREE.Mesh(g, m.mats[k]); o.frustumCulled = false; o.visible = false; o.castShadow = !k; o.receiveShadow = !k; o.renderOrder = k ? 5 : 0; o.matrixAutoUpdate = false; scene.add(o); L.mesh.push(o); }); m.lods.push(L); }
     return m; })(); M.set(name, pr); const m = await pr; M.set(name, m); return m;
 }
 function mkMats(h, tex) {
@@ -55,7 +56,7 @@ export function drawCars(cam, viewProj) {
     for (let r = 0; r < 3; r++) { data[o + r * 4] = e[r]; data[o + r * 4 + 1] = e[4 + r]; data[o + r * 4 + 2] = e[8 + r]; data[o + r * 4 + 3] = e[12 + r]; } if (b.fresh) { for (let i = 0; i < 12; i++) data[o + 12 + i] = data[o + i]; b.fresh = false; }
     data[o + 24] = b.color.r; data[o + 25] = b.color.g; data[o + 26] = b.color.b; data[o + 27] = b.lit; data[o + 28] = b.spin; data[o + 29] = b.steer; data[o + 30] = ps; data[o + 31] = 0; for (let i = 0; i < 4; i++) data[o + 32 + i] = b.sus[i];
     const d = b.pos.distanceTo(cam.position), H = b.model.h, R = Math.max(H.hi[2], -H.lo[2]) + 1; if (d > 1400) continue; if (d > 60) { sp.center.copy(b.pos); sp.radius = R + 6; if (!fr.intersectsSphere(sp)) continue; }
-    const z = cam.zoomK || 1, l = b.lod ?? (d * z < 26 ? 0 : d * z < 110 ? 1 : 2), L = b.model.lods[l]; if (L.n < 96) L.ids.array[L.n++] = b.id;
+    const z = cam.zoomK || 1, l = b.lod ?? (d * z < (b.lot ? 11 : 26) ? 0 : d * z < (b.lot ? 36 : 110) ? 1 : 2), L = b.model.lods[l]; if (L.n < 96) L.ids.array[L.n++] = b.id;
   }
   buf.needsUpdate = true; for (const m of M.values()) if (m.lods) for (const l of m.lods) { if (l.n) l.ids.needsUpdate = true; for (const o of l.mesh) { o.visible = l.n > 0; o.geometry.instanceCount = l.n; } }
 }

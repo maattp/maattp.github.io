@@ -22,3 +22,13 @@ if __name__ == '__main__':
     for v in range(math.ceil(v0), int(v1) + 1):
         if v % st == 0: y = int((v - v0) * k); cv2.line(im, (0, y), (8, y), (0, 255, 0), 1); cv2.line(im, (W - 8, y), (W, y), (0, 255, 0), 1); v % (st * 2) == 0 and cv2.putText(im, str(v), (10, y + 4), 0, .4, (0, 255, 0), 1)
     cv2.imwrite(out, im)
+def not_trees(lo=(-230, -345), hi=(1665, 115)):
+    """Surveyed 'trees' in town that are lamps, wires, roofs or cars: thin above 40 % of their height, or grey-white in the photo. Writes src/strip_trees.js"""
+    import gzip
+    b = gzip.open('../../apps/hanover/data/trees.bin').read(); c = 88 * 88; cnt = np.frombuffer(b[:c * 4], 'u4'); A_ = np.frombuffer(b[c * 4:], 'u1').reshape(6, cnt.sum()); cell = np.repeat(np.arange(c), cnt)
+    x = (cell % 88) * 256 - 11264 + A_[0].astype(int); z = (cell // 88) * 256 - 11264 + A_[1].astype(int); h = A_[2] * .2; s, v = inv(x + .5, z + .5); out = []
+    d = rasterio.open('data/raw/ndsm.tif'); o = rasterio.open('data/raw/orthotown.tif')
+    for i in np.where((s > lo[0]) & (s < hi[0]) & (v > lo[1]) & (v < hi[1]))[0]:
+        q = d.read(1, window=Window(int(x[i] + 11264) - 3, int(z[i] + 11264) - 3, 7, 7)) / 100; w = o.read(window=Window(int((x[i] + 2560.5) * 4) - 7, int((z[i] + 2560.5) * 4) - 7, 14, 14)).astype('f4'); L = w.mean(0); g = (2 * w[1] - w[0] - w[2]) / (L + 1)
+        if (q > h[i] * .4).mean() < .2 or ((L > 112) & (g < .07)).mean() > .5: out.append(f'{x[i]},{z[i]}')
+    open('../../apps/hanover/src/strip_trees.js', 'w').write("// Written by tools/hanover/estrip.py: surveyed 'trees' along the strip that are really lamps, wires, roofs or cars (x,z of their cell).\nexport const NOT = new Set('" + ' '.join(out) + "'.split(' '));\n"); print(len(out), 'of', int(((s > lo[0]) & (s < hi[0]) & (v > lo[1]) & (v < hi[1])).sum()))

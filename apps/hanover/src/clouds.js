@@ -1,7 +1,8 @@
 // Fair-weather cumulus: one density field shared by the ray-marched view and the shadows it throws on the land.
 import { THREE, U, gz } from './core.js';
 import { skyLookup, overcast } from './sky.js';
-import { Fn, vec2, vec3, vec4, float, texture3D, uniform, mix, smoothstep, clamp, max, min, exp, pow, dot, Loop, If, Break, length, abs, select } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, texture3D, mix, smoothstep, clamp, max, min, exp, pow, dot, Loop, If, Break, length, abs, select } from 'three/tsl';
+import { uniform } from './fast.js';
 export const CU = { base: uniform(1420), thick: uniform(1050), wind: uniform(new THREE.Vector2()) };
 let ct; export async function loadClouds() { const t = ct = new THREE.Data3DTexture(new Uint8Array(await gz('data/cloud.bin')), 128, 128, 128); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; }
 const tx = p => texture3D(ct, p, 0);

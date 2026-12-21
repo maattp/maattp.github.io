@@ -2,6 +2,7 @@
 import { THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap } from './core.js';
 import { H16, KL } from './ground.js';
 import { fineAt } from './field.js';
+import { cropGround } from './crops.js';
 import { landSurface, loadLand } from './land.js';
 import { Fn, vec2, vec3, vec4, float, int, ivec2, attribute, positionGeometry, textureLoad, texture, floor, fract, mix, smoothstep, clamp, max, min, length, varying, normalize, cameraViewMatrix, dot, abs, sin, select, pow, If, step, Discard, property, positionWorld } from 'three/tsl';
 const GRID = 48, LEAF = 32, LV = 7, ROOT = LEAF << LV - 1, RANGE = 2.6;
