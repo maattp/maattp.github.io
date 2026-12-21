@@ -7,6 +7,7 @@ import { gMean, gC, gN, nz, raw, crack, sc, sn, gc, gn, hash1, hash2 } from './g
 import { gravelTint } from './roadmat.js';
 import { Fn, vec2, vec3, vec4, float, int, ivec2, texture, textureLoad, floor, fract, mix, smoothstep, clamp, max, min, abs, dot, sin, cos, select, step, length, pow, If, uniformArray, exp, dFdx, dFdy } from 'three/tsl';
 import { kTex, macroTex } from './terrain.js';
+import { cropGround } from './crops.js';
 let covT, fldT, FLD; const FN = HN / 2;
 export const NORR = { x0: 1500, x1: 2400, z0: -1400, z1: -700 };       // a new subdivision, sodded since the photo
 export async function loadLand() {
@@ -67,6 +68,8 @@ export function landSurface(w, dist, fg, out) {
   one(W[4], () => { const b = gc(5, ...D(.3)), m = gn(5, ...D(.3)); return [vec3(.050, .042, .029).mul(det(b.rgb, GM(5), .5)), m.xy.mul(2).sub(1).mul(.8), m.z, float(.55)]; });
   one(W[5], () => { const b = gc(2, ...D(.45)), m = gn(2, ...D(.45)); return [mix(vec3(.19, .150, .078), tint, .45).mul(det(b.rgb, GM(2), .6)), m.xy.mul(2).sub(1).mul(.8), m.z, float(.95)]; });
   acc.assign(max(acc, 1e-3)); c.divAssign(acc); c.mulAssign(sh.mul(select(kind.equal(2), float(.04), float(.26))).oneMinus()); c.mulAssign(mix(vec3(1), vec3(.50, .45, .36), v.x.min(1))); nx.divAssign(acc); r.assign(r.sub(.94).div(acc).add(.94)); c.assign(mix(c, mix(c, tint, .75), smoothstep(200, 900, dist).mul(wt.w.oneMinus().clamp(0, 1)).mul(bare.oneMinus())));
+  // standing crops seen from afar: the canopy closes over the soil
+  const crop = cropGround(w.add(n2.xy.sub(.5).mul(1.6)), L.macro, dist).toVar(); c.assign(mix(c, crop.rgb, crop.a.mul(smoothstep(12, 130, dist).mul(.55).add(.45)).mul(sh.oneMinus()).mul(L.grassEdge.oneMinus())));
   // paved yards, driveways, parking
   const pv = max(town.x.sub(select(d.lessThan(6), float(.15), float(0))), select(inTile.greaterThan(.5).and(ld.lessThan(3.7)), ld.negate(), float(-8))).toVar(), core = w.x.greaterThan(-330).and(w.x.lessThan(620)).and(kind.equal(0)).and(d.lessThan(4.6)).and(abs(w.y.sub(w.x.mul(-.217).sub(28).min(16))).lessThan(12.5)), flat = float(0).toVar();
   const pe = smoothstep(px.mul(-.6).sub(.05), px.mul(.6).add(.05), pv.add(n2.w.sub(.5).mul(.22).add(jag.mul(.10)))).toVar();
