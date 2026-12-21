@@ -19,6 +19,7 @@ export const coarseAt = Fn(([w]) => {        // bilinear, metres
   return mix(mix(hAt(i), hAt(i.add(ivec2(1, 0))), f.x), mix(hAt(i.add(ivec2(0, 1))), hAt(i.add(ivec2(1, 1))), f.x), f.y).mul(.01).add(200);
 });
 export const groundNormal = Fn(([w, e]) => normalize(vec3(heightAt(w.sub(vec2(e, 0))).sub(heightAt(w.add(vec2(e, 0)))), e.mul(2), heightAt(w.sub(vec2(0, e))).sub(heightAt(w.add(vec2(0, e)))))));
+const coarseNormal = Fn(([w, e]) => normalize(vec3(coarseAt(w.sub(vec2(e, 0))).sub(coarseAt(w.add(vec2(e, 0)))), e.mul(2), coarseAt(w.sub(vec2(0, e))).sub(coarseAt(w.add(vec2(0, e)))))));
 export const klassAt = w => textureLoad(kTex, clamp(ivec2(floor(w.add(HALF).div(CELL))), ivec2(0), ivec2(HN - 1))).x.mul(255).add(.5).toInt();
 const MEAN = i => vec3(...texMean[i]);
 export const scan = (layer, uv) => texture(texC, uv).depth(int(layer)).rgb;
@@ -39,12 +40,12 @@ export async function makeTerrain(scene) {
   })();
   const wxz = varying(world, 'vWorldXZ'); m.positionNode = vec3(world.x, heightAt(world), world.y);
   const dist = length(positionWorld.sub(U.cam));
-  const bump = property('vec3', 'landBump'), shade = Fn(() => {
+  const bump = property('vec4', 'landBump'), shade = Fn(() => {
     const w = wxz.toVar(), ds = dist.toVar(), fg = vec4(0, 99, 4, 0).toVar(); If(ds.lessThan(405), () => { fg.assign(fineAt(w)); }); If(fg.y.lessThan(-.04).and(fg.y.greaterThan(-2.4)).and(ds.lessThan(330)), () => { Discard(); });
     return landSurface(w, ds, fg, bump);
   })().toVar();
   m.colorNode = vec4(shade, 1); m.roughnessNode = bump.z.add(shade.x.mul(0));
-  m.normalNode = Fn(() => { const z = shade.x.mul(0), n = groundNormal(wxz, clamp(dist.mul(.006), .7, 24)).toVar(); return cameraViewMatrix.mul(vec4(normalize(vec3(n.x.add(bump.x.mul(.75)).add(z), n.y, n.z.sub(bump.y.mul(.75)))), 0)).xyz.normalize(); })();
+  m.normalNode = Fn(() => { const z = shade.x.mul(0), e = clamp(dist.mul(.006), .7, 24), n = vec3(0, 1, 0).toVar(); If(bump.w.greaterThan(.5), () => { n.assign(groundNormal(wxz, e)); }).Else(() => { n.assign(coarseNormal(wxz, max(e, 1.5))); }); return cameraViewMatrix.mul(vec4(normalize(vec3(n.x.add(bump.x.mul(.75)).add(z), n.y, n.z.sub(bump.y.mul(.75)))), 0)).xyz.normalize(); })();
   const mesh = new THREE.Mesh(ig, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.name = 'terrain'; scene.add(mesh);
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), box = new THREE.Box3(); let lo = [], hi = [];
   for (let l = 0; l < LV; l++) {             // min/max height pyramid for culling

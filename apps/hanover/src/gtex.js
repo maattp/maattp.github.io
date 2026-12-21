@@ -7,9 +7,9 @@ export async function loadGroundTex() {
   gMean = (await (await fetch('tex/gmeans.json')).json()).mean; const cv = new OffscreenCanvas(S, S), g = cv.getContext('2d', { willReadFrequently: true }), C = new Uint8Array(G * S * S * 4), N = new Uint8Array(G * S * S * 4);
   await Promise.all([...Array(G * 2).keys()].map(async i => { const l = i >> 1, b = await bitmap(`tex/g${l}${i & 1 ? 'n' : 'c'}.webp`); g.drawImage(b, 0, 0); (i & 1 ? N : C).set(g.getImageData(0, 0, S, S).data, l * S * S * 4); b.close(); }));
   const mk = (d, srgb) => fin(new THREE.DataArrayTexture(d, S, S, G), srgb); gC = mk(C, true); gN = mk(N, false);
-  crackT = fin(new THREE.Texture(await bitmap('tex/crack.webp')), false); crackT.flipY = false; noiseT = fin(new THREE.DataTexture(noise(512), 512, 512), false);
+  crackT = fin(new THREE.Texture(await bitmap('tex/crack.webp')), false); crackT.flipY = false; noiseT = fin(new THREE.DataTexture(noise(512), 512, 512), false); noiseT.anisotropy = 1;
 }
-const fin = (t, srgb) => { t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.generateMipmaps = true; t.needsUpdate = true; return t; };
+const fin = (t, srgb) => { t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.generateMipmaps = true; t.needsUpdate = true; return t; };
 // four independent tiling fractal noises: R soft (4 cells across), G medium (16), B ridged, A fine (64). Mean .5, about .2 to .8
 function noise(n) {
   const o = new Uint8Array(n * n * 4), layer = (seed, f0, oct, ridge) => { const a = new Float32Array(n * n); let amp = 1; for (let k = 0; k < oct; k++) { const f = f0 << k, h = new Float32Array(f * f); let s = seed * 7919 + k * 104729 | 1; for (let i = 0; i < f * f; i++) { s = Math.imul(s ^ s >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0; const t = Math.imul(s ^ s >>> 12, 0x297a2d39); h[i] = ((t ^ t >>> 15) >>> 0) / 4294967296; } const st = n / f;
