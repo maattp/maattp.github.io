@@ -1,6 +1,7 @@
 // Continuous-LOD terrain over a 22.5 km heightfield, shaded from land class + aerial colour + scanned detail.
 import { THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap } from './core.js';
 import { H16, KL } from './ground.js';
+import { cropGround } from './crops.js';
 import { Fn, vec2, vec3, vec4, float, int, ivec2, attribute, positionGeometry, textureLoad, texture, floor, fract, mix, smoothstep, clamp, max, min, length, varying, normalize, cameraViewMatrix, dot, abs, sin, select, pow, mx_noise_float, dFdx, dFdy, If, step } from 'three/tsl';
 const GRID = 48, LEAF = 128, LV = 5, ROOT = LEAF << LV - 1, RANGE = 2.6;
 export let hTex, kTex, macroTex, tileArr, tileMap;
@@ -49,6 +50,7 @@ export async function makeTerrain(scene) {
       .ElseIf(is(12), () => { tint.assign(mix(macro, vec3(.05, .06, .025), .5)); })
       .ElseIf(is(9).or(is(11)), () => { lawn.assign(1); tint.assign(mix(macro, mix(vec3(.066, .118, .024), vec3(.105, .128, .040), smoothstep(.0, .55, n1.add(n2.mul(.35)))), .86)); })
       .Else(() => { tint.assign(mix(macro, G.mul(1.1), .35).mul(n1.mul(.2).add(1))); });
+    const crop = cropGround(wxz.add(j.mul(.3)), macro, dist).toVar(); If(crop.a.lessThan(.1).and(k.greaterThan(3)).and(k.lessThan(7)), () => { lay.assign(0); tint.assign(mix(macro, G.mul(1.1), .7).mul(n1.mul(.2).add(1))); }); tint.assign(mix(tint, crop.rgb, crop.a));
     const mean = vec3(.32, .236, .106).toVar(); If(lay.equal(1), () => { mean.assign(MEAN(1)); }).ElseIf(lay.equal(2), () => { mean.assign(MEAN(2)); }).ElseIf(lay.equal(3), () => { mean.assign(MEAN(3)); }).ElseIf(lay.equal(6), () => { mean.assign(MEAN(6)); });
     const det = detail(lay, wxz).div(mean.mul(mean)), lum = dot(det, vec3(.3, .55, .15)), c = tint.mul(mix(vec3(1), mix(vec3(lum), det, mix(float(.35), float(.06), lawn)), near.mul(mix(float(.8), float(.42), lawn)).add(.06))).mul(n2.mul(.12).mul(near).add(1));
     return vec4(max(c, 0), bump.mul(near));
