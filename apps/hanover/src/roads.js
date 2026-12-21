@@ -1,23 +1,32 @@
-// Road graph plus its surfaces: pavement, gravel, kerbs, sidewalks, junction pads, driveways and bridges.
-import { THREE, gz, U, HALF, rng, clamp } from './core.js';
-import { height } from './ground.js';
-import { buildAirport } from './airport.js';
-import { scan, scanN } from './terrain.js';
-import { Fn, vec2, vec3, vec4, float, int, attribute, positionWorld, normalWorld, mix, smoothstep, abs, fract, step, max, min, select, length, cameraViewMatrix, normalize, fwidth, mx_noise_float, If, dot, floor, sin } from 'three/tsl';
-export const R = { nodes: [], edges: [], names: [] }; const CH = 1408, NC = 16;
+// Road graph and everything built on it: pavement, junctions, kerbs, sidewalks, paint, ironwork, driveways and bridges.
+// Pavement outlines come from data/surf.bin (tools/hanover/build_surfaces.py). pave(x, z) is the one height of the driven surface: meshes and physics both use it.
+import { THREE, gz, HALF, rng, clamp } from './core.js';
+import { height, cover, coarse } from './ground.js';
+import { waterY } from './water.js';
+import { AIR, buildAirport } from './airport.js';
+import { SF, RG, loadSurf, setRings, setLots, field } from './field.js';
+import { roadMaterial } from './roadmat.js';
+import { loadGroundTex } from './gtex.js';
+export const R = { nodes: [], edges: [], names: [] }; const CH = 704, NC = 32;
+const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export async function loadRoads() {
-  const j = JSON.parse(new TextDecoder().decode(await gz('data/roads.json.gz'))); R.names = j.names;
-  R.nodes = j.nodes.map(n => ({ x: n[0] / 100, y: n[1] / 100, z: n[2] / 100, k: n[3], e: [] }));
+  const [buf] = await Promise.all([gz('data/roads.json.gz'), loadSurf(), loadGroundTex()]), j = JSON.parse(new TextDecoder().decode(buf)); R.names = j.names;
+  R.nodes = j.nodes.map((n, i) => ({ i, x: n[0] / 100, y: n[1] / 100, z: n[2] / 100, k: n[3], e: [], jt: SF.jt[i * 2] || SF.jt[i * 2 + 1] ? [SF.jt[i * 2] / 30000, SF.jt[i * 2 + 1] / 30000] : null }));
   R.edges = j.edges.map((e, i) => {
     const d = e[12], n = d.length / 3, P = new Float32Array(n * 3), S = new Float32Array(n); let a = 0, b = 0, c = 0;
     for (let k = 0; k < n; k++) { a += d[k * 3]; b += d[k * 3 + 1]; c += d[k * 3 + 2]; P[k * 3] = a / 100; P[k * 3 + 1] = b / 100; P[k * 3 + 2] = c / 100; if (k) S[k] = S[k - 1] + Math.hypot(P[k * 3] - P[k * 3 - 3], P[k * 3 + 2] - P[k * 3 - 1]); }
-    const o = { i, a: e[0], b: e[1], c: e[2], name: e[3], w: e[4] / 100, l: e[5], g: e[6], u: e[7], v: e[8], o: e[9], br: e[10], s: e[11], P, S, n, L: S[n - 1] }; R.nodes[o.a].e.push(o); R.nodes[o.b].e.push(o); return o;
+    const o = { i, a: e[0], b: e[1], c: e[2], name: e[3], w: SF.w[i] / 100, l: e[5], g: e[6], u: e[7], v: e[8], o: e[9], br: e[10], s: e[11], P, S, n, L: S[n - 1], pk: SF.pk[i] / 10, ja: SF.ja[i] / 100, jb: SF.jb[i] / 100, wa: SF.we[i * 2] / 100, wb: SF.we[i * 2 + 1] / 100 };
+    const h = Math.abs(Math.sin((e[3] + 1) * 12.9898 + (e[3] ? 0 : i)) * 43758.5453) % 1; o.tone = SF.tone[i] ? clamp((SF.tone[i] - 92) / 84, 0, 1) : e[2] <= 1 ? .42 + h * .3 : .55 + h * .35;
+    R.nodes[o.a].e.push(o); R.nodes[o.b].e.push(o); return o;
   });
   for (const e of R.edges) for (let k = 0; k < e.n - 1; k++) {      // segment hash, 32 m cells
-    const x0 = e.P[k * 3], z0 = e.P[k * 3 + 2], x1 = e.P[k * 3 + 3], z1 = e.P[k * 3 + 5], r = e.w / 2 + 4;
+    const x0 = e.P[k * 3], z0 = e.P[k * 3 + 2], x1 = e.P[k * 3 + 3], z1 = e.P[k * 3 + 5], r = e.w / 2 + 7;
     for (let gx = Math.floor((Math.min(x0, x1) - r) / 32); gx <= Math.floor((Math.max(x0, x1) + r) / 32); gx++) for (let gz2 = Math.floor((Math.min(z0, z1) - r) / 32); gz2 <= Math.floor((Math.max(z0, z1) + r) / 32); gz2++) { const q = gx * 4096 + gz2; let h = hash.get(q); if (!h) hash.set(q, h = []); h.push(e.i, k); }
   }
 }
+export const shapeGround = () => { setRings((x, z) => pave(x, z)?.y ?? height(x, z)); setLots(); };      // once roads and heights are both in
+// lidar trees that would stand in the road or in the river
+export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CN; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < .45 || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
 const hash = new Map();
 // nearest road at a point: {e, k, t, d (signed offset), y, s}; pred filters edges
 export function roadAt(x, z, pred, reach = 4) {
@@ -27,17 +36,42 @@ export function roadAt(x, z, pred, reach = 4) {
     if (d - e.w / 2 < reach && d - e.w / 2 < bd) { bd = d - e.w / 2; best = { e, k, t, d: d * Math.sign(dx * oz - dz * ox || 1), y: P[k * 3 + 1] + (P[k * 3 + 4] - P[k * 3 + 1]) * t, s: e.S[k] + (e.S[k + 1] - e.S[k]) * t }; }
   } return best;
 }
-// height you drive or stand on: deck of a bridge, road surface, else ground
-export function surface(x, z, y = 1e9) {
-  const g = height(x, z), r = roadAt(x, z, e => e.c < 6, 2.2); if (!r) return g; const ed = Math.abs(r.d) - r.e.w / 2;
-  if (r.e.br) return ed < 1.2 && r.y < y + 2.5 ? r.y + .02 : g; if (ed <= 0) return r.y + .02; const k = clamp(ed / 2.2, 0, 1); return Math.max(g, r.y * (1 - k) + g * k);
+// The driven surface: each road's profile plus its crown, blended across junctions by how close each road is. 2 cm above the graph at a lane's middle.
+const crown = (e, d) => .02 + (e.g ? .032 : .02) * (e.w / 4 - Math.sqrt(d * d + .2)), PV = { y: 0, tone: 0, g: 0 };
+export function pave(x, z, deck = false) {
+  const h = hash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (!h) return null; let W = 0, Y = 0, T = 0, G = 0, nd = 1e9, ny = 0, ne = null;
+  for (let i = 0; i < h.length;) { const e = R.edges[h[i]]; let bd = 1e9, by = 0; for (; i < h.length && h[i] === e.i; i += 2) { if (e.c > 3 || !e.br !== !deck) continue; const k = h[i + 1] * 3, P = e.P, ax = P[k], az = P[k + 2], dx = P[k + 3] - ax, dz = P[k + 5] - az, L = dx * dx + dz * dz || 1; let t = ((x - ax) * dx + (z - az) * dz) / L; t = t < 0 ? 0 : t > 1 ? 1 : t; const ox = x - ax - dx * t, oz = z - az - dz * t, d = ox * ox + oz * oz; if (d < bd) { bd = d; by = P[k + 1] + (P[k + 4] - P[k + 1]) * t; } }
+    if (bd > 1e8) continue; const d = Math.sqrt(bd), y = by + crown(e, d), o = d - e.w / 2; if (o < nd) { nd = o; ny = y; ne = e; } if (o < 6) { const a = o > 0 ? 1 - o / 6 : 1, w = a * a; W += w; Y += w * y; T += w * e.tone; G += w * e.g; } }
+  if (!ne) return null; if (W > 1e-4) { PV.y = Y / W; PV.tone = T / W; PV.g = G / W; } else { PV.y = ny; PV.tone = ne.tone; PV.g = ne.g; } PV.d = nd; return PV;
 }
-class Buf { constructor() { this.p = []; this.n = []; this.a = []; this.b = []; this.i = []; } v(x, y, z, nx, ny, nz, u, v, k, w, q0, q1, q2, q3) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.a.push(u, v, k, w); this.b.push(q0, q1, q2, q3); return this.p.length / 3 - 1; } }
-const chunks = new Map(), chunk = (x, z) => { const k = clamp((x + HALF) / CH | 0, 0, NC - 1) + NC * clamp((z + HALF) / CH | 0, 0, NC - 1); let c = chunks.get(k); if (!c) chunks.set(k, c = new Buf()); return c; };
-// surface kinds: 0 asphalt road 1 gravel road 2 concrete walk 3 kerb 4 driveway asphalt 5 driveway concrete 6 junction 7 path 8 bridge concrete 9 steel rail
-export function strip(pts, kind, w, B, ex) {  // pts: [{x,y,z,nx,nz,s,l,r}] lateral offsets l<r
-  for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], c = B || chunk((a.x + b.x) / 2, (a.z + b.z) / 2), q = [];
-    for (const p of [a, b]) for (const o of [p.l, p.r]) q.push(c.v(p.x + p.nx * o, p.y + (p.dy || 0), p.z + p.nz * o, 0, 1, 0, o, p.s, kind, w, ...(p.q || ex || [0, 0, 0, 0]))); c.i.push(q[0], q[1], q[2], q[1], q[3], q[2]); }
+// height you drive or stand on: deck of a bridge, pavement with its kerb, else ground
+export function surface(x, z, y = 1e9) {
+  const b = roadAt(x, z, e => e.br && e.c < 7, 1.2); if (b && b.y < y + 2.5) return b.y + crown(b.e, b.d) + (Math.abs(b.d) > b.e.w / 2 ? .16 : 0);
+  const f = field(x, z); if (!f || f.d > .3) return f ? f.h : height(x, z); const h = f.h, d = f.d, p = pave(x, z); if (!p) return h; const k = ss(-.02, .22, d); return p.y * (1 - k) + h * k;
+}
+// ---- meshes. Per vertex: rA = across, along, distance to the junction, half width; rB = kind, paint, lanes and flags, tone (bytes)
+const grow = (a, n) => { if (a.length > n) return a; const b = new a.constructor(Math.max(1024, n * 1.7 | 0)); b.set(a); return b; };
+class Buf {
+  constructor() { this.n = 0; this.m = 0; this.p = new Float32Array(0); this.nr = new Int8Array(0); this.a = new Float32Array(0); this.b = new Uint8Array(0); this.i = new Uint32Array(0); }
+  v(x, y, z, nx, ny, nz, u, s, kind, paint = 0, tone = .6, jd = 99, lf = 0, hw = 0) { const n = this.n++, q = n * 4; this.p = grow(this.p, n * 3 + 3); this.nr = grow(this.nr, q + 4); this.a = grow(this.a, q + 4); this.b = grow(this.b, q + 4); this.p[n * 3] = x; this.p[n * 3 + 1] = y; this.p[n * 3 + 2] = z; const l = 127 / (Math.hypot(nx, ny, nz) || 1); this.nr[q] = nx * l; this.nr[q + 1] = ny * l; this.nr[q + 2] = nz * l; this.a[q] = u; this.a[q + 1] = s; this.a[q + 2] = jd; this.a[q + 3] = hw; this.b[q] = kind; this.b[q + 1] = paint; this.b[q + 2] = lf; this.b[q + 3] = clamp(tone, 0, 1) * 255; return n; }
+  t(...k) { this.i = grow(this.i, this.m + k.length); for (const q of k) this.i[this.m++] = q; }
+}
+const sets = [new Map(), new Map(), new Map(), new Map()], at = (l, x, z) => { const k = clamp((x + HALF) / CH | 0, 0, NC - 1) + NC * clamp((z + HALF) / CH | 0, 0, NC - 1), m = sets[l]; let c = m.get(k); if (!c) m.set(k, c = new Buf()); return c; };
+export const chunk = (x, z) => at(0, x, z);
+// ribbon from left and right offsets: pts [{x,y,z,nx,nz,s,l,r,dy}]
+export function strip(pts, kind, o = {}) {
+  for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], c = at(o.layer || 0, (a.x + b.x) / 2, (a.z + b.z) / 2), q = [];
+    for (const p of [a, b]) for (const w of [p.l, p.r]) q.push(c.v(p.x + p.nx * w, p.y + (p.dy || 0), p.z + p.nz * w, 0, 1, 0, w, p.s, kind, o.paint || 0, o.tone ?? .6, 99, 0, (p.r - p.l) / 2)); c.t(q[0], q[1], q[2], q[1], q[3], q[2]); }
+}
+const spot = (e, s) => { let k = 0; const S = e.S; let lo = 0, hi = e.n - 2; while (lo < hi) { const m = lo + hi + 1 >> 1; if (S[m] <= s) lo = m; else hi = m - 1; } k = lo; const L = S[k + 1] - S[k] || 1, t = (s - S[k]) / L, P = e.P, dx = (P[k * 3 + 3] - P[k * 3]) / L, dz = (P[k * 3 + 5] - P[k * 3 + 2]) / L; return { x: P[k * 3] + dx * L * t, y: P[k * 3 + 1] + (P[k * 3 + 4] - P[k * 3 + 1]) * t, z: P[k * 3 + 2] + dz * L * t, s, nx: -dz, nz: dx, g: (P[k * 3 + 4] - P[k * 3 + 1]) / L, k }; };
+const halfW = (e, s) => { let o = e.w; for (const [v, d] of [[e.wa, s], [e.wb, e.L - s]]) if (Math.abs(v - e.w) > .05) o += (v - e.w) * (1 - ss(0, Math.min(e.L * .45, 12 * Math.abs(v - e.w)), d)); return o / 2; };
+// cross-sections between two distances, with normals shared at bends and at joints with the next edge
+function sections(e, s0, s1, step = 5) {
+  const S = [s0]; for (let k = 0; k < e.n; k++) if (e.S[k] > s0 + .05 && e.S[k] < s1 - .05) S.push(e.S[k]); S.push(s1); const o = [];
+  for (let i = 0; i < S.length - 1; i++) { const n = Math.max(1, Math.ceil((S[i + 1] - S[i]) / step)); for (let k = 0; k < n; k++) o.push(spot(e, S[i] + (S[i + 1] - S[i]) * k / n)); } o.push(spot(e, s1));
+  for (const p of o) { p.w = halfW(e, p.s); const k = p.k, near = Math.abs(p.s - e.S[k]) < 1e-3 ? k : Math.abs(p.s - e.S[k + 1]) < 1e-3 ? k + 1 : -1; if (near > 0 && near < e.n - 1) { const P = e.P, dx = P[near * 3 + 3] - P[near * 3 - 3], dz = P[near * 3 + 5] - P[near * 3 - 1], l = Math.hypot(dx, dz) || 1; p.nx = -dz / l; p.nz = dx / l; }
+    const jt = p.s < 1e-3 ? R.nodes[e.a].jt : p.s > e.L - 1e-3 ? R.nodes[e.b].jt : null; if (jt) { const f = -jt[1] * p.nx + jt[0] * p.nz < 0 ? -1 : 1; p.nx = -jt[1] * f; p.nz = jt[0] * f; } }
+  return o;
 }
 function frame(e, step) {                    // points along an edge with right-hand normals, every <= step metres
   const o = [], P = e.P; for (let k = 0; k < e.n - 1; k++) { const L = e.S[k + 1] - e.S[k], n = Math.max(1, Math.ceil(L / step)); for (let i = 0; i < n; i++) { const t = i / n; o.push({ x: P[k * 3] + (P[k * 3 + 3] - P[k * 3]) * t, y: P[k * 3 + 1] + (P[k * 3 + 4] - P[k * 3 + 1]) * t, z: P[k * 3 + 2] + (P[k * 3 + 5] - P[k * 3 + 2]) * t, s: e.S[k] + L * t }); } }
@@ -45,75 +79,80 @@ function frame(e, step) {                    // points along an edge with right-
   for (let i = 0; i < o.length; i++) { const a = o[Math.max(0, i - 1)], b = o[Math.min(o.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; o[i].nx = -dz / l; o[i].nz = dx / l; } return o;
 }
 export { frame };
-export function buildRoads(scene, buildings) {
-  const deg = R.nodes.map(n => n.e.filter(e => e.c < 5).length);
-  const wide = R.nodes.map(n => Math.max(0, ...n.e.filter(e => e.c < 5).map(e => e.w)));
-  for (const e of R.edges) {
-    const f = frame(e, 6), h = e.w / 2, kind = e.c === 6 ? 7 : e.g ? 1 : e.c === 4 || e.c === 5 ? 4 : 0, lift = [.035, .034, .033, .03, .02, .015, .012][e.c] + (e.i % 7) * .0006, ja = deg[e.a] > 2 ? wide[e.a] / 2 + 5 : -9, jb = deg[e.b] > 2 ? wide[e.b] / 2 + 5 : -9;
-    // q: distance to the nearer junction, lanes, flags (1 urban, 2 oneway, 4 centre line), half width
-    for (const p of f) { p.l = -h; p.r = h; p.dy = lift; const d = Math.min(p.s - ja, e.L - p.s - jb); p.q = [d, e.l, (e.u ? 1 : 0) | (e.o ? 2 : 0) | (e.c <= 2 || (!e.g && !e.u && e.c === 3) ? 4 : 0), h]; if (e.c === 6) p.y = height(p.x, p.z) + .04; }
-    strip(f, kind, e.w);
-    if (e.br && e.c < 6) { bridge(e, f); continue; } if (e.c > 3) continue;
-    if (!e.u && !e.g) for (const s of [-1, 1]) strip(f.map(p => ({ ...p, l: s < 0 ? -h - 1.9 : h - .05, r: s < 0 ? -h + .05 : h + 1.9, dy: lift - .012, q: [0, 0, 0, h] })), 1, e.w);
-    if (!e.u) continue;                      // town: kerb both sides, walk both sides on through streets and one side on residential
-    for (const s of [-1, 1]) {
-      const run = (off, w2, dy, kind) => { let cur = []; const flush = () => { if (cur.length > 1) kind === 3 ? kerb(cur, s) : strip(cur, kind, w2); cur = []; };
-        for (const p of f) { const o = s * (h + off), cx = p.x + p.nx * o, cz = p.z + p.nz * o, hit = roadAt(cx, cz, q => q !== e && q.c < 5 && !q.br, kind === 3 ? .1 : .4); if (hit && !(hit.e.c === 4 && kind === 2)) { flush(); continue; } cur.push({ ...p, y: kind === 3 ? p.y : Math.max(p.y - .02, height(cx, cz)), l: o - w2 / 2, r: o + w2 / 2, dy, q: [0, 0, 0, h] }); } flush(); };
-      run(.09, .18, 0, 3); if (e.c < 3 || s > 0 || (e.i & 3) === 0) run(e.c < 3 ? 1.9 : 2.7, 1.5, .10, 2);
-    }
-  }
-  const kerbN = 0;
-  function kerb(f, s) { for (let i = 0; i < f.length - 1; i++) { const a = f[i], b = f[i + 1], c = chunk((a.x + b.x) / 2, (a.z + b.z) / 2), q = [], at = (p, o, y, nx, ny) => q.push(c.v(p.x + p.nx * o, p.y + y, p.z + p.nz * o, p.nx * nx * s, ny, p.nz * nx * s, o, p.s, 3, 0, 0, 0, 0, 0));
-    const i0 = s > 0 ? 'l' : 'r', i1 = s > 0 ? 'r' : 'l'; for (const p of [a, b]) { at(p, p[i0], 0, -1, .2); at(p, p[i0] + s * .02, .13, -1, .6); at(p, p[i0] + s * .02, .13, 0, 1); at(p, p[i1], .14, 0, 1); at(p, p[i1], .14, 1, .3); at(p, p[i1] + s * .02, -.1, 1, .1); }
-    for (const k of [0, 2, 4]) { const t = [q[k], q[k + 1], q[k + 6], q[k + 1], q[k + 7], q[k + 6]]; if (s < 0) t.reverse(); c.i.push(...t); } } }
-  function bridge(e, f) {
-    const h = e.w / 2 + .9; strip(f.map(p => ({ ...p, l: -h, r: -e.w / 2 + .02, dy: .16 })), 8, 0); strip(f.map(p => ({ ...p, l: e.w / 2 - .02, r: h, dy: .16 })), 8, 0);
-    const side = (o, y0, y1, k, n) => { for (let i = 0; i < f.length - 1; i++) { const a = f[i], b = f[i + 1], c = chunk((a.x + b.x) / 2, (a.z + b.z) / 2), q = []; for (const p of [a, b]) for (const y of [y0, y1]) q.push(c.v(p.x + p.nx * o, p.y + y, p.z + p.nz * o, p.nx * n, 0, p.nz * n, p.s, y, k, 0, 0, 0, 0, 0)); c.i.push(q[0], q[1], q[2], q[1], q[3], q[2], q[2], q[1], q[0], q[2], q[3], q[1]); } };
-    for (const s of [-1, 1]) { side(s * h, -1.1, .16, 8, s); for (const y of [.55, .85, 1.15]) side(s * (h - .12), y - .05, y + .05, 9, -s); side(s * (h - .05), -.9, -.1, 8, s);
-      for (let d = 0; d <= e.L; d += 2.4) { let i = 0; while (i < f.length - 2 && f[i + 1].s < d) i++; const a = f[i], b = f[i + 1], t = (d - a.s) / Math.max(.01, b.s - a.s), x = a.x + (b.x - a.x) * t + a.nx * s * (h - .12), z = a.z + (b.z - a.z) * t + a.nz * s * (h - .12), y = a.y + (b.y - a.y) * t; box(chunk(x, z), x, y + .65, z, .07, .6, .07, 9); } }
-    const n = Math.floor(e.L / 18); for (let i = 1; i <= n; i++) { const d = e.L * i / (n + 1); let k = 0; while (k < f.length - 2 && f[k + 1].s < d) k++; const p = f[k], g = height(p.x, p.z); for (let o = -h + 1; o <= h - 1; o += 2.6) box(chunk(p.x, p.z), p.x + p.nx * o, (p.y - 1 + g) / 2 - .5, p.z + p.nz * o, .45, (p.y - 1 - g) / 2 + 1, .45, 8); }
-    side(0, -1.05, -1.04, 8, 1); strip(f.map(p => ({ ...p, l: h, r: -h, dy: -1.1 })), 8, 0);
-  }
-  function box(c, x, y, z, a, b, d, k) { for (const [nx, ny, nz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) { const ux = nz || ny, uz = -nx, vy = ny ? 0 : 1, vz = ny ? 1 : 0, q = []; for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) q.push(c.v(x + (nx + ux * s) * a, y + (ny + vy * t) * b, z + (nz + uz * s + vz * t) * d, nx, ny, nz, s, t, k, 0, 0, 0, 0, 0)); c.i.push(q[0], q[1], q[2], q[0], q[2], q[3]); if (ny) c.i.push(q[2], q[1], q[0], q[3], q[2], q[0]); } }
-  // junction pads: fill between incident roads so corners are rounded, not notched
-  R.nodes.forEach((n, i) => {
-    if (deg[i] < 3) return; const E = n.e.filter(e => e.c < 4 && !e.br); if (E.length < 3) return; const arms = E.map(e => { const s = e.a === i ? 0 : e.n - 1, t = e.a === i ? 1 : e.n - 2, dx = e.P[t * 3] - e.P[s * 3], dz = e.P[t * 3 + 2] - e.P[s * 3 + 2], l = Math.hypot(dx, dz) || 1; return { a: Math.atan2(dz, dx), dx: dx / l, dz: dz / l, w: e.w / 2, e }; }).sort((p, q) => p.a - q.a);
-    const pts = []; arms.forEach((p, k) => { const q = arms[(k + 1) % arms.length], g = ((q.a - p.a) + Math.PI * 2) % (Math.PI * 2); const A = [p.dx * 0 - p.dz * p.w, p.dx * p.w], B = [q.dz * q.w, -q.dx * q.w]; if (g < 2.6 && g > .35) { const r = 6.5, u = p.w / Math.tan(g / 2), v = [n.x + A[0] + p.dx * (q.w / Math.sin(g) + p.w / Math.tan(g) + r), n.z + A[1] + p.dz * (q.w / Math.sin(g) + p.w / Math.tan(g) + r)], w = [n.x + B[0] + q.dx * (p.w / Math.sin(g) + q.w / Math.tan(g) + r), n.z + B[1] + q.dz * (p.w / Math.sin(g) + q.w / Math.tan(g) + r)], c = [n.x + A[0] + p.dx * (q.w / Math.sin(g) + p.w / Math.tan(g)), n.z + A[1] + p.dz * (q.w / Math.sin(g) + p.w / Math.tan(g))]; for (let t = 0; t <= 6; t++) { const s = t / 6; pts.push([(1 - s) ** 2 * v[0] + 2 * s * (1 - s) * c[0] + s * s * w[0], (1 - s) ** 2 * v[1] + 2 * s * (1 - s) * c[1] + s * s * w[1]]); } } else pts.push([n.x + A[0] + p.dx * 2, n.z + A[1] + p.dz * 2], [n.x + B[0] + q.dx * 2, n.z + B[1] + q.dz * 2]); });
-    const c = chunk(n.x, n.z), g = E.filter(e => e.g).length * 2 > E.length ? 1 : 6, y = (x, z) => { const r = roadAt(x, z, e => E.includes(e), 8); return (r ? r.y : n.y) + .031; }, o = c.v(n.x, n.y + .036, n.z, 0, 1, 0, 0, 0, g, 0, -9, 0, 0, 99), v = pts.map(p => c.v(p[0], y(p[0], p[1]), p[1], 0, 1, 0, p[0] - n.x, p[1] - n.z, g, 0, -9, 0, 0, 99)); for (let k = 0; k < v.length; k++) c.i.push(o, v[(k + 1) % v.length], v[k]);
-  });
-  buildings?.driveways?.forEach(d => { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 1.5) return; const n = Math.max(2, Math.ceil(L / 2)), dx = (d.x1 - d.x0) / L, dz = (d.z1 - d.z0) / L, f = []; for (let i = 0; i <= n; i++) { const t = i / n, x = d.x0 + (d.x1 - d.x0) * t, z = d.z0 + (d.z1 - d.z0) * t, e = t > .9 ? .5 : 0; f.push({ x, z, y: Math.max(height(x, z), height(x - dz * d.w / 2, z + dx * d.w / 2), height(x + dz * d.w / 2, z - dx * d.w / 2)) * (1 - t ** 4) + d.y1 * t ** 4 + .035, nx: -dz, nz: dx, s: t * L, l: -d.w / 2 - e, r: d.w / 2 + e, q: [0, 0, 0, d.w / 2] }); } strip(f, d.k, d.w); });
-  buildAirport(strip, chunk);
-  const m = roadMaterial(), g = new THREE.Group(); g.name = 'roads'; for (const c of chunks.values()) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(c.p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(c.n, 3)); q.setAttribute('rA', new THREE.Float32BufferAttribute(c.a, 4)); q.setAttribute('rB', new THREE.Float32BufferAttribute(c.b, 4)); q.setIndex(c.i); q.computeBoundingSphere(); const o = new THREE.Mesh(q, m); o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); } chunks.clear(); scene.add(g); return g;
+// Who stops where: signals and stop signs from the map, else the lesser road. Stop lines (sa, sb: metres from the node) are shared with traffic.
+export const away = (n, e) => { const s = R.nodes[e.a] === n ? 0 : e.n - 1, t = s ? e.n - 2 : 1, dx = e.P[t * 3] - e.P[s * 3], dz = e.P[t * 3 + 2] - e.P[s * 3 + 2], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
+export function controls() {
+  const drivable = e => e.c < 4; for (const n of R.nodes) { n.E = n.e.filter(drivable); n.sig = 0; } for (const e of R.edges) e.stopA = e.stopB = false;
+  const near = (x, z, r) => { let b = null, bd = r; for (const n of R.nodes) if (n.E.length > 2) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; b = n; } } return b; };
+  for (const [x, z, k] of AIR.ctl) { if (k === 1) { const n = near(x, z, 32); if (n) n.sig = 1; } else if (k < 4) { const h = roadAt(x, z, drivable, 6); if (!h) continue; const e = h.e, end = h.s < e.L / 2; if (R.nodes[end ? e.a : e.b].E.length > 2) { if (end) e.stopA = true; else e.stopB = true; } } }
+  for (const n of R.nodes) if (n.E.length > 2 && !n.sig) { const cls = e => e.c + (e.u ? 0 : -.1), best = Math.min(...n.E.map(cls)), st = e => R.nodes[e.a] === n ? e.stopA : e.stopB; if (n.E.some(st)) continue; const minor = n.E.filter(e => cls(e) > best); let list = minor;
+    if (!minor.length) { let pr = null, pb = -2; for (const a of n.E) for (const b of n.E) if (a.i < b.i) { const A = away(n, a), B = away(n, b), s = -(A[0] * B[0] + A[1] * B[1]) + (a.name === b.name ? .5 : 0); if (s > pb) { pb = s; pr = [a, b]; } } list = n.E.filter(e => !pr?.includes(e)); } for (const e of list) if (R.nodes[e.a] === n) e.stopA = true; else e.stopB = true; }
+  for (const n of R.nodes) if (n.E.length > 2) for (const e of n.E) { const A = away(n, e); let w = 0; for (const q of n.E) if (q !== e) { const B = away(n, q), c = Math.abs(A[0] * B[1] - A[1] * B[0]); if (c > .35) w = Math.max(w, q.w / 2 / c); } n.w = Math.max(n.w || 0, w); const s = Math.min((w || e.w / 2) + (n.sig ? 6.1 : e.u ? 2.6 : 2), e.L * .42); if (R.nodes[e.a] === n) e.sa = s; else e.sb = s; }
 }
-function roadMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), A = attribute('rA', 'vec4'), B = attribute('rB', 'vec4'), w = positionWorld.xz, k = A.z.add(.5).toInt(), is = v => k.equal(v), d = length(positionWorld.sub(U.cam));
-  // hold the surface just clear of the coarser distant terrain
-  m.positionNode = Fn(() => { const p = attribute('position', 'vec3'); return p.add(vec3(0, length(p.sub(U.cam)).mul(.0016).min(6), 0)); })();
-  const s = Fn(() => {
-    const n = mx_noise_float(vec3(w.mul(.11), 0)), n2 = mx_noise_float(vec3(w.mul(.6), 5)), c = vec3(.1).toVar(), r = float(.85).toVar(), hw = B.w, u = A.x, nr = smoothstep(120, 20, d);
-    const asp = scan(4, w.mul(.45)).div(.225), old = scan(14, w.mul(.3)).div(.107), gr = scan(3, w.mul(.55)).div(vec3(.38, .256, .147)), con = scan(5, w.mul(.4)).div(vec3(.147, .127, .099));
-    If(is(0).or(is(6)), () => {
-      const track = abs(abs(fract(u.div(max(hw.mul(2).div(max(B.y, 1)), 1)).sub(.5)).sub(.5)).sub(.27)), urb = fract(B.z.mul(.5)).greaterThan(.25), base = select(urb, mix(float(.215), float(.165), smoothstep(-.2, .5, n)), float(.15));
-      c.assign(vec3(1, .985, .95).mul(base).mul(mix(vec3(1), asp.mul(.6).add(old.mul(.4)), nr.mul(.8))).mul(n.mul(.16).add(1)).mul(select(is(0), mix(float(1.1), float(.9), smoothstep(.02, .16, track)), float(1)))); r.assign(.82);
-      If(is(0), () => {
-        const aa = max(fwidth(u), .012), ln = (x, h) => smoothstep(h.add(aa), h.sub(aa.mul(.3)), abs(u.sub(x))), on = smoothstep(0, .4, B.x), wear = smoothstep(-.75, .15, n2.add(n.mul(.5)).add(.1)).mul(.35).add(.6), fl = B.z.add(.5).toInt(), ctr = fl.bitAnd(int(4)).greaterThan(int(0)), one = fl.bitAnd(int(2)).greaterThan(int(0)), hh = float(.055), wf = min(float(1), float(.11).div(aa));
-        const dash = step(fract(A.y.div(9)), .34), pass = step(.1, mx_noise_float(vec3(floor(A.y.div(180)), B.w, 3))), yel = select(ctr.and(one.not()), max(ln(float(-.11), hh), ln(float(.11), hh).mul(max(dash, pass))), float(0)), edge = select(ctr.and(urb.not()), ln(hw.sub(.22), hh).add(ln(hw.sub(.22).negate(), hh)), float(0)), ld = select(B.y.greaterThan(3.5), ln(hw.mul(.5), hh).add(ln(hw.mul(-.5), hh)).mul(step(fract(A.y.div(9)), .34)), float(0));
-        c.assign(mix(c, vec3(.62, .40, .05), yel.mul(on).mul(wear).mul(wf))); c.assign(mix(c, vec3(.62, .62, .59), edge.add(ld).min(1).mul(on).mul(wear).mul(wf)));
-        const stop = select(ctr.and(urb).and(one.not()), smoothstep(.0, .05, B.x.add(1.6)).mul(smoothstep(.45, .4, B.x.add(1.6))).mul(step(.15, u.mul(1))), float(0)); c.assign(mix(c, vec3(.6), stop.mul(wear).mul(.9)));
-      });
-    }).ElseIf(is(1), () => { const t = smoothstep(.55, .1, abs(abs(abs(u).sub(hw.mul(.5))).sub(.75))); c.assign(vec3(.235, .20, .15).mul(mix(vec3(1), gr, nr.mul(.75))).mul(n.mul(.2).add(1)).mul(t.mul(.13).add(.95))); r.assign(.97); })
-      .ElseIf(is(2).or(is(5)), () => { const j = smoothstep(.03, .008, abs(fract(A.y.div(select(is(2), float(1.5), float(3)))).sub(.5)).mul(1.5)); c.assign(vec3(.34, .325, .29).mul(mix(vec3(1), con, nr.mul(.5))).mul(n.mul(.14).add(1)).mul(j.mul(nr).mul(-.45).add(1))); r.assign(.9); })
-      .ElseIf(is(3), () => { c.assign(vec3(.33, .32, .29).mul(n2.mul(.15).add(1))); })
-      .ElseIf(is(4), () => { c.assign(vec3(.088, .087, .084).mul(mix(vec3(1), old, nr.mul(.7))).mul(n.mul(.3).add(1.05))); })
-      .ElseIf(is(7), () => { c.assign(vec3(.24, .20, .145).mul(mix(vec3(1), gr, nr.mul(.6)))); r.assign(.97); })
-      .ElseIf(is(8), () => { c.assign(vec3(.30, .285, .25).mul(con.mul(.5).add(.5)).mul(n.mul(.2).add(1))); })
-      .ElseIf(is(10), () => { const cr = smoothstep(.035, .01, abs(fract(A.y.div(24)).sub(.5)).mul(2)); c.assign(vec3(.125, .123, .118).mul(mix(vec3(1), asp.mul(.7).add(old.mul(.3)), nr.mul(.8))).mul(n.mul(.25).add(1)).mul(cr.mul(nr).mul(-.4).add(1))); })
-      .ElseIf(is(11), () => { c.assign(vec3(.62).mul(smoothstep(-.6, .2, n2.add(.25)).mul(.3).add(.7))); })
-      .ElseIf(is(12), () => { c.assign(vec3(.60, .40, .05)); })
-      .Else(() => { c.assign(vec3(.35)); r.assign(.45); });
-    r.assign(mix(r, float(.12), U.wet.mul(.8))); c.mulAssign(float(1).sub(U.wet.mul(.45))); return vec4(max(c, 0), r);
-  })().toVar();
-  m.colorNode = vec4(s.rgb, 1); m.roughnessNode = s.a; m.metalnessNode = select(is(9), float(.7), float(0));
-  m.normalNode = Fn(() => { const lay = select(is(1).or(is(7)), int(3), int(4)), t = scanN(lay, w.mul(select(is(1).or(is(7)), float(.55), float(.45)))).xy.mul(2).sub(1).mul(smoothstep(60, 8, d)).mul(select(is(1), float(.8), float(.35))), n = normalWorld; return cameraViewMatrix.mul(vec4(normalize(vec3(n.x.add(t.x), n.y, n.z.sub(t.y))), 0)).xyz; })();
-  return m;
+export function buildRoads(scene, buildings) {
+  controls(); const drives = buildings?.driveways || [], rect = [], ramps = [];
+  // real paving from the aerial photo wins over a guessed driveway
+  for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 1.5) continue; const dx = (d.x1 - d.x0) / L, dz = (d.z1 - d.z0) / L, h = d.w / 2; let on = 0; for (let k = 0; k < 12; k++) for (const o of [-.6, .6]) if (cover(d.x0 + dx * L * (k + .5) / 12 - dz * h * o, d.z0 + dz * L * (k + .5) / 12 + dx * h * o)[0] > 0) on++; d.real = on >= 15; const c = (a, b) => [d.x0 + dx * a - dz * b, d.z0 + dz * a + dx * b]; rect.push([c(-.2, -h), c(L + 1, -h), c(L + 1, h), c(-.2, h)]); }
+  setLots(rect); const cw = [];
+  for (const n of R.nodes) if (n.sig) for (const e of n.E) { if (e.g) continue; const A = R.nodes[e.a] === n, s = (A ? e.sa : e.sb) - 3.2, p = spot(e, A ? s : e.L - s); cw.push([n, e, A, s]); for (const o of [-1, 1]) for (let d = e.w / 2 - .6; d < e.w / 2 + 12; d += .3) { const x = p.x + p.nx * o * d, z = p.z + p.nz * o * d, f = field(x, z); if (!f || f.d > 0) { ramps.push([x, z]); break; } } }
+  const downtown = (x, z) => { const r = roadAt(x, z, e => e.c < 4, 3); return !!r?.e.pk; };
+  setRings((x, z) => pave(x, z)?.y ?? height(x, z), (x, z, nx, nz, f) => {        // 1 where a kerb is lowered: lane mouths, driveways, paved frontage, crossings
+    for (const r of ramps) if (Math.abs(r[0] - x) < 3 && Math.abs(r[1] - z) < 3) { const d = Math.hypot(r[0] - x, r[1] - z); if (d < 2.4) return 1 - ss(1.2, 2.2, d); }
+    const q = field(x + nx * 1.6, z + nz * 1.6), a = q ? 1 - ss(-.25, .55, q.ld) : 0; if (a > .99 || downtown(x, z)) return a; const c1 = cover(x + nx * 2, z + nz * 2)[0], c2 = cover(x + nx * 4.6, z + nz * 4.6)[0], c3 = cover(x + nx * 7.5, z + nz * 7.5)[0]; return Math.max(a, ss(-.1, .7, Math.min(c1, c2, c3 + .3)));
+  });
+  // ---- pavement
+  for (const e of R.edges) { if (e.c > 3 || e.br) { if (e.br) bridge(e); continue; } if (e.ja >= e.L - .5) continue; const s0 = e.ja, s1 = e.L - e.jb, f = sections(e, s0, s1, e.L > 60 ? 6 : 4), kind = e.g ? 1 : 0, lf = Math.min(e.l, 7) | (e.u ? 8 : 0) | (e.o ? 16 : 0) | (e.c <= 2 || !e.g && !e.u && e.c === 3 ? 32 : 0) | (e.pk ? 64 : 0); let prev = null;
+    const fine = [f[0]]; for (let i = 1; i < f.length; i++) { const a = f[i - 1], b = f[i]; if (b.s - a.s > 2.6 && (a.s < s0 + 14 || b.s > s1 - 14 || a.s < 16 || b.s > e.L - 16)) { const m = Math.ceil((b.s - a.s) / 2); for (let k = 1; k < m; k++) { const p = spot(e, a.s + (b.s - a.s) * k / m); p.w = halfW(e, p.s); fine.push(p); } } fine.push(b); }
+    for (const p of fine) { const c = at(0, p.x, p.z), nd = p.s < 26 || p.s > e.L - 26 || p.s < s0 + 16 || p.s > s1 - 16, jd = Math.min(e.ja > 0 ? p.s - (e.sa || e.ja) : 99, e.jb > 0 ? e.L - p.s - (e.sb || e.jb) : 99), row = []; const c0 = prev?.c || c;
+      const make = c => [-p.w, 0, p.w].map(u => { const x = p.x + p.nx * u, z = p.z + p.nz * u, y = nd ? pave(x, z).y : p.y + crown(e, u), sl = -(e.g ? .032 : .02) * Math.sign(u); return c.v(x, y, z, -p.g * p.nz - sl * p.nx, 1, p.g * p.nx - sl * p.nz, u, p.s, kind, 0, e.tone, jd, lf, p.w); });
+      if (prev) { const a = prev.r, b = make(c0); for (const k of [0, 1]) c0.t(a[k], a[k + 1], b[k], a[k + 1], b[k + 1], b[k]); prev = { c, r: c === c0 ? b : make(c) }; } else prev = { c, r: make(c) }; } }
+  { const X = SF.padX, F = SF.padF, Y = new Float32Array(X.length / 2), T = new Float32Array(Y.length), G = new Float32Array(Y.length), N = new Float32Array(Y.length * 3); for (let i = 0; i < Y.length; i++) { const p = pave(X[i * 2], X[i * 2 + 1]); Y[i] = p ? p.y : height(X[i * 2], X[i * 2 + 1]); T[i] = p?.tone ?? .6; G[i] = p?.g ?? 0; }
+    for (let i = 0; i < F.length; i += 3) { const [a, b, c] = [F[i], F[i + 1], F[i + 2]], ux = X[b * 2] - X[a * 2], uy = Y[b] - Y[a], uz = X[b * 2 + 1] - X[a * 2 + 1], vx = X[c * 2] - X[a * 2], vy = Y[c] - Y[a], vz = X[c * 2 + 1] - X[a * 2 + 1], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, s = ny < 0 ? -1 : 1; for (const k of [a, b, c]) { N[k * 3] += nx * s; N[k * 3 + 1] += ny * s; N[k * 3 + 2] += nz * s; } }
+    const mp = new Map(); for (let i = 0; i < F.length; i += 3) { const a = F[i], c = at(0, X[a * 2], X[a * 2 + 1]); let m = mp.get(c); if (!m) mp.set(c, m = new Map()); const k = [0, 1, 2].map(q => { const v = F[i + q]; let id = m.get(v); if (id === undefined) m.set(v, id = c.v(X[v * 2], Y[v], X[v * 2 + 1], N[v * 3], N[v * 3 + 1], N[v * 3 + 2], 0, 0, 6, 0, T[v], -9, G[v] * 255, 99)); return id; }); c.t(...k); } }
+  // ---- kerb and gutter, lowered at every mouth
+  { const O = [[-.42, .010], [-.02, .004], [.0, 0], [.022, .105], [.05, .13], [.165, .135], [.17, -.2]], NR = [[0, 1], [0, 1], [-.85, .55], [-.75, .7], [-.35, 1], [.1, 1], [1, .2]];
+    for (let r = 0; r < RG.start.length; r++) { const s0 = RG.start[r], s1 = r + 1 < RG.start.length ? RG.start[r + 1] : RG.n; let prev = null, s = 0; const n = s1 - s0;
+      for (let q = 0; q <= n; q++) { const i = s0 + q % n, j = RG.next[i], h = s0 + (q - 1 + n) % n, kerb = RG.f[i] & 1 && !(RG.f[i] & 2), was = RG.f[h] & 1 && !(RG.f[h] & 2); if (!kerb && !was) { prev = null; continue; }
+        let ax = RG.x[i] - RG.x[h], az = RG.z[i] - RG.z[h], bx = RG.x[j] - RG.x[i], bz = RG.z[j] - RG.z[i]; const la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1; ax /= la; az /= la; bx /= lb; bz /= lb; let tx = ax + bx, tz = az + bz; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; const nx = tz, nz = -tx, mt = Math.min(1.6, 1 / Math.max(.3, nx * bz - nz * bx)); s += la; const end = !kerb || !was, k = end ? 1 : RG.k[i], x = RG.x[i], z = RG.z[i], y = RG.y[i], T = pave(x, z)?.tone ?? .6;
+        const row = c => O.map(([o, h], m) => { const w = o * mt, hh = o < 0 ? h : h > 0 ? h * (1 - .83 * k) + .004 * k : h - .02; return c.v(x + nx * w, y + (o === -.42 ? .02 * .4 : 0) + hh + (end && h > 0 ? -.02 : 0), z + nz * w, nx * NR[m][0], NR[m][1], nz * NR[m][0], o, s, 3, 0, T, 99, k * 255, 0); });
+        const c = at(1, x, z); if (prev && was) { const a = prev.r, c0 = prev.c, b = row(c0); for (let m = 0; m < O.length - 1; m++) c0.t(a[m], b[m], a[m + 1], a[m + 1], b[m], b[m + 1]); prev = { c, r: c === c0 ? b : row(c) }; } else prev = { c, r: row(c) }; if (!kerb) prev = null; } } }
+  // ---- sidewalks: a slab in the turf with its own edges
+  { const X = SF.walkX; let q = 0; for (const n of SF.walkN) { const p = [], c0 = SF.walkW; let s = 0; for (let i = 0; i < n; i++) { const a = q + i, x = X[a * 2], z = X[a * 2 + 1], w = c0[a] / 100; if (i) { const b = p[p.length - 1], L = Math.hypot(x - b.x, z - b.z), m = Math.max(1, Math.round(L / 1.5)); for (let k = 1; k <= m; k++) { const t = k / m; p.push({ x: b.x + (x - b.x) * t, z: b.z + (z - b.z) * t, w: b.w + (w - b.w) * t, s: s + L * t }); } s += L; } else p.push({ x, z, w, s: 0 }); } q += n;
+      const wide = Math.max(...p.map(a => a.w)) > 1.05, col = wide ? [-1, -.6, -.2, .2, .6, 1] : [-1, 1], nc = col.length;
+      for (let i = 0; i < p.length; i++) { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, g = p[i]; g.nx = -dz / l; g.nz = dx / l; g.y = col.map(o => height(g.x + g.nx * g.w * o, g.z + g.nz * g.w * o) + .024); }
+      const keep = []; p.forEach((a, i) => { const b = p[i - 1], c = p[i + 1]; if (b && c && !b.gone && !wide && a.y.every((y, k) => Math.abs(y - (b.y[k] + c.y[k]) / 2) < .006) && Math.abs(b.nx * c.nz - b.nz * c.nx) < .004) { a.gone = true; return; } keep.push(a); });
+      for (let i = 0; i < keep.length - 1; i++) { const a = keep[i], b = keep[i + 1], c = at(1, a.x, a.z), v = (g, m, dy, nx, ny) => c.v(g.x + g.nx * g.w * col[m], g.y[m] + dy, g.z + g.nz * g.w * col[m], g.nx * nx, ny, g.nz * nx, col[m] * g.w, g.s, 2, 0, .6, 99, 0, g.w), A = col.map((_, m) => v(a, m, 0, 0, 1)), B = col.map((_, m) => v(b, m, 0, 0, 1)); for (let m = 0; m < nc - 1; m++) c.t(A[m], A[m + 1], B[m], A[m + 1], B[m + 1], B[m]);
+        for (const [m, o] of [[0, -1], [nc - 1, 1]]) { const k = [v(a, m, 0, o * .5, 1), v(a, m, -.12, o, .8), v(b, m, 0, o * .5, 1), v(b, m, -.12, o, .8)]; c.t(k[0], k[1], k[2], k[1], k[3], k[2]); } } } }
+  // ---- paint and ironwork
+  const Y = (x, z) => (pave(x, z)?.y ?? height(x, z)) + .006, quad = (P, paint, x, z, tone) => { const c = at(2, x, z), k = P.map(p => c.v(p[0], Y(p[0], p[1]), p[1], 0, 1, 0, 0, 0, 0, paint, tone, 99, 8, 99)); for (let i = 1; i < k.length - 1; i++) c.t(k[0], k[i], k[i + 1]); };
+  const line = (x0, z0, x1, z1, w, paint = 1) => { const L = Math.hypot(x1 - x0, z1 - z0); if (L < .05) return; const dx = (x1 - x0) / L, dz = (z1 - z0) / L, m = Math.max(1, Math.ceil(L / 1.6)), T = pave(x0, z0)?.tone ?? .6; for (let i = 0; i < m; i++) { const a = L * i / m, b = L * (i + 1) / m, h = w / 2; quad([[x0 + dx * a - dz * h, z0 + dz * a + dx * h], [x0 + dx * a + dz * h, z0 + dz * a - dx * h], [x0 + dx * b + dz * h, z0 + dz * b - dx * h], [x0 + dx * b - dz * h, z0 + dz * b + dx * h]], paint, x0, z0, T); } };
+  const across = (p, o) => { let d = 0; for (; d < 14; d += .2) { const f = field(p.x + p.nx * o * d, p.z + p.nz * o * d); if (!f || f.d > -.5) break; } return d; };
+  const AR = { s: [[-.09, -1.6], [.09, -1.6], [.09, .3], [.32, .3], [0, 1.5], [-.32, .3], [-.09, .3]], l: [[.09, -1.6], [.09, .55], [-.35, .75], [-.35, 1.05], [-1, .55], [-.35, .1], [-.35, .38], [-.09, .28], [-.09, -1.6]] };
+  const arrow = (p, u, dir, kind) => { const fx = -p.nz * -dir, fz = p.nx * -dir, ax = -fz, az = fx, P = AR[kind].map(([a, b]) => [p.x + p.nx * u + ax * a * 1.15 + fx * b * 1.15, p.z + p.nz * u + az * a * 1.15 + fz * b * 1.15]), c = at(2, p.x, p.z), sh = new THREE.Shape(AR[kind].map(q => new THREE.Vector2(q[0], q[1]))), I = THREE.ShapeUtils.triangulateShape(sh.getPoints(), []), k = P.map(q => c.v(q[0], Y(q[0], q[1]), q[1], 0, 1, 0, 0, 0, 0, 1, .6, 99, 8, 99)); for (const t of I) c.t(k[t[0]], k[t[1]], k[t[2]], k[t[0]], k[t[2]], k[t[1]]); };
+  for (const [n, e, A, s] of cw) { const m = s => spot(e, A ? s : e.L - s); for (const o of [-1.35, 1.35]) { const p = m(Math.max(.5, s + o)), l = across(p, -1), r = across(p, 1); line(p.x - p.nx * l, p.z - p.nz * l, p.x + p.nx * r, p.z + p.nz * r, .2); } }
+  for (const n of R.nodes) if (n.E.length > 2) for (const e of n.E) { const A = R.nodes[e.a] === n, st = A ? e.stopA : e.stopB; if (e.g || e.L < 14 || !(n.sig || st && (e.c <= 2 || n.E.some(q => q.c <= 2) || e.i % 5 < 2)) || e.o && (e.o > 0) === A) continue; const s = A ? e.sa : e.sb, p = spot(e, A ? s : e.L - s), o = A ? -1 : 1, w = across(p, o), c = e.l === 4 || e.l === 2 || e.l === 3 ? .15 : -w; line(p.x + p.nx * o * c, p.z + p.nz * o * c, p.x + p.nx * o * w, p.z + p.nz * o * w, n.sig ? .45 : .4);
+    if (e.l === 3 && n.sig) for (const d of [7, 26]) if (e.L > s + d + 20) arrow(spot(e, A ? s + d : e.L - s - d), 0, A ? -1 : 1, 'l'); }
+  for (const e of R.edges) if (e.c < 3 && !e.br && !e.g && !e.o) for (const A of [1, 0]) { const j = A ? e.ja : e.jb, s = (A ? e.sa : e.sb) + .35, n = R.nodes[A ? e.a : e.b]; if (!(j > s) || n.E.length < 3 || !(n.sig || (A ? e.stopA : e.stopB))) continue; const off = e.l === 3 ? [e.w / 6, -e.w / 6] : e.u && e.l < 4 ? [0] : [.11, -.11], a = spot(e, A ? s : e.L - s), b = spot(e, A ? j : e.L - j); for (const o of off) line(a.x + a.nx * o, a.z + a.nz * o, b.x + b.nx * o, b.z + b.nz * o, .11, 2); }   // centre line on across the flare to the stop bar
+  for (const e of R.edges) { if (e.c > 3 || e.br || e.g || !e.u) continue; const s0 = e.ja + 3, s1 = e.L - e.jb - 3, r = rng(e.i * 91 + 7); 
+    if (e.pk) for (const o of [-1, 1]) for (let s = Math.max(s0, (e.sa || 0) + 7); s < Math.min(s1, e.L - (e.sb || 0) - 7); s += 6.6) { const p = spot(e, s), u = o * (e.w / 2 - e.pk), g = spot(e, s + .01), tx = -p.nz * -1, tz = p.nx * -1, x = p.x + p.nx * u, z = p.z + p.nz * u, q = field(p.x + p.nx * o * (e.w / 2 + 1.5), p.z + p.nz * o * (e.w / 2 + 1.5)); if (q && q.ld < .5) continue; line(x - tx * .55, z - tz * .55, x + tx * .55, z + tz * .55, .11); line(x, z, x + p.nx * o * .75, z + p.nz * o * .75, .11); }
+    for (let s = s0 + 8 + r() * 30; s < s1; s += 48 + r() * 30) { const p = spot(e, s), u = (r() - .5) * 1.4 + (r() < .5 ? e.w * .22 : 0), x = p.x + p.nx * u, z = p.z + p.nz * u; iron(x, z, r() < .75 ? .34 : .13, 0); if (r() < .5) iron(x + 1.2 + r(), z + 1.5 * r(), .1, 0); }
+    for (let s = s0 + 4 + r() * 20; s < s1; s += 58 + r() * 22) for (const o of [-1, 1]) { const p = spot(e, s), u = o * (halfW(e, s) - .3), x = p.x + p.nx * u, z = p.z + p.nz * u, c = at(2, x, z), y = Y(x, z) - .002, k = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const X = x + p.nx * a * .27 + p.nz * b * .3, Z = z + p.nz * a * .27 - p.nx * b * .3; return c.v(X, y, Z, 0, 1, 0, a, b, 4, 1, .3, 99, 0, .3); }); c.t(k[0], k[1], k[2], k[0], k[2], k[3]); } }
+  function iron(x, z, r, type) { const c = at(2, x, z), o = c.v(x, Y(x, z), z, 0, 1, 0, 0, 0, 4, type, .3, 99, 0, r), k = []; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832, X = x + Math.cos(a) * r * 1.22, Z = z + Math.sin(a) * r * 1.22; k.push(c.v(X, Y(X, Z), Z, 0, 1, 0, Math.cos(a) * 1.22, Math.sin(a) * 1.22, 4, type, .3, 99, 0, r)); } for (let i = 0; i < 16; i++) c.t(o, k[(i + 1) % 16], k[i]); }
+  // ---- driveways the photo does not show (outside town, under trees)
+  for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 1.5 || d.real) continue; const dx = (d.x1 - d.x0) / L, dz = (d.z1 - d.z0) / L, n = Math.max(2, Math.ceil(L / 1.4)), h = d.w / 2; let prev = null; for (let i = 0; i <= n; i++) { const s = L * i / n, x = d.x0 + dx * s, z = d.z0 + dz * s, f = field(x, z); if (f && f.d < .1) break; const c = at(1, d.x0, d.z0), k = [-1, -.98, 0, .98, 1].map((o, m) => { const X = x - dz * h * o, Z = z + dx * h * o; return c.v(X, height(X, Z) + (m === 0 || m === 4 ? -.05 : .03), Z, 0, 1, 0, h * o, s, d.k === 4 ? 0 : d.k, 0, .4, -9, 9, h); }); if (prev) for (let m = 0; m < 4; m++) c.t(prev[m], prev[m + 1], k[m], prev[m + 1], k[m + 1], k[m]); prev = k; } }
+  function bridge(e) {
+    const f = frame(e, 6), h = e.w / 2 + .9, lf = Math.min(e.l, 7) | (e.u ? 8 : 0) | (e.o ? 16 : 0) | (e.c <= 2 || !e.g && !e.u && e.c === 3 ? 32 : 0); if (e.c > 5) { for (const p of f) { p.l = -e.w / 2; p.r = e.w / 2; p.dy = .04; } strip(f, 8); return; }
+    for (let i = 0; i < f.length - 1; i++) { const c = at(0, (f[i].x + f[i + 1].x) / 2, (f[i].z + f[i + 1].z) / 2), k = [f[i], f[i + 1]].map(p => [-e.w / 2, 0, e.w / 2].map(u => c.v(p.x + p.nx * u, p.y + crown(e, u), p.z + p.nz * u, 0, 1, 0, u, p.s, e.g ? 1 : 0, 0, e.tone, 99, lf, e.w / 2))); for (const m of [0, 1]) c.t(k[0][m], k[0][m + 1], k[1][m], k[0][m + 1], k[1][m + 1], k[1][m]); }
+    strip(f.map(p => ({ ...p, l: -h, r: -e.w / 2 + .02, dy: .16 })), 8); strip(f.map(p => ({ ...p, l: e.w / 2 - .02, r: h, dy: .16 })), 8);
+    const side = (o, y0, y1, k, n) => { for (let i = 0; i < f.length - 1; i++) { const a = f[i], b = f[i + 1], c = chunk((a.x + b.x) / 2, (a.z + b.z) / 2), q = []; for (const p of [a, b]) for (const y of [y0, y1]) q.push(c.v(p.x + p.nx * o, p.y + y, p.z + p.nz * o, p.nx * n, 0, p.nz * n, p.s, y, k)); c.t(q[0], q[1], q[2], q[1], q[3], q[2], q[2], q[1], q[0], q[2], q[3], q[1]); } };
+    for (const s of [-1, 1]) { side(s * (e.w / 2), -.1, .16, 8, -s); side(s * h, -1.1, .16, 8, s); for (const y of [.55, .85, 1.15]) side(s * (h - .12), y - .05, y + .05, 9, -s); side(s * (h - .05), -.9, -.1, 8, s);
+      for (let d = 0; d <= e.L; d += 2.4) { const p = spot(e, d), x = p.x + p.nx * s * (h - .12), z = p.z + p.nz * s * (h - .12); box(chunk(x, z), x, p.y + .65, z, .07, .6, .07, 9); } }
+    const n = Math.floor(e.L / 18); for (let i = 1; i <= n; i++) { const p = spot(e, e.L * i / (n + 1)), g = height(p.x, p.z); for (let o = -h + 1; o <= h - 1; o += 2.6) box(chunk(p.x, p.z), p.x + p.nx * o, (p.y - 1 + g) / 2 - .5, p.z + p.nz * o, .45, (p.y - 1 - g) / 2 + 1, .45, 8); }
+    strip(f.map(p => ({ ...p, l: h, r: -h, dy: -1.1 })), 8);
+  }
+  function box(c, x, y, z, a, b, d, k) { for (const [nx, ny, nz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) { const ux = nz || ny, uz = -nx, vy = ny ? 0 : 1, vz = ny ? 1 : 0, q = []; for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) q.push(c.v(x + (nx + ux * s) * a, y + (ny + vy * t) * b, z + (nz + uz * s + vz * t) * d, nx, ny, nz, s, t, k)); c.t(q[0], q[1], q[2], q[0], q[2], q[3]); if (ny) c.t(q[2], q[1], q[0], q[3], q[2], q[0]); } }
+  buildAirport({ strip, chunk, at });
+  const m = roadMaterial(), g = new THREE.Group(); g.name = 'roads'; const far = []; let nv = 0;
+  sets.forEach((set, l) => { for (const c of set.values()) { if (!c.m) continue; nv += c.n; const q = new THREE.BufferGeometry(), A = (n, a, s, T, z) => q.setAttribute(n, new T(a.slice(0, c.n * s), s, z)); A('position', c.p, 3, THREE.BufferAttribute, false); q.setAttribute('normal', new THREE.BufferAttribute(c.nr.slice(0, c.n * 4), 4, true)); q.setAttribute('rA', new THREE.BufferAttribute(c.a.slice(0, c.n * 4), 4)); q.setAttribute('rB', new THREE.BufferAttribute(c.b.slice(0, c.n * 4), 4, true)); q.setIndex(new THREE.BufferAttribute(c.i.slice(0, c.m), 1)); q.computeBoundingSphere(); const o = new THREE.Mesh(q, m); o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); if (l) far.push([o, q.boundingSphere, l === 1 ? 1600 : l === 3 ? 6000 : 700]); } set.clear(); });
+  g.userData.update = cam => { for (const [o, s, r] of far) o.visible = s.center.distanceTo(cam.position) - s.radius < r; }; g.userData.verts = nv; scene.add(g); return g;
 }

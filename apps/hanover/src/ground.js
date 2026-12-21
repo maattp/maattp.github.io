@@ -12,7 +12,9 @@ export async function loadGround(step) {
     for (let x = 0; x < HN; x++, i++) { const v = b[i] | b[i + n] << 8; p = p + ((v >> 1) ^ -(v & 1)) & 65535; o[i] = p; }
   }
 }
-export function height(x, z) {
+let fine = null; export const setFine = f => { fine = f; };      // metre-scale shape beside roads (field.js)
+export const height = (x, z) => fine?.(x, z) ?? coarse(x, z);
+export function coarse(x, z) {
   const u = clamp((x + HALF) / CELL - .5, 0, HN - 1.001), v = clamp((z + HALF) / CELL - .5, 0, HN - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * HN + i;
   return 200 + .01 * ((H16[k] * (1 - a) + H16[k + 1] * a) * (1 - b) + (H16[k + HN] * (1 - a) + H16[k + HN + 1] * a) * b);
 }
