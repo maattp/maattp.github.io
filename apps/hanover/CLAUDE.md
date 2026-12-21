@@ -9,7 +9,7 @@ Vehicles: nose at -z, x right, origin on the ground midway between axles.
 
 ## Modules (`src/`)
 core (shared uniforms `U`, state `S`, loaders) · ground (CPU height/class) · terrain (CDLOD mesh) · sky, clouds · water · roads (graph `R`, `roadAt`, `surface`) · airport ·
-city (buildings, material kinds `K`) · houses (period styles) · trees (GPU-culled) · props (poles, wires, signs, lamps, lamp-light map) · cars (instanced renderer) · physics · traffic · play (player, camera, HUD) · audio · post (AO, haze, night light, temporal upscale, bloom, grade) · main (boot and loop)
+city (buildings, material kinds `K`) · houses (period styles) · trees (GPU-culled models and impostors) · grass (scatter engine: blades, flowers, forest floor; `flatten(x, z, r)` presses plants down) · crops (rows, bales, `cropGround` tint used by terrain) · props (poles, wires, signs, lamps, lamp-light map) · cars (instanced renderer) · physics · traffic · play (player, camera, HUD) · audio · post (AO, haze, night light, temporal upscale, bloom, grade) · main (boot and loop)
 
 ## Laws
 - Rendering is reversed-Z, three MRT targets: colour, normal, velocity. A moving material must write `velocity`; alpha 0 means static and is reprojected from depth.
@@ -25,4 +25,4 @@ city (buildings, material kinds `K`) · houses (period styles) · trees (GPU-cul
 Look at the pictures. Run one Chrome per task; timings are only valid with nothing else on the GPU.
 
 ## Data (`tools/hanover/`)
-Order: fetch_*.py, build_buildings.py, build_ground.py (also airport), build_trees.py, pack_city.py, build_noise.py; vehicles with build_cars.py. Raw data is gitignored in `data/`.
+Order: fetch_*.py, build_buildings.py, build_ground.py (also airport), build_trees.py, pack_city.py, build_noise.py; plants: fetch_plants.py, build_foliage.py, build_herbs.py, grow_trees.py, build_fields.py; vehicles with build_cars.py. Raw data is gitignored in `data/`.
