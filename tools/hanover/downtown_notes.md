@@ -61,3 +61,13 @@ N x-208..-193 corner BRUCE ST: 2 storey cream painted brick, corbelled cornice w
 S x-248..-240 police station HANOVER POLICE (203): 1 storey brown brick, black shield sign, radio mast 25 m, copper maple, flag; W: tan ribbed-metal 2 storey "Heartful Wellness"; x-275..-259: vacant 1 storey brown brick w. blue metal fascia band, big empty lot.
 S x-216..-206, -206..-186 : dark trimmed white clapboard 2 storey shop; big white-roof 2 storey corner building.
 Traffic signal poles: grey steel, yellow heads.
+
+## Midtown (10th Street, frame A, s 440 to 900), `apps/hanover/src/midtown.js`
+
+North, west to east: St. Andrew's Presbyterian (corner tower, hall annex), 393 red clay mansard, The Grey Rose, Massage & Wellness Centre,
+blue consignment house, 414 (metal over brick), 13th Ave, New Orleans Plaza (Rogers/fido, training studio, Money Mart, New Orleans Pizza,
+marlin travel, Vi-Leens), Co-operators, STIHL / exmark, APC auto parts, 14th Ave, Circle K / Subway / Health Mart, Whaling Real Estate,
+Kitchen & Bath Gallery.
+South: red brick church with spire, Harris's Flowers, J. Switzer Properties, A Little of Everything, my Office Pro, 13th Ave, Miller / Bell,
+Anastasia's, Desjardins sign, 14th Ave, 470 Tenth (3-storey offices), MNP, Parties Plus / Halloween Headquarters, professional centre.
+From x = 720 eastwards the street belongs to `strip.js`.
