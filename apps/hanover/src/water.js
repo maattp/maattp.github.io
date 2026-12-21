@@ -1,6 +1,7 @@
 // Rivers and ponds: a mesh cut from the lidar water levels. The surface runs with the current (data/flow.bin), breaks white over riffles, and lets the bed show through where it is shallow.
 // waterY(x, z) is what floats and splashes ask.
 import { THREE, U, gz, HALF, HN, CELL, clamp, rng } from './core.js';
+import { chunked } from './chunks.js';
 import { heightAt } from './terrain.js';
 import { gMean, gC, nz, raw } from './gtex.js';
 import { Fn, vec2, vec3, vec4, float, positionWorld, mix, smoothstep, cameraViewMatrix, normalize, length, attribute, varying, texture, fract, abs, exp, dFdx, dFdy, max, min, property, dot, refract, floor, If } from 'three/tsl';
@@ -19,7 +20,7 @@ function ripples(n = 512) {
 export function buildWater(scene) {
   const id = new Map(), P = [], F = [], B = 22, tiles = Array.from({ length: B * B }, () => []), v = k => { let i = id.get(k); if (i === undefined) { id.set(k, i = P.length / 3); P.push((k % HN + .5) * CELL - HALF, 200 + WL[k] * .01, ((k / HN | 0) + .5) * CELL - HALF); const n = HN * HN, fx = FL[k], on = fx || FL[k + n]; F.push(on ? (fx - 128) / 127 : 0, on ? (FL[k + n] - 128) / 127 : 0, FL[k + 2 * n] / 248); } return i; };
   for (let z = 0; z < HN - 1; z++) for (let x = 0; x < HN - 1; x++) { const k = z * HN + x; if (!WL[k] || !WL[k + 1] || !WL[k + HN] || !WL[k + HN + 1]) continue; const a = v(k), b = v(k + 1), c = v(k + HN), d = v(k + HN + 1); tiles[(z * B / HN | 0) * B + (x * B / HN | 0)].push(a, c, b, b, c, d); }
-  const pos = new THREE.Float32BufferAttribute(P, 3), fa = new THREE.Float32BufferAttribute(F, 3), nor = new Float32Array(P.length); for (let i = 1; i < nor.length; i += 3) nor[i] = 1; const na = new THREE.BufferAttribute(nor, 3), m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+  const nor = new Float32Array(P.length); for (let i = 1; i < nor.length; i += 3) nor[i] = 1; const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   const rip = ripples(), w0 = positionWorld.xz, dist = length(positionWorld.sub(U.cam)), flow = varying(attribute('flow', 'vec3'), 'vFlow'), nrm = property('vec4', 'waterN');
   const col = Fn(() => {
     const w = w0.toVar(), dx = dFdx(w).toVar(), dy = dFdy(w).toVar(), px = max(length(dx), length(dy)).toVar(), sp = length(flow.xy).toVar(), t = U.time, n0 = nz(w.div(60), dx.div(60), dy.div(60)).toVar(), rf = smoothstep(.25, .85, flow.z.add(n0.x.sub(.5).mul(.5))).mul(smoothstep(.1, .3, sp)).toVar();
@@ -39,6 +40,7 @@ export function buildWater(scene) {
     const far = smoothstep(.02, .9, px); nrm.assign(vec4(N, max(mix(float(.045), float(.20), far).add(rf.mul(.06)), foam.mul(.6)))); return c;
   })().toVar();
   m.colorNode = vec4(col, 1); m.roughnessNode = nrm.w.add(col.x.mul(0)); m.normalNode = Fn(() => cameraViewMatrix.mul(vec4(nrm.xyz.add(col.x.mul(0)), 0)).xyz.normalize())();
-  const grp = new THREE.Group(); grp.name = 'water'; for (const t of tiles) if (t.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('normal', na); g.setAttribute('flow', fa); g.setIndex(t); const b = new THREE.Box3(), q = new THREE.Vector3(); for (const i of t) b.expandByPoint(q.fromBufferAttribute(pos, i)); g.boundingBox = b; g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); const s = new THREE.Mesh(g, m); s.receiveShadow = true; grp.add(s); }
+  const n = tiles.reduce((a, t) => a + t.length, 0), I = new Uint32Array(n), Q = []; let q = 0; const p3 = new THREE.Vector3(); for (const t of tiles) if (t.length) { I.set(t, q); const bx = new THREE.Box3(); for (const i of t) bx.expandByPoint(p3.fromArray(P, i * 3)); Q.push([q, t.length, bx.getBoundingSphere(new THREE.Sphere()), 1e9]); q += t.length; }
+  const grp = chunked('water', { position: [new Float32Array(P), 3], normal: [nor, 3], flow: [new Float32Array(F), 3] }, I, Q, m);
   scene.add(grp); FL = null; return grp;
 }

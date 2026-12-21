@@ -6,6 +6,7 @@ import { buildingsNear, inW } from './city.js';
 import { waterY } from './water.js';
 import { AIR, buildAirport } from './airport.js';
 import { SF, RG, loadSurf, setRings, setLots, field } from './field.js';
+import { chunked } from './chunks.js';
 import { roadMaterial } from './roadmat.js';
 import { loadGroundTex } from './gtex.js';
 export const R = { nodes: [], edges: [], names: [] }; const CH = 704, NC = 32;
@@ -58,7 +59,7 @@ class Buf {
   t(...k) { this.i = grow(this.i, this.m + k.length); for (const q of k) this.i[this.m++] = q; }
 }
 // 0 pavement, 1 kerbs, 2 paint and iron, 3 airfield lamps, 4 sidewalks and driveways: [chunk size, seen to]
-const LY = [[704, 1e9], [352, 520], [352, 520], [704, 6000], [704, 1500]], sets = LY.map(() => new Map()), at = (l, x, z) => { const C = LY[l][0], k = ((x + HALF) / C | 0) + 256 * ((z + HALF) / C | 0), m = sets[l]; let c = m.get(k); if (!c) m.set(k, c = new Buf()); return c; };
+const LY = [[704, 1e9], [256, 560], [256, 480], [2816, 6000], [512, 1500]], sets = LY.map(() => new Map()), at = (l, x, z) => { const C = LY[l][0], k = ((x + HALF) / C | 0) + 256 * ((z + HALF) / C | 0), m = sets[l]; let c = m.get(k); if (!c) m.set(k, c = new Buf()); return c; };
 export const chunk = (x, z) => at(0, x, z);
 // ribbon from left and right offsets: pts [{x,y,z,nx,nz,s,l,r,dy}]
 export function strip(pts, kind, o = {}) {
@@ -166,7 +167,9 @@ export function buildRoads(scene, buildings) {
   }
   function box(c, x, y, z, a, b, d, k) { for (const [nx, ny, nz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) { const ux = nz || ny, uz = -nx, vy = ny ? 0 : 1, vz = ny ? 1 : 0, q = []; for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) q.push(c.v(x + (nx + ux * s) * a, y + (ny + vy * t) * b, z + (nz + uz * s + vz * t) * d, nx, ny, nz, s, t, k)); c.t(q[0], q[1], q[2], q[0], q[2], q[3]); if (ny) c.t(q[2], q[1], q[0], q[3], q[2], q[0]); } }
   buildAirport({ strip, chunk, at });
-  const m = roadMaterial(), g = new THREE.Group(); g.name = 'roads'; const far = []; let nv = 0;
-  sets.forEach((set, l) => { for (const c of set.values()) { if (!c.m) continue; nv += c.n; const q = new THREE.BufferGeometry(), A = (n, a, s, T, z) => q.setAttribute(n, new T(a.slice(0, c.n * s), s, z)); A('position', c.p, 3, THREE.BufferAttribute, false); q.setAttribute('normal', new THREE.BufferAttribute(c.nr.slice(0, c.n * 4), 4, true)); q.setAttribute('rA', new THREE.BufferAttribute(c.a.slice(0, c.n * 4), 4)); q.setAttribute('rB', new THREE.BufferAttribute(c.b.slice(0, c.n * 4), 4, true)); q.setIndex(new THREE.BufferAttribute(c.i.slice(0, c.m), 1)); q.computeBoundingSphere(); const o = new THREE.Mesh(q, m); o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); if (l) far.push([o, q.boundingSphere, LY[l][1]]); } set.clear(); });
-  g.userData.update = cam => { for (const [o, s, r] of far) o.visible = s.center.distanceTo(cam.position) - s.radius < r; }; g.userData.verts = nv; g.userData.gates = gates.map(([e, s, o, w]) => { const p = spot(e, s); return [p.x, p.z, p.nx * o, p.nz * o, w]; }); scene.add(g); return g;
+  const m = roadMaterial(), g = new THREE.Group(), meshes = []; g.name = 'roads'; let nv = 0;
+  sets.forEach((set, l) => { const C = [...set.values()].filter(c => c.m), n = C.reduce((a, c) => a + c.n, 0), mi = C.reduce((a, c) => a + c.m, 0); if (!mi) return; const p = new Float32Array(n * 3), nr = new Int8Array(n * 4), A = new Float32Array(n * 4), B = new Uint8Array(n * 4), I = new Uint32Array(mi), P = []; let v = 0, i = 0;
+    for (const c of C) { p.set(c.p.subarray(0, c.n * 3), v * 3); nr.set(c.nr.subarray(0, c.n * 4), v * 4); A.set(c.a.subarray(0, c.n * 4), v * 4); B.set(c.b.subarray(0, c.n * 4), v * 4); for (let k = 0; k < c.m; k++) I[i + k] = c.i[k] + v; const bx = new THREE.Box3().setFromArray(c.p.subarray(0, c.n * 3)); P.push([i, c.m, bx.getBoundingSphere(new THREE.Sphere()), LY[l][1]]); v += c.n; i += c.m; }
+    const o = chunked('roads' + l, { position: [p, 3], normal: [nr, 4, true], rA: [A, 4], rB: [B, 4, true] }, I, P, m); g.add(o); meshes.push(o); nv += n; set.clear(); });
+  g.userData.update = cam => { for (const o of meshes) o.userData.update(cam); }; g.userData.verts = nv; g.userData.gates = gates.map(([e, s, o, w]) => { const p = spot(e, s); return [p.x, p.z, p.nx * o, p.nz * o, w]; }); scene.add(g); return g;
 }
