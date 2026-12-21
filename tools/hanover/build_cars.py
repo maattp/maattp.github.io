@@ -16,16 +16,16 @@ G = f'{HERE}/data/obja/glb'; O = f'{APP}/cars'; os.makedirs(O, exist_ok=True)
 GEN, PAINT, CHROME, GLASS, HEAD, TAIL, BLINK, TYRE = range(8)
 # file, real length m, wheelbase m, yaw deg applied so the nose ends at -z, paint materials, and overrides {material regex: class}
 C = {
- 'f150': dict(tol=.006, L=5.89, wb=3.68, yaw=180, paint='beige_ford|ford_blue'), 'ram': dict(L=5.82, wb=3.57, yaw=180, paint='^Base$|0-body'), 'model3': dict(L=4.69, wb=2.875, yaw=180, paint='^primary$'),
+ 'f150': dict(tol=.006, L=5.89, wb=3.68, yaw=180, paint='beige_ford|ford_blue'), 'ram': dict(L=5.82, wb=3.57, yaw=180, paint='^Base$|0-body'), 'model3': dict(L=4.69, wb=2.875, yaw=0, paint='^primary$'),
  'civic': dict(L=4.63, wb=2.70, yaw=90, paint='main_material'), 'tucson': dict(L=4.48, wb=2.67, yaw=180, paint='varnish'), 'q7': dict(L=5.05, wb=2.994, yaw=180, paint='varnish'), 'bronco': dict(L=4.81, wb=2.95, yaw=180, paint='Carbonized'),
  'suburban': dict(L=5.70, wb=3.302, yaw=90, paint='^default$'), 'compass': dict(L=4.40, wb=2.636, yaw=180, paint='mat_13_'), 'passat': dict(L=4.77, wb=2.79, yaw=0, paint='pri', drop='Default_Mat|Platform|platforma'), 'camaro': dict(L=4.84, wb=2.852, yaw=180, paint='Yellow', drop='Asphalt'),
  'corvette': dict(L=4.63, wb=2.722, yaw=0, paint='Body_Color', drop='Invisible|Engine'), 'cruze': dict(L=4.60, wb=2.685, yaw=180, paint='material_0$'), 'mustang': dict(L=4.79, wb=2.72, yaw=180, paint='^Paint$|paint1', drop='engine'), 'sprinter': dict(L=5.91, wb=3.665, yaw=180, paint=''),
- 'cascadia': dict(L=9.1, wb=0, yaw=180, paint='Material__26'), 'dump': dict(L=8.0, wb=0, yaw=180, paint='', pca=1), 'crownvic': dict(L=5.4, wb=2.913, yaw=0, paint=''), 'explorer': dict(L=5.05, wb=3.025, yaw=0, paint='', pca=1),
+ 'cascadia': dict(L=9.1, wb=0, yaw=180, paint='Material__26'), 'dump': dict(L=8.0, wb=0, yaw=180, paint='', pca=1), 'crownvic': dict(L=5.4, wb=2.913, yaw=180, paint=''), 'explorer': dict(L=5.05, wb=3.025, yaw=0, paint='', pca=1),
  'tractor': dict(L=5.2, wb=0, yaw=270, paint=''), 'sedan10': dict(L=4.75, wb=2.8, yaw=90, paint='solar_body'), 'suvgen': dict(L=4.75, wb=2.75, yaw=90, paint='dust_body'), 'pickup90': dict(L=5.4, wb=3.34, yaw=90, paint='^body$'),
- 'cessna': dict(L=7.85, wb=0, yaw=180, paint='', plane=1), 'piper': dict(L=7.25, wb=0, yaw=90, paint='', plane=1), 'harley': dict(L=2.4, wb=0, yaw=0, paint='body_color', drop='wingblack'),
+ 'cessna': dict(L=7.85, wb=0, yaw=180, paint='', plane=1), 'piper': dict(L=7.25, wb=0, yaw=90, paint='', plane=1), 'harley': dict(L=2.4, wb=0, yaw=180, paint='body_color', drop='wingblack'),
 }
 for n, k, L in [('schoolbus', 'school_bus', 9.6), ('firetruck', 'fire_truck', 9.6), ('ambulance', 'ambulance', 6.9), ('garbage', 'garbage_truck', 9.2), ('towtruck', 'towtruck', 7.9), ('postvan', 'postvan', 5.9), ('service', 'rdservtruck', 5.6)]: C[n] = dict(f='civil', nodes='^' + k, L=L, wb=0, yaw=180 if n in ('schoolbus', 'firetruck', 'garbage', 'towtruck') else 0, paint='', pca=1)
-for n, k, w, L in [('minivan', 'minivan', 'D', 4.95), ('hatch', 'Hatchback', 'B', 4.1), ('compact', 'Compact', 'C', 3.9)]: C[n] = dict(f='pack', nodes=f'^{k}|^Wheel_{w}\\d*_', L=L, wb=0, yaw=0, paint='', pca=1)
+for n, k, w, L in [('minivan', 'minivan', 'D', 4.95), ('hatch', 'Hatchback', 'B', 4.1), ('compact', 'Compact', 'C', 3.9)]: C[n] = dict(f='pack', nodes=f'^{k}|^Wheel_{w}\\d*_', L=L, wb=0, yaw=180 if n == 'hatch' else 0, paint='', pca=1)
 s2l = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4); l2s = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055)
 def weld(p, q): _, i = np.unique(np.round(p / q).astype('i8') @ np.array([1, 2097169, 4398050705407]), return_inverse=True); return i.ravel()
 def comps(p, t, q=1e-4): i = weld(p, q); a = i[t]; n = i.max() + 1; _, l = connected_components(coo_matrix((np.ones(len(a) * 2), (np.r_[a[:, 0], a[:, 1]], np.r_[a[:, 1], a[:, 2]])), shape=(n, n)), directed=False); return l[a[:, 0]]
