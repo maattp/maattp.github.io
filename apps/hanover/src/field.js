@@ -47,7 +47,7 @@ function near(t, x, z) {                    // signed distance to the pavement a
 }
 // cross-section of the land beside the pavement. d metres out from its edge, ye the edge height, b the natural ground
 function profile(x, z, b) {
-  const { d, ye, k, ld, drop } = Q; if (d > REACH) return b; const kerb = k & 1, top = ye + (kerb ? .135 - .115 * drop * ss(1.9, .1, d) : -.015);
+  const { d, ye, k, ld, drop } = Q; if (d > REACH) return b; const kerb = k & 1, top = ye + (kerb ? .118 - .098 * drop * ss(1.9, .1, d) : -.015);
   if (d < 0) return top - (kerb ? .5 : .35) * ss(-.7, -1.5, d);
   if (kerb) { const y = top + Math.min(d, 3.4) * .02; return y + (b - y) * ss(3.6, REACH - .5, d); }
   const sw = k & 4 ? .7 : k & 16 ? 1.3 : 1.9, v = .5 + .5 * Math.sin(x * .023 + 1.7 * Math.sin(z * .017)), D = (k & 4 ? .42 : .6) * (.65 + .5 * v), y = top - (k & 4 ? .05 : .045) * Math.min(d, sw); if (d <= sw) return y;
