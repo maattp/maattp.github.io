@@ -1,0 +1,95 @@
+// The metre-scale ground along roads: kerbs, boulevards, shoulders, ditches, driveway mouths and the edges of paved lots.
+// The 4 m heightfield cannot hold these, so they are worked out from the pavement outlines (data/surf.bin): exactly for any point on the CPU,
+// and as 1 m tiles around the camera, which the terrain shader and the physics both read, so what is drawn is what is driven.
+import { THREE, gz, HALF, clamp } from './core.js';
+import { coarse, setFine, COVER } from './ground.js';
+import { Fn, vec2, vec4, ivec2, float, int, textureLoad, floor, select, If, mix, max } from 'three/tsl';
+export const SF = {};                      // decoded surf.bin arrays
+export const TS = 32, NT = 704, SL = 32, W1 = TS + 1, REACH = 12, LREACH = 4;
+export async function loadSurf() {
+  const b = await gz('data/surf.bin'), n = new Uint32Array(b, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), T = { u8: Uint8Array, u16: Uint16Array, u32: Uint32Array, i16: Int16Array, i32: Int32Array };
+  for (const k in h) { const [t, o, c] = h[k]; SF[k] = new T[t](b, 4 + n + o, c); }
+  for (const k of ['padX', 'ringX', 'walkX', 'lotX']) { const a = SF[k], m = a.length / 2, o = new Float32Array(m * 2); let x = 0, z = 0; for (let i = 0; i < m; i++) { x += a[i]; z += a[i + m]; o[i * 2] = x / 100; o[i * 2 + 1] = z / 100; } SF[k] = o; }
+  const f = SF.padF, g = new Uint32Array(f.length); let q = 0; for (let i = 0; i < f.length; i++) g[i] = q += f[i]; SF.padF = g;
+}
+// ---- outlines: x, z, y, flags, drop (1 = kerb lowered), next point. Flags: 1 kerbed, 2 bridge, 4 gravel road, 8 lane mouth, 16 minor road
+export const RG = { n: 0 }; let start, list, lstart, llist, LX, LN, LR, lots = [];
+const grow = (o, k, T, n) => { const a = o[k]; if (a.length > n) return; const b = new T(Math.max(1024, n * 1.6 | 0)); b.set(a); o[k] = b; };
+export function setRings(paveY, dropAt) {
+  const X = SF.ringX, N = SF.ringN, F = SF.ringF, o = { x: [], z: [], y: [], f: [], k: [], nx: [], start: [] }; let q = 0;
+  for (let r = 0; r < N.length; r++) { const n = N[r], s0 = o.x.length; o.start.push(s0); let area = 0;
+    for (let i = 0; i < n; i++) { const a = q + i, b = q + (i + 1) % n, ax = X[a * 2], az = X[a * 2 + 1], bx = X[b * 2], bz = X[b * 2 + 1], L = Math.hypot(bx - ax, bz - az), f = F[a]; area += ax * bz - bx * az;
+      const put = (x, z, k) => { o.x.push(x); o.z.push(z); o.y.push(paveY(x, z)); o.f.push(f); o.k.push(k); };
+      if (!dropAt || !(f & 1) || f & 2 || L < .01) { put(ax, az, 0); continue; }
+      const nx = (bz - az) / L, nz = -(bx - ax) / L, m = Math.max(1, Math.ceil(L / .8)); let last = null; const S = []; for (let k = 0; k <= m; k++) { const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m; S.push([x, z, dropAt(x, z, nx, nz, f)]); }
+      for (let k = 0; k < m; k++) if (!k || Math.abs(S[k][2] - S[k - 1][2]) > .02 || Math.abs(S[k][2] - S[k + 1][2]) > .02) put(...S[k]); }
+    for (let i = s0; i < o.x.length; i++) o.nx.push(i + 1 < o.x.length ? i + 1 : s0); q += n; }
+  RG.n = o.x.length; RG.x = Float32Array.from(o.x); RG.z = Float32Array.from(o.z); RG.y = Float32Array.from(o.y); RG.f = Uint8Array.from(o.f); RG.k = Float32Array.from(o.k); RG.next = Int32Array.from(o.nx); RG.start = o.start;
+  [start, list] = bin(RG.n, i => { const j = RG.next[i]; return RG.f[i] & 2 || RG.f[j] & 2 ? null : [RG.x[i], RG.z[i], RG.x[j], RG.z[j]]; }, REACH); ids.fill(-1); RAW = true;
+}
+export function setLots(extra = []) {      // extra: rectangles [[x, z] x 4], wound like the lots
+  const P = [], N = [], R = []; let q = 0, r = 0; const ring = p => { const s = P.length / 2, n = p.length; for (let i = 0; i < n; i++) { P.push(p[i][0], p[i][1]); N.push(s + (i + 1) % n); R.push(r); } r++; };
+  for (const n of SF.lotN) { const p = []; for (let i = 0; i < n; i++, q++) p.push([SF.lotX[q * 2], SF.lotX[q * 2 + 1]]); ring(p); } for (const p of extra) ring(p);
+  LX = Float32Array.from(P); LN = Int32Array.from(N); LR = Int32Array.from(R); [lstart, llist] = bin(LN.length, i => { const j = LN[i]; return [LX[i * 2], LX[i * 2 + 1], LX[j * 2], LX[j * 2 + 1]]; }, LREACH); ids.fill(-1); RAW = true;
+}
+function bin(n, seg, reach) {               // which outline pieces matter to each 32 m tile
+  const c = new Uint32Array(NT * NT + 1), each = fn => { for (let i = 0; i < n; i++) { const s = seg(i); if (!s) continue; const g = v => clamp((v + HALF) / TS | 0, 0, NT - 1), x0 = g(Math.min(s[0], s[2]) - reach), x1 = g(Math.max(s[0], s[2]) + reach), z0 = g(Math.min(s[1], s[3]) - reach), z1 = g(Math.max(s[1], s[3]) + reach); for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) fn(z * NT + x, i); } };
+  each(t => c[t + 1]++); for (let i = 0; i < NT * NT; i++) c[i + 1] += c[i]; const l = new Uint32Array(c[NT * NT]), w = c.slice(); each((t, i) => { l[w[t]++] = i; }); return [c, l];
+}
+const ss = (a, b, v) => { let t = (v - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+const Q = { h: 0, d: 0, ld: 0, k: 0, drop: 0, ye: 0 }, best = new Float32Array(4096), sgn = new Float32Array(4096);
+function near(t, x, z) {                    // signed distance to the pavement and to the lots; false when neither is near
+  let bd = 1e9, bi = -1, bt = 0, bs = 1; for (let e = start[t], E = start[t + 1]; e < E; e++) { const i = list[e], j = RG.next[i], ax = RG.x[i], az = RG.z[i], dx = RG.x[j] - ax, dz = RG.z[j] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz || 1e-9; let u = (px * dx + pz * dz) / L; u = u < 0 ? 0 : u > 1 ? 1 : u; const ox = px - dx * u, oz = pz - dz * u, d = ox * ox + oz * oz; if (d < bd - 1e-9) { bd = d; bi = i; bt = u; bs = dx * pz - dz * px; } }
+  if (bi >= 0) { const d = Math.sqrt(bd), j = RG.next[bi]; Q.d = bs > 0 ? -d : d; Q.ye = RG.y[bi] + (RG.y[j] - RG.y[bi]) * bt; Q.k = RG.f[bi]; Q.drop = RG.k[bi] + (RG.k[j] - RG.k[bi]) * bt; } else Q.d = 1e3;
+  Q.ld = 99; if (lstart) { const e0 = lstart[t], E = lstart[t + 1]; if (E > e0) { let r = -1, d0 = 1e9, s0 = 0; for (let e = e0; e <= E; e++) { const i = e < E ? llist[e] : -1, rr = i < 0 ? -2 : LR[i]; if (rr !== r) { if (r >= 0) { const d = s0 > 0 ? -Math.sqrt(d0) : Math.sqrt(d0); if (d < Q.ld) Q.ld = d; } r = rr; d0 = 1e9; if (i < 0) break; }
+      const j = LN[i], ax = LX[i * 2], az = LX[i * 2 + 1], dx = LX[j * 2] - ax, dz = LX[j * 2 + 1] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz || 1e-9; let u = (px * dx + pz * dz) / L; u = u < 0 ? 0 : u > 1 ? 1 : u; const ox = px - dx * u, oz = pz - dz * u, d = ox * ox + oz * oz; if (d < d0 - 1e-9) { d0 = d; s0 = dx * pz - dz * px; } } } }
+  return bi >= 0;
+}
+// cross-section of the land beside the pavement. d metres out from its edge, ye the edge height, b the natural ground
+function profile(x, z, b) {
+  const { d, ye, k, ld, drop } = Q; if (d > REACH) return b; const kerb = k & 1, top = ye + (kerb ? .135 - .115 * drop * ss(1.9, .1, d) : -.015);
+  if (d < 0) return top - (kerb ? .5 : .35) * ss(-.7, -1.5, d);
+  if (kerb) { const y = top + Math.min(d, 3.4) * .02; return y + (b - y) * ss(3.6, REACH - .5, d); }
+  const sw = k & 4 ? .7 : k & 16 ? 1.3 : 1.9, v = .5 + .5 * Math.sin(x * .023 + 1.7 * Math.sin(z * .017)), D = (k & 4 ? .42 : .6) * (.65 + .5 * v), y = top - (k & 4 ? .05 : .045) * Math.min(d, sw); if (d <= sw) return y;
+  const fore = y - (d - sw) * .34, w = D / .34, back = y - D + Math.max(0, d - sw - w - .7) * .34; let g = Math.max(fore, Math.min(b, Math.max(y - D, back))); g += (b - g) * ss(REACH - 3.5, REACH - .5, d);
+  const fill = y + (b - y) * ss(sw, REACH - 2, d), c = ss(3.2, .4, ld); return g + (fill - g) * c;
+}
+const tileOf = (x, z) => { const i = (x + HALF) / TS | 0, j = (z + HALF) / TS | 0; return i < 0 || j < 0 || i >= NT || j >= NT ? -1 : j * NT + i; };
+const some = t => t >= 0 && start && (start[t + 1] > start[t] || lstart && lstart[t + 1] > lstart[t]);
+// ---- tiles near the camera, in a ring of 32 x 32 slots
+const ids = new Int32Array(SL * SL).fill(-1), data = new Uint8Array(SL * SL * W1 * W1 * 4), AT = SL * W1; let RAW = false;
+const pageD = new Uint8Array(SL * SL * 4), mk = (d, n) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; };
+export const pageT = mk(pageD, SL), tileT = mk(new Uint8Array(AT * AT * 4), AT);
+function fill(t, s) {
+  const tx = t % NT, tz = t / NT | 0, x0 = tx * TS - HALF, z0 = tz * TS - HALF; let o = s * W1 * W1 * 4;
+  for (let j = 0; j < W1; j++) for (let i = 0; i < W1; i++, o += 4) { const x = x0 + i, z = z0 + j, b = coarse(x, z), on = near(t, x, z), h = clamp(Math.round(((on ? profile(x, z, b) : b) - 200) * 200), 0, 65535);
+    data[o] = h & 255; data[o + 1] = h >> 8; data[o + 2] = on ? clamp(Math.round((Q.d + 4) * 16), 0, 255) : 255; data[o + 3] = clamp(Math.round(Q.ld * 8 + 32), 0, 63) | (on ? Q.k & 1 ? 0 : Q.k & 4 ? 2 : Q.k & 16 ? 3 : 1 : 0) << 6; }
+  ids[s] = t; const p = s * 4; pageD[p] = tx & 255; pageD[p + 1] = tz & 255; pageD[p + 2] = 128 | tx >> 8 | tz >> 8 << 2;
+}
+const slot = t => ((t / NT | 0) % SL) * SL + t % NT % SL;
+const P = { h: 0, d: 0, ld: 0, k: 0 };
+// everything about a point: h ground, d metres outside the pavement (negative inside), ld metres outside a lot or driveway, k verge kind
+export function field(x, z) {
+  const t = tileOf(x, z); if (!some(t)) return null; const s = slot(t);
+  if (ids[s] !== t) { const b = coarse(x, z), on = near(t, x, z); P.h = on ? profile(x, z, b) : b; P.d = Q.d; P.ld = Q.ld; P.k = Q.k; return P; }
+  const u = x + HALF - (t % NT) * TS, v = z + HALF - (t / NT | 0) * TS, i = Math.min(u | 0, TS - 1), j = Math.min(v | 0, TS - 1), a = u - i, b = v - j, o = (s * W1 * W1 + j * W1 + i) * 4, o2 = o + W1 * 4, m = q => ((data[o + q] * (1 - a) + data[o + 4 + q] * a) * (1 - b) + (data[o2 + q] * (1 - a) + data[o2 + 4 + q] * a) * b), l = q => data[q + 3] & 63;
+  P.h = 200 + .005 * (m(0) + 256 * m(1)); P.d = m(2) / 16 - 4; if (P.d > 11.8) P.d = 1e3; P.ld = ((l(o) * (1 - a) + l(o + 4) * a) * (1 - b) + (l(o2) * (1 - a) + l(o2 + 4) * a) * b - 32) / 8; P.k = data[o + 3] >> 6; return P;
+}
+setFine((x, z) => { const t = tileOf(x, z); return some(t) ? field(x, z).h : null; });
+const RAD = 13, ring = []; for (let z = -RAD; z <= RAD; z++) for (let x = -RAD; x <= RAD; x++) { const d = Math.hypot(x, z); if (d <= RAD + .3) ring.push([d, x, z]); } ring.sort((a, b) => a[0] - b[0]);
+let up = null, lastT = -2, idle = false;
+export function updateField(renderer, cam) {
+  if (!start) return; const dv = renderer.backend.device; if (!up) { renderer.initTexture(pageT); renderer.initTexture(tileT); up = [pageT, tileT].map(t => renderer.backend.get(t).texture); }
+  const cx = clamp((cam.x + HALF) / TS | 0, 0, NT - 1), cz = clamp((cam.z + HALF) / TS | 0, 0, NT - 1), c = cz * NT + cx; if (c === lastT && idle && !RAW) return; const far = lastT < 0 || Math.hypot(cx - lastT % NT, cz - (lastT / NT | 0)) > 3 || RAW; lastT = c; RAW = false;
+  const t0 = performance.now(), cap = far ? 900 : 1.2; let done = 0; idle = true;
+  for (const [, x, z] of ring) { const i = cx + x, j = cz + z; if (i < 0 || j < 0 || i >= NT || j >= NT) continue; const t = j * NT + i; if (!some(t)) continue; const s = slot(t); if (ids[s] === t) continue; if (done && performance.now() - t0 > cap) { idle = false; break; } fill(t, s); done++; dv.queue.writeTexture({ texture: up[1], origin: [(s % SL) * W1, (s / SL | 0) * W1] }, data, { offset: s * W1 * W1 * 4, bytesPerRow: W1 * 4 }, [W1, W1]); }
+  if (done) dv.queue.writeTexture({ texture: up[0] }, pageD, { bytesPerRow: SL * 4 }, [SL, SL]);
+}
+// shader side: (height, metres outside the pavement, metres outside a lot, verge kind). y >= 90 means no tile here
+export const fineAt = Fn(([w]) => {
+  const p = w.add(HALF).toVar(), t = ivec2(floor(p.div(TS))).toVar(), s = t.bitAnd(ivec2(SL - 1)).toVar(), g = ivec2(textureLoad(pageT, s).xy.mul(255).add(.5)).toVar(), hi = textureLoad(pageT, s).z.mul(255).add(.5).toInt(), r = vec4(0, 99, 4, 0).toVar();
+  If(g.x.equal(t.x.bitAnd(int(255))).and(g.y.equal(t.y.bitAnd(int(255)))).and(hi.equal(int(128).bitOr(t.x.shiftRight(int(8))).bitOr(t.y.shiftRight(int(8)).shiftLeft(int(2))))), () => {
+    const q = p.sub(vec2(t).mul(TS)), i = floor(q).toVar(), f = q.sub(i).toVar(), b = s.mul(int(W1)).add(ivec2(i)).toVar(), rd = (x, y) => textureLoad(tileT, b.add(ivec2(x, y))).mul(255).add(.25), a00 = rd(0, 0).toVar(), a10 = rd(1, 0).toVar(), a01 = rd(0, 1).toVar(), a11 = rd(1, 1).toVar(), L = a => { const v = floor(a.w), k = floor(v.div(64)); return vec4(a.x.sub(.25).add(a.y.sub(.25).mul(256)), a.z.sub(.25), v.sub(k.mul(64)), k); };
+    const m = mix(mix(L(a00), L(a10), f.x), mix(L(a01), L(a11), f.x), f.y).toVar(); r.assign(vec4(m.x.mul(.005).add(200), m.y.div(16).sub(4), m.z.sub(32).div(8), floor(a00.w.div(64)))); If(m.y.greaterThan(254.5), () => { r.y.assign(50); });
+  }); return r;
+});

@@ -23,6 +23,34 @@ for e in E:
         elif e['c'] <= 2 and e['l'] == 3: w = 11.4
     if e['c'] == 5: w = max(w, 2.6)
     e['w'] = w; W0.append(w); PK.append(pk)
+# ---------------------------------------------------------------- slide the town's centrelines onto the road in the aerial photo
+cov = np.frombuffer(gzip.open(f'{OUT}/cover.bin.gz').read(), 'u1').reshape(2, 5120, 5120)[0].astype('f4') / 16 - 8; bim = np.zeros((5120, 5120), 'u1')
+import cv2; from scipy.ndimage import map_coordinates
+for b in json.load(open(f'{HERE}/data/mid/buildings.json')): cv2.fillPoly(bim, [np.round((np.array(b['p']) + 2560) * 16 - 8).astype('i4')], 1, shift=4)
+sm = lambda a, p, o=1: map_coordinates(a, [p[..., 1] + 2559.5, p[..., 0] + 2559.5], order=o, mode='nearest'); TT = np.arange(-6, 6.01, .5); RA, RB, WT = [], [], []; bimf = bim.astype('f4')
+for i, e in enumerate(E):
+    if e['c'] > 3 or e['br'] or e['L'] < 14 or np.abs(e['X']).max() > 2540: continue
+    q = np.arange(min(9, e['L'] / 3), e['L'] - min(9, e['L'] / 3) + .1, 6); P = np.c_[np.interp(q, e['S'], e['X'][:, 0]), np.interp(q, e['S'], e['X'][:, 1])]; d = np.gradient(P, axis=0) if len(P) > 1 else (e['X'][-1] - e['X'][0])[None]; d = d / np.maximum(np.hypot(*d.T), 1e-6)[:, None]; n = np.c_[-d[:, 1], d[:, 0]]; h = e['w'] / 2
+    o = np.linspace(-h, h, 9); g = P[:, None, None] + n[:, None, None] * (TT[:, None] + o)[None, ..., None]; v = np.clip(sm(cov, g), -1, 1).mean(2) - 2.5 * sm(bimf, g).mean(2)
+    out = P[:, None, None] + n[:, None, None] * (TT[:, None] + np.array([-h - 2.2, h + 2.2]))[None, ..., None]; v = v - .3 * np.clip(sm(cov, out), -1, 1).mean(2); sc = v.mean(0) - .006 * TT ** 2; k = int(np.argmax(sc)); c = (sc[k] - np.median(sc)) * min(len(q), 12)
+    RA.append((i, n.mean(0), TT[k], max(c, 0)))
+ed = {}
+import scipy.sparse as sp, scipy.sparse.linalg as sl
+rw, cl, vl, rh = [], [], [], []; m = 0
+for i, n, t, c in RA:
+    e = E[i]; w = math.sqrt(c)
+    for nd in (e['a'], e['b']): rw += [m, m]; cl += [2 * nd, 2 * nd + 1]; vl += [w * n[0], w * n[1]]; rh.append(w * t); m += 1
+for nd in range(len(N)): rw += [m, m + 1]; cl += [2 * nd, 2 * nd + 1]; vl += [.35, .35]; rh += [0, 0]; m += 2
+for e in E:
+    if e['c'] < 6:
+        for k in (0, 1): rw += [m, m]; cl += [2 * e['a'] + k, 2 * e['b'] + k]; vl += [.45, -.45]; rh.append(0); m += 1
+DL = sl.lsqr(sp.csr_matrix((vl, (rw, cl)), (m, 2 * len(N))), np.array(rh))[0].reshape(-1, 2); mg = np.hypot(*DL.T); DL *= np.minimum(1, 6 / np.maximum(mg, 1e-6))[:, None]; DL = DL.round(2); print('centrelines moved: mean', round(float(mg[mg > .3].mean()), 2), 'max', round(float(mg.max()), 2), 'nodes', int((mg > .3).sum()), flush=True)
+for e in E:
+    t = (e['S'] / max(e['L'], .01))[:, None]; e['X'] = np.round(e['X'] + DL[e['a']] * (1 - t) + DL[e['b']] * t, 2); e['P'][:, [0, 2]] = e['X']; e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]
+for n, d in zip(N, DL): n[0] = round(n[0] + d[0], 2); n[2] = round(n[2] + d[1], 2)
+names = sorted({e['n'] for e in E}); ix = {n: i for i, n in enumerate(names)}; cm = lambda v: int(round(float(v) * 100)); EO = []      # same layout as pack_city.py, which must run first
+for e in E: q = [[cm(v) for v in p] for p in e['P']]; EO.append([e['a'], e['b'], e['c'], ix[e['n']], cm(e['w']), e['l'], e['g'], e['u'], e['v'], e['o'], e['br'], e['s'], q[0] + [b - a for p, s in zip(q, q[1:]) for a, b in zip(p, s)]])
+open(f'{OUT}/roads.json.gz', 'wb').write(gzip.compress(json.dumps(dict(names=names, nodes=[[cm(n[0]), cm(n[1]), cm(n[2]), {'traffic_signals': 1, 'stop': 2}.get(n[3], 0)] for n in N], edges=EO), separators=(',', ':')).encode(), 9, mtime=0))
 inc = defaultdict(list)
 for i, e in enumerate(E):
     if e['c'] < 4: inc[e['a']].append((i, 0)); inc[e['b']].append((i, 1))
@@ -131,7 +159,7 @@ def cells(polys, C):
                             a2 = np.array([X[k] for k in q], 'i8'); cr = (a2[1] - a2[0])[0] * (a2[2] - a2[0])[1] - (a2[1] - a2[0])[1] * (a2[2] - a2[0])[0]
                             if cr: F.append(q if cr < 0 else q[::-1])        # seen from above with z to the south
     return np.array(X, 'i4').reshape(-1, 2), np.array(F, 'u4').reshape(-1, 3)
-padX, padF = cells(pads, 2.5); lot0X, lot0F = cells(LOT[0], 4); lot1X, lot1F = cells(LOT[1], 4); print('tris', len(padF), len(lot0F), len(lot1F), flush=True)
+padX, padF = cells(pads, 2.5); print('tris', len(padF), flush=True)
 # ---------------------------------------------------------------- outlines with what lies along them
 S4u = unary_union([lots[0], lots[1]]); s4p = list(getattr(S4u, 'geoms', [S4u])); s4t = STRtree(s4p); [prepare(p) for p in s4p]
 def near(P):                                  # nearest edge of each point: index, signed offset beyond the pavement edge, side
@@ -205,6 +233,12 @@ for part in parts:
         for a in np.unique(hitb):
             p = P[a]; q = LineString([p + NN[a] * .1, p + NN[a] * 6]); d = min([bl[k].distance(Point(p)) for k in BT.query(q)] + [9]); 
             if d < ff[a] + fw[a]: t = max(d - .05, .9); fw[a] = min(fw[a], t - .16); ff[a] = min(ff[a], t - fw[a])
+        dn = np.array([i >= 0 and PK[i] > 0 for i in bi])
+        for a in np.nonzero(dn)[0]:           # downtown the concrete runs to the storefront
+            q = LineString([P[a] + NN[a] * .2, P[a] + NN[a] * 6]); k = BT.query(q, predicate='intersects')
+            if len(k): fw[a] = np.clip(min(bl[j].distance(Point(P[a])) for j in k) - .2, .8, 5.6)
+        from scipy.ndimage import minimum_filter1d, gaussian_filter1d as g1
+        ff, fw = g1(minimum_filter1d(ff, 2 * g + 1, mode='wrap'), g, mode='wrap'), g1(minimum_filter1d(fw, 2 * g + 1, mode='wrap'), g, mode='wrap')
         M = P + NN * (ff + fw / 2)[:, None]; bad = np.array([inside(m) for m in M]); has &= ~bad
         rot = int(np.argmin(has)) if not has.all() else 0; idx = (np.arange(n) + rot) % n; hr = has[idx]
         for a, b, v in runs(hr):
@@ -213,12 +247,24 @@ for part in parts:
             if np.hypot(*np.diff(Q, axis=0).T).sum() < 6: continue
             kp = simp(np.c_[Q], .015, 9); kp = [k for q, k in enumerate(kp) if q == 0 or np.hypot(*(Q[k] - Q[kp[q - 1]])) > .15]; wk_xy.append(np.round(Q[kp] * 100).astype('i4')); wk_w.append(np.round(fw[j][kp] * 50).astype('u1')); wk_n.append(len(kp))
 print('outline', sum(ring_n), 'points in', len(ring_n), 'rings; walks', len(wk_n), 'km', round(sum(np.hypot(*np.diff(q, axis=0).T).sum() for q in wk_xy) / 1e5, 1), flush=True)
-lr_xy, lr_n, lr_k = [], [], []
-for g in (0, 1):
-    for p in LOT[g]:
+PA = unary_union([strip(i) for i, e in enumerate(E) if e['c'] == 6 and not e['br']] + [Point(N[n][0], N[n][2]).buffer(.8) for e in E if e['c'] == 6 for n in (e['a'], e['b'])]); lr_xy, lr_n, lr_k = [], [], []
+for g, G in ((0, lots[0]), (1, lots[1]), (2, PA)):       # not cut at the kerb: the field takes whatever lies outside the pavement
+    for p in getattr(G, 'geoms', [G]):
+        if p.area < 1: continue
+        p = p.simplify(.03)
         for rg in [p.exterior] + list(p.interiors):
-            c = np.array(rg.segmentize(6).coords)[:-1]
-            if len(c) > 3: lr_xy.append(np.round((c if rg.is_ccw == (rg is p.exterior) else c[::-1]) * 100).astype('i4')); lr_n.append(len(c)); lr_k.append(g)
+            c = np.array(rg.coords)[:-1]
+            if len(c) > 2: lr_xy.append(np.round((c if rg.is_ccw == (rg is p.exterior) else c[::-1]) * 100).astype('i4')); lr_n.append(len(c)); lr_k.append(g)
+# how pale each road is in the photo: old asphalt bleaches, new asphalt is dark
+import rasterio; from rasterio.enums import Resampling
+PH = rasterio.open(f'{RAW}/orthotown.tif').read(out_shape=(3, 5120, 5120), resampling=Resampling.average).mean(0)
+def ph(x, z): return PH[int(np.clip(z + 2560, 0, 5119)), int(np.clip(x + 2560, 0, 5119))]
+TN = np.zeros(len(E), 'u1')
+for i, e in enumerate(E):
+    if e['c'] > 3 or e['g'] or np.abs(e['X']).max() > 2550: continue
+    v = [ph(*(np.array([np.interp(q, e['S'], e['X'][:, 0]), np.interp(q, e['S'], e['X'][:, 1])]) + at(e, q)[1] * o)) for q in np.arange(2, e['L'], 4) for o in (-1.5, 0, 1.5)]
+    if v: TN[i] = np.clip(np.median(v), 1, 255)
+print('tone', np.percentile(TN[TN > 0], [5, 25, 50, 75, 95]))
 head, blob = {}, []
 def add(n, a): a = np.ascontiguousarray(a); head[n] = [str(a.dtype)[0] + str(a.dtype.itemsize * 8 if a.dtype.itemsize > 1 else 8), sum(len(b) for b in blob), int(a.size)]; b = a.tobytes(); blob.append(b + b'\0' * (-len(b) % 4))
 def dl(X): X = np.asarray(X).reshape(-1, 2); return np.diff(X, axis=0, prepend=np.zeros((1, 2), X.dtype)).T.astype('i4').ravel()
@@ -226,8 +272,8 @@ add('w', np.round(np.array(W0) * 100).astype('u2')); add('pk', np.round(np.array
 END2 = np.array([[END.get((i, k), W0[i]) for k in (0, 1)] for i in range(len(E))]); add('we', np.round(END2 * 100).astype('u2'))
 jn = np.full((len(N), 2), 0.); 
 for n, t in JT.items(): jn[n] = t
-add('jt', np.round(jn * 30000).astype('i2')); add('bulb', np.array(bulbs, 'u2'))
-for n, X, F in (('pad', padX, padF), ('lot0', lot0X, lot0F), ('lot1', lot1X, lot1F)): add(n + 'X', dl(X)); add(n + 'F', np.diff(F.ravel().astype('i4'), prepend=0))
+add('tone', TN); add('jt', np.round(jn * 30000).astype('i2')); add('bulb', np.array(bulbs, 'u2'))
+add('padX', dl(padX)); add('padF', np.diff(padF.ravel().astype('i4'), prepend=0).astype('i4'))
 add('ringX', dl(np.concatenate(ring_xy))); add('ringF', np.concatenate(ring_f)); add('ringN', np.array(ring_n, 'u4')); add('walkX', dl(np.concatenate(wk_xy))); add('walkW', np.concatenate(wk_w)); add('walkN', np.array(wk_n, 'u4'))
 add('lotX', dl(np.concatenate(lr_xy))); add('lotN', np.array(lr_n, 'u4')); add('lotK', np.array(lr_k, 'u1'))
 hj = json.dumps(head).encode(); hj += b' ' * (-len(hj) % 4); raw = np.array([len(hj)], 'u4').tobytes() + hj + b''.join(blob); z = gzip.compress(raw, 9, mtime=0); open(f'{OUT}/surf.bin', 'wb').write(z); print('surf', round(len(z) / 1e6, 2), 'MB', flush=True)
@@ -236,7 +282,7 @@ for q in ring_xy:
     for a, b in zip(q, np.roll(q, -1, 0)):
         for t in np.linspace(0, 1, 2 + int(np.hypot(*(b - a)) // 800)):
             x, z = (a + (b - a) * t) / 100 + HALF
-            for dx in (-11, 0, 11):
-                for dz in (-11, 0, 11): C.add((int((x + dx) // 32), int((z + dz) // 32)))
+            for dx in (-9, 0, 9):
+                for dz in (-9, 0, 9): C.add((int((x + dx) // 16), int((z + dz) // 16)))
 print('fine tiles', len(C))
 import pickle; pickle.dump(dict(PV=PV, pads=pads, LOT=LOT, W=wk_xy, R=ring_xy, F=ring_f), open('shots-ground/surf.pkl', 'wb'))

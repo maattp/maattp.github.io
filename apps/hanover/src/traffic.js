@@ -1,6 +1,6 @@
 // Drivers on a lane graph: car-following, curve speeds, stop signs, signals, gaps for left turns. Cars you hit become real bodies.
 import { THREE, U, clamp, rng } from './core.js';
-import { R, roadAt } from './roads.js';
+import { R, roadAt, controls } from './roads.js';
 import { C } from './city.js';
 import { AIR } from './airport.js';
 import { Body, loadModel, LIT, M } from './cars.js';
@@ -13,23 +13,19 @@ export const paint = r => pick(PAINT, r); const FIX = { crownvic: 0xf2f2f0, casc
 export const cars = [], parked = new Map(), loose = [];
 const drivable = e => e.c < 4, segsOn = new Map(), turning = new Map(); let signals = [];
 export function initTraffic() {
-  for (const n of R.nodes) { n.E = n.e.filter(drivable); n.sig = 0; }
-  for (const e of R.edges) { if (!drivable(e)) continue; const wide = n => n.E.length > 2 ? Math.max(...n.E.map(q => q.w)) / 2 + 4.5 : .4; e.ta = Math.min(wide(R.nodes[e.a]), e.L * .42); e.tb = Math.min(wide(R.nodes[e.b]), e.L * .42); e.stopA = e.stopB = false;
+  if (!R.nodes[0].E) controls();             // signals, stop signs and stop lines are set where the paint is (roads.js)
+  for (const e of R.edges) { if (!drivable(e)) continue; e.ta = Math.min(R.nodes[e.a].E.length > 2 ? e.sa + .5 : .4, e.L * .42); e.tb = Math.min(R.nodes[e.b].E.length > 2 ? e.sb + .5 : .4, e.L * .42);
     e.vk = new Float32Array(e.n).fill(99); for (let k = 1; k < e.n - 1; k++) { const P = e.P, a = Math.atan2(P[k * 3 + 2] - P[k * 3 - 1], P[k * 3] - P[k * 3 - 3]), b = Math.atan2(P[k * 3 + 5] - P[k * 3 + 2], P[k * 3 + 3] - P[k * 3]), d = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))), l = (e.S[k + 1] - e.S[k - 1]) / 2; e.vk[k] = Math.sqrt(2.3 * Math.max(l, 6) / Math.max(d, .002)); } }
-  const near = (x, z, r) => { let b = null, bd = r; for (const n of R.nodes) if (n.E.length > 2) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; b = n; } } return b; };
-  for (const [x, z, k] of AIR.ctl) { if (k === 1) { const n = near(x, z, 32); if (n) n.sig = 1; } else if (k < 4) { const h = roadAt(x, z, drivable, 3); if (!h) continue; const e = h.e, end = h.s < e.L / 2; if (R.nodes[end ? e.a : e.b].E.length > 2) { if (end) e.stopA = true; else e.stopB = true; } } }
-  for (const n of R.nodes) if (n.E.length > 2 && !n.sig) { const cls = e => e.c + (e.u ? 0 : -.1), best = Math.min(...n.E.map(cls)), st = e => R.nodes[e.a] === n ? e.stopA : e.stopB; if (n.E.some(st)) continue; const minor = n.E.filter(e => cls(e) > best); let list = minor;
-    if (!minor.length) { let pr = null, pb = -2; for (const a of n.E) for (const b of n.E) if (a.i < b.i) { const A = away(n, a), B = away(n, b), s = -(A[0] * B[0] + A[1] * B[1]) + (a.name === b.name ? .5 : 0); if (s > pb) { pb = s; pr = [a, b]; } } list = n.E.filter(e => !pr?.includes(e)); } for (const e of list) if (R.nodes[e.a] === n) e.stopA = true; else e.stopB = true; }
   signals = R.nodes.filter(n => n.sig); for (const n of signals) { const a = away(n, n.E[0]); n.ax = a; n.off = (n.x * .37 + n.z * .11) % 60; }
   for (const [n] of [...MIX, ...WORK]) loadModel(n);
 }
 const away = (n, e) => { const s = R.nodes[e.a] === n ? 0 : e.n - 1, t = s ? e.n - 2 : 1, dx = e.P[t * 3] - e.P[s * 3], dz = e.P[t * 3 + 2] - e.P[s * 3 + 2], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
 export const sigState = (n, e) => { const a = away(n, e), main = Math.abs(a[0] * n.ax[0] + a[1] * n.ax[1]) > .7, t = (((U.time.value + n.off) % 56) + 56) % 56, q = main ? t : (t + 28) % 56; return q < 22 ? 0 : q < 25.5 ? 1 : 2; };   // 0 green 1 amber 2 red
 const stopAt = (e, node) => R.nodes[e.a] === node ? e.stopA : e.stopB;
-const laneOff = (e, dir, lane) => e.o ? (lane ? 1 : -1) * (e.l > 1 ? e.w / 4 : 0) : dir * (e.l === 3 ? e.w / 3 : e.l >= 4 ? e.w / 4 * (lane ? 1.5 : .5) : e.w / 4 + (e.w > 9 ? .3 : 0));
+const laneOff = (e, dir, lane) => e.pk ? dir * 2.3 : e.o ? (lane ? 1 : -1) * (e.l > 1 ? e.w / 4 : 0) : dir * (e.l === 3 ? e.w / 3 : e.l >= 4 ? e.w / 4 * (lane ? 1.5 : .5) : e.w / 4 + (e.w > 9 ? .3 : 0));
 function edgeSeg(e, dir, lane) {
   const s = { e, dir, lane, len: Math.max(.5, e.L - e.ta - e.tb), node: R.nodes[dir > 0 ? e.b : e.a], from: R.nodes[dir > 0 ? e.a : e.b], key: e.i * 4 + (dir > 0 ? 2 : 0) + lane, off: laneOff(e, dir, lane), k: 0 };
-  s.at = u => { const t = dir > 0 ? e.ta + u : e.L - e.tb - u, S = e.S, P = e.P; let k = s.k; while (k < e.n - 2 && S[k + 1] < t) k++; while (k > 0 && S[k] > t) k--; s.k = k; const L = S[k + 1] - S[k] || 1, f = (t - S[k]) / L, dx = (P[k * 3 + 3] - P[k * 3]) / L, dz = (P[k * 3 + 5] - P[k * 3 + 2]) / L; return [P[k * 3] + dx * f * L - dz * s.off, P[k * 3 + 1] + (P[k * 3 + 4] - P[k * 3 + 1]) * f + .055, P[k * 3 + 2] + dz * f * L + dx * s.off, dx * dir, dz * dir]; }; return s;
+  s.at = u => { const t = dir > 0 ? e.ta + u : e.L - e.tb - u, S = e.S, P = e.P; let k = s.k; while (k < e.n - 2 && S[k + 1] < t) k++; while (k > 0 && S[k] > t) k--; s.k = k; const L = S[k + 1] - S[k] || 1, f = (t - S[k]) / L, dx = (P[k * 3 + 3] - P[k * 3]) / L, dz = (P[k * 3 + 5] - P[k * 3 + 2]) / L; return [P[k * 3] + dx * f * L - dz * s.off, P[k * 3 + 1] + (P[k * 3 + 4] - P[k * 3 + 1]) * f + .022, P[k * 3 + 2] + dz * f * L + dx * s.off, dx * dir, dz * dir]; }; return s;
 }
 function turnSeg(a, b) {
   const p = a.at(a.len), q = b.at(0), d = Math.hypot(q[0] - p[0], q[2] - p[2]), cr = p[3] * q[4] - p[4] * q[3], dt = p[3] * q[3] + p[4] * q[4], h = d * (dt < -.5 ? .9 : .39), c1 = [p[0] + p[3] * h, p[2] + p[4] * h], c2 = [q[0] - q[3] * h, q[2] - q[4] * h], X = [], Z = [], S = [0], n = 14; for (let i = 0; i <= n; i++) { const t = i / n, m = 1 - t; X.push(m ** 3 * p[0] + 3 * m * m * t * c1[0] + 3 * m * t * t * c2[0] + t ** 3 * q[0]); Z.push(m ** 3 * p[2] + 3 * m * m * t * c1[1] + 3 * m * t * t * c2[1] + t ** 3 * q[2]); if (i) S.push(S[i - 1] + Math.hypot(X[i] - X[i - 1], Z[i] - Z[i - 1])); }

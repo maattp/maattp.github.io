@@ -1,15 +1,19 @@
 // Continuous-LOD terrain over a 22.5 km heightfield, shaded from land class + aerial colour + scanned detail.
 import { THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap } from './core.js';
 import { H16, KL } from './ground.js';
-import { Fn, vec2, vec3, vec4, float, int, ivec2, attribute, positionGeometry, textureLoad, texture, floor, fract, mix, smoothstep, clamp, max, min, length, varying, normalize, cameraViewMatrix, dot, abs, sin, select, pow, mx_noise_float, dFdx, dFdy, If, step } from 'three/tsl';
-const GRID = 48, LEAF = 128, LV = 5, ROOT = LEAF << LV - 1, RANGE = 2.6;
+import { fineAt } from './field.js';
+import { Fn, vec2, vec3, vec4, float, int, ivec2, attribute, positionGeometry, textureLoad, texture, floor, fract, mix, smoothstep, clamp, max, min, length, varying, normalize, cameraViewMatrix, dot, abs, sin, select, pow, mx_noise_float, dFdx, dFdy, If, step, Discard } from 'three/tsl';
+const GRID = 48, LEAF = 32, LV = 7, ROOT = LEAF << LV - 1, RANGE = 2.6;
 export let hTex, kTex, macroTex, tileArr, tileMap;
 export const matTiles = { size: 512, layers: 48 };
 // u16 heights travel as two 8-bit channels: 16-bit norm/uint textures are not exposed by the renderer
 const tex16 = (d, n) => { const t = new THREE.DataTexture(new Uint8Array(d.buffer, d.byteOffset, d.byteLength), n, n, THREE.RGFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; };
 const tex8 = (d, n) => { const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; };
 const hAt = p => dot(textureLoad(hTex, clamp(p, ivec2(0), ivec2(HN - 1))).xy, vec2(255, 65280));
-export const heightAt = Fn(([w]) => {        // bilinear, metres
+export const heightAt = Fn(([w]) => {        // metres: the 4 m field, and near the camera the metre-scale ground beside roads
+  const c = coarseAt(w).toVar(), d = length(w.sub(U.cam.xz)); If(d.lessThan(405), () => { const f = fineAt(w); c.assign(mix(c, f.x, smoothstep(400, 330, d).mul(select(f.y.lessThan(90), float(1), float(0))))); }); return c;
+});
+export const coarseAt = Fn(([w]) => {        // bilinear, metres
   const g = w.add(HALF).div(CELL).sub(.5), b = floor(g), f = g.sub(b), i = ivec2(b);
   return mix(mix(hAt(i), hAt(i.add(ivec2(1, 0))), f.x), mix(hAt(i.add(ivec2(0, 1))), hAt(i.add(ivec2(1, 1))), f.x), f.y).mul(.01).add(200);
 });
@@ -35,6 +39,7 @@ export async function makeTerrain(scene) {
   const wxz = varying(world, 'vWorldXZ'); m.positionNode = vec3(world.x, heightAt(world), world.y);
   const dist = length(vec3(wxz.x, heightAt(wxz), wxz.y).sub(U.cam));
   const shade = Fn(() => {
+    const fg = fineAt(wxz).toVar(); If(fg.y.lessThan(-.04).and(fg.y.greaterThan(-2.4)).and(dist.lessThan(330)), () => { Discard(); });
     // jitter the class lookup so 4 m cells meet along ragged natural edges
     const j = vec2(mx_noise_float(vec3(wxz.mul(.31), 0)), mx_noise_float(vec3(wxz.mul(.31), 7))).mul(3.2), k = klassAt(wxz.add(j)), macro = texture(macroTex, wxz.add(HALF).div(SIZE)).rgb.mul(.5).toVar();
     const near = smoothstep(260, 25, dist), n1 = mx_noise_float(vec3(wxz.mul(.045), 3)), n2 = mx_noise_float(vec3(wxz.mul(.9), 1)), lay = int(0).toVar(), tint = macro.toVar(), rough = float(.95).toVar(), bump = float(.6).toVar(), lawn = float(0).toVar();
