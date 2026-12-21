@@ -9,18 +9,18 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../apps/hanov
 V = lambda *a: np.array(a, float); nrm = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 # name, kind, height, crown radius, crown base, leaf cells, card size, cards, bark, options
 M = [
- ('maple A', 'b', 16, 5.4, 3.0, [0, 1], .66, 3900, 0, dict(boughs=20)), ('maple B', 'b', 17, 5.0, 3.6, [0, 1], .66, 3800, 0, dict(boughs=17, top=.62)),
- ('maple forest', 'b', 21, 4.1, 9.0, [0, 1], .68, 3000, 0, dict(boughs=14, top=.55)), ('beech forest', 'b', 21, 4.0, 8.0, [5], .64, 3100, 2, dict(boughs=14, top=.5)),
- ('silver maple', 'b', 18, 6.6, 3.2, [2], .70, 4200, 0, dict(boughs=20, fork=3, top=.66, up=.35)), ('ash', 'b', 19, 4.6, 5.5, [3], .78, 3100, 1, dict(boughs=15, top=.55)),
- ('basswood', 'b', 19, 4.3, 5.0, [4], .72, 2900, 1, dict(boughs=15, top=.5, lead=.8)), ('aspen', 'b', 16, 2.7, 7.0, [6], .52, 2300, 6, dict(boughs=11, top=.55, lead=.95, thin=.8)),
- ('birch', 'b', 13, 3.1, 4.0, [5, 6], .50, 2400, 3, dict(boughs=11, top=.5, lead=.9, thin=.75, stems=3)), ('willow', 'b', 14, 6.8, 2.6, [7], .95, 3400, 1, dict(boughs=16, fork=3, top=.6, weep=1)),
- ('apple', 'b', 5.6, 3.0, 1.3, [8], .46, 2100, 2, dict(boughs=11, fork=3, top=.55, thin=1.5)), ('young maple', 'b', 7, 2.1, 1.9, [0, 1], .52, 1300, 2, dict(boughs=9, top=.5, lead=.9)),
- ('dogwood', 'b', 2.5, 1.6, .15, [8], .40, 1000, 2, dict(boughs=9, stems=9, top=.6, thin=1.2)), ('sumac', 'b', 3.7, 2.4, 1.6, [9], .85, 420, 2, dict(boughs=9, stems=6, top=.72, thin=1.4)),
- ('cedar', 'cedar', 8, 1.75, .1, [10], .66, 1500, 4, dict()), ('cedar forest', 'cedar', 13, 2.0, 4.5, [10], .62, 1500, 4, dict(dead=1)),
+ ('maple A', 'b', 16, 5.4, 3.0, [0, 1], .80, 5200, 0, dict(boughs=20)), ('maple B', 'b', 17, 5.0, 3.6, [0, 1], .80, 5000, 0, dict(boughs=17, top=.62)),
+ ('maple forest', 'b', 21, 4.1, 9.0, [0, 1], .82, 4200, 0, dict(boughs=14, top=.55)), ('beech forest', 'b', 21, 4.0, 8.0, [5], .74, 4600, 2, dict(boughs=14, top=.5)),
+ ('silver maple', 'b', 18, 6.6, 3.2, [2], .84, 5800, 0, dict(boughs=20, fork=3, top=.66, up=.35)), ('ash', 'b', 19, 4.6, 5.5, [3], .92, 4600, 1, dict(boughs=15, top=.55)),
+ ('basswood', 'b', 19, 4.3, 5.0, [4], .84, 3800, 1, dict(boughs=15, top=.5, lead=.8)), ('aspen', 'b', 16, 2.7, 7.0, [6], .60, 3000, 6, dict(boughs=11, top=.55, lead=.95, thin=.8)),
+ ('birch', 'b', 13, 3.1, 4.0, [5, 6], .58, 3300, 3, dict(boughs=11, top=.5, lead=.9, thin=.75, stems=3)), ('willow', 'b', 14, 6.8, 2.6, [7], 1.0, 5200, 1, dict(boughs=16, fork=3, top=.6, weep=1)),
+ ('apple', 'b', 5.6, 3.0, 1.3, [8], .52, 3000, 2, dict(boughs=11, fork=3, top=.55, thin=1.5)), ('young maple', 'b', 7, 2.1, 1.9, [0, 1], .60, 1900, 2, dict(boughs=9, top=.5, lead=.9)),
+ ('dogwood', 'b', 2.5, 1.6, .15, [8], .44, 1500, 2, dict(boughs=9, stems=9, top=.6, thin=1.2)), ('sumac', 'b', 3.7, 2.4, 1.6, [9], .90, 560, 2, dict(boughs=9, stems=6, top=.72, thin=1.4)),
+ ('cedar', 'cedar', 8, 1.75, .1, [10], .60, 2400, 4, dict()), ('cedar forest', 'cedar', 13, 2.0, 4.5, [10], .58, 2300, 4, dict(dead=1)),
  ('spruce', 'spruce', 14, 3.2, .35, [11, 14], .86, 2700, 7, dict()), ('spruce forest', 'spruce', 18, 2.5, 7.0, [11], .82, 1900, 7, dict(dead=1)),
- ('white pine', 'pine', 24, 4.8, 8.0, [12], .78, 2700, 5, dict(dead=1)), ('tamarack', 'spruce', 16, 2.6, 3.5, [13], .78, 1700, 5, dict(airy=1, dead=1)),
- ('dead ash', 'b', 16, 3.3, 5.0, [15], 1.0, 170, 1, dict(boughs=9, top=.55, bare=1)), ('yew', 'b', 1.5, 1.0, .1, [10], .34, 700, 4, dict(boughs=7, stems=6, top=.5)),
- ('maple C', 'b', 14, 5.6, 2.6, [0, 1], .66, 3700, 0, dict(boughs=16, top=.5, fork=2)), ('cherry forest', 'b', 22, 3.5, 11.0, [5], .62, 2500, 2, dict(boughs=11, top=.6, lead=.9)),
+ ('white pine', 'pine', 24, 4.8, 8.0, [12], .86, 2700, 5, dict(dead=1)), ('tamarack', 'spruce', 16, 2.6, 3.5, [13], .78, 1700, 5, dict(airy=1, dead=1)),
+ ('dead ash', 'b', 16, 3.3, 5.0, [15], 1.0, 170, 1, dict(boughs=9, top=.55, bare=1)), ('yew', 'b', 1.5, 1.0, .1, [10], .30, 1300, 4, dict(boughs=7, stems=6, top=.5)),
+ ('maple C', 'b', 14, 5.6, 2.6, [0, 1], .80, 5000, 0, dict(boughs=16, top=.5, fork=2)), ('cherry forest', 'b', 22, 3.5, 11.0, [5], .72, 3700, 2, dict(boughs=11, top=.6, lead=.9)),
 ]
 class Tree:
     def __init__(s): s.p = []; s.par = []; s.r = []
@@ -34,11 +34,11 @@ def broad(g, H, R, B, o):
     """Space colonisation. The envelope is a union of random ellipsoid boughs, which is what breaks the ball."""
     T = Tree(); ch = H - B; top = o.get('top', .58); n = o['boughs']; E = []
     for i in range(n):
-        t = (i + .5) / n; y = B + ch * (.10 + .84 * t); u = (y - B) / ch; prof = np.sin(np.pi * np.clip(u ** (np.log(.5) / np.log(1 - top + .06)), 0, 1)) ** .72; a = i * 2.39996 + g.normal(0, .5); d = R * prof * g.uniform(.42, .80); s = R * g.uniform(.30, .46); E.append((V(np.cos(a) * d, y, np.sin(a) * d), V(s * 1.12, s * g.uniform(.55, .85) * min(1.4, ch / R / 1.7), s * 1.12)))
+        t = (i + .5) / n; y = B + ch * (.10 + .84 * t); u = (y - B) / ch; prof = np.sin(np.pi * np.clip(u ** (np.log(.5) / np.log(1 - top + .06)), 0, 1)) ** .72; a = i * 2.39996 + g.normal(0, .5); d = R * prof * g.uniform(.42, .80); s = R * g.uniform(.36, .52); E.append((V(np.cos(a) * d, y, np.sin(a) * d), V(s * 1.12, s * g.uniform(.55, .85) * min(1.4, ch / R / 1.7), s * 1.12)))
     E.append((V(0, B + ch * .84, 0), V(R * .34, ch * .15, R * .34))); P = []
-    m = int(1500 * min(1, max(.35, R / 4.5)))
+    m = int(1900 * min(1, max(.35, R / 4.5)))
     while len(P) < m: c, s = E[g.integers(len(E))]; q = nrm(g.normal(size=3)) * g.random() ** .4 * s + c; (P.append(q) if B * .8 < q[1] < H and np.hypot(q[0], q[2]) < R * 1.05 else None)
-    P = np.array(P); P[:, 1] = np.minimum(P[:, 1], H); st = max(.13, R * .066); stems = o.get('stems', 1); roots = []
+    P = np.array(P); P[:, 1] = np.minimum(P[:, 1], H); st = max(.12, R * .056); stems = o.get('stems', 1); roots = []
     lean = g.normal(0, .035, 2)
     for k in range(stems):
         a = k * 2.4 + g.random(); p = V(0, 0, 0) if stems == 1 else V(np.cos(a), 0, np.sin(a)) * (.10 if B > 1 else .06) * (1 + k * .4); i = T.add(p, -1); d = nrm(V(lean[0], 1, lean[1]) + (0 if stems == 1 else V(np.cos(a), 0, np.sin(a)) * (.13 if B > 3 else .5))); tip = B + ch * (.04 if o.get('fork') else (o.get('lead', .45))) if stems == 1 or B > 3 else max(B, H * .28)
@@ -102,7 +102,7 @@ def conifer(g, H, R, B, o, kind):
                 for z in range(int(l * 1.5)): b = T.p[-1 - int(g.integers(0, max(1, int(l / .34 * .6))))]; e = nrm(V(np.cos(a + g.normal(0, .8)), g.uniform(.05, .6), np.sin(a + g.normal(0, .8)))); C.append((b, e, nrm(V(0, 1, 0) + g.normal(0, .5, 3)), g.uniform(.7, 1.05)))
             y += g.uniform(.65, 1.15)
     else:                                                             # cedar: upswept fans in a tight column
-        n = 1500; t = g.random(n) ** 1.18; t = np.sort(t)
+        n = 2400; t = g.random(n) ** 1.18; t = np.sort(t)
         for f in t:
             y = B + (H - B - .25) * f; prof = R * ((1 - f) ** .62) * (min(1, .72 + f * 3) if B < 1 else min(1, .5 + f * 2.4)); a = g.random() * 6.283; lob = 1 + .16 * np.sin(a * 3 + y * 1.7) + .10 * np.sin(a * 5 - y * 2.3); rr = prof * lob * g.uniform(.45, 1.0) ** .6; out = V(np.cos(a), 0, np.sin(a)); b = out * max(0, rr - .28) + V(w[0] * y, y - .12, w[1] * y); e = nrm(out * g.uniform(.35, .9) + V(0, g.uniform(.5, 1.0), 0) + g.normal(0, .22, 3)); C.append((b, e, nrm(out * g.uniform(.2, 1.) + g.normal(0, .75, 3)), g.uniform(.75, 1.15)))
         for y in np.arange(max(B, .5), H * .9, .45): a = g.random() * 6.283; f = (y - B) / (H - B); limb(y, a, R * (1 - f) ** .62 * .7, .02, .6, .1, .3, False)
