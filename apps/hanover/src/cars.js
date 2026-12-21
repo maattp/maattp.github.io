@@ -1,6 +1,7 @@
 // Vehicle models and their instanced renderer. One storage record per vehicle; wheels spin and steer in the vertex shader.
 import { THREE, gz, U, S, clamp } from './core.js';
-import { Fn, vec2, vec3, vec4, float, int, uint, attribute, storage, texture, uniform, uniformArray, varying, mix, smoothstep, select, step, max, min, abs, fract, sin, cos, normalize, dot, pow, cross, cameraViewMatrix, positionWorld, mrt, If, mx_noise_float, length } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, uint, attribute, storage, texture, varying, mix, smoothstep, select, step, max, min, abs, fract, sin, cos, normalize, dot, pow, cross, cameraViewMatrix, positionWorld, mrt, If, mx_noise_float, length } from 'three/tsl';
+import { uniform, uniformArray } from './fast.js';
 export const MAXV = 640, REC = 9, data = new Float32Array(MAXV * REC * 4), M = new Map();
 const buf = new THREE.StorageBufferAttribute(data, 4), rec = storage(buf, 'vec4', MAXV * REC).toReadOnly();
 export const VP = { cur: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()) };   // unjittered view-projection, for motion vectors

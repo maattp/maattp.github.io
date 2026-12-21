@@ -7,7 +7,8 @@ import { LeafMaterial, gust, motion, PL } from './trees.js';
 import { cloudShadow } from './clouds.js';
 import { R } from './roads.js';
 import { C } from './city.js';
-import { Fn, vec2, vec3, vec4, float, int, uint, uvec3, ivec2, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, fract, floor, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, uniform, uniformArray, atomicAdd, atomicStore, atomicLoad, If, Return, mrt, clamp, pow, positionWorld, uv, mx_noise_float, positionLocal } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, uint, uvec3, ivec2, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, fract, floor, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Return, mrt, clamp, pow, positionWorld, uv, mx_noise_float, positionLocal } from 'three/tsl';
+import { uniform, uniformArray } from './fast.js';
 const A = {};
 export async function loadGrass() { [A.herb, A.row] = await Promise.all([bitmap('tex/herb.webp'), bitmap('tex/croprow.webp')]); }
 export const herbTex = () => A.tex || (A.tex = (() => { const t = new THREE.Texture(A.herb); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; })());

@@ -6,7 +6,8 @@ import { heightAt } from './terrain.js';
 import { LeafMaterial, gust, motion, T } from './trees.js';
 import { Cards, cardMaterial, scatter, inView, rand4, rowTex, maskAt, pressAt, herbTex, flatten, pack } from './grass.js';
 import { cloudShadow } from './clouds.js';
-import { Fn, vec2, vec3, vec4, float, int, uint, ivec2, attribute, instancedArray, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, floor, max, min, select, length, dot, normalize, sin, cos, cameraViewMatrix, uniformArray, atomicAdd, atomicStore, atomicLoad, If, Return, Discard, clamp, pow, uv, fract, interleavedGradientNoise, screenCoordinate, positionWorld, mx_noise_float } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, uint, ivec2, attribute, instancedArray, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, floor, max, min, select, length, dot, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Return, Discard, clamp, pow, uv, fract, interleavedGradientNoise, screenCoordinate, positionWorld, mx_noise_float } from 'three/tsl';
+import { uniformArray } from './fast.js';
 const F = { crop: null, ah: null, bales: null }; let cropT, ahT; const H2 = HN / 2;
 export async function loadCrops() {
   const b = await gz('data/fields.bin'), n = HN * HN, m = H2 * H2; F.crop = new Uint8Array(b, 0, n); const ah = F.ah = new Uint8Array(m * 2), a = new Uint8Array(b, n, m), h = new Uint8Array(b, n + m, m); for (let i = 0; i < m; i++) { ah[i * 2] = a[i]; ah[i * 2 + 1] = h[i]; }

@@ -7,7 +7,8 @@ import { C, inW, buildingsNear } from './city.js';
 import { AIR } from './airport.js';
 import { sigState } from './traffic.js';
 import { T } from './trees.js';
-import { Fn, vec2, vec3, vec4, float, int, attribute, texture, uniformArray, uniform, positionWorld, mix, smoothstep, select, max, min, normalize, cross, cameraViewMatrix, length, step, varying, mrt, fract, mx_noise_float } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, attribute, texture, positionWorld, mix, smoothstep, select, max, min, normalize, cross, cameraViewMatrix, length, step, varying, mrt, fract, mx_noise_float } from 'three/tsl';
+import { uniformArray, uniform } from './fast.js';
 let hp = 0; C.posts = []; const CH = 512, NC = 44; export const LM = { tex: null, n: 2816 }; const lm = new Uint8Array(LM.n * LM.n);
 class Buf { constructor() { this.p = []; this.n = []; this.c = []; this.i = []; }
   v(x, y, z, nx, ny, nz, c, k, u = 0, w = 0) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(c[0], c[1], c[2], k, u, w); return this.p.length / 3 - 1; }
