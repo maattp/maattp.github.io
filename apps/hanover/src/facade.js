@@ -13,11 +13,11 @@ class Mesh { constructor() { this.p = []; this.n = []; this.c = []; this.u = [];
 export const X = { sign: new Map(), cut: new Map(), glass: new Map(), room: new Map() };
 const tile = (m, x, z) => { const k = Math.floor(x / 90) * 4096 + Math.floor(z / 90); let q = m.get(k); if (!q) m.set(k, q = new Mesh()); return q; };
 // ---- one big sign sheet, packed in shelves
-const AT = 4096, at = { c: new OffscreenCanvas(AT, AT), x: 0, y: 0, h: 0 }; at.g = at.c.getContext('2d');
-function alloc(w, h) { w = Math.min(Math.ceil(w), AT - 8); h = Math.ceil(h); if (at.x + w + 8 > AT) { at.x = 0; at.y += at.h + 8; at.h = 0; } if (at.y + h > AT) { console.warn('sign sheet full'); at.y = 0; } const r = [at.x, at.y, w, h]; at.x += w + 8; at.h = Math.max(at.h, h); return r; }
+export const AT = 4096, AH = 8192, at = { c: new OffscreenCanvas(AT, AH), x: 0, y: 0, h: 0 }; at.g = at.c.getContext('2d');
+function alloc(w, h) { w = Math.min(Math.ceil(w), AT - 8); h = Math.ceil(h); if (at.x + w + 8 > AT) { at.x = 0; at.y += at.h + 8; at.h = 0; } if (at.y + h > AH) { console.warn('sign sheet full'); at.y = 0; } const r = [at.x, at.y, w, h]; at.x += w + 8; at.h = Math.max(at.h, h); return r; }
 const seen = new Map();
 export function paint(wm, hm, fn, ppm = 92) { const id = wm.toFixed(2) + 'x' + hm.toFixed(2); let m = seen.get(fn); if (!m) seen.set(fn, m = {}); return m[id] || (m[id] = draw(wm, hm, fn, ppm)); }
-function draw(wm, hm, fn, ppm) { ppm = Math.min(ppm, 1300 / wm, 520 / hm); const [x, y, w, h] = alloc(wm * ppm, hm * ppm), g = at.g; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); g.scale(w / wm / 100, h / hm / 100); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; fn(g, wm * 100, hm * 100); g.restore(); const e = .5; return [(x + e) / AT, (y + e) / AT, (x + w - e) / AT, (y + h - e) / AT]; }
+function draw(wm, hm, fn, ppm) { ppm = Math.min(ppm, 1300 / wm, 520 / hm); const [x, y, w, h] = alloc(wm * ppm, hm * ppm), g = at.g; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); g.scale(w / wm / 100, h / hm / 100); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; fn(g, wm * 100, hm * 100); g.restore(); const e = .5; return [(x + e) / AT, (y + e) / AH, (x + w - e) / AT, (y + h - e) / AH]; }
 // text helper: centimetre units; shrinks to fit
 export const txt = (g, s, x, y, size, font, col, o = {}) => { g.save(); g.fillStyle = col; const f = z => `${o.st || ''} ${o.w || 700} ${z}px "${font}", "Helvetica Neue", sans-serif`; if (o.ls) g.letterSpacing = o.ls + 'px'; g.font = f(size); const m = g.measureText(s).width; if (o.max && m > o.max) { size *= o.max / m; g.font = f(size); } if (o.al) g.textAlign = o.al; if (o.ol) { g.strokeStyle = o.ol; g.lineWidth = o.lw || size * .12; g.strokeText(s, x, y); } g.fillText(s, x, y); g.restore(); };
 // painted plants: a ball of bloom for baskets, a low mound for planters; shared by every one of them

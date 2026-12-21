@@ -6,6 +6,7 @@ import { updateSky, sunLight, lightDir } from './sky.js';
 import { loadRoads, buildRoads, R, roadAt } from './roads.js';
 import { loadCity, buildCity, makeDriveways, C, SignAtlas } from './city.js';
 import { claimDowntown, buildDowntown, finishDowntown } from './downtown.js';
+import './midtown.js'; import './strip.js';
 import { loadTrees, makeTrees, T } from './trees.js';
 import { loadClouds, cloudShadow, CU } from './clouds.js';
 import { loadWater, buildWater } from './water.js';
