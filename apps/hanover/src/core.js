@@ -7,7 +7,7 @@ export const Q = new URLSearchParams(location.search);
 export const U = {
   time: uniform(0), dt: uniform(0.016), frame: uniform(0),
   sunDir: uniform(new THREE.Vector3(0.4, 0.7, 0.3).normalize()), sunCol: uniform(new THREE.Color(1, 1, 1)),
-  cam: uniform(new THREE.Vector3()), night: uniform(0), wet: uniform(0), wind: uniform(1), cloud: uniform(0.45), haze: uniform(1),
+  cam: uniform(new THREE.Vector3()), night: uniform(0), wet: uniform(0), wind: uniform(1), cloud: uniform(0.2), haze: uniform(1),
 };
 export const S = { tod: 15.2, player: null, vehicle: null, quality: 1 };   // time of day in hours, live game state
 export async function gz(url) {
