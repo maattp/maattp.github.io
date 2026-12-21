@@ -8,7 +8,7 @@ export const C = { list: [], driveways: [], signs: [], shrubs: [], solids: new M
 // material kinds
 export const K = { shingle: 0, metalRoof: 1, membrane: 2, redBrick: 3, yellowBrick: 4, siding: 5, metal: 6, board: 7, block: 8, trim: 9, glass: 10, garage: 11, door: 12, concrete: 13, sign: 14, shopGlass: 15, stone: 16, stucco: 17, shake: 18, board2: 19, shut: 20 };
 import { classify, house as houseOne } from './houses.js';
-export async function loadCity() {
+export async function loadCity(claim) {
   const j = JSON.parse(new TextDecoder().decode(await gz('data/buildings.json.gz')));
   C.list = j.map((b, i) => { const p = []; for (let k = 0; k < b[7].length; k += 2) p.push([b[7][k] / 100, b[7][k + 1] / 100]); return { i, k: b[0], y: b[1] / 100, lo: b[2] / 100, f: b[3] / 100, dr: b[4] / 100, dt: b[5] & 1, u: b[5] >> 1 & 1, nw: b[5] >> 2 & 1, W: b[6].map(w => ({ x: w[0] / 100, z: w[1] / 100, w: w[2] / 100, d: w[3] / 100, a: w[4] / 1e4, t: w[5], e: w[6] / 100, r: w[7] / 100 })), p, ...(b[8] || {}) }; });
   for (const b of C.list) {
@@ -17,7 +17,7 @@ export async function loadCity() {
     if (b.k === 'house') for (const w of b.W) if (!w.t && Math.min(w.w, w.d) > 4) { const m = Math.min(w.w, w.d) / 2, q = m * .42; w.t = r() < .5 && Math.max(w.w, w.d) / Math.min(w.w, w.d) < 1.9 ? 2 : 1; if (w.d > w.w) { [w.w, w.d] = [w.d, w.w]; w.a += Math.PI / 2; } w.e = Math.max(2.6, w.e - q * .45); w.r = w.e + q; }
     for (const w of b.W) { w.c = Math.cos(w.a); w.s = Math.sin(w.a); }
   }
-  classify(C.list);
+  classify(C.list); claim?.(C);
   for (const b of C.list) { const c = b.p, x0 = Math.min(...c.map(p => p[0])), x1 = Math.max(...c.map(p => p[0])), z0 = Math.min(...c.map(p => p[1])), z1 = Math.max(...c.map(p => p[1])); for (let x = Math.floor(x0 / 32); x <= Math.floor(x1 / 32); x++) for (let z = Math.floor(z0 / 32); z <= Math.floor(z1 / 32); z++) { const q = x * 4096 + z; let h = C.solids.get(q); if (!h) C.solids.set(q, h = []); h.push(b); } }
 }
 export function buildingsNear(x, z) { return C.solids.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)) || []; }
@@ -33,9 +33,10 @@ class Buf { constructor() { this.p = []; this.n = []; this.u = []; this.c = []; 
     if (bits & 16) f(P(1, 1, 1), P(-1, 1, 1), P(-1, 1, -1), P(1, 1, -1), [0, 1, 0], hu * 2, hn * 2); if (bits & 32) f(P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1), P(-1, -1, -1), [0, -1, 0], hu * 2, hn * 2); } }
 const ROOFS = [[.085, .082, .08], [.13, .12, .11], [.10, .085, .072], [.15, .145, .14], [.075, .078, .085], [.14, .10, .075], [.17, .16, .15]], SIDE = [[.62, .61, .57], [.50, .47, .40], [.42, .45, .46], [.58, .53, .42], [.35, .39, .43], [.68, .67, .64], [.30, .33, .30], [.46, .40, .33], [.40, .36, .34]], TRIM = [.72, .72, .69], NEWS = [[.36, .35, .33], [.29, .28, .27], [.44, .41, .36], [.55, .53, .49]];
 const BARNS = [[.33, .335, .33], [.40, .40, .385], [.27, .045, .03], [.22, .19, .16], [.10, .20, .13], [.55, .55, .52]];
-export function buildCity(scene, atlas) {
+export function buildCity(scene, atlas, extra) {
   const near = new Map(), far = new Map(), get = (m, x, z, ch) => { const k = clamp((x + HALF) / ch | 0, 0, 99) + 100 * clamp((z + HALF) / ch | 0, 0, 99); let c = m.get(k); if (!c) m.set(k, c = new Buf()); return c; };
-  for (const b of C.list) one(b, get(far, b.x, b.z, 1408), get(near, b.x, b.z, CH), atlas);
+  for (const b of C.list) if (b.k !== 'dt') one(b, get(far, b.x, b.z, 1408), get(near, b.x, b.z, CH), atlas);
+  extra?.((x, z) => get(far, x, z, 1408), (x, z) => get(near, x, z, CH));
   const g = new THREE.Group(); g.name = 'city'; const m = cityMaterial(atlas), mk = (map, dist) => { for (const c of map.values()) { if (!c.i.length) continue; const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(c.p, 3)); q.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(c.n.map(v => Math.round(v * 127))), 3, true)); q.setAttribute('bU', new THREE.Float32BufferAttribute(c.u, 4)); q.setAttribute('bC', new THREE.Float32BufferAttribute(c.c, 4)); q.setIndex(c.i); q.computeBoundingSphere(); const o = new THREE.Mesh(q, m); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.d = dist; o.userData.c = q.boundingSphere.center; g.add(o); } };
   mk(far, 1e9); mk(near, 900); scene.add(g); g.userData.update = cam => { for (const o of g.children) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.castShadow = d < 900; if (o.userData.d < 1e8) o.visible = d < o.userData.d; } }; return g;
 }
