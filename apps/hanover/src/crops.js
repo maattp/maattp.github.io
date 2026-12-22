@@ -2,7 +2,8 @@
 // flatten(x, z, r) from grass.js presses anything here down; crops cost nothing extra for it.
 import { THREE, U, HALF, HN, gz, drop, free, upload } from './core.js';
 import { height, klass, crop, cropIJ, packLand } from './ground.js';
-import { heightAt, kTex } from './terrain.js';
+import { loadBlock, blockBales, inside, cellOf } from './block.js';
+import { heightAt } from './terrain.js';
 import { LeafMaterial, gust, motion, T } from './trees.js';
 import { Cards, cardMaterial, scatter, inView, rand4, rowTex, maskAt, pressAt, herbTex, flatten, pack } from './grass.js';
 import { cloudShadow } from './clouds.js';
@@ -11,17 +12,17 @@ import { uniformArray, gpuOnly } from './fast.js';
 const F = { crop: null, ah: null, bales: null }; let ahT; const H2 = HN / 2;
 export async function loadCrops() {
   const b = await gz('data/fields.bin'), n = HN * HN, m = H2 * H2; F.crop = new Uint8Array(b, 0, n); const ah = F.ah = new Uint8Array(m * 2), a = new Uint8Array(b, n, m), h = new Uint8Array(b, n + m, m); for (let i = 0; i < m; i++) { ah[i * 2] = a[i]; ah[i * 2 + 1] = h[i]; }
-  const o = n + 2 * m, nb = new DataView(b).getUint32(o, true); F.bales = new Float32Array(b.slice(o + 4, o + 4 + nb * 12)); const mk = (d, s, f) => { const t = new THREE.DataTexture(d, s, s, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; }; ahT = mk(ah, H2, THREE.RGFormat);
+  const o = n + 2 * m, nb = new DataView(b).getUint32(o, true); await loadBlock(); F.bales = blockBales(new Float32Array(b.slice(o + 4, o + 4 + nb * 12))); const mk = (d, s, f) => { const t = new THREE.DataTexture(d, s, s, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; }; ahT = mk(ah, H2, THREE.RGFormat);
 }
 // 0 none, 1 corn, 2 soybeans, 3 ripe wheat, 4 stubble, 5 standing hay, 6 cut hay
 export const mergeCrops = () => { packLand(F.crop); drop(F.crop); F.crop = null; };      // crop and land class share one grid
 export const cropAt = crop;
-export const fieldAt = p => { const i = ivec2(floor(p.add(HALF).div(4))); return vec3(floor(textureLoad(kTex, i).x.mul(255).add(.5).div(16)).div(255), textureLoad(ahT, i.div(2)).xy); };
+export const fieldAt = p => { return vec3(cellOf(p).shiftRight(int(4)).toFloat().div(255), textureLoad(ahT, ivec2(floor(p.add(HALF).div(8)))).xy); };
 // the ground under and beyond the plants, used by terrain.js: rgb and how much of it to take
 export const cropGround = Fn(([w, macro, dist, n0, n1]) => {
   const f = fieldAt(w), c = f.x.mul(255).add(.5).toInt(), an = f.y.mul(Math.PI * 255 / 255), l = clamp(dot(macro, vec3(.3, .6, .1)).div(.085), .55, 1.5), v = f.z.sub(.5), far = smoothstep(35, 330, dist), up = vec3(1).toVar(), soil = vec3(.085, .058, .036).toVar();
   const row = dot(w, vec2(sin(an).negate(), cos(an))), tram = smoothstep(.55, .25, abs(fract(row.div(18)).sub(.5)).mul(18)), swath = sin(row.mul(Math.PI * 2 / 6.1)).mul(.5).add(.5), pt = n0.sub(.5).mul(.30).add(n1.sub(.5).mul(.17)).add(1);
-  If(c.equal(1), () => { up.assign(vec3(.046, .083, .021).mul(v.mul(.35).add(1))); }).ElseIf(c.equal(2), () => { up.assign(vec3(.056, .103, .025).mul(v.mul(.35).add(1))); }).ElseIf(c.equal(3), () => { up.assign(vec3(.29, .208, .092).mul(v.mul(.25).add(1)).mul(tram.mul(-.28).add(1))); soil.assign(vec3(.16, .115, .062)); })
+  If(c.equal(1), () => { up.assign(vec3(.030, .058, .015).mul(v.mul(.35).add(1))); }).ElseIf(c.equal(2), () => { up.assign(vec3(.044, .090, .020).mul(v.mul(.35).add(1))); }).ElseIf(c.equal(3), () => { up.assign(vec3(.29, .208, .092).mul(v.mul(.25).add(1)).mul(tram.mul(-.28).add(1))); soil.assign(vec3(.16, .115, .062)); })
     .ElseIf(c.equal(4), () => { up.assign(vec3(.27, .212, .112).mul(swath.mul(.16).add(.92)).mul(v.mul(.2).add(1))); soil.assign(up); }).ElseIf(c.equal(5), () => { up.assign(vec3(.068, .101, .029).mul(v.mul(.4).add(1))); soil.assign(up.mul(.8)); }).ElseIf(c.equal(6), () => { up.assign(vec3(.112, .148, .048).mul(swath.mul(.22).add(.89)).mul(v.mul(.35).add(1))); soil.assign(up); });
   const shade = select(c.greaterThan(3), float(1), mix(float(.62), float(1), far)); return vec4(mix(soil, up, select(c.greaterThan(3), float(1), far)).mul(shade).mul(mix(float(1), l, .4)).mul(pt), select(c.greaterThan(3), .6, select(c.greaterThan(0), far.mul(.93), 0)));
 });
@@ -37,7 +38,7 @@ function plants() {
   c.cross(11, .60, .80, 2, -.02, .3); c.end(); c.cross(12, .46, .90, 2, -.01, .2); c.strip(12, [.05, -.01, .1], [.1, 1, .05], [.8, 0, -.6], .46, .84, 1); c.end(); c.cross(13, .40, .42, 2, -.01, .1); c.end(); return c;
 }
 export function makeCrops(renderer, scene, rows) { // rows(x, z)[0]: how land.js draws the soil, so plants stand on its ridges
-  if (rows) { const n = H2 * H2, a = F.ah; for (let i = 0; i < n; i++) { const x = i % H2, z = i / H2 | 0; if (cropIJ(x * 2, z * 2) || cropIJ(x * 2 + 1, z * 2 + 1)) a[i * 2] = rows(x * 8 - HALF + 4, z * 8 - HALF + 4)[0] / Math.PI * 255 + .5 | 0; } ahT.needsUpdate = true; } upload(free(ahT, true)); F.ah = null;
+  if (rows) { const n = H2 * H2, a = F.ah; for (let i = 0; i < n; i++) { const x = i % H2, z = i / H2 | 0; if (cropIJ(x * 2, z * 2) || cropIJ(x * 2 + 1, z * 2 + 1)) { const wx = x * 8 - HALF + 4, wz = z * 8 - HALF + 4, r = rows(wx, wz); a[i * 2] = r[0] / Math.PI * 255 + .5 | 0; if (inside(wx, wz)) a[i * 2 + 1] = r[2]; } } ahT.needsUpdate = true; } upload(free(ahT, true)); F.ah = null;
   const geo = plants(), TC = 8, GN = 132, TMAX = 120, SL = 1792, NR0 = 47, NPL = 44, FAR = 520;
   const sc = scatter(renderer, [3200, 26000, 5000, 26000, 26000, 26000, 6000, 1500], [...geo.parts.map((p, i) => [...p, i]), [15 * 24, 0, 6], [18 * 12, 0, 7]]);
   const tiles = instancedArray(TMAX, 'ivec2'), tn = instancedArray(1, 'uint').toAtomic(), treset = Fn(() => { atomicStore(tn.element(0), uint(0)); })().compute(1);
@@ -46,7 +47,7 @@ export function makeCrops(renderer, scene, rows) { // rows(x, z)[0]: how land.js
   const list = Fn(() => {
     const i = instanceIndex.toInt(), t = ivec2(floor(U.cam.xz.div(TC))).add(ivec2(i.mod(GN).sub(GN / 2), i.div(GN).sub(GN / 2))).toVar(), c = vec2(t).add(.5).mul(TC), dv = c.sub(U.cam.xz), d = length(dv).toVar(); If(d.greaterThan(FAR), () => { Return(); });
     const f = fieldAt(c).toVar(), q = v => fieldAt(c.add(v)).x, m = max(max(q(vec2(-2, -2)), q(vec2(1, -2))), max(q(vec2(-2, 1)), q(vec2(1, 1)))).mul(255).add(.5).toInt(); If(m.lessThan(1).or(m.greaterThan(4)), () => { Return(); });
-    const w = vec3(c.x, heightAt(c), c.y).toVar(), d3 = length(w.sub(U.cam)).toVar(); If(inView(w, 7.5).not(), () => { Return(); });
+    const w = vec3(c.x, heightAt(c), c.y).toVar(), d3 = length(w.sub(U.cam)).toVar(); If(d3.greaterThan(FAR).or(inView(w, 7.5).not()), () => { Return(); });
     If(d3.lessThan(NPL + 7), () => { const n = atomicAdd(tn.element(0), uint(1)); If(n.lessThan(TMAX), () => { tiles.element(n).assign(t); }); });
     If(d3.greaterThan(NPL - 14).and(m.lessThan(4).or(d3.lessThan(170))), () => { sc.put(uint(6), vec4(c.x, w.y, c.y, m.toFloat()), vec4(f.y.mul(Math.PI), f.z, d3, cloudShadow(w)), vec4(0)); });
   })().compute(GN * GN);
@@ -56,7 +57,7 @@ export function makeCrops(renderer, scene, rows) { // rows(x, z)[0]: how land.js
     If(code.lessThan(1).or(code.greaterThan(4)), () => { const q = v => fieldAt(c.add(v)).x, m = max(max(q(vec2(-2, -2)), q(vec2(1, -2))), max(q(vec2(-2, 1)), q(vec2(1, 1)))).mul(255).add(.5).toInt(); code.assign(m); }); If(code.greaterThan(4), () => { Return(); });
     const S = SP.element(code), nr = S.z.toInt(), iu = i.mod(nr), iv = i.div(nr); If(iv.greaterThanEqual(S.w.toInt()), () => { Return(); });
     const lc = vec2(c.y.mul(co).sub(c.x.mul(si)), c.x.mul(co).add(c.y.mul(si))), g = ivec2(floor(lc.div(S.xy))).add(ivec2(iu.sub(nr.div(2)), iv.sub(S.w.toInt().div(2)))).toVar(), r = rand4(g, 31).toVar(), l = vec2(g).add(vec2(r.x.sub(.5).mul(.07), r.y.sub(.5).mul(.5))).mul(S.xy), p = vec2(l.y.mul(co).sub(l.x.mul(si)), l.y.mul(si).add(l.x.mul(co))).toVar();
-    If(ivec2(floor(p.div(TC))).equal(t).all().not().or(fieldAt(p).x.mul(255).add(.5).toInt().notEqual(code)).or(r.z.lessThan(.03)), () => { Return(); }); const M = maskAt(p); If(M.x.greaterThan(.62).or(M.y.greaterThan(.3)), () => { Return(); });
+    If(ivec2(floor(p.div(TC))).equal(t).all().not().or(fieldAt(p).x.mul(255).add(.5).toInt().notEqual(code)).or(r.z.lessThan(.03)), () => { Return(); }); const M = maskAt(p); If(M.x.greaterThan(.62).or(M.y.greaterThan(.3)).or(M.z.greaterThan(.72)), () => { Return(); });
     const y = heightAt(p).toVar(), w = vec3(p.x, y, p.y), d = length(w.sub(U.cam)).toVar(); If(d.greaterThan(mix(float(NPL - 9), float(NPL), r.w)).or(inView(w, 1.3).not()), () => { Return(); });
     const var1 = mx_noise_float(vec3(p.mul(.06), 2)).mul(.10).add(mx_noise_float(vec3(p.mul(.7), 6)).mul(.06)).add(1), pr = pressAt(p), sz = r.w.mul(.14).add(.93).mul(var1).mul(f.z.sub(.5).mul(.12).add(1)), tn1 = vec3(f.z.sub(.5).mul(.25).add(1), 1, .95).mul(r.z.mul(.2).add(.9)), yaw = an.add(r.y.sub(.5).mul(select(code.equal(1), 2.2, select(code.equal(2), 6.28, .5)))).add(select(code.equal(1), 1.57, 0)), out = vec4(p.x, y, p.y, sz), B = vec4(tn1, r.w), D = vec4(yaw, 0, 0, pack(pr, w));
     If(code.equal(1), () => { sc.put(select(d.lessThan(mix(float(11), float(15), r.z)), uint(0), uint(1)), out, B, D); }).ElseIf(code.equal(2), () => { sc.put(select(d.lessThan(mix(float(9), float(13), r.z)), uint(2), uint(3)), vec4(out.xyz, sz.mul(.98)), B, D); }).ElseIf(code.equal(3), () => { sc.put(uint(4), out, B, D); }).Else(() => { sc.put(uint(5), out, B, D); });
@@ -69,7 +70,7 @@ export function makeCrops(renderer, scene, rows) { // rows(x, z)[0]: how land.js
     const o = vec2(si.negate(), co).mul(row), dr = vec2(co, si), eps = select(abs(dr).lessThan(1e-4), vec2(1e-4), dr), t0 = cx.sub(TC / 2).sub(o).div(eps), t1 = cx.add(TC / 2).sub(o).div(eps), lo = max(min(t0.x, t1.x), min(t0.y, t1.y)), hi = max(min(max(t0.x, t1.x), max(t0.y, t1.y)), lo), t = mix(lo, hi, P.y), xz = o.add(dr.mul(t)).add(vec2(si.negate(), co).mul(select(top, v.sub(.5).mul(.86), 0))), gone = smoothstep(FAR, FAR * .7, length(vec3(xz.x, a.y, xz.y).sub(U.cam)));
     const y = heightAt(xz).add(select(top, HT.mul(select(code.equal(1), .74, select(code.equal(4), 0, .80))), v.mul(HT)).mul(gone)), at = tm => vec3(xz.x, y, xz.y).add(vec3(gust(vec3(xz.x, 0, xz.y), tm).mul(pow(U.wind, 1.45)).mul(.05).mul(select(top, 1, v)), 0, 0)); m.positionNode = at(U.time); m.side = THREE.FrontSide;
     const K = varying(vec4(t.div(3).add(fract(sin(row.mul(12.9898)).mul(437.585))), select(top, v, v.mul(select(code.equal(4), .22, 1)).oneMinus()), select(top, 1, 0), a.w)), k2 = varying(vec4(select(top, .86, v), b.y, 0, 0)), lay = min(K.w.add(.5).toInt(), int(3)).sub(1).add(select(K.z.greaterThan(.5), 3, 0)), tx = texture(rt, vec2(K.x, K.y.clamp(.004, .996))).depth(lay), d = length(positionWorld.sub(U.cam)), dith = interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mod(8).mul(5.588)));
-    const lum = dot(tx.rgb, vec3(.3, .6, .1)), col = mix(tx.rgb, vec3(lum).mul(vec3(1.06, 1, .72)), .28).mul(vec3(k2.y.sub(.5).mul(.25).add(1), 1, .95)).mul(mix(float(.98), float(1.05), step3(K.w))).mul(mix(float(1), float(.74), K.z)); m.colorNode = Fn(() => { Discard(smoothstep(NPL - 9, NPL, d).lessThanEqual(dith).or(fieldAt(positionWorld.xz).x.mul(255).add(.5).toInt().notEqual(K.w.add(.5).toInt()))); return vec4(col.mul(mix(float(1), float(.72), U.wet)), tx.a.mul(smoothstep(60, 300, d).mul(.9).add(1.05))); })();
+    const lum = dot(tx.rgb, vec3(.3, .6, .1)), col = mix(tx.rgb, vec3(lum).mul(vec3(1.06, 1, .72)), .28).mul(vec3(k2.y.sub(.5).mul(.25).add(1), 1, .95)).mul(mix(float(.98), float(1.05), step3(K.w))).mul(mix(float(1), float(.74), K.z)); m.colorNode = Fn(() => { Discard(smoothstep(NPL - 9, NPL, d).mul(smoothstep(FAR - 10, FAR * .72, d)).lessThanEqual(dith).or(fieldAt(positionWorld.xz).x.mul(255).add(.5).toInt().notEqual(K.w.add(.5).toInt()))); return vec4(col.mul(mix(float(1), float(.72), U.wet)), tx.a.mul(smoothstep(60, 300, d).mul(.9).add(1.05))); })();
     m.normalNode = cameraViewMatrix.mul(vec4(normalize(vec3(si.negate().mul(.12), 1, co.mul(.12))), 0)).xyz.normalize(); m.normalNode = varying(m.normalNode).normalize(); m.aoN = mix(float(.30), float(1), smoothstep(0, .9, k2.x)); m.trans = col.mul(vec3(1, 1.05, .5)).mul(.4).mul(m.aoN); m.gloss = float(.35); m.roughnessNode = float(.85); grp.add(sc.mesh(q, m, 6)); }
   // ---------- round bales
   { const nb = F.bales.length / 3, bd = new Float32Array(nb * 4); T.extra ||= new Map(); for (let i = 0; i < nb; i++) { const x = F.bales[i * 3], z = F.bales[i * 3 + 1]; bd.set([x, height(x, z), z, F.bales[i * 3 + 2]], i * 4); const k = Math.floor(x / 32) * 4096 + Math.floor(z / 32); let l = T.extra.get(k); if (!l) T.extra.set(k, l = []); l.push([x, z, .72]); }

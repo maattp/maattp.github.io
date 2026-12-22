@@ -6,6 +6,7 @@ import { height, klass } from './ground.js';
 import { waterY } from './water.js';
 import { T, trunks } from './trees.js';
 import { cropAt } from './crops.js';
+import { laneAt } from './farmlanes.js';
 import { flatten } from './grass.js';
 import { AIR } from './airport.js';
 import { Body, loadModel, LIT, M, CAMO } from './cars.js';
@@ -111,7 +112,7 @@ let lk = 0, ln = 0, ranked = false; function parkLots(p) {     // the shops' lot
 // Quads in the country: by barns, at the edge of woods and hayfields, beside houses that stand alone. The places are worked out once, tested against everything solid, and filled only near the player.
 export const COATS = { quad: [0x9c1010, 0x1f5a2a, CAMO], sportquad: [0xc9a400, 0x1246a8], sxs: [0x9c1010, 0x1f5a2a, CAMO] }, RIDES = [];
 function clear(x, z, r) {                      // open, fairly level ground with nothing within r metres
-  if ([2, 3, 12].includes(klass(x, z)) || [1, 2, 3, 5].includes(cropAt(x, z)) || roadAt(x, z, null, r + .6) || (pave(x, z)?.d ?? 9) < r + .6) return false; const h = height(x, z);
+  if ([2, 3, 12].includes(klass(x, z)) || [1, 2, 3, 5].includes(cropAt(x, z)) || roadAt(x, z, null, r + .6) || (pave(x, z)?.d ?? 9) < r + .6) return false; const ln = laneAt(x, z, r + .5); if (ln && ln.le < r + .5) return false; const h = height(x, z);
   for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (Math.abs(height(X, Z) - h) > r * .16 || waterY(X, Z) > height(X, Z) - .3 || [2, 3, 12].includes(klass(x + Math.cos(a) * 9, z + Math.sin(a) * 9))) return false; for (const b of buildingsNear(X, Z)) for (const w of b.W) if (inW(w, X, Z, -.35)) return false; }
   for (const b of buildingsNear(x, z)) for (const w of b.W) if (inW(w, x, z, -r * .7)) return false; for (const d of C.driveways) if (Math.abs(d.x0 - x) + Math.abs(d.z0 - z) < 60) { const X = d.x1 - d.x0, Z = d.z1 - d.z0, t = clamp(((x - d.x0) * X + (z - d.z0) * Z) / (X * X + Z * Z || 1), 0, 1); if (Math.hypot(x - d.x0 - X * t, z - d.z0 - Z * t) < d.w / 2 + 1.2) return false; } for (const p of C.posts) if (Math.abs((p.x ?? p[0]) - x) + Math.abs((p.z ?? p[2] ?? p[1]) - z) < 2.5) return false;
   let ok = true; trunks(x, z, r + .8, () => { ok = false; }); return ok;

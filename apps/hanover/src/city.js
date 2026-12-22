@@ -2,6 +2,7 @@
 import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze, drop, PHONE } from './core.js'; import { QL } from './quality.js';
 import { height, pavedAt } from './ground.js';
 import { R as RD, roadAt } from './roads.js';
+import { lanesBy } from './farmlanes.js';
 import { scan, scanN } from './terrain.js';
 import { skyLookup } from './sky.js';
 import { Fn, vec2, vec3, vec4, float, int, attribute, positionWorld, normalWorld, mix, smoothstep, abs, fract, step, max, min, select, length, cameraViewMatrix, normalize, fwidth, mx_noise_float, If, dot, floor, sin, cross, texture, clamp as tcl, reflect, pow, atan, sign, dFdx, dFdy, uniform as own } from 'three/tsl';
@@ -170,7 +171,8 @@ export function roof(b, w, B, D, o) {
 }
 let drivesDone = false;
 export function makeDriveways() { if (drivesDone) return; drivesDone = true;            // one per garage, straight out from its door; older houses get one beside the house
-  for (const b of C.list) { if (b.k !== 'house' || b.dr > 60 || !b.front) continue; const r = rng(b.i + 5), f = b.front; let list = b.drives; const k = b.era === 'nw' || b.era === 'late' ? 5 : b.era === 'eig' ? (r() < .5 ? 5 : 4) : b.u ? (r() < .35 ? 5 : 4) : 1;
+  for (const b of C.list) { if (b.k !== 'house' || b.dr > 60 || !b.front || lanesBy(b.x, b.z, 38)) continue;      // a house with a traced lane needs no guessed drive
+    const r = rng(b.i + 5), f = b.front; let list = b.drives; const k = b.era === 'nw' || b.era === 'late' ? 5 : b.era === 'eig' ? (r() < .5 ? 5 : 4) : b.u ? (r() < .35 ? 5 : 4) : 1;
     if (!list?.length) { const m = b.W[0], t = r() < .5 ? -1 : 1, o = Math.abs(-f.nz * m.c + f.nx * m.s) > .7 ? m.w / 2 : m.d / 2, sd = o + 1.9; list = [{ x: m.x - f.nz * t * sd - f.nx * 2, z: m.z + f.nx * t * sd - f.nz * 2, w: 2.9, nx: f.nx, nz: f.nz }]; if (C.solids.size && buildingsNear(list[0].x, list[0].z).some(q => q !== b && q.W.some(w => inW(w, list[0].x, list[0].z, -1.4)))) { list[0].x = m.x + f.nz * t * sd - f.nx * 2; list[0].z = m.z - f.nx * t * sd - f.nz * 2; } }
     for (const s of list) { let hit = null; for (let d = 2; d < 60 && !hit; d += .5) { const x = s.x + s.nx * d, z = s.z + s.nz * d, q = roadAt(x, z, e => e.c < 5, .2); if (q) hit = { x, z, y: q.y }; } if (hit) { let n = 0; for (let i = 1; i < 10; i++) if (pavedAt(s.x + (hit.x - s.x) * i / 10, s.z + (hit.z - s.z) * i / 10) > .3) n++; C.driveways.push({ x0: s.x, z0: s.z, x1: hit.x, z1: hit.z, y1: hit.y, w: s.w, k, b, real: n > 7 }); } } }   // real: the photo already shows paving there
 }

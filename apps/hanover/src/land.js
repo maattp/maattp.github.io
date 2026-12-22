@@ -7,14 +7,17 @@ import { gMean, gC, gN, nz, raw, crack, sc, sn, gc, gn, hash1, hash2 } from './g
 import { gravelTint, pavers } from './roadmat.js';
 import { Fn, vec2, vec3, vec4, float, int, ivec2, texture, textureLoad, floor, fract, mix, smoothstep, clamp, max, min, abs, dot, sin, cos, select, step, length, pow, If, exp, dFdx, dFdy } from 'three/tsl';
 import { uniformArray } from './fast.js';
-import { kTex, macroTex } from './terrain.js';
+import { macroTex } from './terrain.js';
 import { cropGround } from './crops.js';
+import { blockField, cellAt, inBlock, B } from './block.js';
+import { laneFine } from './field.js';
+import { farLane } from './farmlanes.js';
 export let covT; let fldT, sqT, FLD; const HS = (() => { const L = Math.hypot(450, -98.6); return { x: -150, z: 6, ux: 450 / L, uz: -98.6 / L }; })(); const FN = HN / 2;
 // Hanover Raceway and its paddock (raceway.js), and the drive-in theatre (drivein.js): inside these boxes, paving with 'soil' on the second plane is stone dust
 const RWY = (w => { const a = w.sub(vec2(-200, 735)), s = a.x.mul(Math.cos(-.1676)).add(a.y.mul(Math.sin(-.1676))), v = a.y.mul(Math.cos(-.1676)).sub(a.x.mul(Math.sin(-.1676))); return vec3(select(s.greaterThan(165).and(s.lessThan(540)).and(v.greaterThan(-64)).and(v.lessThan(276)).or(w.x.greaterThan(1896).and(w.x.lessThan(2100)).and(w.y.greaterThan(28)).and(w.y.lessThan(186))), float(1), float(0)), s, v); });
 export const NORR = { x0: 1500, x1: 2400, z0: -1400, z1: -700 };       // a new subdivision, sodded since the photo
 export async function loadLand() {
-  const a = new Uint8Array(await gz('data/field.bin')), n = FN * FN, d = new Uint8Array(n * 4); for (let c = 0, i = 0; c < 4; c++) for (let z = 0; z < FN; z++) { let v = 0; for (let x = 0; x < FN; x++, i++) d[(z * FN + x) * 4 + c] = v = v + a[i] & 255; } drop(a);
+  const a = new Uint8Array(await gz('data/field.bin')), n = FN * FN, d = new Uint8Array(n * 4); for (let c = 0, i = 0; c < 4; c++) for (let z = 0; z < FN; z++) { let v = 0; for (let x = 0; x < FN; x++, i++) d[(z * FN + x) * 4 + c] = v = v + a[i] & 255; } drop(a); blockField(d, FN);
   sqT = square(); const mk = (d, n, f, lin) => { const t = new THREE.DataTexture(d, n, n, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = lin ? THREE.LinearFilter : THREE.NearestFilter; if (lin) { free(t); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; } t.needsUpdate = true; return t; };
   FLD = d; fldT = mk(d, FN, THREE.RGBAFormat, false); const N = COVER.n, m = N * N, D = COVER.data, st = PHONE ? 2 : 1, n2 = N / st, c = new Uint8Array(n2 * n2 * 2); for (let z = 0, o = 0; z < N; z += st) for (let x = 0; x < N; x += st) for (const b of [z * N + x, z * N + x + m]) c[o++] = st === 1 ? D[b] : D[b] + D[b + 1] + D[b + N] + D[b + N + 1] + 2 >> 2; covT = upload(mk(c, n2, THREE.RGFormat, true)); drop(c);
 }
@@ -38,11 +41,10 @@ const W = [[.86, 0, 0, 0], [.34, .04, .62, 0], [.06, 0, 0, .34], [.62, 0, .1, 0]
 const V = [[0, .14, 0, .5], [0, 0, 0, 0], [.75, 0, 0, 0], [.28, 0, 0, .2], [0, 0, 1, 0], [0, 0, 1, 0], [0, .62, 1, 0], [0, 0, 2, 0], [0, .05, 0, .5], [0, 0, 0, 1], [0, 0, 0, 0], [0, 0, 0, 1.4], [.6, 0, 0, 0], [0, 0, 0, .3], [0, .15, 0, .5]];
 const uT = uniformArray(T.map(a => new THREE.Vector4(...a))), uW = uniformArray(W.map(a => new THREE.Vector4(...a))), uV = uniformArray(V.map(a => new THREE.Vector4(...a)));
 const M = i => vec3(...texMean[i]), GM = i => vec3(...gMean[i]);
-const kAt = i => textureLoad(kTex, clamp(i, ivec2(0), ivec2(HN - 1))).x.mul(255).add(.5).toInt();
 // the land without its grain. Call inside an Fn. dx, dy: derivatives of w, or nothing in a vertex shader
 function land(w, dx, dy) {
   const D = s => dx ? [dx.mul(s), dy.mul(s)] : [], px = dx ? max(length(dx), length(dy)).toVar() : float(.3), n0 = nz(w.div(420), ...D(1 / 420)).toVar(), n1 = nz(w.div(47).add(.21), ...D(1 / 47)).toVar(), n2 = nz(w.div(7.3).add(.6), ...D(1 / 7.3)).toVar();
-  const q = w.add(HALF).div(CELL).sub(.5).add(vec2(n2.x.add(n2.w.mul(.5)), n2.y.add(n1.w.mul(.5))).sub(.75).mul(1.5)).toVar(), b = floor(q).toVar(), f = q.sub(b).toVar(), g = f.mul(f).mul(f.mul(-2).add(3)).toVar(), i = ivec2(b).toVar();
+  const fine = inBlock(w).toVar(), kAt = i => cellAt(i, fine), q = select(fine, w.sub(vec2(B.x0, B.z0)).div(2), w.add(HALF).div(CELL)).sub(.5).add(vec2(n2.x.add(n2.w.mul(.5)), n2.y.add(n1.w.mul(.5))).sub(.75).mul(1.5)).toVar(), b = floor(q).toVar(), f = q.sub(b).toVar(), g = f.mul(f).mul(f.mul(-2).add(3)).toVar(), i = ivec2(b).toVar();
   const t = vec4(0).toVar(), wt = vec4(0).toVar(), v = vec4(0).toVar(), add = (o, a) => { const k = kAt(i.add(ivec2(...o))).toVar(); t.addAssign(uT.element(k).mul(a)); wt.addAssign(uW.element(k).mul(a)); v.addAssign(uV.element(k).mul(a)); };
   const c0 = kAt(i).toVar(), same = kAt(i.add(ivec2(1, 1))).equal(c0).and(kAt(i.add(ivec2(1, 0))).equal(c0)).and(kAt(i.add(ivec2(0, 1))).equal(c0));
   If(same, () => { t.assign(uT.element(c0)); wt.assign(uW.element(c0)); v.assign(uV.element(c0)); }).Else(() => { add([0, 0], g.x.oneMinus().mul(g.y.oneMinus())); add([1, 0], g.x.mul(g.y.oneMinus())); add([0, 1], g.x.oneMinus().mul(g.y)); add([1, 1], g.x.mul(g.y)); });
@@ -69,7 +71,7 @@ const cov = (w, dx, dy) => { const u = w.add(2560).div(5120), on = u.x.greaterTh
 // everything together. out: { bump: vec3 (x, z tilt and roughness) }. fg = fineAt(w)
 export function landSurface(w, dist, fg, out) {
   const dx = dFdx(w).toVar(), dy = dFdy(w).toVar(), L = land(w, dx, dy), { tint, wt, v, n0, n1, n2, px } = L, near = smoothstep(190, 16, dist).toVar(), mid = smoothstep(700, 90, dist).toVar(), k0 = n0.y.mul(.6).add(n1.x.mul(.4)).toVar(), c = vec3(0).toVar(), nx = vec2(0).toVar(), r = float(.94).toVar(), D = s => [w.mul(s), dx.mul(s), dy.mul(s), k0];
-  const d = fg.y, ld = fg.z, kind = fg.w, town = cov(w, dx, dy).toVar(), jag = n2.w.sub(.5).mul(.9).add(n2.x.sub(.5).mul(.9)).toVar();
+  const ln = laneFine(w), lnk = dot(ln.k, vec4(1)).toVar(), d = fg.y, ld = select(lnk.greaterThan(.01), max(fg.z, 3.9), fg.z).toVar(), kind = fg.w, town = cov(w, dx, dy).toVar(), jag = n2.w.sub(.5).mul(.9).add(n2.x.sub(.5).mul(.9)).toVar();
   // beside a road: gravel shoulder, then a damp ditch; near a kerb only a dusty lip
   const inTile = select(d.lessThan(40), float(1), float(0)), sw = select(kind.equal(1), float(1.9), select(kind.equal(2), float(.7), select(kind.equal(3), float(1.3), float(0)))).toVar(), sh = smoothstep(.30, -.45, d.sub(sw).add(jag.mul(1.1)).add(n1.x.sub(.5).mul(1.2))).mul(step(.1, sw)).mul(inTile).toVar(), ditch = smoothstep(1.6, .2, abs(d.sub(sw).sub(2.1))).mul(step(.1, sw)).mul(inTile).toVar();
   wt.assign(mix(wt, vec4(.12, 0, 0, .95), sh)); v.assign(mix(v, vec4(0, .05, 0, 0), sh)); tint.assign(mix(tint, tint.mul(vec3(.74, .92, .82)), ditch)); v.x.addAssign(ditch.mul(smoothstep(.5, .75, n1.z)).mul(.5)); const verge = smoothstep(8, 3, d).mul(inTile).mul(step(.1, sw)).mul(sh.oneMinus()); wt.x.addAssign(verge.mul(.5)); tint.assign(mix(tint, vec3(.080, .100, .034), verge.mul(.5)));
@@ -103,7 +105,22 @@ export function landSurface(w, dist, fg, out) {
     If(dust.greaterThan(.01), () => { const b = sc(5, ...D(.55)).rgb.div(M(5)), s = gc(0, ...D(1.3)).rgb.div(GM(0)); pc.assign(mix(pc, dustC.mul(mix(vec3(1), b.mul(mix(vec3(1), s, .35)), near.mul(.55))), dust)); pn.mulAssign(dust.mul(.5).oneMinus()); pr.assign(mix(pr, float(.95), dust)); });
     c.assign(mix(c, pc, pe)); nx.assign(mix(nx, pn, pe)); r.assign(mix(r, pr, pe)); flat.assign(pe.mul(smoothstep(.62, .72, n1.x.add(n2.y.sub(.5).mul(.3)))));
   });
+  // farm lanes and yards (farmlanes.js)
+  const inT = ln.on.greaterThan(.5).and(dist.lessThan(402)), lp = float(0).toVar(), hardL = float(0).toVar();
+  If(inT.and(lnk.greaterThan(.01)).and(ln.e.lessThan(2)), () => {
+    const K = ln.k.div(lnk).toVar(), hard = K.y.add(K.z).toVar(), two = K.w.toVar(), A = abs(ln.a).toVar(), yd = step(7.8, A).toVar(), rag = jag.mul(.42).add(n2.y.sub(.5).mul(.5)).mul(hard.mul(.75).oneMinus()).toVar(), e = ln.e.add(rag).toVar(), aw = max(px, .02);
+    const full = smoothstep(aw.mul(.6).add(.12), aw.mul(-.6).sub(.12), e).toVar(), trk = smoothstep(aw.mul(.5).add(.16), aw.mul(-.5).sub(.10), abs(A.sub(.82).add(jag.mul(.12))).sub(.36)).toVar();
+    const spine = smoothstep(.40, .12, A.add(jag.mul(.25))).mul(yd.oneMinus()).mul(smoothstep(.52, .72, n1.z.mul(.55).add(ln.h.mul(.65)))).mul(smoothstep(-1.1, -1.5, ln.e)).mul(hard.oneMinus()).toVar();
+    const cover = mix(full.mul(spine.mul(.75).oneMinus()), mix(trk.mul(smoothstep(.5, -.3, e)), full.mul(.8), yd), two).toVar();
+    const b = gc(0, ...D(.62)), m = gn(0, ...D(.62)), s2 = gc(1, ...D(.21)).rgb.div(GM(1)), rut = smoothstep(.5, .1, abs(A.sub(.85))).mul(yd.oneMinus()), tone = mix(vec3(1.06, 1.0, .93), vec3(.97, 1.0, 1.05), ln.h.mul(.6).add(n0.x.mul(.4)));
+    const gravel = gravelTint.mul(tone).mul(mix(vec3(1), b.rgb.div(GM(0)), near.mul(.65))).mul(mix(vec3(1), s2, near.mul(.25))).mul(n1.y.sub(.5).mul(.34).add(n2.z.sub(.5).mul(.22)).add(1.0)).mul(rut.mul(.12).add(.96)).mul(yd.mul(n1.x).mul(.22).oneMinus()).toVar(), dirt = mix(vec3(.150, .118, .080), gravelTint.mul(.8), ln.h.mul(.5).add(.15)).mul(mix(vec3(1), gc(6, ...D(.25)).rgb.div(GM(6)), near.mul(.6))).mul(n1.y.sub(.5).mul(.4).add(1));
+    const col = mix(gravel, dirt, two).toVar(), rg = float(.95).toVar(), nn = m.xy.mul(2).sub(1).mul(near).mul(two.mul(.35).oneMinus()).toVar();
+    If(hard.greaterThan(.01), () => { const ck = crack(w.div(9), dx.div(9), dy.div(9)).rgb, as = vec3(mix(float(.075), float(.165), ln.h.mul(.7).add(n0.z.mul(.3)))).mul(mix(vec3(1), sc(4, ...D(.45)).rgb.div(M(4)), near.mul(.7))).mul(n1.y.sub(.5).mul(.3).add(1)).mul(ck.r.mul(.5).oneMinus()), sf = abs(fract(w.div(3.6)).sub(.5)).sub(.5).abs(), cc = vec3(.325, .312, .278).mul(mix(vec3(1), sc(5, ...D(.4)).rgb.div(M(5)), near.mul(.6))).mul(n1.y.sub(.5).mul(.34).add(1)).mul(smoothstep(px.div(3.6).add(.004), .001, min(sf.x, sf.y)).mul(min(float(1), float(.022).div(px))).mul(.6).oneMinus()); col.assign(mix(col, mix(as, cc, K.z.div(hard)), hard)); rg.assign(mix(rg, .87, hard)); nn.assign(mix(nn, sn(4, ...D(.45)).xy.mul(2).sub(1).mul(near).mul(.4), hard)); });
+    c.assign(mix(c, col, cover)); nx.assign(mix(nx, nn, cover)); r.assign(mix(r, rg, cover)); lp.assign(cover); hardL.assign(hard.mul(cover)); flat.mulAssign(cover.oneMinus()); flat.addAssign(cover.mul(two.mul(.5).add(.5)).mul(rut.mul(.5).add(.5)).mul(smoothstep(.60, .74, n1.x.add(n2.y.sub(.5).mul(.4)))).mul(hard.mul(.5).oneMinus()));
+  });
+  const fk = select(ln.on.greaterThan(.5), smoothstep(360, 402, dist), float(1)).toVar(); If(fk.greaterThan(.01).and(px.lessThan(14)), () => { const f = farLane(w).toVar(); If(f.x.greaterThan(.01), () => { const v = smoothstep(.12, .62, f.x).mul(fk).mul(smoothstep(14, 5, px)).toVar(); c.assign(mix(c, mix(gravelTint.mul(n1.y.sub(.5).mul(.3).add(.98)), vec3(.11), f.y), v)); r.assign(mix(r, .93, v)); }); });
+  pe.assign(max(pe, hardL));
   // rain
   const wet = U.wet, pud = flat.mul(smoothstep(.25, .9, wet)); c.mulAssign(wet.mul(mix(float(.32), float(.5), pe)).mul(pud.mul(.35).add(1)).oneMinus()); r.assign(mix(mix(r, r.mul(mix(float(.82), float(.46), pe)), wet), float(.035), pud)); nx.mulAssign(pud.mul(.96).oneMinus());
-  out.assign(vec4(nx.mul(near), r, select(d.lessThan(13).and(dist.lessThan(PHONE ? 150 : 400)), float(1), float(0)))); return max(c, 0);
+  out.assign(vec4(nx.mul(near), r, select(d.lessThan(13).or(ln.e.lessThan(2.5)).and(dist.lessThan(PHONE ? 150 : 400)), float(1), float(0)))); return max(c, 0);
 }

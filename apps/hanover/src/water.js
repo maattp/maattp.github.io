@@ -2,11 +2,12 @@
 // waterY(x, z) is what floats and splashes ask.
 import { THREE, U, gz, drop, Blocks, Grow, HALF, HN, CELL, clamp, rng } from './core.js';
 import { chunked } from './chunks.js';
+import { loadBlock, blockWater } from './block.js';
 import { heightAt } from './terrain.js';
 import { gMean, gC, nz, raw } from './gtex.js';
 import { Fn, vec2, vec3, vec4, float, positionWorld, mix, smoothstep, cameraViewMatrix, normalize, length, attribute, varying, texture, fract, abs, exp, dFdx, dFdy, max, min, property, dot, refract, floor, If } from 'three/tsl';
 // level (cm above 200 m, 0 = dry) and the three planes of the current, as blocks of 64 x 64 cells: whole grids would be 160 MB, nearly all of it dry land
-let WL, FL; export async function loadWater() { const n = HN * HN, w = new Uint8Array(await gz('data/water.bin')); WL = new Blocks(Uint16Array, HN, 6, w, w.subarray(n)); drop(w); const f = new Uint8Array(await gz('data/flow.bin')); FL = [0, 1, 2].map(i => new Blocks(Uint8Array, HN, 6, f.subarray(i * n))); drop(f); }
+let WL, FL; export async function loadWater() { const n = HN * HN, w = new Uint8Array(await gz('data/water.bin')); await loadBlock(); blockWater((i, j, v) => { const k = j * HN + i; w[k] = v & 255; w[k + n] = v >> 8; }); WL = new Blocks(Uint16Array, HN, 6, w, w.subarray(n)); drop(w); const f = new Uint8Array(await gz('data/flow.bin')); FL = [0, 1, 2].map(i => new Blocks(Uint8Array, HN, 6, f.subarray(i * n))); drop(f); }
 const level = (x, z) => WL.at(clamp((x + HALF) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, HN - 1));
 export const waterY = (x, z) => { const v = level(x, z); return v ? 200 + v * .01 : -1e9; };
 // tiling ripples: slope in RG, height in B, fine froth in A
@@ -40,8 +41,9 @@ export function buildWater(scene) {
     const N = normalize(vec3(s.x.negate(), 1, s.y.negate())).toVar(), V = normalize(positionWorld.sub(U.cam)).toVar();
     // the bed, bent by the surface
     const R = refract(V, N, float(.752)).toVar(), w2 = w.add(R.xz.div(R.y.negate().max(.25)).mul(dep0.clamp(0, 2.2))).toVar(), dep = positionWorld.y.sub(heightAt(w2)).max(dep0.min(.04)).toVar(), path = dep.max(0).div(R.y.negate().max(.35)).toVar();
-    const n1 = nz(w2.div(13), dx.div(13), dy.div(13)).toVar(), peb = raw(gC, 1, w2.mul(.45), dx.mul(.45), dy.mul(.45)).rgb.div(vec3(...gMean[1])), stone = smoothstep(.35, .6, n1.x.add(rf.mul(.3))), ca = smoothstep(.55, .95, a2.z.mul(.6).add(a3.z.mul(.5))).mul(smoothstep(1.3, .1, dep)), bed = mix(vec3(.070, .056, .034), vec3(.135, .112, .074).mul(peb.mul(.8).add(.2)), stone).mul(ca.mul(.9).add(.75)).mul(mix(vec3(1), vec3(.72, .86, .55), smoothstep(.5, .75, n1.y).mul(.7)));
-    const tr = exp(path.mul(vec3(1.75, 1.25, 2.3)).negate()), body = mix(vec3(.026, .030, .015), vec3(.017, .026, .017), smoothstep(.05, .4, sp).oneMinus()).mul(n0.z.mul(.5).add(.75)), c = mix(body, bed, tr).toVar();
+    const n1 = nz(w2.div(13), dx.div(13), dy.div(13)).toVar(), peb = raw(gC, 1, w2.mul(.45), dx.mul(.45), dy.mul(.45)).rgb.div(vec3(...gMean[1])), stone = smoothstep(.35, .6, n1.x.add(rf.mul(.3))), ca = smoothstep(.55, .95, a2.z.mul(.6).add(a3.z.mul(.5))).mul(smoothstep(1.3, .1, dep)), bed = mix(vec3(.070, .056, .034), vec3(.135, .112, .074).mul(peb.mul(.8).add(.2)), stone).mul(ca.mul(.9).add(.75)).mul(mix(vec3(1), vec3(.72, .86, .55), smoothstep(.5, .75, n1.y).mul(.7))).toVar();
+    const clr = smoothstep(27, 25, length(w.sub(vec2(4909, 1970)))).mul(.55).add(smoothstep(39, 37, length(w.sub(vec2(6152, 847))))).toVar(); bed.assign(mix(bed, vec3(.24, .215, .16).mul(peb.mul(.25).add(.75)), clr));      // two dug ponds with sand bottoms are clear
+    const tr = exp(path.mul(mix(vec3(1.75, 1.25, 2.3), vec3(1.35, .50, .52), clr)).negate()), body = mix(mix(vec3(.026, .030, .015), vec3(.017, .026, .017), smoothstep(.05, .4, sp).oneMinus()).mul(n0.z.mul(.5).add(.75)), vec3(.017, .046, .050), clr), c = mix(body, bed, tr).toVar();
     // white water over riffles, a thin lip along the bank, flecks carried down
     const lace = a2.z.mul(.50).add(a3.z.mul(.42)).add(a1.z.mul(.16)), foam = max(smoothstep(.66, .84, lace.add(rf.mul(.24)).sub(.10)).mul(smoothstep(.15, .7, rf)), smoothstep(.09, .015, dep0).mul(smoothstep(.5, .7, a3.z)).mul(sp.mul(.8).add(.05))).toVar(), fleck = smoothstep(.79, .86, a3.z.mul(.5).add(a2.z.mul(.4)).add(n0.w.mul(.12))).mul(smoothstep(.2, .5, sp)).mul(.18); foam.assign(max(foam, fleck).mul(mix(float(1), float(.45), smoothstep(.02, .4, px))));
     c.assign(mix(c, vec3(.50, .51, .48), foam.mul(.82)));
