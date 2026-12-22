@@ -1,5 +1,6 @@
 // 1.9 million surveyed trees. Models grown offline (tools/hanover/grow_trees.py) are thinned continuously with distance, then handed over to
 // octahedral impostors baked at boot from the same models. One compute pass sorts every tree into indirect draws for the view and for each shadow cascade.
+import { QL } from './quality.js';
 import { THREE, gz, U, HALF, clamp, bitmap, PHONE, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
 import { height, klass, pavedAt } from './ground.js';
 import { VP } from './cars.js';
@@ -95,6 +96,8 @@ function readModels() {
 }
 const AOC = a => pow(a, .7).mul(.85).add(.40).min(1.1);      // light that has bounced through green leaves fills the crown
 const K1 = .42, K2 = .13, D0 = PHONE ? 17 : 26, D1 = PHONE ? 40 : 62, D2 = PHONE ? 78 : 118, F = 8, FP = PHONE ? 48 : 96, SSB = 4, GX = 6, EXT = 1.3;
+// the share of the trees that is drawn at a distance d: deep in a wood a few broader crowns stand for all of them. U.wood is the picture quality
+const stay = (wood, d) => select(wood, tcl(U.wood.mul(3200).div(d), U.wood.mul(.16), 1), tcl(U.wood.mul(5200).div(d), U.wood.mul(.3), 1)), stay1 = (wood, d) => select(wood, tcl(float(3200).div(d), .16, 1), tcl(float(5200).div(d), .3, 1));
 const thin = d => { const a = smoothstep(D0 * .5, D0 * .97, d), b = smoothstep(D0 * 1.05, D1 * .97, d), c = smoothstep(D1 * 1.05, D2 * .9, d); return mix(mix(mix(float(1.2), float(K1), a), float(K2), b), float(K2 * .72), c); };   // share of the cards still shown at a distance
 const frameDir = Fn(([f]) => { const e = f.div(F - 1).mul(2).sub(1), p = vec2(e.x.add(e.y), e.x.sub(e.y)).mul(.5), y = float(1).sub(abs(p.x)).sub(abs(p.y)); return normalize(vec3(p.x, max(y, 0), p.y)); });
 const basis = d => { const up = select(abs(d.y).greaterThan(.999), vec3(0, 0, 1), vec3(0, 1, 0)), rt = normalize(cross(up, d)); return [rt, cross(d, rt)]; };
@@ -142,7 +145,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   // what collisions need: where in its 256 m cell each trunk stands (4 mm steps) and its height
   { const p = T.pos = new Uint16Array(T.n * 2); for (let q = 0; q < T.CN * T.CN; q++) { const x0 = (q % T.CN) * 256 - HALF - 8, z0 = (q / T.CN | 0) * 256 - HALF - 8; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { p[i * 2] = clamp((pos[i * 4] - x0) / 272 * 65535 + .5, 0, 65535); p[i * 2 + 1] = clamp((pos[i * 4 + 2] - z0) / 272 * 65535 + .5, 0, 65535); } } const b = T.X.buffer; T.H = T.H.slice(); T.X = T.Z = T.R = T.ty = T.sd = null; drop(b); }
   // ---------- buckets: model x 3 detail levels, model x 2 near shadow cascades, then impostors for the view and the 2 far cascades
-  const bP = gpuOnly(instancedArray(pos, 'vec4')), bM = gpuOnly(instancedArray(meta, 'uint')), caps = []; for (const c of [420, 1500, 3400, 700, 1500]) for (let m = 0; m < NM; m++) caps.push(c); caps.push(1000000, 40000, 90000); const NB = caps.length, base = []; caps.reduce((a, c) => (base.push(a), a + c), 0);
+  const bP = gpuOnly(instancedArray(pos, 'vec4')), bM = gpuOnly(instancedArray(meta, 'uint')), caps = []; for (const c of PHONE ? [420, 1500, 3400, 700, 1500] : [700, 2600, 5600, 900, 1900]) for (let m = 0; m < NM; m++) caps.push(c); caps.push(1000000, 40000, 90000); const NB = caps.length, base = []; caps.reduce((a, c) => (base.push(a), a + c), 0);
   const bC = gpuOnly(instancedArray(N, 'float')), list = gpuOnly(instancedArray(base[NB - 1] + caps[NB - 1], 'uint')), cnt = instancedArray(NB, 'uint').toAtomic(), quadG = () => { const g = new THREE.PlaneGeometry(2, 2); g.boundingSphere = leaf.boundingSphere; return g; };
   const draws = [], grp = f => { const o = []; f((ic, fi, b) => { o.push(draws.length * 20); draws.push([ic, fi, b]); }); return o; }, share = [1, K1, K2, K1 * .62, K2];
   const LV = [0, 1, 2, 3, 4].map(l => ({ leaf: grp(p => head.forEach((h, m) => p(Math.ceil(h.n * share[l]) * 6, h.first * 6, l * NM + m))), wood: grp(p => head.forEach((h, m) => p(h.wood[[0, 1, 2, 1, 2][l]][1], h.wood[[0, 1, 2, 1, 2][l]][0], l * NM + m))) })), IM = [0, 1, 2].map(q => grp(p => p(6, 0, NM * 5 + q)));
@@ -154,7 +157,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
     const p = bP.element(instanceIndex), m = bM.element(instanceIndex), c = p.xyz.add(vec3(0, p.w.mul(.5), 0)), d = length(c.sub(U.cam)).toVar(), R = max(p.w.mul(.62), m.bitAnd(255).toFloat().mul(.06)), sp = m.shiftRight(16).bitAnd(31);
     If(p.y.greaterThan(-100), () => {
       const k = float(1e9).toVar(); for (let i = 0; i < 4; i++) k.assign(min(k, dot(pl.element(i).xyz, c).add(pl.element(i).w)));
-      const sd = m.shiftRight(8).bitAnd(255).toFloat().div(255), inW = m.shiftRight(21).bitAnd(1).equal(uint(1)), keep = select(inW, tcl(float(3200).div(d), .16, 1), tcl(float(5200).div(d), .3, 1)), s = tcl(p.w.div(14), .32, 1.35).mul(zoom), e = d.div(s);
+      const sd = m.shiftRight(8).bitAnd(255).toFloat().div(255), inW = m.shiftRight(21).bitAnd(1).equal(uint(1)), keep = stay(inW, d), s = tcl(p.w.div(14), .32, 1.35).mul(zoom), e = d.div(s);
       If(k.greaterThan(R.negate()).and(sd.lessThanEqual(keep)), () => { bC.element(instanceIndex).assign(cloudShadow(c)); If(e.lessThan(D2), () => { put(select(e.lessThan(D0), uint(0), select(e.lessThan(D1), uint(1), uint(2))).mul(NM).add(sp), instanceIndex); }); If(e.greaterThan(D2 * .84), () => { put(uint(NM * 5), instanceIndex); }); });
       If(d.lessThan(1500), () => { for (let i = 0; i < 4; i++) { const S = cs.element(i), v = c.sub(S.xyz), a = dot(v, sun), pr = length(v.sub(sun.mul(a))); If(pr.lessThan(S.w.add(R)).and(a.greaterThan(S.w.add(R).negate())).and(a.lessThan(S.w.add(float(34).div(max(sun.y, .06))))), () => { put(i < 2 ? uint((3 + i) * NM).add(sp) : uint(NM * 5 + i - 1), instanceIndex); }); } });
     });
@@ -182,7 +185,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   for (let l = 0; l < 5; l++) { const layer = l < 3 ? 0 : 7 + l; add(leaf, LV[l].leaf, leafMat(l), layer); add(wood, LV[l].wood, woodMat(l), layer); }
   // ---------- impostors: a card facing the viewer (or the sun), looked up in the nearest baked views by reprojecting through the stored depth
   const impostor = k => {
-    const sh = k > 0, m = new LeafMaterial({ side: THREE.DoubleSide, alphaTest: .5 }, bC.element(list.element(instanceIndex))), q = inst(), far = smoothstep(3000, 9000, length(q.p.xyz.sub(U.cam))), sc = vec3(q.rr, q.p.w.mul(.5), q.rr).mul(sh ? float(1) : far.mul(.25).add(1)), ctr = q.p.xyz.add(vec3(0, q.p.w.mul(.5), 0)), v0 = sh ? q.unrot(sun) : q.unrot(U.cam.sub(ctr)), v1 = normalize(v0.div(sc)), vd = normalize(vec3(v1.x, max(v1.y, .001), v1.z)), [rt, up] = basis(vd), xy = positionGeometry.xy, loc = rt.mul(xy.x).add(up.mul(xy.y)).mul(EXT);
+    const sh = k > 0, m = new LeafMaterial({ side: THREE.DoubleSide, alphaTest: .5 }, bC.element(list.element(instanceIndex))), q = inst(), far = smoothstep(3000, 9000, length(q.p.xyz.sub(U.cam))), dd = length(q.p.xyz.sub(U.cam)), broad = pow(stay1(q.wd.greaterThan(.5), dd).div(max(stay(q.wd.greaterThan(.5), dd), .004)), .42).min(2.6), sc = sh ? vec3(q.rr, q.p.w.mul(.5), q.rr) : vec3(q.rr.mul(broad), q.p.w.mul(.5), q.rr.mul(broad)).mul(far.mul(.25).add(1)), ctr = q.p.xyz.add(vec3(0, q.p.w.mul(.5), 0)), v0 = sh ? q.unrot(sun) : q.unrot(U.cam.sub(ctr)), v1 = normalize(v0.div(sc)), vd = normalize(vec3(v1.x, max(v1.y, .001), v1.z)), [rt, up] = basis(vd), xy = positionGeometry.xy, loc = rt.mul(xy.x).add(up.mul(xy.y)).mul(EXT);
     const wp = ctr.add(q.rot(loc.mul(sc))); m.positionNode = wp; const o1 = vd.xz.div(abs(vd.x).add(vd.y).add(abs(vd.z))), e = vec2(o1.x.add(o1.y), o1.x.sub(o1.y)).mul(.5).add(.5).mul(F - 1), cr = q.rot(vec3(1, 0, 0)), K1v = varying(vec4(e, q.sp.mod(GX).toFloat(), q.sp.div(GX).toFloat())), K2v = varying(vec4(hue(q), cr.x)), K3v = varying(vec4(positionGeometry.xy.mul(.5).add(.5), cr.z, smoothstep(D2 * .84, D2, q.e))), K4v = varying(vec4(loc, q.wd)), ev = K1v.xy, org = K1v.zw, pv = K4v.xyz, dv = varying(vd);
     const jt = vec2(interleavedGradientNoise(screenCoordinate.xy), interleavedGradientNoise(screenCoordinate.yx.add(47))), look = Fn(() => {
       const f = sh ? floor(ev.add(.5)) : tcl(floor(ev.add(jt)), 0, F - 1), d = frameDir(f), [r1, u1] = basis(d), P = pv.toVar(), at = p => org.mul(F).add(f).add(tcl(vec2(dot(p, r1), dot(p, u1).negate()).div(EXT * 2).add(.5), .012, .988)).div(vec2(GX * F, Math.ceil(NM / GX) * F));
@@ -197,7 +200,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   const fz = new THREE.Frustum(), pm = new THREE.Matrix4(), fw = new THREE.Vector3(), SPL = [.12, 14, 60, 240, 900], look = group.userData;
   look.atlas = atlas; look.ind = ind; look.cnt = cnt; look.csm = null; look.update = cam => {
     pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fz.setFromProjectionMatrix(pm, cam.coordinateSystem, cam.reversedDepth); for (let i = 0; i < 4; i++) pl.array[i].set(fz.planes[i].normal.x, fz.planes[i].normal.y, fz.planes[i].normal.z, fz.planes[i].constant); U.cam.value.copy(cam.position);
-    const ty = Math.tan(cam.fov * Math.PI / 360), t2 = ty * ty * (1 + cam.aspect * cam.aspect); zoom.value = .577 / ty; cam.getWorldDirection(fw); sun.value.copy(look.light || U.sunDir.value);
+    const ty = Math.tan(cam.fov * Math.PI / 360), t2 = ty * ty * (1 + cam.aspect * cam.aspect); zoom.value = .577 / ty * QL.tree; cam.getWorldDirection(fw); sun.value.copy(look.light || U.sunDir.value);
     for (let i = 0; i < 4; i++) { const n = SPL[i] * .9, f = SPL[i + 1] * 1.05, c = Math.min(f, (n + f) / 2 * (1 + t2)), r = Math.max(Math.sqrt((f - c) ** 2 + f * f * t2), Math.sqrt((c - n) ** 2 + n * n * t2)); cs.array[i].set(cam.position.x + fw.x * c, cam.position.y + fw.y * c, cam.position.z + fw.z * c, r); }
     look.csm?.lights.forEach((l, i) => { l.shadow.camera.layers.mask = 1 | 1 << 10 + i; }); renderer.compute(reset); renderer.compute(cull); renderer.compute(finish);
   };
