@@ -1,21 +1,22 @@
 // July crops from tools/hanover/build_fields.py: rows run the way each field is worked. Whole plants near the camera, row cards to half a kilometre, tinted ground beyond.
 // flatten(x, z, r) from grass.js presses anything here down; crops cost nothing extra for it.
-import { THREE, U, HALF, HN, gz, drop } from './core.js';
-import { height, klass } from './ground.js';
-import { heightAt } from './terrain.js';
+import { THREE, U, HALF, HN, gz, drop, free, upload } from './core.js';
+import { height, klass, crop, cropIJ, packLand } from './ground.js';
+import { heightAt, kTex } from './terrain.js';
 import { LeafMaterial, gust, motion, T } from './trees.js';
 import { Cards, cardMaterial, scatter, inView, rand4, rowTex, maskAt, pressAt, herbTex, flatten, pack } from './grass.js';
 import { cloudShadow } from './clouds.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, ivec2, attribute, instancedArray, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, floor, max, min, select, length, dot, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Return, Discard, clamp, pow, uv, fract, interleavedGradientNoise, screenCoordinate, positionWorld, mx_noise_float } from 'three/tsl';
-import { uniformArray } from './fast.js';
-const F = { crop: null, ah: null, bales: null }; let cropT, ahT; const H2 = HN / 2;
+import { uniformArray, gpuOnly } from './fast.js';
+const F = { crop: null, ah: null, bales: null }; let ahT; const H2 = HN / 2;
 export async function loadCrops() {
-  const b = await gz('data/fields.bin'), n = HN * HN, m = H2 * H2; F.crop = new Uint8Array(b.slice(0, n)); const ah = F.ah = new Uint8Array(m * 2), a = new Uint8Array(b, n, m), h = new Uint8Array(b, n + m, m); for (let i = 0; i < m; i++) { ah[i * 2] = a[i]; ah[i * 2 + 1] = h[i]; }
-  const o = n + 2 * m, nb = new DataView(b).getUint32(o, true); F.bales = new Float32Array(b.slice(o + 4, o + 4 + nb * 12)); drop(b); const mk = (d, s, f) => { const t = new THREE.DataTexture(d, s, s, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; }; cropT = mk(F.crop, HN, THREE.RedFormat); ahT = mk(ah, H2, THREE.RGFormat);
+  const b = await gz('data/fields.bin'), n = HN * HN, m = H2 * H2; F.crop = new Uint8Array(b, 0, n); const ah = F.ah = new Uint8Array(m * 2), a = new Uint8Array(b, n, m), h = new Uint8Array(b, n + m, m); for (let i = 0; i < m; i++) { ah[i * 2] = a[i]; ah[i * 2 + 1] = h[i]; }
+  const o = n + 2 * m, nb = new DataView(b).getUint32(o, true); F.bales = new Float32Array(b.slice(o + 4, o + 4 + nb * 12)); const mk = (d, s, f) => { const t = new THREE.DataTexture(d, s, s, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; }; ahT = mk(ah, H2, THREE.RGFormat);
 }
 // 0 none, 1 corn, 2 soybeans, 3 ripe wheat, 4 stubble, 5 standing hay, 6 cut hay
-export const cropAt = (x, z) => F.crop[Math.min(HN - 1, Math.max(0, (z + HALF) / 4 | 0)) * HN + Math.min(HN - 1, Math.max(0, (x + HALF) / 4 | 0))];
-export const fieldAt = p => { const i = ivec2(floor(p.add(HALF).div(4))); return vec3(textureLoad(cropT, i).x, textureLoad(ahT, i.div(2)).xy); };
+export const mergeCrops = () => { packLand(F.crop); drop(F.crop); F.crop = null; };      // crop and land class share one grid
+export const cropAt = crop;
+export const fieldAt = p => { const i = ivec2(floor(p.add(HALF).div(4))); return vec3(floor(textureLoad(kTex, i).x.mul(255).add(.5).div(16)).div(255), textureLoad(ahT, i.div(2)).xy); };
 // the ground under and beyond the plants, used by terrain.js: rgb and how much of it to take
 export const cropGround = Fn(([w, macro, dist]) => {
   const f = fieldAt(w), c = f.x.mul(255).add(.5).toInt(), an = f.y.mul(Math.PI * 255 / 255), l = clamp(dot(macro, vec3(.3, .6, .1)).div(.085), .55, 1.5), v = f.z.sub(.5), far = smoothstep(35, 330, dist), up = vec3(1).toVar(), soil = vec3(.085, .058, .036).toVar();
@@ -36,7 +37,7 @@ function plants() {
   c.cross(11, .60, .80, 2, -.02, .3); c.end(); c.cross(12, .46, .90, 2, -.01, .2); c.strip(12, [.05, -.01, .1], [.1, 1, .05], [.8, 0, -.6], .46, .84, 1); c.end(); c.cross(13, .40, .42, 2, -.01, .1); c.end(); return c;
 }
 export function makeCrops(renderer, scene, rows) { // rows(x, z)[0]: how land.js draws the soil, so plants stand on its ridges
-  if (rows) { const n = H2 * H2, a = F.ah; for (let i = 0; i < n; i++) { const x = i % H2, z = i / H2 | 0; if (F.crop[(z * 2) * HN + x * 2] || F.crop[(z * 2 + 1) * HN + x * 2 + 1]) a[i * 2] = rows(x * 8 - HALF + 4, z * 8 - HALF + 4)[0] / Math.PI * 255 + .5 | 0; } ahT.needsUpdate = true; }
+  if (rows) { const n = H2 * H2, a = F.ah; for (let i = 0; i < n; i++) { const x = i % H2, z = i / H2 | 0; if (cropIJ(x * 2, z * 2) || cropIJ(x * 2 + 1, z * 2 + 1)) a[i * 2] = rows(x * 8 - HALF + 4, z * 8 - HALF + 4)[0] / Math.PI * 255 + .5 | 0; } ahT.needsUpdate = true; } upload(free(ahT, true)); F.ah = null;
   const geo = plants(), TC = 8, GN = 132, TMAX = 120, SL = 1792, NR0 = 47, NPL = 44, FAR = 520;
   const sc = scatter(renderer, [3200, 26000, 5000, 26000, 26000, 26000, 6000, 1500], [...geo.parts.map((p, i) => [...p, i]), [15 * 24, 0, 6], [18 * 12, 0, 7]]);
   const tiles = instancedArray(TMAX, 'ivec2'), tn = instancedArray(1, 'uint').toAtomic(), treset = Fn(() => { atomicStore(tn.element(0), uint(0)); })().compute(1);
@@ -72,7 +73,7 @@ export function makeCrops(renderer, scene, rows) { // rows(x, z)[0]: how land.js
     m.normalNode = cameraViewMatrix.mul(vec4(normalize(vec3(si.negate().mul(.12), 1, co.mul(.12))), 0)).xyz.normalize(); m.normalNode = varying(m.normalNode).normalize(); m.aoN = mix(float(.30), float(1), smoothstep(0, .9, k2.x)); m.trans = col.mul(vec3(1, 1.05, .5)).mul(.4).mul(m.aoN); m.gloss = float(.35); m.roughnessNode = float(.85); grp.add(sc.mesh(q, m, 6)); }
   // ---------- round bales
   { const nb = F.bales.length / 3, bd = new Float32Array(nb * 4); T.extra ||= new Map(); for (let i = 0; i < nb; i++) { const x = F.bales[i * 3], z = F.bales[i * 3 + 1]; bd.set([x, height(x, z), z, F.bales[i * 3 + 2]], i * 4); const k = Math.floor(x / 32) * 4096 + Math.floor(z / 32); let l = T.extra.get(k); if (!l) T.extra.set(k, l = []); l.push([x, z, .72]); }
-    const bb = instancedArray(bd, 'vec4'), cull = Fn(() => { const b = bb.element(instanceIndex), d = length(b.xyz.sub(U.cam)); If(d.lessThan(2600).and(d.lessThan(90).or(inView(b.xyz, 2))), () => { sc.put(uint(7), vec4(b.xyz, 1), vec4(1, 1, 1, fract(b.w.mul(91.7))), vec4(b.w, 0, 0, 0)); }); })().compute(nb);
+    const bb = gpuOnly(instancedArray(bd, 'vec4')), cull = Fn(() => { const b = bb.element(instanceIndex), d = length(b.xyz.sub(U.cam)); If(d.lessThan(2600).and(d.lessThan(90).or(inView(b.xyz, 2))), () => { sc.put(uint(7), vec4(b.xyz, 1), vec4(1, 1, 1, fract(b.w.mul(91.7))), vec4(b.w, 0, 0, 0)); }); })().compute(nb);
     const p = [], n = [], u = [], ix = [], N = 18, R = .76, W = .61, cell = (c, x, y) => [(c % 8 + .02 + .96 * x) / 8, ((c >> 3) + .02 + .96 * y) / 4]; for (let i = 0; i <= N; i++) { const a = i / N * 6.2832, x = Math.cos(a), y = Math.sin(a); for (const s of [-1, 1]) { p.push(x * R, Math.max(-.70, y * R) + .70, s * W); n.push(x, y, 0); u.push(...cell(28, s * .5 + .5, Math.abs(i / N * 4 % 2 - 1))); } if (i < N) { const b = i * 2; ix.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
     for (const s of [-1, 1]) { const b = p.length / 3; p.push(0, .70, s * W); n.push(0, 0, s); u.push(...cell(29, .5, .5)); for (let i = 0; i <= N; i++) { const a = i / N * 6.2832, x = Math.cos(a), y = Math.sin(a); p.push(x * R, Math.max(-.70, y * R) + .70, s * W); n.push(0, 0, s); u.push(...cell(29, x * .5 + .5, y * .5 + .5)); if (i < N) s > 0 ? ix.push(b, b + 1 + i, b + 2 + i) : ix.push(b, b + 2 + i, b + 1 + i); } }
     const q = new THREE.BufferGeometry(); for (const [k, a, z] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2]]) q.setAttribute(k, new THREE.Float32BufferAttribute(a, z)); q.setIndex(ix); const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), [a, b, c] = sc.get(), ca = cos(c.x), sa = sin(c.x), rot = v => vec3(v.x.mul(ca).sub(v.z.mul(sa)), v.y, v.x.mul(sa).add(v.z.mul(ca))), v = varying(vec2(b.w.mul(.3).add(.75), smoothstep(-.1, .6, P0().y)));

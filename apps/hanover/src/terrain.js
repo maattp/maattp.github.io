@@ -1,6 +1,6 @@
 // Continuous-LOD terrain over a 22.5 km heightfield, shaded from land class + aerial colour + scanned detail.
-import { THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap, free, squeeze } from './core.js';
-import { H16, KL } from './ground.js';
+import { THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap, free, squeeze, upload } from './core.js';
+import { H16, KL, packCover, dropLand } from './ground.js';
 import { fineAt } from './field.js';
 import { cropGround } from './crops.js';
 import { landSurface, loadLand } from './land.js';
@@ -21,14 +21,14 @@ export const coarseAt = Fn(([w]) => {        // bilinear, metres
 });
 export const groundNormal = Fn(([w, e]) => normalize(vec3(heightAt(w.sub(vec2(e, 0))).sub(heightAt(w.add(vec2(e, 0)))), e.mul(2), heightAt(w.sub(vec2(0, e))).sub(heightAt(w.add(vec2(0, e)))))));
 const coarseNormal = Fn(([w, e]) => normalize(vec3(coarseAt(w.sub(vec2(e, 0))).sub(coarseAt(w.add(vec2(e, 0)))), e.mul(2), coarseAt(w.sub(vec2(0, e))).sub(coarseAt(w.add(vec2(0, e)))))));
-export const klassAt = w => textureLoad(kTex, clamp(ivec2(floor(w.add(HALF).div(CELL))), ivec2(0), ivec2(HN - 1))).x.mul(255).add(.5).toInt();
+export const klassAt = w => textureLoad(kTex, clamp(ivec2(floor(w.add(HALF).div(CELL))), ivec2(0), ivec2(HN - 1))).x.mul(255).add(.5).toInt().bitAnd(int(15));
 const MEAN = i => vec3(...texMean[i]);
 export const scan = (layer, uv) => texture(texC, uv).depth(int(layer)).rgb;
 export const scanN = (layer, uv) => texture(texN, uv).depth(int(layer)).xyz;
 // two scales plus rotation, so a 3 m scan does not tile visibly across a field
 export const detail = Fn(([l, w]) => { const a = scan(l, w.mul(.37)), b = scan(l, vec2(w.x.mul(.83).sub(w.y.mul(.55)), w.x.mul(.55).add(w.y.mul(.83))).mul(.071)); return a.mul(b); });
 export async function makeTerrain(scene) {
-  await loadLand(); hTex = tex16(H16, HN); kTex = tex8(KL, HN);
+  await loadLand(); packCover(); hTex = upload(tex16(H16, HN)); kTex = upload(free(tex8(KL, HN), true)); dropLand();
   const mb = await bitmap('data/macro.webp'); macroTex = squeeze(mb, { srgb: true, aniso: 8 }); if (!macroTex) { macroTex = free(new THREE.Texture(mb)); macroTex.colorSpace = THREE.SRGBColorSpace; macroTex.minFilter = THREE.LinearMipmapLinearFilter; macroTex.generateMipmaps = true; macroTex.anisotropy = 8; macroTex.flipY = false; macroTex.needsUpdate = true; }
   const g = new THREE.PlaneGeometry(1, 1, GRID, GRID); g.rotateX(-Math.PI / 2); g.translate(.5, 0, .5);
   const ig = new THREE.InstancedBufferGeometry(); ig.index = g.index; ig.setAttribute('position', g.attributes.position); ig.setAttribute('normal', g.attributes.normal);
