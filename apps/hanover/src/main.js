@@ -25,6 +25,7 @@ import { initWeather, stepWeather, W as Weather } from './weather.js';
 import * as Cars from './cars.js';
 import { makeMeter } from './meter.js';
 import { makeContacts } from './contact.js';
+import { startSqueeze } from './bc.js';
 import { Cascades, settle, still, refresh } from './fast.js';
 const $ = s => document.querySelector(s), bar = $('#bar'), msg = $('#msg');
 const H = window.__h = { THREE, U, S, G, errors: [], ready: false };
@@ -35,7 +36,7 @@ async function boot() {
   if (!navigator.gpu) throw new Error('This game needs WebGPU. Open it in a current version of Chrome.');
   const lim = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.limits.maxSampledTexturesPerShaderStage ?? 16;      // the ground reads about 20 textures
   const renderer = H.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true, trackTimestamp: Q.has('perf'), requiredLimits: { maxSampledTexturesPerShaderStage: Math.min(lim, 32) } });
-  await renderer.init(); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
+  await renderer.init(); if (PHONE) startSqueeze(renderer); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; $('#view').append(renderer.domElement); renderer.autoClear = true;
   const scene = H.scene = new THREE.Scene(), camera = H.camera = new THREE.PerspectiveCamera(60, 1, .12, 60000);
   say('Lidar terrain', .1); await Promise.all([G.loadGround(), loadScans(), loadRoads(), loadCity(claimDowntown), loadTrees(), loadGrass(), loadCrops(), loadClouds(), loadWater(), loadAirport()]); say('Ground', .4); shapeGround(); clearTrees(T); clearStreet(T); H.R = R; H.C = C;

@@ -1,7 +1,8 @@
 // Shared state, loaders and small helpers.
 import * as THREE from 'three/webgpu';
 import { uniform, drop } from './fast.js';
-export { drop };
+import { squeeze } from './bc.js';
+export { drop, squeeze };
 export { THREE };
 export const HALF = 11264, SIZE = 22528, HN = 5632, CELL = 4;
 export const Q = new URLSearchParams(location.search);
@@ -33,6 +34,7 @@ export function rng(s) { return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imu
 export let texC, texN, texMean;
 export async function loadScans() {
   const n = 16, s = PHONE ? 512 : 1024, m = await (await fetch('tex/means.json')).json(); texMean = m.mean;
+  if (PHONE) { const mk = async (k, srgb) => squeeze(await Promise.all([...Array(n).keys()].map(l => bitmap(`tex/${l}${k}.webp`, { resizeWidth: s, resizeHeight: s, resizeQuality: 'high' }))), { srgb, w: s, h: s, wrap: true, aniso: 8 }); texC = await mk('c', true); if (texC) { texN = await mk('n', false); return; } }
   const cv = new OffscreenCanvas(s, s), g = cv.getContext('2d', { willReadFrequently: true });
   const C = new Uint8Array(n * s * s * 4), N = new Uint8Array(n * s * s * 4);
   await Promise.all([...Array(n * 2).keys()].map(async i => {

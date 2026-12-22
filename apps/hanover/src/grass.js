@@ -1,6 +1,6 @@
 // Ground cover near the camera: grass blades, wild flowers, ferns, saplings, litter. World-anchored grids are tested on the GPU every frame, what survives
 // goes into indirect draws. Density falls with distance blade by blade, so no ring shows. crops.js uses the same scatter engine.
-import { THREE, U, HALF, SIZE, bitmap, PHONE } from './core.js';
+import { THREE, U, HALF, SIZE, bitmap, PHONE, squeeze } from './core.js';
 import { COVER } from './ground.js';
 import { heightAt, klassAt, macroTex } from './terrain.js';
 import { LeafMaterial, gust, motion, PL } from './trees.js';
@@ -11,8 +11,8 @@ import { Fn, vec2, vec3, vec4, float, int, uint, uvec3, ivec2, attribute, instan
 import { uniform, uniformArray } from './fast.js';
 const A = {};
 export async function loadGrass() { [A.herb, A.row] = await Promise.all([bitmap('tex/herb.webp'), bitmap('tex/croprow.webp')]); }
-export const herbTex = () => A.tex || (A.tex = (() => { const t = new THREE.Texture(A.herb); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; })());
-export const rowTex = () => { const S = 512, L = 256, cv = new OffscreenCanvas(S, A.row.height), g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(A.row, 0, 0); const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, S, A.row.height).data.buffer), S, L, A.row.height / L); t.format = THREE.RGBAFormat; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
+export const herbTex = () => A.tex || (A.tex = squeeze(A.herb, { srgb: true }) || (() => { const t = new THREE.Texture(A.herb); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; })());
+export const rowTex = () => { const S = 512, L = 256, z = squeeze(A.row, { srgb: true, w: S, h: L, array: true }); if (z) { z.wrapS = THREE.RepeatWrapping; return z; } const cv = new OffscreenCanvas(S, A.row.height), g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(A.row, 0, 0); const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, S, A.row.height).data.buffer), S, L, A.row.height / L); t.format = THREE.RGBAFormat; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
 export const rand4 = Fn(([c, s]) => {        // four numbers from a grid cell
   const v = uvec3(c.x.add(100000).toUint(), c.y.add(100000).toUint(), uint(s)).mul(uint(1664525)).add(uint(1013904223)).toVar(); v.x.addAssign(v.y.mul(v.z)); v.y.addAssign(v.z.mul(v.x)); v.z.addAssign(v.x.mul(v.y)); v.assign(v.bitXor(v.shiftRight(uvec3(16)))); v.x.addAssign(v.y.mul(v.z)); v.y.addAssign(v.z.mul(v.x)); v.z.addAssign(v.x.mul(v.y));
   return vec4(v.x.bitAnd(uint(65535)).toFloat(), v.y.bitAnd(uint(65535)).toFloat(), v.z.bitAnd(uint(65535)).toFloat(), v.x.shiftRight(uint(16)).toFloat()).div(65536);
