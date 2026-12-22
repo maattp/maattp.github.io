@@ -107,3 +107,9 @@ Raw data is gitignored in `data/`.
 - `plant` and `thick` follow the picture (`PIC` in quality.js), not the world: they cost the graphics chip, not scripts.
 - cockpit.js: `STYLE` says what fills the middle of a dash ('fj', 'corolla', 'old' = plain radio, nothing = screen). Kind 7 is the vehicle's paint.
 - farmkit.js: everything the kit places goes through `offRoad`, because positions come from the photo and the drawn road can lie elsewhere.
+
+## Small churches, skatepark (v38)
+
+- smallchurches.js: Salvation Army, New Apostolic, Hanover Missionary, Hope Community. Plans, eaves and ridges are measured; the fronts are guesses (no street view at the time) and want checking.
+- `TOWERS` in city.js lists the generic churches that have a tower in the lidar; the others get none. Add a line there, not a rule.
+- A hand-made lot needs its `ZONES` box to cover the gravel round it as well, or farms.js parks wagons on it.
