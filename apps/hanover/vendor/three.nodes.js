@@ -27981,7 +27981,9 @@ class NodeMaterialObserver {
 	 */
 	needsRefresh( renderObject, nodeFrame ) {
 
-		if ( this.hasNode || this.hasAnimation || this.hasDynamicInstancing( renderObject.object ) || this.firstInitialization( renderObject ) || this.needsVelocity( nodeFrame.renderer ) )
+		// HANOVER PATCH: objects marked static carry no per-object uniforms (see src/fast.js), so node materials may skip the refresh too
+
+		if ( this.firstInitialization( renderObject ) || renderObject.object.static !== true && ( this.hasNode || this.hasAnimation || this.hasDynamicInstancing( renderObject.object ) || this.needsVelocity( nodeFrame.renderer ) ) )
 			return RenderObjectRefreshType.FULL;
 
 		const { renderId } = nodeFrame;

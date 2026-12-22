@@ -30,7 +30,7 @@ export class Car {
   step(dt, c) { const n = Math.min(12, Math.ceil(dt / (1 / 200))), h = dt / n; this.hit *= .8; this.scrape = 0; const bx = this.p.x, bz = this.p.z, k = klass(bx, bz), r = roadAt(bx, bz, e => e.c < 6, .6), paved = !!r && !r.e.g || airSurface(bx, bz) != null; this.mu = paved ? 1.02 : r ? .68 : .56; this.rough = paved ? 0 : r ? .35 : k === 1 ? 1.2 : 1; this.surf = paved ? 0 : r ? 1 : 2; for (let i = 0; i < n; i++) this.sub(h, c); this.solid(); this.sync(); }
   sub(dt, c) {
     const s = this.s, sp = this.v.dot(this.f), av = Math.abs(sp); this.F.set(0, -s.m * G, 0); this.Tq.set(0, 0, 0); this.f.set(0, 0, -1).applyQuaternion(this.q); this.u.set(0, 1, 0).applyQuaternion(this.q); this.r.set(1, 0, 0).applyQuaternion(this.q);
-    let thr = c.thr, brk = c.brk; if (!this.plane) { if (c.brk > .05 && sp < .8 && c.thr < .05) { thr = -c.brk * .6; brk = 0; } else if (c.thr > .05 && sp < -.8) { brk = c.thr; thr = 0; } } this.rev = thr < 0;
+    let thr = c.thr, brk = c.brk; if (!this.plane) { if (c.brk > .05 && sp < .8 && c.thr < .05 && c.park == null) {   /* only a driver can ask for reverse: a loose car (park is set) must brake, or it backs away downhill */ thr = -c.brk * .6; brk = 0; } else if (c.thr > .05 && sp < -.8) { brk = c.thr; thr = 0; } } this.rev = thr < 0;
     const lim = this.plane ? .45 / (1 + av * .12) : Math.min(this.bike ? .5 : .6, Math.atan(this.wb * 9.2 * s.g / (av * av + 1)) * 1.25 + .012), want = clamp(c.steer, -1, 1) * lim; this.steer += clamp(want - this.steer, -dt * (1.1 + 3 / (1 + av * .08)), dt * (1.1 + 3 / (1 + av * .08)));
     // engine and automatic gearbox
     const vt = s.v / 3.6; let g = this.gear; while (g < 6 && av > TOPS[g - 1] * vt * .93) g++; while (g > 1 && av < TOPS[g - 2] * vt * .72) g--; this.gear = g; const tr = 850 + 5400 * clamp(av / (TOPS[g - 1] * vt), 0, 1.05) + (this.on ? 0 : 900 * Math.abs(thr)); this.rpm += (Math.max(tr, 850 + 1500 * Math.abs(thr) * (g === 1 ? 1 : 0)) - this.rpm) * Math.min(1, dt * 9); this.load = Math.abs(thr);
@@ -69,6 +69,7 @@ const box = c => { const f = c.f, l = Math.hypot(f.x, f.z) || 1, fx = f.x / l, f
 export function overlap(p, q) {
   const a = box(p), b = box(q), dx = a.x - b.x, dz = a.z - b.z; if (Math.abs(dx) + Math.abs(dz) > 22 || a.y > b.y + b.t || b.y > a.y + a.t) return null; let best = 1e9, n = null;
   for (const [x, z] of [[a.fx, a.fz], [a.rx, a.rz], [b.fx, b.fz], [b.rx, b.rz]]) { const ra = Math.abs(a.fx * x + a.fz * z) * a.l + Math.abs(a.rx * x + a.rz * z) * a.w, rb = Math.abs(b.fx * x + b.fz * z) * b.l + Math.abs(b.rx * x + b.rz * z) * b.w, d = dx * x + dz * z, o = ra + rb - Math.abs(d); if (o <= 0) return null; if (o < best) { best = o; const s = Math.sign(d) || 1; n = [x * s, z * s]; } }
+  if (!n) return null;                         // a car whose model is still loading has no size yet
   let X = 0, Z = 0, k = 0; for (const [s, o] of [[a, b], [b, a]]) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { const x = s.x + s.fx * s.l * j + s.rx * s.w * i, z = s.z + s.fz * s.l * j + s.rz * s.w * i, u = (x - o.x) * o.fx + (z - o.z) * o.fz, v = (x - o.x) * o.rx + (z - o.z) * o.rz; if (Math.abs(u) < o.l + .05 && Math.abs(v) < o.w + .05) { X += x; Z += z; k++; } }
   return { n: v3(n[0], 0, n[1]), d: best, at: k ? v3(X / k, a.y + .5, Z / k) : v3((a.x + b.x) / 2, a.y + .5, (a.z + b.z) / 2) };
 }

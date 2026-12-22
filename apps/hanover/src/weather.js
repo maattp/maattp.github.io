@@ -1,7 +1,8 @@
 // Weather drifts between fair, broken cloud, overcast and rain. Everything reads the shared uniforms: cloud, wet, haze, rain, wind.
 import { THREE, U, S, clamp } from './core.js';
 import { skyLookup } from './sky.js';
-import { Fn, vec2, vec3, vec4, float, uniform, attribute, positionGeometry, instanceIndex, fract, sin, mix, normalize, cross, length, ivec2, textureLoad, screenUV, positionView, varying, smoothstep, max, floor } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, attribute, positionGeometry, instanceIndex, fract, sin, mix, normalize, cross, length, ivec2, textureLoad, screenUV, positionView, varying, smoothstep, max, floor } from 'three/tsl';
+import { uniform } from './fast.js';
 U.rain = U.rain || uniform(0);
 const KIND = { fair: [.2, 1, 0, 1], clear: [.02, .8, 0, .7], broken: [.42, 1.25, 0, 1.4], overcast: [.86, 2, 0, 1.5], rain: [.95, 3.6, 1, 2.4] }, NAMES = ['fair', 'clear', 'broken', 'overcast', 'rain']; let mesh, left = 420;
 export const W = { now: 'fair', set(n) { W.now = n; left = 300 + Math.random() * 500; }, next() { W.set(NAMES[(NAMES.indexOf(W.now) + 1) % 5]); return W.now; } };

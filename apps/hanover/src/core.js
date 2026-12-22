@@ -1,6 +1,6 @@
 // Shared state, loaders and small helpers.
 import * as THREE from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import { uniform } from './fast.js';
 export { THREE };
 export const HALF = 11264, SIZE = 22528, HN = 5632, CELL = 4;
 export const Q = new URLSearchParams(location.search);
