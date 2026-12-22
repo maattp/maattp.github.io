@@ -1,5 +1,5 @@
 // Rigid bodies on ray-cast suspension with a friction-circle tyre, and aircraft with real stability derivatives. Nose is -z.
-import { THREE, U, clamp, lerp } from './core.js';
+import { ENGINE, REV } from './engines.js'; import { THREE, U, clamp, lerp } from './core.js';
 import { height, klass } from './ground.js';
 import { surface, roadAt } from './roads.js';
 import { buildingsNear } from './city.js';
@@ -33,7 +33,9 @@ export class Car {
     let thr = c.thr, brk = c.brk; if (!this.plane) { if (c.brk > .05 && sp < .8 && c.thr < .05 && c.park == null) {   /* only a driver can ask for reverse: a loose car (park is set) must brake, or it backs away downhill */ thr = -c.brk; brk = 0; } else if (c.thr > .05 && sp < -.8) { brk = c.thr; thr = 0; } } this.rev = thr < 0;
     const lim = this.plane ? .45 / (1 + av * .12) : Math.min(this.bike ? .5 : .6, Math.atan(this.wb * 9.2 * s.g / (av * av + 1)) * 1.25 + .012), want = clamp(c.steer, -1, 1) * lim; this.steer += clamp(want - this.steer, -dt * (1.1 + 3 / (1 + av * .08)), dt * (1.1 + 3 / (1 + av * .08)));
     // engine and automatic gearbox
-    const vt = s.v / 3.6; let g = this.gear; while (g < 6 && av > TOPS[g - 1] * vt * .93) g++; while (g > 1 && av < TOPS[g - 2] * vt * .72) g--; this.gear = g; const tr = 850 + 5400 * clamp(av / (TOPS[g - 1] * vt), 0, 1.05) + (this.on ? 0 : 900 * Math.abs(thr)); this.rpm += (Math.max(tr, 850 + 1500 * Math.abs(thr) * (g === 1 ? 1 : 0)) - this.rpm) * Math.min(1, dt * 9); this.load = Math.abs(thr);
+    const vt = s.v / 3.6, [id, red] = REV[ENGINE[this.h.n] || 'four'], lift = .30 + .60 * Math.abs(thr), at = q => av / (TOPS[q - 1] * vt); let g = this.gear; this.held = (this.held || 0) + dt;      // an easy foot changes up early, a heavy one holds the gear
+    if (g < 6 && (at(g) > .97 || at(g) > lift && this.held > .7)) { g++; this.held = 0; } else if (g > 1 && this.held > .5 && at(g - 1) < lift * .74) { g--; this.held = 0; } this.gear = g;
+    const tr = id + (red - id) * clamp(at(g), 0, 1.03) + (this.on ? 0 : (red - id) * .17 * Math.abs(thr)); this.rpm += (Math.max(tr, id + (red - id) * .3 * Math.abs(thr) * (g === 1 ? 1 : 0)) - this.rpm) * Math.min(1, dt * 7); this.load = Math.abs(thr);
     const Fe = this.plane ? 0 : thr >= 0 ? (av < vt ? Math.min(s.p * 880 / Math.max(av, 2), s.m * G * .62 * s.g) * thr : 0) : (av < 11 ? s.m * Math.min(4.6, 28 / Math.max(av, 1)) * thr : 0), eb = !this.plane && c.park == null && Math.abs(thr) < .06 && av > .6 ? -Math.sign(sp) * s.m * G * (s.n.startsWith('Tesla') ? .13 : .05 + .05 / g) * Math.min(1, av / 3) : 0, drv = this.W.filter(w => s.d === '4' || (s.d === 'f') === w.front).length; this.on = 0; let slipMax = 0;
     for (const w of this.W) {
       a1.set(w.x, w.y - this.cg.y, w.z).applyQuaternion(this.q).add(this.p); const gy = groundY(a1.x, a1.z, a1.y), bump = this.rough ? Math.sin(a1.x * 2.1) * Math.cos(a1.z * 1.7) * .018 * this.rough : this.plane ? 0 : (Math.sin(a1.x * 1.3 + a1.z * .4) * Math.cos(a1.z * 1.1) + Math.sin(a1.x * 3.7 - a1.z * 3.1) * .5) * .0045, gap = (a1.y - gy - bump) / Math.max(this.u.y, .3) - w.r, vc = v3().copy(a1).sub(this.p); vc.y -= gap + w.r; const at = v3().copy(vc).add(this.p), vp = v3().copy(this.w).cross(vc).add(this.v), comp = this.sag - gap, k = w.st / this.sag, cd = 2 * (this.plane ? .42 : .55) * Math.sqrt(k * w.st / G); w.gap = clamp(gap, -.2, .25); let N = 0;
