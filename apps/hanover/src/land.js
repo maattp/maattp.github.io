@@ -11,7 +11,7 @@ import { macroTex } from './terrain.js';
 import { cropGround } from './crops.js';
 import { blockField, cellAt, inBlock, B } from './block.js';
 import { laneFine } from './field.js';
-import { farLane } from './lanes.js';
+import { farLane } from './farmlanes.js';
 export let covT; let fldT, sqT, FLD; const HS = (() => { const L = Math.hypot(450, -98.6); return { x: -150, z: 6, ux: 450 / L, uz: -98.6 / L }; })(); const FN = HN / 2;
 // Hanover Raceway and its paddock (raceway.js), and the drive-in theatre (drivein.js): inside these boxes, paving with 'soil' on the second plane is stone dust
 const RWY = (w => { const a = w.sub(vec2(-200, 735)), s = a.x.mul(Math.cos(-.1676)).add(a.y.mul(Math.sin(-.1676))), v = a.y.mul(Math.cos(-.1676)).sub(a.x.mul(Math.sin(-.1676))); return vec3(select(s.greaterThan(165).and(s.lessThan(540)).and(v.greaterThan(-64)).and(v.lessThan(276)).or(w.x.greaterThan(1896).and(w.x.lessThan(2100)).and(w.y.greaterThan(28)).and(w.y.lessThan(186))), float(1), float(0)), s, v); });
@@ -105,7 +105,7 @@ export function landSurface(w, dist, fg, out) {
     If(dust.greaterThan(.01), () => { const b = sc(5, ...D(.55)).rgb.div(M(5)), s = gc(0, ...D(1.3)).rgb.div(GM(0)); pc.assign(mix(pc, dustC.mul(mix(vec3(1), b.mul(mix(vec3(1), s, .35)), near.mul(.55))), dust)); pn.mulAssign(dust.mul(.5).oneMinus()); pr.assign(mix(pr, float(.95), dust)); });
     c.assign(mix(c, pc, pe)); nx.assign(mix(nx, pn, pe)); r.assign(mix(r, pr, pe)); flat.assign(pe.mul(smoothstep(.62, .72, n1.x.add(n2.y.sub(.5).mul(.3)))));
   });
-  // farm lanes and yards (lanes.js)
+  // farm lanes and yards (farmlanes.js)
   const inT = ln.on.greaterThan(.5).and(dist.lessThan(402)), lp = float(0).toVar(), hardL = float(0).toVar();
   If(inT.and(lnk.greaterThan(.01)).and(ln.e.lessThan(2)), () => {
     const K = ln.k.div(lnk).toVar(), hard = K.y.add(K.z).toVar(), two = K.w.toVar(), A = abs(ln.a).toVar(), yd = step(7.8, A).toVar(), rag = jag.mul(.42).add(n2.y.sub(.5).mul(.5)).mul(hard.mul(.75).oneMinus()).toVar(), e = ln.e.add(rag).toVar(), aw = max(px, .02);

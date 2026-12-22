@@ -5,7 +5,7 @@ import { height } from './ground.js';
 import { HOMES } from './homes.js';
 import { STALLS } from './strip.js';
 import { waterY } from './water.js';
-import { addLane, addYard } from './lanes.js';
+import { addLane, addYard } from './farmlanes.js';
 import { Farm, V, WHITE, CONC, GREY, OLD, RUST, DARK, GALV, CEDAR, dim, roof, tin, wn, dr, gd, hole, slide, vent } from './farmkit.js';
 const L = [], WIRES = [], CARS = [], LIGHTS = [];
 // name, middle, radius, buildings, everything else (drawn in map metres: x east, z south)
@@ -293,11 +293,15 @@ farm('iron', 5296, 2262, 30, [], h => { for (const [a, b] of [[[5270, 2241], [52
 farm('mid', 5200, 2230, 60, [], h => { h.rails([[5120, 2263], [5145, 2258.6], [5165, 2255]], { n: 4 }); h.posts([[5180, 2247], [5215, 2240.6], [5250, 2234]], { h: 1.2 }); });
 // lanes the tracing did not find: the gate drive, the loop past the cabin's lawn
 const LANES = [[[[5930.6, 2119], [5931, 2112], [5931.6, 2105], [5936, 2095], [5944, 2084], [5951, 2076], [5956, 2071]], 2.8, 0, 1], [[[4938, 1912], [4943, 1921], [4941, 1931], [4938.4, 1942], [4933.6, 1953], [4932, 1964]], 2.8, 0, 0], [[[4938, 1912], [4950, 1917.6], [4961, 1916.6], [4970, 1922], [4972, 1934], [4968, 1944]], 2.6, 0, 0], [[[4889.6, 1977], [4890, 1965], [4896, 1955], [4906, 1949], [4917, 1948], [4924, 1955], [4922.6, 1966], [4923, 1977], [4928.6, 1986]], 3, 0, 0]];
+const BLOCK = (x, z, m = 0) => x > 4180 - m && x < 6500 + m && z > 600 - m && z < 2380 + m;
 export function claimFarm(C) {      // the surveyed boxes give way to these; people and cars go on bumping into walls
   for (const [p, w, m, r0] of LANES) addLane({ t: 0, m, w, g: 0, r0, r1: 0, p }); addYard([[4896, 1944], [4913, 1942], [4926, 1936], [4928, 1946], [4912, 1950], [4900, 1953]], 0); addYard([[4932, 1838], [4940, 1834], [4950, 1846], [4948, 1851], [4932, 1851]], 0);
   const all = L.flatMap(f => f.B), W0 = all.map(p => { const a = p.a * Math.PI / 180; return { x: p.at[0], z: p.at[1], w: p.s[0], d: p.s[1], a, c: Math.cos(a), s: Math.sin(a), t: 0, e: p.e, r: p.r }; });
   const hit = b => b.k !== 'dt' && b.W.some(w => W0.some(q => { const dx = w.x - q.x, dz = w.z - q.z, u = Math.abs(dx * q.c + dz * q.s), v = Math.abs(dz * q.c - dx * q.s); return u < q.w / 2 && v < q.d / 2; })); C.list = C.list.filter(b => Math.abs(b.x - 5376) > 1400 || Math.abs(b.z - 1536) > 1100 || !hit(b));
   for (const w of W0) { const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [w.x + i * w.w / 2 * w.c - j * w.d / 2 * w.s, w.z + i * w.w / 2 * w.s + j * w.d / 2 * w.c]); C.list.push({ i: 1e6, k: 'dt', x: w.x, z: w.z, y: 0, lo: 0, top: w.r, u: 0, p: P, W: [w] }); }
+  // the general farm things and the hydro line keep to what the pictures show here: the line stands on the south side of the concession, on the west side of the county road, and not on the two gravel roads
+  C.farmFree = (x, z) => BLOCK(x, z, 60) && L.some(f => Math.hypot(f.x - x, f.z - z) < f.r + 45) || BLOCK(x, z) && z > 2000 && Math.abs(x - 5930) < 40;
+  C.poleSide = (m, n) => BLOCK(m.x, m.z, 90) ? /^Grey Road 3/.test(n) ? [-1, 0] : /^Concession 2/.test(n) ? [0, 1] : /Townline|10th Side/.test(n) ? 0 : undefined : undefined;
   C.lotLamps ||= []; C.lotLamps.push(...LIGHTS); for (const [x, z, dx, dz, m] of CARS) STALLS.push({ x, z, yaw: Math.atan2(-dx, -dz), m, i: STALLS.length });
   // fence and service wires go into the hydro lines' own buffers (props.js)
   C.lotWires = wire => { for (const [P, H, step, h0, h1, sag] of WIRES) if (!H) { const [a, b] = P; wire([a[0], height(a[0], a[1]) + h0, a[1]], [b[0], height(b[0], b[1]) + h1, b[1]], sag, .014); } else for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / (step * 2))); for (let j = 0; j < n; j++) { const p = j / n, q = (j + 1) / n, A = [a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p], B = [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]; for (const y of H) wire([A[0], height(...A) + y, A[1]], [B[0], height(...B) + y, B[1]], .02, .0035); } } };
