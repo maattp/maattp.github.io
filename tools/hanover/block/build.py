@@ -1,6 +1,7 @@
 """The farm block: 2560 x 2048 m of true fields, hedges, bush, ponds and yards in place of what the satellite saw. Writes apps/hanover/data/block.bin (gz):
 u32 length + JSON head {box, planes}, then: land 1280 x 1024 (2 m; class | crop << 4), field 320 x 256 x 4 (8 m, as field.bin), water levels (u16, 4 m), height changes, and the trees of its 80 cells of 256 m
 (u32 counts, planar x, z, h, r, type, seed as in trees.bin; type also holds the kind: model + 1 in bits 2..6, tint in bit 7)."""
+import re
 from species import *
 from fields import *
 from water import WATER
@@ -51,18 +52,22 @@ f2 = (land | crop << 4)[1::2, 1::2]
 raw = np.cumsum(np.frombuffer(gzip.open(f'{OUT}/field.bin').read(), 'u1').reshape(4, G := SIZE // 8, G), axis=2, dtype='u1')[:, (Z0 + HALF) // 8:(Z1 + HALF) // 8, (X0 + HALF) // 8:(X1 + HALF) // 8].copy()
 A = ang[4::8, 4::8]; on = A >= 0; raw[0][on] = q8(A[on] / 180 * 255); dd = cv2.resize(dist, (W // 8, H // 8), interpolation=cv2.INTER_AREA); raw[1] = q8(dd); nn = num[4::8, 4::8]; raw[2] = np.where(nn > 0, nn, cv2.dilate(nn, np.ones((3, 3), 'u1')))
 # ---- trees
-x, z, HH, RR = crowns(np.where((bl > 0) | corn, 0, h), 1.25); ok = tree[z, x] & (cv2.dilate(rd, np.ones((3, 3), 'u1'))[z, x] == 0) & (cv2.dilate(ln, np.ones((2, 2), 'u1'))[z, x] == 0) & (yd[z, x] == 0) & (wat[z, x] == 0) & ((HH > 2.1) | (D[z, x] < .5) & (rng.random(len(x)) < .6)); x, z, HH, RR = x[ok], z[ok], HH[ok], RR[ok]
+src = open(f'{HERE}/../../apps/hanover/src/farmblock.js').read(); num_ = r'(-?[\d.]+)'; own = np.zeros((H, W), 'u1')      # the hand-made buildings: no tree inside one
+for q in re.findall(rf'at: \[{num_}, {num_}\], s: \[{num_}, {num_}\], a: {num_}', src): qx, qz, qw, qd, qa = map(float, q); own |= poly(cv2.boxPoints(((qx, qz), (qw + 1.4, qd + 1.4), qa)))
+for qx, qz, qr in re.findall(rf'silo\({num_}, {num_}, {num_}', src): cv2.circle(own, (int(float(qx) - X0), int(float(qz) - Z0)), int(float(qr) + 1.5), 1, -1)
+print('own buildings', own.sum(), 'm2')
+x, z, HH, RR = crowns(np.where((bl > 0) | corn, 0, h), 1.25); ok = tree[z, x] & (cv2.dilate(rd, np.ones((3, 3), 'u1'))[z, x] == 0) & (cv2.dilate(ln, np.ones((2, 2), 'u1'))[z, x] == 0) & (yd[z, x] == 0) & (wat[z, x] == 0) & (own[z, x] == 0) & ((HH > 2.1) | (D[z, x] < .5) & (rng.random(len(x)) < .6)); x, z, HH, RR = x[ok], z[ok], HH[ok], RR[ok]
 g, gr, L = features(); Gm, GR, LL = (cv2.blur(v, (5, 5)) for v in (g, gr, L)); green = cv2.resize((cv2.blur(gr, (5, 5)) > -.03).astype('u1'), (W, H), interpolation=cv2.INTER_NEAREST) > 0
 # a dense evergreen hedge is more trunks than the lidar has peaks: fill it up, two rows deep, along roads, fields and lawns
 occ = np.ones((H, W), 'u1'); occ[z, x] = 0; gap = cv2.distanceTransform(occ, cv2.DIST_L2, 5); rim = cv2.dilate(((land != 1) & ~tree).astype('u1'), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))) > 0
-cand = green & tree & rim & (h > 2.2) & (gap > 1.9) & (cv2.dilate(rd, np.ones((3, 3), 'u1')) == 0) & (cv2.dilate(ln, np.ones((3, 3), 'u1')) == 0) & (yd == 0) & (wat == 0); zz, xx = np.nonzero(cand); o = rng.permutation(len(zz)); fx, fz = [], []
+cand = green & tree & rim & (h > 2.2) & (gap > 1.9) & (cv2.dilate(rd, np.ones((3, 3), 'u1')) == 0) & (cv2.dilate(ln, np.ones((3, 3), 'u1')) == 0) & (yd == 0) & (wat == 0) & (own == 0); zz, xx = np.nonzero(cand); o = rng.permutation(len(zz)); fx, fz = [], []
 for i in o:
     if occ[max(0, zz[i] - 2):zz[i] + 3, max(0, xx[i] - 2):xx[i] + 3].min(): occ[zz[i], xx[i]] = 0; fx.append(xx[i]); fz.append(zz[i])
 fx, fz = np.array(fx), np.array(fz); print('trees', len(x), 'hedge infill', len(fx)); x, z = np.r_[x, fx], np.r_[z, fz]; HH = np.r_[HH, np.maximum(cv2.dilate(h, np.ones((3, 3), 'u1'))[fz, fx] * rng.uniform(.86, 1, len(fx)), 2.2)]; RR = np.r_[RR, np.full(len(fx), 1.3)]
 # in the bush a closed canopy hides the smaller trees: put one wherever the crowns found so far leave the canopy open
 cvr = np.zeros((H, W), 'u1')
 for a_, b_, r_ in zip(x, z, RR): cv2.circle(cvr, (int(a_), int(b_)), max(1, int(round(r_ * .85))), 1, -1)
-occ = np.ones((H, W), 'u1'); occ[z, x] = 0; cand = tree & (h > 3.2) & (cvr == 0) & (cv2.dilate(rd, np.ones((3, 3), 'u1')) == 0) & (cv2.dilate(ln, np.ones((3, 3), 'u1')) == 0) & (yd == 0) & (wat == 0); zz, xx = np.nonzero(cand); fx, fz = [], []; print('open canopy', len(zz) / 1e4, 'ha of', (tree & (h > 3.2)).sum() / 1e4)
+occ = np.ones((H, W), 'u1'); occ[z, x] = 0; cand = tree & (h > 3.2) & (cvr == 0) & (cv2.dilate(rd, np.ones((3, 3), 'u1')) == 0) & (cv2.dilate(ln, np.ones((3, 3), 'u1')) == 0) & (yd == 0) & (wat == 0) & (own == 0); zz, xx = np.nonzero(cand); fx, fz = [], []; print('open canopy', len(zz) / 1e4, 'ha of', (tree & (h > 3.2)).sum() / 1e4)
 for i in rng.permutation(len(zz)):
     q = 3 if green[zz[i], xx[i]] else 4
     if occ[max(0, zz[i] - q):zz[i] + q + 1, max(0, xx[i] - q):xx[i] + q + 1].min(): occ[zz[i], xx[i]] = 0; fx.append(xx[i]); fz.append(zz[i])
@@ -74,8 +79,8 @@ pick = lambda t: np.array([m for m, _ in t])[np.minimum(np.searchsorted(np.cumsu
 wood = dens > .62; m = np.where(wood, pick([(2, 30), (3, 14), (23, 10), (6, 12), (5, 20), (20, 3), (8, 6), (7, 5)]), pick([(5, 30), (0, 18), (22, 14), (6, 16), (1, 8), (20, 6), (23, 8)]))
 m = np.where(wood & (patch > .9), pick([(7, 60), (8, 20), (5, 20)]), m); m = np.where((lum > 88) & (HH > 8), pick([(7, 55), (4, 35), (20, 10)]), m); m = np.where(wet & (HH > 6), pick([(9, 35), (4, 30), (5, 20), (20, 5), (8, 10)]), m)
 m = np.where((HH < 9.5) & ~con, np.where(wood, pick([(11, 60), (8, 18), (7, 12), (5, 10)]), pick([(11, 45), (10, 22), (8, 12), (5, 12), (22, 9)])), m); m = np.where((HH < 4.6) & ~con, np.where(wet, pick([(12, 85), (9, 15)]), pick([(12, 48), (13, 14), (10, 18), (11, 20)])), m)
-c = np.where(wood, pick([(15, 78), (17, 12), (19, 4), (18, 6)]), pick([(14, 80), (16, 20)])); c = np.where(HH > 17.5, pick([(18, 45), (17, 40), (16, 15)]), c); c = np.where((HH < 7) & (dens < .75), 14, c); c = np.where(~wood & (HH > 10) & (HH <= 17.5), pick([(15, 70), (16, 30)]), c)
-c = np.where(hou & (HH > 5) & ~wood, pick([(16, 78), (14, 12), (18, 10)]), c); c = np.where(spr[z, x] > 0, np.where((dens > .75) & (HH > 8), 17, 16), c); m = np.where(con, c, m); tint = (con & hou & (m == 16) & (u * 97 % 1 < .22)) | False
+c = np.where(wood, pick([(15, 78), (17, 12), (19, 4), (18, 6)]), pick([(14, 80), (16, 20)])); c = np.where(HH > 17.5, pick([(18, 45), (17, 40), (16, 15)]), c); c = np.where((HH < 7) & (dens < .75), 14, c); c = np.where(~wood & (HH > 10) & (HH <= 17.5), pick([(14, 70), (16, 30)]), c)
+c = np.where((c == 15) & (rim[z, x] | ~wood), 14, c); c = np.where(hou & (HH > 5) & ~wood, pick([(16, 78), (14, 12), (18, 10)]), c); c = np.where(spr[z, x] > 0, np.where((dens > .75) & (HH > 8), 17, 16), c); m = np.where(con, c, m); tint = (con & hou & (m == 16) & (u * 97 % 1 < .22)) | False
 for (px, pz, pr, mm, tt) in PLANT: k = np.hypot(x + X0 - px, z + Z0 - pz) < pr; m[k] = mm; tint[k] = tt; con[k] = 14 <= mm <= 19
 k = np.ones(len(x), bool)
 for p in OPEN: k &= poly(p)[z, x] == 0

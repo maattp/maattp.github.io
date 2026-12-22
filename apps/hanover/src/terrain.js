@@ -43,7 +43,7 @@ export async function makeTerrain(scene) {
   const wxz = varying(world, 'vWorldXZ'); m.positionNode = vec3(world.x, heightAt(world), world.y);
   const dist = length(positionWorld.sub(U.cam));
   const bump = property('vec4', 'landBump'), shade = Fn(() => {
-    const w = wxz.toVar(), ds = dist.toVar(), fg = vec4(0, 99, 4, 0).toVar(); If(ds.lessThan(405), () => { fg.assign(fineAt(w)); }); If(fg.y.lessThan(-.04).and(fg.y.greaterThan(-2.4)).and(ds.lessThan(330)), () => { Discard(); });
+    const w = wxz.toVar(), ds = dist.toVar(), fg = vec4(0, 99, 4, 0).toVar(); If(ds.lessThan(405), () => { fg.assign(fineAt(w)); }); If(fg.y.lessThan(-.16).and(fg.y.greaterThan(-2.4)).and(ds.lessThan(330)), () => { Discard(); });
     return landSurface(w, ds, fg, bump);
   })().toVar();
   m.colorNode = vec4(shade, 1); m.roughnessNode = bump.z.add(shade.x.mul(0));

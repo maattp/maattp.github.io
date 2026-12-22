@@ -5,7 +5,7 @@ import { height } from './ground.js';
 import { HOMES } from './homes.js';
 import { STALLS } from './strip.js';
 import { waterY } from './water.js';
-import { addLane, addYard } from './farmlanes.js';
+import { LN, addLane, addYard } from './farmlanes.js';
 import { Farm, V, WHITE, CONC, GREY, OLD, RUST, DARK, GALV, CEDAR, dim, roof, tin, wn, dr, gd, hole, slide, vent } from './farmkit.js';
 const L = [], WIRES = [], CARS = [], LIGHTS = [];
 // name, middle, radius, buildings, everything else (drawn in map metres: x east, z south)
@@ -292,10 +292,21 @@ wires([[6112.2, 2084.8], [6140, 2080.4], [6166, 2076]], [.3, .6, .9]);
 farm('iron', 5296, 2262, 30, [], h => { for (const [a, b] of [[[5270, 2241], [5290.4, 2237]], [[5300.6, 2235], [5322, 2230.6]]]) { h.posts([a, b], { h: 1.2, step: 3 }); const n = 6; for (let i = 0; i < n; i++) { const t = (i + .5) / n; h.wheel(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, .2, 1, .55, { lean: .02, c: V(60, 58, 56) }); } } h.mailbox(5302.6, 2233, -.1, -1, WHITE); });
 farm('mid', 5200, 2230, 60, [], h => { h.rails([[5120, 2263], [5145, 2258.6], [5165, 2255]], { n: 4 }); h.posts([[5180, 2247], [5215, 2240.6], [5250, 2234]], { h: 1.2 }); });
 // lanes the tracing did not find: the gate drive, the loop past the cabin's lawn
-const LANES = [[[[5930.6, 2119], [5931, 2112], [5931.6, 2105], [5936, 2095], [5944, 2084], [5951, 2076], [5956, 2071]], 2.8, 0, 1], [[[4938, 1912], [4943, 1921], [4941, 1931], [4938.4, 1942], [4933.6, 1953], [4932, 1964]], 2.8, 0, 0], [[[4938, 1912], [4950, 1917.6], [4961, 1916.6], [4970, 1922], [4972, 1934], [4968, 1944]], 2.6, 0, 0], [[[4889.6, 1977], [4890, 1965], [4896, 1955], [4906, 1949], [4917, 1948], [4924, 1955], [4922.6, 1966], [4923, 1977], [4928.6, 1986]], 3, 0, 0]];
+const LANES = [[[[5930.6, 2119], [5931, 2112], [5931.6, 2105], [5936, 2095], [5944, 2084], [5951, 2076], [5956, 2071]], 2.8, 0, 1],
+  [[[4937.4, 1897], [4938.6, 1909], [4941, 1918], [4941.4, 1928], [4940.4, 1938], [4936.5, 1946], [4933, 1954], [4932.2, 1964], [4933, 1974], [4932.6, 1981], [4929, 1988], [4921, 1993.4], [4912, 1994.8], [4905, 1996], [4900, 2001], [4898, 2006]], 3, 0, 0],
+  [[[4939.4, 1909], [4944, 1914.4], [4952, 1916], [4961, 1916.6], [4968.5, 1921], [4972.6, 1929], [4972.6, 1938], [4969, 1944]], 2.8, 0, 0],
+  [[[4928, 1987.6], [4924.4, 1979], [4922.6, 1971], [4925, 1962], [4924.6, 1955], [4919, 1949.6], [4910, 1948], [4901.6, 1951.4], [4895, 1958], [4890.6, 1966], [4889.8, 1975], [4892, 1982], [4896, 1988.6], [4901, 1994], [4905, 1996]], 3.8, 0, 0],
+  [[[4938, 2003], [4934, 1996], [4929, 1988.6]], 2.4, 3, 0]];
+const YARDS = [[[4911.6, 1932.6], [4924, 1931.6], [4919.6, 1940], [4922, 1950.6], [4912, 1949], [4899, 1952], [4903, 1946], [4911.4, 1945]], [[4932, 1838], [4940, 1834], [4950, 1846], [4948, 1851], [4932, 1851]]];
+// where those lanes run, the traced ones give way
+const CUT = (x, z) => x > 4884 && x < 4978 && z > 1897 && z < 2003;
+export function farmLanes() {
+  const old = LN.list.splice(0); for (const l of old) { let run = []; const put = () => { if (run.length > 1) addLane({ ...l, p: run, r0: l.r0 && run[0] === l.p[0] ? 1 : 0, r1: l.r1 && run[run.length - 1] === l.p[l.p.length - 1] ? 1 : 0 }); run = []; }; for (const q of l.p) if (CUT(q[0], q[1])) put(); else run.push(q); put(); }
+  const oy = LN.yards.splice(0); for (const y of oy) if (!CUT(y.p.reduce((a, q) => a + q[0], 0) / y.p.length, y.p.reduce((a, q) => a + q[1], 0) / y.p.length)) addYard(y.p, y.m);
+  for (const [p, w, m, r0] of LANES) addLane({ t: 0, m, w, g: 0, r0, r1: 0, p }); for (const p of YARDS) addYard(p, 0);
+}
 const BLOCK = (x, z, m = 0) => x > 4180 - m && x < 6500 + m && z > 600 - m && z < 2380 + m;
 export function claimFarm(C) {      // the surveyed boxes give way to these; people and cars go on bumping into walls
-  for (const [p, w, m, r0] of LANES) addLane({ t: 0, m, w, g: 0, r0, r1: 0, p }); addYard([[4896, 1944], [4913, 1942], [4926, 1936], [4928, 1946], [4912, 1950], [4900, 1953]], 0); addYard([[4932, 1838], [4940, 1834], [4950, 1846], [4948, 1851], [4932, 1851]], 0);
   const all = L.flatMap(f => f.B), W0 = all.map(p => { const a = p.a * Math.PI / 180; return { x: p.at[0], z: p.at[1], w: p.s[0], d: p.s[1], a, c: Math.cos(a), s: Math.sin(a), t: 0, e: p.e, r: p.r }; });
   const hit = b => b.k !== 'dt' && b.W.some(w => W0.some(q => { const dx = w.x - q.x, dz = w.z - q.z, u = Math.abs(dx * q.c + dz * q.s), v = Math.abs(dz * q.c - dx * q.s); return u < q.w / 2 && v < q.d / 2; })); C.list = C.list.filter(b => Math.abs(b.x - 5376) > 1400 || Math.abs(b.z - 1536) > 1100 || !hit(b));
   for (const w of W0) { const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [w.x + i * w.w / 2 * w.c - j * w.d / 2 * w.s, w.z + i * w.w / 2 * w.s + j * w.d / 2 * w.c]); C.list.push({ i: 1e6, k: 'dt', x: w.x, z: w.z, y: 0, lo: 0, top: w.r, u: 0, p: P, W: [w] }); }
