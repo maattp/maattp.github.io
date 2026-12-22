@@ -47964,6 +47964,10 @@ class WebGPUAttributeUtils {
 
 			bufferData.buffer = buffer;
 
+			// HANOVER PATCH: lets the game drop its own copy of data that now lives on the GPU (see src/fast.js)
+
+			bufferAttribute.onUploadCallback?.();
+
 		}
 
 	}

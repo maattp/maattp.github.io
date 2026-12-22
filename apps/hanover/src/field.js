@@ -29,7 +29,7 @@ export function setRings(paveY, dropAt) {
 }
 export function setLots(extra = []) {      // extra: rectangles [[x, z] x 4], wound like the lots
   const P = [], N = [], R = []; let q = 0, r = 0; const ring = p => { const s = P.length / 2, n = p.length; for (let i = 0; i < n; i++) { P.push(p[i][0], p[i][1]); N.push(s + (i + 1) % n); R.push(r); } r++; };
-  for (const n of SF.lotN) { const p = []; for (let i = 0; i < n; i++, q++) p.push([SF.lotX[q * 2], SF.lotX[q * 2 + 1]]); ring(p); } for (const p of extra) ring(p);
+  for (const n of SF.lotN) { const p = []; for (let i = 0; i < n; i++, q++) p.push([SF.lotX[q * 2], SF.lotX[q * 2 + 1]]); ring(p); } for (const p of extra) { let A = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; }); ring(A < 0 ? p.slice().reverse() : p); }
   LX = Float32Array.from(P); LN = Int32Array.from(N); LR = Int32Array.from(R); [lstart, llist] = bin(LN.length, i => { const j = LN[i]; return [LX[i * 2], LX[i * 2 + 1], LX[j * 2], LX[j * 2 + 1]]; }, LREACH); ids.fill(-1); RAW = true;
 }
 function bin(n, seg, reach) {               // which outline pieces matter to each 32 m tile

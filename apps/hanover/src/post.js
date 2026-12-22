@@ -1,5 +1,5 @@
 // Frame pipeline: lit scene (jittered, scaled) -> ambient occlusion -> atmosphere -> temporal upscale -> bloom -> tone map.
-import { THREE, U, S } from './core.js';
+import { THREE, U, S, PHONE } from './core.js';
 import { skyLookup } from './sky.js';
 import { LM } from './props.js';
 import { HALF, SIZE } from './core.js';
@@ -116,7 +116,7 @@ export function makePost(renderer, scene, camera) {
     const enc = select(g.lessThanEqual(.0031308), g.mul(12.92), pow(g, 1 / 2.4).mul(1.055).sub(.055)), dn = interleavedGradientNoise(screenCoordinate.xy.add(U.frame)).sub(.5).div(255); return vec4(enc.add(dn), 1);
   })());
   let i = 0, first = true; const vp = new THREE.Matrix4(), PJ = new THREE.Matrix4(), size = new THREE.Vector2();
-  const post = { scale: .67, main, u, sceneMRT, maxOut: 2560 * 1600,
+  const post = { quads: { ao, clouds: cloudQ, combine: comb, upscale: taa, blur: mblur, bloomDown: down, bloomUp: upq, final: fin }, scale: PHONE ? .7 : .67, main, u, sceneMRT, maxOut: PHONE ? 1748 * 804 : 2560 * 1600,
     resize(w, h) {
       const pr = Math.min(devicePixelRatio, Math.sqrt(this.maxOut / (w * h))); renderer.setPixelRatio(pr); renderer.setSize(w, h); renderer.getDrawingBufferSize(size); const o = size, r = [Math.round(o.x * this.scale), Math.round(o.y * this.scale)];
       main.setSize(...r); comp.setSize(...r); aoRT.setSize(...r); cloudRT.setSize(...r.map(v => Math.ceil(v / 2))); hist.forEach(t => t.setSize(o.x, o.y)); mbRT.setSize(o.x, o.y); bl.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1))); up.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1)));

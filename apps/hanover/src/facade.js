@@ -1,6 +1,6 @@
 // Kit for hand-modelled main-street buildings: walls with real openings, shopfronts with rooms behind the glass, trim, awnings and painted signs.
 // Facade coordinates: t metres left to right as seen from the street, y up from the sidewalk, o outward from the wall.
-import { THREE, U, rng, clamp } from './core.js';
+import { THREE, U, rng, clamp, PHONE, free } from './core.js';
 import { K } from './city.js';
 import { height } from './ground.js';
 import { skyLookup } from './sky.js';
@@ -13,7 +13,7 @@ class Mesh { constructor() { this.p = []; this.n = []; this.c = []; this.u = [];
 export const X = { sign: new Map(), cut: new Map(), glass: new Map(), room: new Map(), mark: new Map() };
 const tile = (m, x, z) => { const k = Math.floor(x / 90) * 4096 + Math.floor(z / 90); let q = m.get(k); if (!q) m.set(k, q = new Mesh()); return q; };
 // ---- one big sign sheet, packed in shelves
-export const AT = 4096, AH = 8192, at = { c: new OffscreenCanvas(AT, AH), x: 0, y: 0, h: 0 }; at.g = at.c.getContext('2d');
+const AS = PHONE ? 2 : 1; export const AT = 4096, AH = 8192, at = { c: new OffscreenCanvas(AT / AS, AH / AS), x: 0, y: 0, h: 0 }; at.g = at.c.getContext('2d'); at.g.scale(1 / AS, 1 / AS);
 // best fitting open shelf, else a new one a little taller than asked, so later cells of about that height share it
 const SH = []; function alloc(w, h) { w = Math.min(Math.ceil(w), AT - 8); h = Math.ceil(h); let b = null; for (const q of SH) if (q.h >= h && q.x + w + 8 <= AT && q.h < h * 1.35 + 6 && (!b || q.h < b.h)) b = q; if (!b) { let H = Math.ceil(h / 8) * 8; if (at.y + H > AH) { b = SH.filter(q => q.h >= h && q.x + w + 8 <= AT).sort((p, q) => p.h - q.h)[0]; if (!b) { console.warn('sign sheet full'); return [0, 0, w, h]; } } else { SH.push(b = { x: 0, y: at.y, h: H }); at.y += H + 8; } } const r = [b.x, b.y, w, h]; b.x += w + 8; return r; }
 const seen = new Map();
@@ -111,7 +111,7 @@ export class Fr {
   }
 }
 export function facadeMeshes(scene) {
-  const T = new THREE.CanvasTexture(at.c); T.colorSpace = THREE.SRGBColorSpace; T.flipY = false; T.anisotropy = 16; T.generateMipmaps = true; T.minFilter = THREE.LinearMipmapLinearFilter; const A = attribute('fc', 'vec4'), g = new THREE.Group(); g.name = 'shops';
+  const T = free(new THREE.CanvasTexture(at.c)); T.colorSpace = THREE.SRGBColorSpace; T.flipY = false; T.anisotropy = 16; T.generateMipmaps = true; T.minFilter = THREE.LinearMipmapLinearFilter; const A = attribute('fc', 'vec4'), g = new THREE.Group(); g.name = 'shops';
   const s = new THREE.MeshStandardNodeMaterial(), t = texture(T, uv()); s.colorNode = vec4(t.rgb.mul(A.rgb).mul(.82), 1); s.roughnessNode = float(.45); s.emissiveNode = t.rgb.mul(A.w).mul(U.night.mul(.9).add(.05));
   const c = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); c.colorNode = vec4(t.rgb.mul(A.rgb).mul(.82), 1); c.opacityNode = t.a; c.alphaTest = .45; c.roughnessNode = float(.6); c.normalNode = normalize(cameraViewMatrix.mul(vec4(attribute('normal', 'vec3'), 0)).xyz); c.emissiveNode = t.rgb.mul(A.w).mul(U.night.mul(.9).add(.05));
   const G = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false }), v = normalize(U.cam.sub(positionWorld)), f = pow(float(1).sub(abs(dot(normalWorld, v))), 4); G.colorNode = vec4(.012, .016, .016, 1); G.opacityNode = mix(float(.20), float(.97), f); G.roughnessNode = float(.035); G.metalnessNode = float(0); G.envMapIntensity = 2.2;

@@ -1,5 +1,5 @@
 // Vehicle models and their instanced renderer. One storage record per vehicle; wheels spin and steer in the vertex shader.
-import { THREE, gz, U, S, clamp } from './core.js';
+import { THREE, gz, U, S, clamp, PHONE } from './core.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, attribute, storage, texture, varying, mix, smoothstep, select, step, max, min, abs, fract, sin, cos, normalize, dot, pow, cross, cameraViewMatrix, positionWorld, mrt, If, mx_noise_float, length } from 'three/tsl';
 import { uniform, uniformArray } from './fast.js';
 export const MAXV = 640, REC = 9, data = new Float32Array(MAXV * REC * 4), M = new Map();
@@ -46,6 +46,7 @@ export class Body {
   free() { if (slots[this.id] === this) { slots[this.id] = null; free.push(this.id); } this.dead = true; }
 }
 export function initCars(sc) { scene = sc; }
+export const bodies = () => slots;
 const fr = new THREE.Frustum(), sp = new THREE.Sphere();
 export function drawCars(cam, viewProj) {
   fr.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth); const used = []; let hiId = 0;
@@ -56,7 +57,7 @@ export function drawCars(cam, viewProj) {
     for (let r = 0; r < 3; r++) { data[o + r * 4] = e[r]; data[o + r * 4 + 1] = e[4 + r]; data[o + r * 4 + 2] = e[8 + r]; data[o + r * 4 + 3] = e[12 + r]; } if (b.fresh) { for (let i = 0; i < 12; i++) data[o + 12 + i] = data[o + i]; b.fresh = false; }
     data[o + 24] = b.color.r; data[o + 25] = b.color.g; data[o + 26] = b.color.b; data[o + 27] = b.lit; data[o + 28] = b.spin; data[o + 29] = b.steer; data[o + 30] = ps; data[o + 31] = 0; for (let i = 0; i < 4; i++) data[o + 32 + i] = b.sus[i];
     const d = b.pos.distanceTo(cam.position), H = b.model.h, R = Math.max(H.hi[2], -H.lo[2]) + 1; if (d > 1400) continue; if (d > 60) { sp.center.copy(b.pos); sp.radius = R + 6; if (!fr.intersectsSphere(sp)) continue; }
-    const z = cam.zoomK || 1, l = b.lod ?? (d * z < (b.lot ? 11 : 26) ? 0 : d * z < (b.lot ? 36 : 110) ? 1 : 2), L = b.model.lods[l]; if (L.n < 96) L.ids.array[L.n++] = b.id;
+    const z = cam.zoomK || 1, l = b.lod ?? (d * z < (PHONE ? 7 : b.lot ? 11 : 26) ? 0 : d * z < (PHONE ? 26 : b.lot ? 36 : 110) ? 1 : 2), L = b.model.lods[l]; if (L.n < 96) L.ids.array[L.n++] = b.id;
   }
   buf.needsUpdate = true; for (const m of M.values()) if (m.lods) for (const l of m.lods) { if (l.n) l.ids.needsUpdate = true; for (const o of l.mesh) { o.visible = l.n > 0; o.geometry.instanceCount = l.n; } }
 }

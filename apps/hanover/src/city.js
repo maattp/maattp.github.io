@@ -28,7 +28,7 @@ export function buildingsNear(x, z) { return C.solids.get(Math.floor(x / 32) * 4
 export const inW = (w, x, z, m = 0) => { const dx = x - w.x, dz = z - w.z; return Math.abs(dx * w.c + dz * w.s) < w.w / 2 - m && Math.abs(-dx * w.s + dz * w.c) < w.d / 2 - m; };
 // growable vertex store: position, normal, bU (u, v in metres, kind, extra), bC (colour, seed)
 export class Buf {
-  constructor(n = 512) { this.nv = 0; this.ni = 0; this.P = new Float32Array(n * 3); this.N = new Int8Array(n * 3); this.U = new Float32Array(n * 4); this.C = new Float32Array(n * 4); this.I = new Uint32Array(n * 2); }
+  constructor(n = 512) { this.nv = 0; this.ni = 0; this.P = new Float32Array(n * 3); this.N = new Int8Array(n * 3); this.U = new Float16Array(n * 4); this.C = new Float16Array(n * 4); this.I = new Uint32Array(n * 2); }
   room(v, i) {
     const g = (a, n) => { const b = new a.constructor(n); b.set(a); return b; };
     if ((this.nv + v) * 3 > this.P.length) { const n = Math.max(this.nv + v, this.P.length / 3 * 1.7 | 0); this.P = g(this.P, n * 3); this.N = g(this.N, n * 3); this.U = g(this.U, n * 4); this.C = g(this.C, n * 4); }
