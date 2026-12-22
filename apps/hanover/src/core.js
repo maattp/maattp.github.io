@@ -1,6 +1,6 @@
 // Shared state, loaders and small helpers.
 import * as THREE from 'three/webgpu';
-import { uniform, drop } from './fast.js';
+import { uniform, drop, R3 } from './fast.js';
 import { squeeze } from './bc.js';
 export { drop, squeeze };
 export { THREE };
@@ -26,7 +26,26 @@ export async function bitmap(url, opt) {
   if (!PHONE || !/leaf|herb|macro|cars\//.test(url) || b.width < 1024) return b; const h = await createImageBitmap(b, { ...RAW, resizeWidth: b.width >> 1, resizeHeight: b.height >> 1, resizeQuality: 'high' }); b.close(); return h;   // a phone gets the big pictures at half size
 }
 // a texture nobody reads from script: drop the script's copy once it is on the GPU
-export const free = t => { t.onUpdate = () => { t.onUpdate = null; const s = t.source, d = s.data; if (!d) return; s.data = { width: d.width, height: d.height, depth: d.depth, data: null }; d.close?.(); if (d.getContext) d.width = d.height = 1; }; return t; };
+export const free = (t, own) => { t.onUpdate = () => { t.onUpdate = null; const s = t.source, d = s.data; if (!d) return; if (own) drop(d.data); s.data = { width: d.width, height: d.height, depth: d.depth, data: null }; d.close?.(); if (d.getContext) d.width = d.height = 1; }; return t; };
+// send a texture up now instead of at the first frame, so its source does not wait in memory for everything else
+export const upload = t => { R3.r.initTexture(t); return t; };
+// growable numbers: an array you push to, without the slack and the garbage of a plain one
+export class Grow {
+  constructor(T = Float32Array, n = 192) { this.a = new T(n); this.length = 0; }
+  push() { const n = arguments.length, o = this.length; if (o + n > this.a.length) this.a = resize(this.a, Math.max(o + n, this.a.length * 1.7 | 0)); for (let i = 0; i < n; i++) this.a[o + i] = arguments[i]; return this.length = o + n; }
+  take(T) { let r = resize(this.a, this.length); if (T && T !== r.constructor) { const c = new T(r); drop(r); r = c; } this.a = new this.a.constructor(0); this.length = 0; return r; }
+}
+export const attr = (g, k, norm, T) => { const a = new THREE.BufferAttribute(g.take(T), k, norm); a.own = true; return a; };
+export const indexOf = (g, nv) => attr(g, 1, false, nv < 65535 ? Uint16Array : Uint32Array);
+// a square grid kept in small blocks: a block of one value costs four bytes. a: the values, hi: their high bytes if they come in two planes
+export class Blocks {
+  constructor(T, n, s, a, hi) {
+    const w = this.w = n >> s, B = 1 << s, I = this.I = new Int32Array(w * w); this.s = s; this.m = B - 1; let c = 0;
+    for (let q = 0; q < w * w; q++) { const o = ((q / w | 0) * n + q % w) << s, v = a[o], u = hi ? hi[o] : 0; let same = true; for (let z = 0; z < B && same; z++) for (let k = o + z * n, e = k + B; k < e; k++) if (a[k] !== v || hi && hi[k] !== u) { same = false; break; } I[q] = same ? -1 - (v | u << 8) : c++ << 2 * s; }
+    const D = this.D = new T(c << 2 * s); for (let q = 0; q < w * w; q++) if (I[q] >= 0) { const o = ((q / w | 0) * n + q % w) << s; for (let z = 0, d = I[q]; z < B; z++, d += B) { const k = o + z * n; if (!hi) D.set(a.subarray(k, k + B), d); else for (let x = 0; x < B; x++) D[d + x] = a[k + x] | hi[k + x] << 8; } }
+  }
+  at(i, j) { const s = this.s, q = this.I[(j >> s) * this.w + (i >> s)]; return q < 0 ? -1 - q : this.D[q + ((j & this.m) << s) + (i & this.m)]; }
+}
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export function rng(s) { return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }

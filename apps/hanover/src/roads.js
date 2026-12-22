@@ -1,7 +1,7 @@
 // Road graph and everything built on it: pavement, junctions, kerbs, sidewalks, paint, ironwork, driveways and bridges.
 // Pavement outlines come from data/surf.bin (tools/hanover/build_surfaces.py). pave(x, z) is the one height of the driven surface: meshes and physics both use it.
 import { THREE, gz, HALF, rng, clamp, drop, resize } from './core.js';
-import { height, cover, coarse, klass } from './ground.js';
+import { height, pavedAt, coarse, klass } from './ground.js';
 import { buildingsNear, inW } from './city.js';
 import { waterY } from './water.js';
 import { AIR, buildAirport } from './airport.js';
@@ -35,11 +35,12 @@ export const DT = { A: fr2(-150, 6, 300, -92.6), W: fr2(-330, 17.4, -190, 14.2) 
 const hash = new Map();
 // nearest road at a point: {e, k, t, d (signed offset), y, s}; pred filters edges
 export function roadAt(x, z, pred, reach = 4) {
-  const h = hash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); let best = null, bd = 1e9; if (!h) return null;
+  const h = hash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (!h) return null; let bd = 1e9, be = null, bk = 0, bt = 0, bo = 0;
   for (let i = 0; i < h.length; i += 2) {
     const e = R.edges[h[i]], k = h[i + 1]; if (pred && !pred(e)) continue; const P = e.P, ax = P[k * 3], az = P[k * 3 + 2], dx = P[k * 3 + 3] - ax, dz = P[k * 3 + 5] - az, L = dx * dx + dz * dz || 1, t = clamp(((x - ax) * dx + (z - az) * dz) / L, 0, 1), ox = x - ax - dx * t, oz = z - az - dz * t, d = Math.hypot(ox, oz);
-    if (d - e.w / 2 < reach && d - e.w / 2 < bd) { bd = d - e.w / 2; best = { e, k, t, d: d * Math.sign(dx * oz - dz * ox || 1), y: P[k * 3 + 1] + (P[k * 3 + 4] - P[k * 3 + 1]) * t, s: e.S[k] + (e.S[k + 1] - e.S[k]) * t }; }
-  } return best;
+    if (d - e.w / 2 < reach && d - e.w / 2 < bd) { bd = d - e.w / 2; be = e; bk = k; bt = t; bo = d * Math.sign(dx * oz - dz * ox || 1); }
+  }
+  if (!be) return null; const P = be.P, k = bk, t = bt; return { e: be, k, t, d: bo, y: P[k * 3 + 1] + (P[k * 3 + 4] - P[k * 3 + 1]) * t, s: be.S[k] + (be.S[k + 1] - be.S[k]) * t };
 }
 // The driven surface: each road's profile plus its crown, blended across junctions by how close each road is. 2 cm above the graph at a lane's middle.
 const crown = (e, d) => .02 + (e.g ? .032 : .02) * (e.w / 4 - Math.sqrt(d * d + .2)), PV = { y: 0, tone: 0, g: 0 };
@@ -98,7 +99,7 @@ export function controls() {
 export function buildRoads(scene, buildings) {
   controls(); const drives = buildings?.driveways || [], rect = [], ramps = [];
   // real paving from the aerial photo wins over a guessed driveway
-  for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 1.5) continue; const dx = (d.x1 - d.x0) / L, dz = (d.z1 - d.z0) / L, h = d.w / 2; let on = 0; for (let k = 0; k < 12; k++) for (const o of [-.6, .6]) if (cover(d.x0 + dx * L * (k + .5) / 12 - dz * h * o, d.z0 + dz * L * (k + .5) / 12 + dx * h * o)[0] > 0) on++; d.real = d.real || on >= 15; if (d.real) continue; const c = (a, b) => [d.x0 + dx * a - dz * b, d.z0 + dz * a + dx * b]; rect.push([c(-.2, -h), c(L + 1, -h), c(L + 1, h), c(-.2, h)]); }
+  for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 1.5) continue; const dx = (d.x1 - d.x0) / L, dz = (d.z1 - d.z0) / L, h = d.w / 2; let on = 0; for (let k = 0; k < 12; k++) for (const o of [-.6, .6]) if (pavedAt(d.x0 + dx * L * (k + .5) / 12 - dz * h * o, d.z0 + dz * L * (k + .5) / 12 + dx * h * o) > 0) on++; d.real = d.real || on >= 15; if (d.real) continue; const c = (a, b) => [d.x0 + dx * a - dz * b, d.z0 + dz * a + dx * b]; rect.push([c(-.2, -h), c(L + 1, -h), c(L + 1, h), c(-.2, h)]); }
   // a gate into each field now and then: a gravel lane over the ditch
   const gates = []; for (const e of R.edges) { if (e.c > 3 || e.u || e.br || e.L < 90) continue; const r = rng(e.i * 71 + 5); for (const o of [-1, 1]) for (let s = 40 + r() * 160; s < e.L - 40; s += 190 + r() * 330) { const p = spot(e, s), h = e.w / 2, P = (d, a) => [p.x + p.nx * o * d - p.nz * a, p.z + p.nz * o * d + p.nx * a], [x, z] = P(h + 15, 0), k = klass(x, z); if (k < 4 || k > 8 || klass(...P(h + 30, 0)) !== k || roadAt(x, z, q => q !== e && q.c < 5, 12)) continue; const w = 2.3 + r() * .8, q = [P(h - .3, -w), P(h + 13, -w + .4), P(h + 13, w - .4), P(h - .3, w)]; rect.push(q); gates.push([e, s, o, w]); } }
   for (const d of drives) { const h = roadAt(d.x1, d.z1, e => e.c < 4, 4); if (h && !h.e.u && !h.e.br) gates.push([h.e, h.s, Math.sign(h.d) || 1, d.w / 2]); }
@@ -107,7 +108,7 @@ export function buildRoads(scene, buildings) {
   const downtown = (x, z) => { const r = roadAt(x, z, e => e.c < 4, 3); return !!r?.e.pk; };
   setRings((x, z) => pave(x, z)?.y ?? height(x, z), (x, z, nx, nz, f) => {        // 1 where a kerb is lowered: lane mouths, driveways, paved frontage, crossings
     for (const r of ramps) if (Math.abs(r[0] - x) < 3 && Math.abs(r[1] - z) < 3) { const d = Math.hypot(r[0] - x, r[1] - z); if (d < 2.4) return 1 - ss(1.2, 2.2, d); }
-    const q = field(x + nx * 1.6, z + nz * 1.6), a = q ? 1 - ss(-.25, .55, q.ld) : 0; if (a > .99 || downtown(x, z)) return a; const c1 = cover(x + nx * 2, z + nz * 2)[0], c2 = cover(x + nx * 4.6, z + nz * 4.6)[0], c3 = cover(x + nx * 7.5, z + nz * 7.5)[0]; return Math.max(a, ss(-.1, .7, Math.min(c1, c2, c3 + .3)));
+    const q = field(x + nx * 1.6, z + nz * 1.6), a = q ? 1 - ss(-.25, .55, q.ld) : 0; if (a > .99 || downtown(x, z)) return a; const c1 = pavedAt(x + nx * 2, z + nz * 2), c2 = pavedAt(x + nx * 4.6, z + nz * 4.6), c3 = pavedAt(x + nx * 7.5, z + nz * 7.5); return Math.max(a, ss(-.1, .7, Math.min(c1, c2, c3 + .3)));
   });
   // ---- pavement
   for (const e of R.edges) { if (e.c > 3 || e.br) { if (e.br) bridge(e); continue; } if (e.ja >= e.L - .5) continue; const s0 = e.ja, s1 = e.L - e.jb, f = sections(e, s0, s1, e.L > 60 ? 6 : 4), kind = e.g ? 1 : 0, lf = (e.own ? 1 : Math.min(e.l, 7)) | (e.u ? 8 : 0) | (e.o ? 16 : 0) | (!e.pk && !e.own && (e.c <= 2 || !e.g && !e.u && e.c === 3) ? 32 : 0) | (e.pk ? 64 : 0); let prev = null;
@@ -159,7 +160,7 @@ export function buildRoads(scene, buildings) {
   // ---- stalls in the big car parks: rows square to the longest side, wherever two car lengths and an aisle fit
   { let q = 0, seen = []; for (let l = 0; l < SF.lotN.length; l++) { const n = SF.lotN[l], p = []; for (let i = 0; i < n; i++, q++) p.push([SF.lotX[q * 2], SF.lotX[q * 2 + 1]]); if (SF.lotK[l] !== 0) continue; let A = 0, bl = 0, ux = 1, uz = 0; for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); A += a[0] * b[1] - b[0] * a[1]; if (L > bl) { bl = L; ux = (b[0] - a[0]) / L; uz = (b[1] - a[1]) / L; } } if (Math.abs(A) / 2 < 420 || bl < 14) continue;
       const vx = -uz, vz = ux, U = p.map(a => a[0] * ux + a[1] * uz), V = p.map(a => a[0] * vx + a[1] * vz), u0 = Math.min(...U), u1 = Math.max(...U), v0 = Math.min(...V), v1 = Math.max(...V), inP = (x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
-      const ok = (u, v) => { const x = ux * u + vx * v, z = uz * u + vz * v; if (ours(x, z) || !inP(x, z) || (field(x, z)?.d ?? 99) < 1 || cover(x, z)[0] < .3) return false; return !buildingsNear(x, z).some(b => b.W.some(w => inW(w, x, z, -1.2))); }, pt = (u, v) => [ux * u + vx * v, uz * u + vz * v], put = (a, b, w) => line(...pt(...a), ...pt(...b), w);
+      const ok = (u, v) => { const x = ux * u + vx * v, z = uz * u + vz * v; if (ours(x, z) || !inP(x, z) || (field(x, z)?.d ?? 99) < 1 || pavedAt(x, z) < .3) return false; return !buildingsNear(x, z).some(b => b.W.some(w => inW(w, x, z, -1.2))); }, pt = (u, v) => [ux * u + vx * v, uz * u + vz * v], put = (a, b, w) => line(...pt(...a), ...pt(...b), w);
       const depth = v1 - v0, rows = []; for (let v = v0 + .8, k = 0; v + 5.4 <= v1 - .4 && k < 60; k++) { rows.push([v, 1]); v += 5.4 + 6.8; if (v + 5.4 <= v1 - .4) { rows.push([v, -1]); v += 5.4; } }
       if (bl > 900) continue; for (const [v, dir] of rows) { let run = 0; for (let u = u0 + 1.2; u < u1 - 1; u += 2.7) { const g = ok(u, v + .4) && ok(u, v + 2.7) && ok(u, v + 5) && ok(u + 1.3, v + 2.7); if (g) { put([u, v], [u, v + 5.4], .1); if (run && dir < 0) put([u - 2.7, v + 5.4], [u, v + 5.4], .1); run++; } else run = 0; } } } }
   // ---- driveways the photo does not show (outside town, under trees)

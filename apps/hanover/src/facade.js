@@ -1,15 +1,16 @@
 // Kit for hand-modelled main-street buildings: walls with real openings, shopfronts with rooms behind the glass, trim, awnings and painted signs.
 // Facade coordinates: t metres left to right as seen from the street, y up from the sidewalk, o outward from the wall.
-import { THREE, U, rng, clamp, PHONE, free, squeeze } from './core.js';
+import { THREE, U, rng, clamp, PHONE, free, squeeze, Grow, attr, indexOf } from './core.js';
 import { K } from './city.js';
+import { send } from './fast.js';
 import { height } from './ground.js';
 import { skyLookup } from './sky.js';
 import { cloudShadow } from './clouds.js';
 import { attribute, texture, uv, vec3, vec4, float, mix, dot, pow, abs, normalize, normalWorld, positionWorld, max, cameraViewMatrix, smoothstep, length, mx_noise_float } from 'three/tsl';
 export const lin = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
-class Mesh { constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.i = []; }
+class Mesh { constructor() { this.p = new Grow(); this.n = new Grow(); this.c = new Grow(); this.u = new Grow(Float32Array, 128); this.i = new Grow(Uint32Array, 96); }
   quad(a, b, c, d, n, col, x = 0, uvs) { const o = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); for (let i = 0; i < 4; i++) { this.n.push(...n); this.c.push(col[0], col[1], col[2], x); } this.u.push(...(uvs || [0, 1, 1, 1, 1, 0, 0, 0])); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
-  geo() { const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); f('position', this.p, 3); f('normal', this.n, 3); f('fc', this.c, 4); f('uv', this.u, 2); g.setIndex(this.i); g.computeBoundingSphere(); return g; } }
+  geo() { const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, attr(a, k)); g.setIndex(indexOf(this.i, this.p.length / 3)); f('position', this.p, 3); f('normal', this.n, 3); f('fc', this.c, 4); f('uv', this.u, 2); return send(g); } }
 export const X = { sign: new Map(), cut: new Map(), glass: new Map(), room: new Map(), mark: new Map() };
 export const MORE = [];      // more meshes for the shops' group
 const tile = (m, x, z) => { const k = Math.floor(x / 90) * 4096 + Math.floor(z / 90); let q = m.get(k); if (!q) m.set(k, q = new Mesh()); return q; };
@@ -120,6 +121,6 @@ export function facadeMeshes(scene) {
   // paint on the ground: worn, just clear of it, gone before it shimmers
   const P = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), q0 = attribute('position', 'vec3'), pd = length(positionWorld.sub(U.cam)); P.positionNode = q0.add(vec3(0, length(q0.sub(U.cam)).mul(.0016).min(3), 0)); P.colorNode = vec4(A.rgb, 1); P.roughnessNode = float(.8); P.opacityNode = t.a.mul(smoothstep(-.8, -.1, mx_noise_float(positionWorld.mul(1.7))).mul(.35).add(.55)).mul(smoothstep(330, 120, pd));
   for (const [k, m] of [['mark', P], ['sign', s], ['cut', c], ['room', R], ['glass', G]]) for (const q of X[k].values()) { if (!q.i.length) continue; const o = new THREE.Mesh(q.geo(), m); o.matrixAutoUpdate = false; o.castShadow = false; o.receiveShadow = k !== 'room' && k !== 'glass'; o.renderOrder = k === 'glass' ? 2 : k === 'mark' ? 1 : 0; o.userData.d = k === 'mark' ? 340 : k === 'cut' || k === 'sign' ? 900 : 700; g.add(o); }
-  for (const f of MORE) f(g);
+  for (const k in X) X[k].clear(); for (const f of MORE) f(g);
   g.userData.update = cam => { for (const o of g.children) { const d = o.geometry.boundingSphere.center.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.visible = d < o.userData.d && d >= (o.userData.n || -1e9); } }; scene.add(g); return g;
 }

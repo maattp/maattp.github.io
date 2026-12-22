@@ -1,11 +1,11 @@
 // 1.9 million surveyed trees. Models grown offline (tools/hanover/grow_trees.py) are thinned continuously with distance, then handed over to
 // octahedral impostors baked at boot from the same models. One compute pass sorts every tree into indirect draws for the view and for each shadow cascade.
-import { THREE, gz, U, HALF, clamp, bitmap, PHONE, free, squeeze } from './core.js';
-import { height, klass, cover } from './ground.js';
+import { THREE, gz, U, HALF, clamp, bitmap, PHONE, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
+import { height, klass, pavedAt } from './ground.js';
 import { VP } from './cars.js';
 import { cloudShadow } from './clouds.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, ivec2, varying, mix, smoothstep, abs, fract, floor, step, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Discard, mrt, interleavedGradientNoise, screenCoordinate, clamp as tcl, pow, exp, normalView, diffuseColor, positionViewDirection, positionWorld, uv, output, outputStruct, property } from 'three/tsl';
-import { uniform, uniformArray } from './fast.js';
+import { uniform, uniformArray, gpuOnly, send } from './fast.js';
 export const T = { cells: null, X: null, Z: null, H: null, R: null, ty: null, sd: null, n: 0, CN: 88, extra: null, pos: null };
 export async function loadTrees() {
   const [b, p, lc, ln, bc, bn] = await Promise.all([gz('data/trees.bin'), gz('data/plants.bin'), ...['leafc', 'leafn', 'barkc', 'barkn'].map(n => bitmap(`tex/${n}.webp`))]), c = T.CN * T.CN, cnt = new Uint32Array(b, 0, c); let n = 0; T.cells = new Uint32Array(c + 1);
@@ -16,32 +16,35 @@ const A = {};                                // assets between load and build
 // trees whose trunk is within reach of a point, for collisions: calls f(x, z, trunkRadius)
 export function trunks(x, z, reach, f) {
   if (T.extra) for (let i = Math.floor((x - reach) / 32); i <= Math.floor((x + reach) / 32); i++) for (let j = Math.floor((z - reach) / 32); j <= Math.floor((z + reach) / 32); j++) for (const p of T.extra.get(i * 4096 + j) || []) if (Math.abs(p[0] - x) < reach && Math.abs(p[1] - z) < reach) f(p[0], p[1], p[2]);
-  const P = T.pos, q = reach + 4; if (!P) return;      // a trunk may stand a little outside the cell that lists it
-  for (let cz = Math.floor((z - q + HALF) / 256); cz <= Math.floor((z + q + HALF) / 256); cz++) for (let cx = Math.floor((x - q + HALF) / 256); cx <= Math.floor((x + q + HALF) / 256); cx++) { if (cx < 0 || cz < 0 || cx >= T.CN || cz >= T.CN) continue; const c = cz * T.CN + cx; for (let i = T.cells[c]; i < T.cells[c + 1]; i++) { const dx = P[i * 4] - x; if (dx > reach || dx < -reach) continue; const dz = P[i * 4 + 2] - z; if (dz > reach || dz < -reach || T.H[i] < 18) continue; f(dx + x, dz + z, clamp(T.H[i] * .2 * .0135, .06, .42)); } }
+  const P = T.pos, q = reach + 4, u = 272 / 65535; if (!P) return;      // a trunk may stand a little outside the cell that lists it
+  for (let cz = Math.floor((z - q + HALF) / 256); cz <= Math.floor((z + q + HALF) / 256); cz++) for (let cx = Math.floor((x - q + HALF) / 256); cx <= Math.floor((x + q + HALF) / 256); cx++) { if (cx < 0 || cz < 0 || cx >= T.CN || cz >= T.CN) continue; const c = cz * T.CN + cx, x0 = cx * 256 - HALF - 8 - x, z0 = cz * 256 - HALF - 8 - z; for (let i = T.cells[c]; i < T.cells[c + 1]; i++) { const dx = P[i * 2] * u + x0; if (dx > reach || dx < -reach) continue; const dz = P[i * 2 + 1] * u + z0; if (dz > reach || dz < -reach || T.H[i] < 18) continue; f(dx + x, dz + z, clamp(T.H[i] * .2 * .0135, .06, .42)); } }
 }
 // ------------------------------------------------------------ which model stands where
 const MAPLE = [0, 1, 22], TINTS = [[1, 1, 1], [.62, .13, .62], [.86, 1.02, 1.5], [1.18, 1.10, .92], [1.16, 1.12, .62], [.84, .92, .86], [1.06, .98, .80], [1, 1, 1]];
 const h1 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const near = (x, z, r, f) => f(klass(x + r, z)) || f(klass(x - r, z)) || f(klass(x, z + r)) || f(klass(x, z - r)), WET = k => k === 2 || k === 3 || k === 12, TOWN = k => k === 9 || k === 11, OPEN = k => k !== 1 && k !== 3;
-function choose(i, x, z) {                   // [model, tint]
-  const wood = T.ty[i] & 2, sd = T.sd[i], H = T.H[i] * .2, r = h1(sd + x * .013, z * .017 + sd * 1.7), con = (T.ty[i] & 1) && (wood || (sd * 7 & 255) < 105), g = h1(Math.floor(x / 70), Math.floor(z / 70)), pick = (...a) => { let q = r; for (const [w, m, t = 0] of a) { if (q < w) return [m, t]; q -= w; } return [a[a.length - 1][1], a[a.length - 1][2] || 0]; };
+// share, model + tint * 256, share, model ...: which kinds stand in each sort of place
+const PK = [[.75, 14, .25, 16], [.72, 15, .14, 19, .14, 17], [.62, 18, .30, 17, .08, 15], [.8, 15, .2, 17], [.85, 17, .15, 18], [.42, 15, .30, 17, .2, 18, .08, 16], [.45, 12, .30, 13, .25, 11], [.7, 11, .3, 12], [.42, 11, .24, 8, .22, 7, .12, 10], [.34, 4, .20, 5, .16, 20, .12, 8, .18, 9], [.62, 7, .24, 8, .14, 2], [.30, 0, .22, 1, .16, 22, .12, 6, .10, 5, .10, 23], [.60, 2, .18, 3, .09, 6, .07, 23, .03, 20, .03, 5], [.30, 2, .26, 3, .17, 23, .13, 6, .08, 5, .06, 20], [.8, 14, .2, 16], [.30, 16, .22, 528, .30, 14, .12, 18, .06, 529], [.40, 16, .08, 528, .36, 14, .16, 18], [.72, 12, .14, 13, .14, 268], [.62, 12, .25, 13, .13, 10], [.30, 10, .10, 1546, .34, 11, .10, 267, .16, 12], [.42, 9, .24, 4, .14, 5, .12, 8, .08, 20], [.26, 11, .10, 267, .18, 8, .18, 22, .08, 278, .12, 1029, .08, 7], [.20, 0, .16, 1, .13, 22, .08, 256, .16, 772, .10, 6, .08, 1029, .06, 8, .03, 9], [.24, 0, .20, 1, .14, 22, .12, 6, .11, 5, .06, 20, .07, 4, .06, 23]];
+const pick = (a, q) => { let i = 0; for (; i < a.length - 2; i += 2) { if (q < a[i]) break; q -= a[i]; } return a[i + 1]; };
+function choose(i, x, z) {                   // model + tint * 256
+  const wood = T.ty[i] & 2, sd = T.sd[i], H = T.H[i] * .2, r = h1(sd + x * .013, z * .017 + sd * 1.7), con = (T.ty[i] & 1) && (wood || (sd * 7 & 255) < 105), g = h1(Math.floor(x / 70), Math.floor(z / 70));
   if (wood) {
     const wet = klass(x, z) === 3 || near(x, z, 14, WET), edge = near(x, z, 9, OPEN);
-    if (con) { if (H < 5) return pick([.75, 14], [.25, 16]); if (wet) return pick([.72, 15], [.14, 19], [.14, 17]); if (H > 18) return pick([.62, 18], [.30, 17], [.08, 15]); return g < .35 ? pick([.8, 15], [.2, 17]) : g < .62 ? pick([.85, 17], [.15, 18]) : pick([.42, 15], [.30, 17], [.2, 18], [.08, 16]); }
-    if (H < 5) return edge ? pick([.45, 12], [.30, 13], [.25, 11]) : pick([.7, 11], [.3, 12]);
-    if (H < 11) return pick([.42, 11], [.24, 8], [.22, 7], [.12, 10]);
-    if (wet) return pick([.34, 4], [.20, 5], [.16, 20], [.12, 8], [.18, 9]);
-    if (g < .16) return pick([.62, 7], [.24, 8], [.14, 2]);
-    if (edge) return pick([.30, 0], [.22, 1], [.16, 22], [.12, 6], [.10, 5], [.10, 23]);
-    return g < .62 ? pick([.60, 2], [.18, 3], [.09, 6], [.07, 23], [.03, 20], [.03, 5]) : pick([.30, 2], [.26, 3], [.17, 23], [.13, 6], [.08, 5], [.06, 20]);
+    if (con) { if (H < 5) return pick(PK[0], r); if (wet) return pick(PK[1], r); if (H > 18) return pick(PK[2], r); return g < .35 ? pick(PK[3], r) : g < .62 ? pick(PK[4], r) : pick(PK[5], r); }
+    if (H < 5) return edge ? pick(PK[6], r) : pick(PK[7], r);
+    if (H < 11) return pick(PK[8], r);
+    if (wet) return pick(PK[9], r);
+    if (g < .16) return pick(PK[10], r);
+    if (edge) return pick(PK[11], r);
+    return g < .62 ? pick(PK[12], r) : pick(PK[13], r);
   }
   const town = TOWN(klass(x, z)) || near(x, z, 16, TOWN);
-  if (con) return H < 3.4 ? pick([.8, 14], [.2, 16]) : town ? pick([.30, 16], [.22, 16, 2], [.30, 14], [.12, 18], [.06, 17, 2]) : pick([.40, 16], [.08, 16, 2], [.36, 14], [.16, 18]);
-  if (H < 3.2) return town ? pick([.72, 12], [.14, 13], [.14, 12, 1]) : pick([.62, 12], [.25, 13], [.13, 10]);
-  if (H < 6.5) return pick([.30, 10], [.10, 10, 6], [.34, 11], [.10, 11, 1], [.16, 12]);
-  if (!town && near(x, z, 12, WET)) return pick([.42, 9], [.24, 4], [.14, 5], [.12, 8], [.08, 20]);
-  if (town) return H < 10 ? pick([.26, 11], [.10, 11, 1], [.18, 8], [.18, 22], [.08, 22, 1], [.12, 5, 4], [.08, 7]) : pick([.20, 0], [.16, 1], [.13, 22], [.08, 0, 1], [.16, 4, 3], [.10, 6], [.08, 5, 4], [.06, 8], [.03, 9]);
-  return pick([.24, 0], [.20, 1], [.14, 22], [.12, 6], [.11, 5], [.06, 20], [.07, 4], [.06, 23]);
+  if (con) return H < 3.4 ? pick(PK[14], r) : town ? pick(PK[15], r) : pick(PK[16], r);
+  if (H < 3.2) return town ? pick(PK[17], r) : pick(PK[18], r);
+  if (H < 6.5) return pick(PK[19], r);
+  if (!town && near(x, z, 12, WET)) return pick(PK[20], r);
+  if (town) return H < 10 ? pick(PK[21], r) : pick(PK[22], r);
+  return pick(PK[23], r);
 }
 // ------------------------------------------------------------ leaf light: wrapped diffuse, light through the blade, a little wax. No grazing sheen, which is what washed crowns white
 class LeafLight extends THREE.LightingModel {
@@ -61,7 +64,7 @@ export const motion = (m, now, was) => { const a = varying(VP.cur.mul(vec4(now, 
 // ------------------------------------------------------------ models from the grower
 function readModels() {
   const n = new DataView(A.raw).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(A.raw, 4, n))), o0 = 4 + n; let nc = 0; for (const h of head) nc += h.n;
-  const L = { p: new Float32Array(nc * 12), o: new Float32Array(nc * 12), cn: new Int8Array(nc * 16), n: new Int8Array(nc * 16), e: new Int8Array(nc * 16), uv: new Uint16Array(nc * 8), i: new Uint32Array(nc * 6) }, W = { p: [], o: [], n: [], uv: [], m: [], i: [] }; let c = 0;
+  const L = { p: new Float32Array(nc * 12), o: new Float32Array(nc * 12), cn: new Int8Array(nc * 16), n: new Int8Array(nc * 16), e: new Int8Array(nc * 16), uv: new Uint16Array(nc * 8), i: new Uint32Array(nc * 6) }, W = { p: new Grow(Float32Array, 3e5), o: new Grow(Float32Array, 3e5), n: new Grow(Int8Array, 4e5), uv: new Grow(Float32Array, 2e5), m: new Grow(Float32Array, 2e5), i: new Grow(Uint32Array, 6e5) }; let c = 0;
   head.forEach((h, k) => {
     let q = o0 + h.at; const N = h.n, i16 = m => { const a = new Int16Array(A.raw, q, m); q += m * 2; return a; }, i8 = m => { const a = new Int8Array(A.raw, q, m); q += m; return a; }, u8 = m => { const a = new Uint8Array(A.raw, q, m); q += m; return a; }, b = i16(N * 3), e = i8(N * 3), nn = i8(N * 3), cn = i8(N * 3); if (q & 1) { q--; q++; }
     const sb = new DataView(A.raw, q, N * 2); q += N * 2; const cell = u8(N), a0 = u8(N), a1 = u8(N); q += (q - (o0 + h.at)) & 1; h.first = c;
@@ -87,8 +90,8 @@ function readModels() {
   });
   const g = new THREE.BufferGeometry(), w = new THREE.BufferGeometry(), B = (a, k, z) => new THREE.BufferAttribute(a, k, z);
   g.setAttribute('position', B(L.p, 3)); g.setAttribute('tO', B(L.o, 3)); g.setAttribute('tC', B(L.cn, 4, true)); g.setAttribute('tN', B(L.n, 4, true)); g.setAttribute('tE', B(L.e, 4, true)); g.setAttribute('uv', B(L.uv, 2, true)); g.setIndex(B(L.i, 1));
-  w.setAttribute('position', B(new Float32Array(W.p), 3)); w.setAttribute('tO', B(new Float32Array(W.o), 3)); w.setAttribute('tC', B(new Int8Array(W.n), 4, true)); w.setAttribute('uv', B(new Float32Array(W.uv), 2)); w.setAttribute('tM', B(new Float32Array(W.m), 2)); w.setIndex(B(new Uint32Array(W.i), 1));
-  for (const q of [g, w]) q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); A.raw = null; return { head, leaf: g, wood: w };
+  w.setIndex(attr(W.i, 1)); w.setAttribute('position', attr(W.p, 3)); w.setAttribute('tO', attr(W.o, 3)); w.setAttribute('tC', attr(W.n, 4, true)); w.setAttribute('uv', attr(W.uv, 2)); w.setAttribute('tM', attr(W.m, 2)); for (const q of [g, w]) for (const a of [...Object.values(q.attributes), q.index]) a.own = true;
+  for (const q of [g, w]) { q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); send(q); } drop(A.raw); A.raw = null; return { head, leaf: g, wood: w };
 }
 const AOC = a => pow(a, .7).mul(.85).add(.40).min(1.1);      // light that has bounced through green leaves fills the crown
 const K1 = .42, K2 = .13, D0 = PHONE ? 17 : 26, D1 = PHONE ? 40 : 62, D2 = PHONE ? 78 : 118, F = 8, FP = PHONE ? 48 : 96, SSB = 4, GX = 6, EXT = 1.3;
@@ -127,18 +130,20 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   }
   const gt = t => renderer.backend.get(t).texture, view0 = squeeze(gt(atlas.textures[0]), { aniso: 2 }) || atlas.textures[0], view1 = view0 === atlas.textures[0] ? atlas.textures[1] : squeeze(gt(atlas.textures[1]), { aniso: 2 }); if (view0 !== atlas.textures[0]) atlas.dispose();
   // ---------- instances
-  const N = T.n + shrubs.length, pos = T.pos = new Float32Array(N * 4), meta = new Uint32Array(N);
+  const N = T.n + shrubs.length, pos = new Float32Array(N * 4), meta = new Uint32Array(N);
   for (let q = 0; q < T.CN * T.CN; q++) { const x0 = (q % T.CN) * 256 - HALF, z0 = (q / T.CN | 0) * 256 - HALF; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) {
-    const s = T.sd[i]; let x = x0 + T.X[i] + (s & 15) / 16, z = z0 + T.Z[i] + (s >> 4) / 16; const H = T.H[i] * .2, c = cover(x, z)[0];
-    if (c > -.5) { const gx = cover(x + 1.5, z)[0] - cover(x - 1.5, z)[0], gz2 = cover(x, z + 1.5)[0] - cover(x, z - 1.5)[0], l = Math.hypot(gx, gz2); if (l > .1) { const m = Math.min(3, c + .9); x -= gx / l * m; z -= gz2 / l * m; } }      // the crown's peak hangs over the pavement, the trunk stands beside it
-    const [m, t] = choose(i, x, z), h = head[m], k = h.R / h.H, R = clamp(T.R[i] * .05 * (T.ty[i] & 2 ? 1.04 : .95), H * k * .62, H * k * (H < 3.2 ? 2.1 : h.con ? 1.35 : 1.5)); pos[i * 4] = x; pos[i * 4 + 1] = height(x, z); pos[i * 4 + 2] = z; pos[i * 4 + 3] = H; meta[i] = Math.min(255, R / .05) | s << 8 | m << 16 | (T.ty[i] >> 1 & 1) << 21 | t << 22;
+    const s = T.sd[i]; let x = x0 + T.X[i] + (s & 15) / 16, z = z0 + T.Z[i] + (s >> 4) / 16; const H = T.H[i] * .2, c = pavedAt(x, z);
+    if (c > -.5) { const gx = pavedAt(x + 1.5, z) - pavedAt(x - 1.5, z), gz2 = pavedAt(x, z + 1.5) - pavedAt(x, z - 1.5), l = Math.hypot(gx, gz2); if (l > .1) { const m = Math.min(3, c + .9); x -= gx / l * m; z -= gz2 / l * m; } }      // the crown's peak hangs over the pavement, the trunk stands beside it
+    const mt = choose(i, x, z), m = mt & 255, t = mt >> 8, h = head[m], k = h.R / h.H, R = clamp(T.R[i] * .05 * (T.ty[i] & 2 ? 1.04 : .95), H * k * .62, H * k * (H < 3.2 ? 2.1 : h.con ? 1.35 : 1.5)); pos[i * 4] = x; pos[i * 4 + 1] = height(x, z); pos[i * 4 + 2] = z; pos[i * 4 + 3] = H; meta[i] = Math.min(255, R / .05) | s << 8 | m << 16 | (T.ty[i] >> 1 & 1) << 21 | t << 22;
   } }
   for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0) || 1, ux = (d.x1 - d.x0) / L, uz = (d.z1 - d.z0) / L, mx = (d.x0 + d.x1) / 2, mz = (d.z0 + d.z1) / 2, R = L / 2 + 4;     // nothing grows on a driveway or against its house
     for (let cz = Math.floor((mz - R + HALF) / 256); cz <= Math.floor((mz + R + HALF) / 256); cz++) for (let cx = Math.floor((mx - R + HALF) / 256); cx <= Math.floor((mx + R + HALF) / 256); cx++) for (let q = cz * T.CN + cx, i = T.cells[q]; i < T.cells[q + 1]; i++) { const a = pos[i * 4] - d.x0, b = pos[i * 4 + 2] - d.z0, u = a * ux + b * uz, v = Math.abs(a * uz - b * ux), rr = T.R[i] * .05; if (u > -2 && u < L && v < d.w / 2 + (T.H[i] < 35 ? Math.min(rr, 2) * .8 : .7)) { pos[i * 4 + 1] = -500; T.H[i] = 0; } } }
   shrubs.forEach(([x, z, h, r, sp], k) => { const i = T.n + k, q = h1(x, z), m = sp === 4 ? 14 : sp === 5 ? 21 : q < .62 ? 12 : 21; pos.set([x, height(x, z) - .04, z, h], i * 4); meta[i] = clamp(r * 1.15 / .05 | 0, 1, 255) | (q * 255 | 0) << 8 | m << 16 | (sp !== 4 && q > .5 && q < .57 ? 1 : 0) << 22; });
+  // what collisions need: where in its 256 m cell each trunk stands (4 mm steps) and its height
+  { const p = T.pos = new Uint16Array(T.n * 2); for (let q = 0; q < T.CN * T.CN; q++) { const x0 = (q % T.CN) * 256 - HALF - 8, z0 = (q / T.CN | 0) * 256 - HALF - 8; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { p[i * 2] = clamp((pos[i * 4] - x0) / 272 * 65535 + .5, 0, 65535); p[i * 2 + 1] = clamp((pos[i * 4 + 2] - z0) / 272 * 65535 + .5, 0, 65535); } } const b = T.X.buffer; T.H = T.H.slice(); T.X = T.Z = T.R = T.ty = T.sd = null; drop(b); }
   // ---------- buckets: model x 3 detail levels, model x 2 near shadow cascades, then impostors for the view and the 2 far cascades
-  const bP = instancedArray(pos, 'vec4'), bM = instancedArray(meta, 'uint'), caps = []; for (const c of [420, 1500, 3400, 700, 1500]) for (let m = 0; m < NM; m++) caps.push(c); caps.push(1000000, 40000, 90000); const NB = caps.length, base = []; caps.reduce((a, c) => (base.push(a), a + c), 0);
-  const bC = instancedArray(N, 'float'), list = instancedArray(base[NB - 1] + caps[NB - 1], 'uint'), cnt = instancedArray(NB, 'uint').toAtomic(), quadG = () => { const g = new THREE.PlaneGeometry(2, 2); g.boundingSphere = leaf.boundingSphere; return g; };
+  const bP = gpuOnly(instancedArray(pos, 'vec4')), bM = gpuOnly(instancedArray(meta, 'uint')), caps = []; for (const c of [420, 1500, 3400, 700, 1500]) for (let m = 0; m < NM; m++) caps.push(c); caps.push(1000000, 40000, 90000); const NB = caps.length, base = []; caps.reduce((a, c) => (base.push(a), a + c), 0);
+  const bC = gpuOnly(instancedArray(N, 'float')), list = gpuOnly(instancedArray(base[NB - 1] + caps[NB - 1], 'uint')), cnt = instancedArray(NB, 'uint').toAtomic(), quadG = () => { const g = new THREE.PlaneGeometry(2, 2); g.boundingSphere = leaf.boundingSphere; return g; };
   const draws = [], grp = f => { const o = []; f((ic, fi, b) => { o.push(draws.length * 20); draws.push([ic, fi, b]); }); return o; }, share = [1, K1, K2, K1 * .62, K2];
   const LV = [0, 1, 2, 3, 4].map(l => ({ leaf: grp(p => head.forEach((h, m) => p(Math.ceil(h.n * share[l]) * 6, h.first * 6, l * NM + m))), wood: grp(p => head.forEach((h, m) => p(h.wood[[0, 1, 2, 1, 2][l]][1], h.wood[[0, 1, 2, 1, 2][l]][0], l * NM + m))) })), IM = [0, 1, 2].map(q => grp(p => p(6, 0, NM * 5 + q)));
   const args = new Uint32Array(draws.length * 5); draws.forEach(([ic, fi, b], i) => args.set([ic, 0, fi, 0, base[b]], i * 5)); const ind = new THREE.IndirectStorageBufferAttribute(args, 5), aInd = storage(ind, 'uint', args.length), dB = instancedArray(new Uint32Array(draws.map(d => d[2])), 'uint'), capB = instancedArray(new Uint32Array(caps), 'uint'), baseB = instancedArray(new Uint32Array(base), 'uint');

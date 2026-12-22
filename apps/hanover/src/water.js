@@ -1,19 +1,13 @@
 // Rivers and ponds: a mesh cut from the lidar water levels. The surface runs with the current (data/flow.bin), breaks white over riffles, and lets the bed show through where it is shallow.
 // waterY(x, z) is what floats and splashes ask.
-import { THREE, U, gz, drop, HALF, HN, CELL, clamp, rng } from './core.js';
+import { THREE, U, gz, drop, Blocks, Grow, HALF, HN, CELL, clamp, rng } from './core.js';
 import { chunked } from './chunks.js';
 import { heightAt } from './terrain.js';
 import { gMean, gC, nz, raw } from './gtex.js';
 import { Fn, vec2, vec3, vec4, float, positionWorld, mix, smoothstep, cameraViewMatrix, normalize, length, attribute, varying, texture, fract, abs, exp, dFdx, dFdy, max, min, property, dot, refract, floor, If } from 'three/tsl';
-let WL, FL; export async function loadWater() { const [w, f] = await Promise.all([gz('data/water.bin'), gz('data/flow.bin')]), b = new Uint8Array(w), n = HN * HN; WL = new Uint16Array(n); for (let i = 0; i < n; i++) WL[i] = b[i] | b[i + n] << 8; drop(w); FL = new Uint8Array(f); }
-// Once the water is built only blocks of 64 x 64 cells with water in them are kept: the full grids are 160 MB.
-let BI = null, BD; const BN = Math.ceil(HN / 64);
-function pack() {
-  const at = new Int16Array(BN * BN).fill(-1); let n = 0; for (let k = 0; k < HN * HN; k++) if (WL[k]) { const q = ((k / HN | 0) >> 6) * BN + (k % HN >> 6); if (at[q] < 0) at[q] = n++; }
-  BD = new Uint16Array(n * 4096); for (let q = 0; q < BN * BN; q++) if (at[q] >= 0) for (let j = 0, z = (q / BN | 0) * 64; j < 64 && z + j < HN; j++) { const x = q % BN * 64, k = (z + j) * HN + x; BD.set(WL.subarray(k, k + Math.min(64, HN - x)), at[q] * 4096 + j * 64); }
-  drop(WL); drop(FL); WL = FL = null; BI = at;
-}
-const level = (x, z) => { const j = clamp((z + HALF) / CELL | 0, 0, HN - 1), i = clamp((x + HALF) / CELL | 0, 0, HN - 1); if (!BI) return WL[j * HN + i]; const b = BI[(j >> 6) * BN + (i >> 6)]; return b < 0 ? 0 : BD[b * 4096 + (j & 63) * 64 + (i & 63)]; };
+// level (cm above 200 m, 0 = dry) and the three planes of the current, as blocks of 64 x 64 cells: whole grids would be 160 MB, nearly all of it dry land
+let WL, FL; export async function loadWater() { const n = HN * HN, w = new Uint8Array(await gz('data/water.bin')); WL = new Blocks(Uint16Array, HN, 6, w, w.subarray(n)); drop(w); const f = new Uint8Array(await gz('data/flow.bin')); FL = [0, 1, 2].map(i => new Blocks(Uint8Array, HN, 6, f.subarray(i * n))); drop(f); }
+const level = (x, z) => WL.at(clamp((x + HALF) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, HN - 1));
 export const waterY = (x, z) => { const v = level(x, z); return v ? 200 + v * .01 : -1e9; };
 // tiling ripples: slope in RG, height in B, fine froth in A
 function ripples(n = 512) {
@@ -24,10 +18,17 @@ function ripples(n = 512) {
   const o = new Uint8Array(n * n * 4), q = x => clamp(x, 0, 255); for (let i = 0; i < n * n; i++) { o[i * 4] = q(128 + GX[i] / g * 42); o[i * 4 + 1] = q(128 + GY[i] / g * 42); o[i * 4 + 2] = q(128 + (H[i] - m) / v * 45); o[i * 4 + 3] = 90 + r() * 165; }
   const t = new THREE.DataTexture(o, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
+// kept apart from buildWater: its shader functions live as long as the game, and would keep all this alive with them
+function surface() {
+  const P = new Grow(Float32Array, 3e5), F = new Grow(Float32Array, 3e5), B = 22, tiles = Array.from({ length: B * B }, () => null); let up = new Int32Array(HN).fill(-1), dn = new Int32Array(HN).fill(-1);
+  const v = (ids, x, z, w) => { let i = ids[x]; if (i < 0) { ids[x] = i = P.length / 3; P.push((x + .5) * CELL - HALF, 200 + w * .01, (z + .5) * CELL - HALF); const fx = FL[0].at(x, z), fz = FL[1].at(x, z), on = fx || fz; F.push(on ? (fx - 128) / 127 : 0, on ? (fz - 128) / 127 : 0, FL[2].at(x, z) / 248); } return i; };
+  for (let z = 0; z < HN - 1; z++) { for (let x = 0; x < HN - 1; x++) { if (!(x & 63) && WL.I[(z >> 6) * WL.w + (x >> 6)] === -1) { x += 63; continue; } const wa = WL.at(x, z), wb = wa && WL.at(x + 1, z), wc = wb && WL.at(x, z + 1), wd = wc && WL.at(x + 1, z + 1); if (!wd) continue; const a = v(up, x, z, wa), b = v(up, x + 1, z, wb), c = v(dn, x, z + 1, wc), d = v(dn, x + 1, z + 1, wd); (tiles[(z * B / HN | 0) * B + (x * B / HN | 0)] ||= new Grow(Uint32Array, 384)).push(a, c, b, b, c, d); } const t = up; up = dn; dn = t.fill(-1); }
+  const p = P.take(), n = tiles.reduce((a, t) => a + (t?.length || 0), 0), I = new Uint32Array(n), Q = []; let q = 0; const p3 = new THREE.Vector3(); for (const t of tiles) if (t) { const i = t.take(); I.set(i, q); const bx = new THREE.Box3(); for (const k of i) bx.expandByPoint(p3.fromArray(p, k * 3)); Q.push([q, i.length, bx.getBoundingSphere(new THREE.Sphere()), 1e9]); q += i.length; drop(i); }
+  FL = null; return { P: p, F: F.take(), I, Q };
+}
 export function buildWater(scene) {
-  const id = new Map(), P = [], F = [], B = 22, tiles = Array.from({ length: B * B }, () => []), v = k => { let i = id.get(k); if (i === undefined) { id.set(k, i = P.length / 3); P.push((k % HN + .5) * CELL - HALF, 200 + WL[k] * .01, ((k / HN | 0) + .5) * CELL - HALF); const n = HN * HN, fx = FL[k], on = fx || FL[k + n]; F.push(on ? (fx - 128) / 127 : 0, on ? (FL[k + n] - 128) / 127 : 0, FL[k + 2 * n] / 248); } return i; };
-  for (let z = 0; z < HN - 1; z++) for (let x = 0; x < HN - 1; x++) { const k = z * HN + x; if (!WL[k] || !WL[k + 1] || !WL[k + HN] || !WL[k + HN + 1]) continue; const a = v(k), b = v(k + 1), c = v(k + HN), d = v(k + HN + 1); tiles[(z * B / HN | 0) * B + (x * B / HN | 0)].push(a, c, b, b, c, d); }
-  const nor = new Float32Array(P.length); for (let i = 1; i < nor.length; i += 3) nor[i] = 1; const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+  const { P, F, I, Q } = surface(), n0 = P.length / 3;
+  const nor = new Int8Array(n0 * 4); for (let i = 1; i < nor.length; i += 4) nor[i] = 127; const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   const rip = ripples(), w0 = positionWorld.xz, dist = length(positionWorld.sub(U.cam)), flow = varying(attribute('flow', 'vec3'), 'vFlow'), nrm = property('vec4', 'waterN');
   const col = Fn(() => {
     const w = w0.toVar(), dx = dFdx(w).toVar(), dy = dFdy(w).toVar(), px = max(length(dx), length(dy)).toVar(), sp = length(flow.xy).toVar(), t = U.time, n0 = nz(w.div(60), dx.div(60), dy.div(60)).toVar(), rf = smoothstep(.25, .85, flow.z.add(n0.x.sub(.5).mul(.5))).mul(smoothstep(.1, .3, sp)).toVar();
@@ -47,7 +48,6 @@ export function buildWater(scene) {
     const far = smoothstep(.02, .9, px); nrm.assign(vec4(N, max(mix(float(.045), float(.20), far).add(rf.mul(.06)), foam.mul(.6)))); return c;
   })().toVar();
   m.colorNode = vec4(col, 1); m.roughnessNode = nrm.w.add(col.x.mul(0)); m.normalNode = Fn(() => cameraViewMatrix.mul(vec4(nrm.xyz.add(col.x.mul(0)), 0)).xyz.normalize())();
-  const n = tiles.reduce((a, t) => a + t.length, 0), I = new Uint32Array(n), Q = []; let q = 0; const p3 = new THREE.Vector3(); for (const t of tiles) if (t.length) { I.set(t, q); const bx = new THREE.Box3(); for (const i of t) bx.expandByPoint(p3.fromArray(P, i * 3)); Q.push([q, t.length, bx.getBoundingSphere(new THREE.Sphere()), 1e9]); q += t.length; }
-  const grp = chunked('water', { position: [new Float32Array(P), 3], normal: [nor, 3], flow: [new Float32Array(F), 3] }, I, Q, m);
-  scene.add(grp); pack(); return grp;
+  const grp = chunked('water', { position: [P, 3], normal: [nor, 4, true], flow: [F, 3] }, I, Q, m);
+  scene.add(grp); return grp;
 }
