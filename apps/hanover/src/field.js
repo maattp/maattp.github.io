@@ -98,11 +98,12 @@ export function field(x, z) {
 setFine((x, z) => { const t = tileOf(x, z); return some(t) ? field(x, z).h : null; });
 const RAD = 13, ring = []; for (let z = -RAD; z <= RAD; z++) for (let x = -RAD; x <= RAD; x++) { const d = Math.hypot(x, z); if (d <= RAD + .3) ring.push([d, x, z]); } ring.sort((a, b) => a[0] - b[0]);
 let up = null, lastT = -2, idle = false;
+// only the tile's own bytes are handed over: Safari copies all it is given to its graphics process, and the whole array for every tile was over a gigabyte in one go after a jump
 export function updateField(renderer, cam) {
   if (!start) return; const dv = renderer.backend.device; if (!up) { renderer.initTexture(pageT); renderer.initTexture(tileT); renderer.initTexture(laneT); up = [pageT, tileT, laneT].map(t => renderer.backend.get(t).texture); }
   const cx = clamp((cam.x + HALF) / TS | 0, 0, NT - 1), cz = clamp((cam.z + HALF) / TS | 0, 0, NT - 1), c = cz * NT + cx; if (c === lastT && idle && !RAW) return; const far = lastT < 0 || Math.hypot(cx - lastT % NT, cz - (lastT / NT | 0)) > 3 || RAW; lastT = c; RAW = false;
   const t0 = performance.now(), cap = far ? 900 : 1.2; let done = 0; idle = true;
-  for (const [, x, z] of ring) { const i = cx + x, j = cz + z; if (i < 0 || j < 0 || i >= NT || j >= NT) continue; const t = j * NT + i; if (!some(t)) continue; const s = slot(t); if (ids[s] === t) continue; if (done && performance.now() - t0 > cap) { idle = false; break; } fill(t, s); done++; dv.queue.writeTexture({ texture: up[1], origin: [(s % SL) * W1, (s / SL | 0) * W1] }, data, { offset: s * W1 * W1 * 4, bytesPerRow: W1 * 4 }, [W1, W1]); dv.queue.writeTexture({ texture: up[2], origin: [(s % SL) * W1, (s / SL | 0) * W1] }, lane, { bytesPerRow: W1 * 4 }, [W1, W1]); }
+  for (const [, x, z] of ring) { const i = cx + x, j = cz + z; if (i < 0 || j < 0 || i >= NT || j >= NT) continue; const t = j * NT + i; if (!some(t)) continue; const s = slot(t); if (ids[s] === t) continue; if (done && performance.now() - t0 > cap) { idle = false; break; } fill(t, s); done++; dv.queue.writeTexture({ texture: up[1], origin: [(s % SL) * W1, (s / SL | 0) * W1] }, data.subarray(s * W1 * W1 * 4, (s + 1) * W1 * W1 * 4), { bytesPerRow: W1 * 4 }, [W1, W1]); dv.queue.writeTexture({ texture: up[2], origin: [(s % SL) * W1, (s / SL | 0) * W1] }, lane, { bytesPerRow: W1 * 4 }, [W1, W1]); }
   if (done) dv.queue.writeTexture({ texture: up[0] }, pageD, { bytesPerRow: SL * 4 }, [SL, SL]);
 }
 // tile (a variable) gets 0 where there is no tile, else 1.5 + which eighths of it have a lane near

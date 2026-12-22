@@ -121,3 +121,17 @@ Raw data is gitignored in `data/`.
 - `python build_foliage.py cedar` redraws only the cedar cell of the leaf atlas. A spray must not touch the edge of its cell, or every card shows as a square leaf.
 - Contact shade is worked out at half size everywhere; computers enlarge it by depth (`aoUp` in post.js). The depth grid of occ.js reads four pixels a lookup and must never come out nearer than the true farthest depth.
 - `loose` in gtex.js looks up its second scan only where it has weight; paving is found before the ground materials in land.js, so what lies under it is skipped.
+
+## Steady picture (v40)
+
+- **`tools/hanover/flicker.mjs` measures flashing**: each pixel against the mean of the picture before and after it, frames stepped by hand so runs
+  repeat. Give it `x,z,up,yaw,pitch,tod,forward,turn`; `.25` m/s shows twinkling, walking speed mostly shows the motion itself. `EMPTY=1` hides
+  people and traffic, which otherwise swamp the result.
+- **`taa` remembers flicker in the history's alpha** (size: how often the clipping changed direction lately, sign: the last direction) and opens the
+  clipping box there. Bars finer than a pixel (deck railings, window bars) flashed because the box was all dark, then all bright. A real change pushes
+  one way only and is not held back. `?steady=0` turns it off. Anything new that writes `hist` must keep the alpha.
+- **Shadow texels are lined up from a point near the camera** (`Cascades.updateBefore`). Three lines them up from the middle of the map; with a sun that
+  creeps every frame the grid slid by a random part of a texel far from town (.39 of one at the farm block, now .009).
+- **The contact patch follows the ground** (4 × 6 cells near you) and is drawn a hand's breadth towards the eye. As one flat sheet the gravel road
+  came through it and the cut edge jumped from side to side.
+- `field.js` hands over only the tile that changed: a jump sent 1.1 GB to the graphics process, now 29 MB.

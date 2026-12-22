@@ -25,10 +25,14 @@ export function settle(scene) {                                     // call once
   for (const g of scene.children) if (!g.name) { if (g.geometry?.attributes.cid) lean(g); } else if (g.name !== 'cars' && g.name !== 'contacts' && g.name !== 'grass' && g.name !== 'crops' && g.name !== 'trees') { if (g.isMesh) g.static = on && !g.geometry.isInstancedBufferGeometry; else for (const o of g.children) { const k = o.userData.dirty || 0; if (k) o.userData.dirty = k - 1; o.static = on && !k; lean(o); } }
 }
 // Shadow cascades: the two near ones follow every frame, the far ones take turns unless the view has moved a lot.
+const AD = new THREE.Vector3(), AX = new THREE.Vector3(), AY = new THREE.Vector3();
 export class Cascades extends CSMShadowNode {
   updateBefore(f) {
     const L = this.lights, c = this.camera, n = this.n = (this.n || 0) + 1, keep = this.keep ||= [], e = c.matrixWorld.elements;
     super.updateBefore(f);
+    // CSMShadowNode lines the texels up from the middle of the map. The sun creeps on with every picture, so 5 km out that grid slid by a random part of a texel each time and every shadow edge shivered: line them up from a point close by
+    const K = 64, ax = Math.round(c.position.x / K) * K, ay = Math.round(c.position.y / K) * K, az = Math.round(c.position.z / K) * K;
+    for (const l of L) { const q = l.shadow.camera, t = (q.right - q.left) / l.shadow.mapSize.width, d = AD.subVectors(l.target.position, l.position).normalize(); AX.set(0, 1, 0).cross(d).normalize(); AY.crossVectors(d, AX); for (const v of [AX, AY]) { const s = ((l.position.x - ax) * v.x + (l.position.y - ay) * v.y + (l.position.z - az) * v.z) / t, m = (Math.round(s) - s) * t; l.position.addScaledVector(v, m); l.target.position.addScaledVector(v, m); } l.updateMatrixWorld(); l.target.updateMatrixWorld(); }
     for (let i = 0; i < L.length; i++) {
       const l = L[i], every = QL.turns[i] || 1, pad = i > 1 || every > 1 ? 1.18 : 1, sc = l.shadow.camera;      // the far layers are drawn a little wider, so a turning view can wait for its turn
       if (pad > 1 && l.padded !== sc.right) { sc.left *= pad; sc.right *= pad; sc.top *= pad; sc.bottom *= pad; sc.updateProjectionMatrix(); l.padded = sc.right; keep[i] = null; } l.shadow.autoUpdate = false;

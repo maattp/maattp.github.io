@@ -101,7 +101,7 @@ export function makePost(renderer, scene, camera) {
       const T = exp(vec3(1.15e-5, 2.0e-5, 4.1e-5).mul(1.35).add(1.9e-5).mul(od).negate()), hz = vec3(dir.x, max(dir.y, .015), dir.z).normalize(), S1 = skyLookup(hz), g = pow(max(dot(dir, U.sunDir), 0), 8).mul(.25).add(.92); c.assign(c.mul(T).add(S1.mul(g).mul(vec3(1).sub(T))));
     }); If(d.lessThan(1e-7).or(U.cam.y.greaterThan(CU.base)), () => { const k = cloudT.sample(p); c.assign(c.mul(k.a.min(1)).add(k.rgb)); }); return vec4(max(c, 0), 1);
   })());
-  const CROSS = (Q.get('taps') || (PHONE ? '5' : '9')) === '5', TAPS = CROSS ? 5 : 9;
+  const STEADY = Q.get('steady') !== '0', CROSS = (Q.get('taps') || (PHONE ? '5' : '9')) === '5', TAPS = CROSS ? 5 : 9;
   // --- temporal upscale
   const ci = texture(comp.texture), hi = texture(hist[0].texture), YC = c => vec3(dot(c, vec3(.25, .5, .25)), dot(c, vec3(.5, 0, -.5)), dot(c, vec3(-.25, .5, -.25))), RGB = c => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z)), tm = c => c.div(lum(c).add(1)), itm = c => c.div(max(float(1).sub(lum(c)), .002));
   const taa = quad(Fn(() => {
@@ -114,9 +114,13 @@ export function makePost(renderer, scene, camera) {
     // 5-tap Catmull-Rom history
     const sp = puv.mul(u.out), t1 = floor(sp.sub(.5)).add(.5), f = sp.sub(t1), w0 = f.mul(f.mul(f.mul(-.5).add(1)).sub(.5)), w1 = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1), w2 = f.mul(f.mul(f.mul(-1.5).add(2)).add(.5)), w3 = f.mul(f).mul(f.mul(.5).sub(.5)), w12 = w1.add(w2), t0 = t1.sub(1).div(u.out), t3 = t1.add(2).div(u.out), t12 = t1.add(w2.div(w12)).div(u.out), hs = (x, y) => hi.sample(vec2(x, y)).level(0);
     const a = w12.x.mul(w0.y), b = w0.x.mul(w12.y), c = w12.x.mul(w12.y), d = w3.x.mul(w12.y), e = w12.x.mul(w3.y), h = hs(t12.x, t0.y).mul(a).add(hs(t0.x, t12.y).mul(b)).add(hs(t12.x, t12.y).mul(c)).add(hs(t3.x, t12.y).mul(d)).add(hs(t12.x, t3.y).mul(e)).div(a.add(b).add(c).add(d).add(e));
-    const hc = YC(tm(max(h.rgb, 0))), mv = length(puv.sub(p).mul(u.out)), gm = mix(float(1.35), float(.9), smoothstep(0, 12, mv)), dlt = hc.sub(mu), r = abs(dlt).div(max(sd.mul(gm), 1e-4)), mr = max(r.x, max(r.y, r.z)), cl = select(mr.greaterThan(1), mu.add(dlt.div(mr)), hc);
+    const hc = YC(tm(max(h.rgb, 0))), mv = length(puv.sub(p).mul(u.out)), gm = mix(float(1.35), float(.9), smoothstep(0, 12, mv)), dlt = hc.sub(mu), r = abs(dlt).div(max(sd.mul(gm), 1e-4)), r0 = max(r.x, max(r.y, r.z));
+    // Bars and leaves finer than a pixel come and go with the jitter: the neighbours are now all dark, now all bright, and clipping to them made the picture flash. The history's alpha remembers it: its size says how often the
+    // clipping changed direction lately, its sign says which way it went last. There the box is opened. A real change pushes one way only, so nothing is held back and nothing trails.
+    const old = textureLoad(hi, ivec2(clamp(floor(sp), vec2(0), u.out.sub(1)))).a, was = abs(old), way = select(dlt.x.lessThan(0), float(-1), float(1)), hit = r0.greaterThan(1).and(abs(dlt.x).greaterThan(.012)), flip = hit.and(way.mul(old).lessThan(0)), ev = clamp(was.mul(.94).add(select(flip, float(STEADY ? .3 : 0), float(0))), .001, 1), mark = select(hit, way, select(old.lessThan(0), float(-1), float(1))).mul(ev),
+      mr = r0.div(ev.mul(smoothstep(24, 6, mv)).mul(5).add(1)), cl = select(mr.greaterThan(1), mu.add(dlt.div(mr)), hc);
     const off = puv.x.lessThan(0).or(puv.y.lessThan(0)).or(puv.x.greaterThan(1)).or(puv.y.greaterThan(1)), al = clamp(u.blend.mul(wm).add(smoothstep(0, 40, mv).mul(.08)).add(.012), 0, 1), k = select(off.or(u.reset.greaterThan(.5)), float(1), al);
-    return vec4(max(itm(RGB(mix(cl, cur, k))), 0), 1);
+    return vec4(max(itm(RGB(mix(cl, cur, k))), 0), select(k.greaterThan(.99), float(.001), mark));
   })());
   // --- motion blur: half-shutter along the screen velocity
   const mbRT = rt(), mbSrc = texture(hist[0].texture), mblur = quad(Fn(() => {
