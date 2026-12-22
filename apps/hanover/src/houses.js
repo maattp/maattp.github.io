@@ -1,10 +1,11 @@
 // Ontario houses by era. The lidar gives footprint, eave and true roof pitch; those plus the neighbours decide the period.
 // vic 1875-1915 buff/red brick, steep gables, tall sashes, verandah | war 1920-55 storey-and-a-half | mid 1956-79 low brick bungalows
 // eig 1980-94 brick + siding, projecting garage | late 1995-2014 wide hip bungalows, twin garage doors | nw 2015+ stone front, dark trim, shake gables
+import { pieces } from './chunks.js';
 import { THREE, rng, clamp } from './core.js';
 import { K, C, Buf, inW } from './city.js';
 import { height, pavedAt } from './ground.js';
-import { R3 } from './fast.js';
+import { R3, Feed, retire } from './fast.js';
 import { yard, chainMaterial } from './yards.js';
 const pal = (r, a) => { const c = a[r() * a.length | 0], v = .92 + r() * .16; return c.map(x => x * v); };
 const BUFF = [[.47, .385, .245], [.50, .42, .28], [.43, .35, .235], [.52, .44, .31]], RED = [[.27, .115, .075], [.31, .14, .09], [.24, .10, .07]], TAN = [[.40, .32, .235], [.45, .38, .30], [.37, .29, .22], [.42, .36, .30]], ORG = [[.36, .17, .105], [.32, .155, .105], [.39, .21, .14]], BRN = [[.25, .16, .115], [.29, .20, .15]];
@@ -335,19 +336,24 @@ export function hideRange(e, hide) {
   if (!hide && !(kept instanceof GPUBuffer)) { d.queue.writeBuffer(g, at, kept); e[3] = null; return; }
   const c = d.createCommandEncoder(), k = kept || d.createBuffer({ size: len, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }); if (hide) { c.copyBufferToBuffer(g, at, k, 0, len); c.clearBuffer(g, at, len); e[3] = k; } else { c.copyBufferToBuffer(k, 0, g, at, len); e[3] = null; } d.queue.submit([c.finish()]); if (!hide) k.destroy();
 }
-export function streamHouses(group, mat) {
-  const cells = new Map(), key = (i, j) => i * 4096 + j; for (const b of C.list) if (b.k === 'house' && b.front) { const i = Math.floor(b.x / CS), j = Math.floor(b.z / CS), k = key(i, j); let c = cells.get(k); if (!c) cells.set(k, c = { i, j, h: [], n: 0, on: false, buf: null, x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, y: 0 }); c.h.push(b); c.x0 = Math.min(c.x0, b.x - 9); c.x1 = Math.max(c.x1, b.x + 9); c.z0 = Math.min(c.z0, b.z - 9); c.z1 = Math.max(c.z1, b.z + 9); c.y = b.y; }
+export function streamHouses(group, mat, first) {
+  const cells = new Map(), key = (i, j) => i * 4096 + j, enter = b => { const i = Math.floor(b.x / CS), j = Math.floor(b.z / CS), k = key(i, j); let c = cells.get(k); if (!c) cells.set(k, c = { i, j, h: [], n: 0, on: false, buf: null, x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, y: 0 }); c.h.push(b); c.x0 = Math.min(c.x0, b.x - 9); c.x1 = Math.max(c.x1, b.x + 9); c.z0 = Math.min(c.z0, b.z - 9); c.z1 = Math.max(c.z1, b.z + 9); c.y = b.y; return c; }; for (const b of first) enter(b);
   const live = new Set(), cm = chainMaterial(), pool = []; let last = null;
   const swap = (c, hide) => { for (const b of c.h) { b.off = hide; for (const e of b.at) if (e[0].mesh) hideRange(e, hide); } };
-  const drop = c => { if (c.on) { swap(c, false); for (const m of c.mesh) { group.remove(m); m.geometry.dispose(); } c.mesh = null; c.on = false; } if (c.buf) pool.push(c.buf); c.buf = null; c.n = 0; live.delete(c); };
-  const finish = c => { const [D, M] = c.buf; c.mesh = []; for (const [b, m] of [[D, mat], [M, cm]]) if (b.ni) { const o = new THREE.Mesh(b.geometry(), m); o.matrixAutoUpdate = false; o.castShadow = m === mat; o.receiveShadow = true; group.add(o); c.mesh.push(o); } D.nv = D.ni = M.nv = M.ni = 0; pool.push(c.buf); c.buf = null; swap(c, true); c.on = true; };
+  const drop = c => { if (c.on) { swap(c, false); for (const m of c.mesh) { group.remove(m); retire(m.geometry); shells[m.k].push(m); } c.mesh = null; c.on = false; } if (c.feed) { for (const f of c.feed) if (f) retire(f.g); c.feed = null; } if (c.buf) { for (const b of c.buf) b.nv = b.ni = 0; pool.push(c.buf); } c.buf = null; c.n = 0; live.delete(c); };
+  // the finished shapes go over a slice a frame (all at once after a jump); true when they stand
+  const shells = [[], []], finish = (c, all) => { const [D, M] = c.buf; c.feed ||= [D, M].map(b => b.ni ? new Feed(b.P, b.N, b.U, b.C, b.I, b.nv, b.ni) : null); if (all) c.feed.forEach(f => f?.step(1e9)); else for (const f of c.feed) if (f && !f.g.boundingSphere) { f.step(); return false; }
+    c.mesh = []; c.feed.forEach((f, k) => { if (!f) return; const o = shells[k].pop() || new THREE.Mesh(f.g, k ? cm : mat); o.geometry = f.g; if (!k) pieces(o, [[0, f.g.index.count, f.g.boundingSphere]]); o.k = k; o.userData.dirty = 4; o.matrixAutoUpdate = false; o.castShadow = !k; o.receiveShadow = true; group.add(o); c.mesh.push(o); }); c.feed = null; D.nv = D.ni = M.nv = M.ni = 0; pool.push(c.buf); c.buf = null; swap(c, true); return c.on = true; };
   const S = streamHouses.stats = { live, cells, R: 100, worst: 0 };
-  return cam => {
+  const step = cam => {
     const p = cam.position, R = S.R, jump = !last || last.distanceTo(p) > 60, near = []; last = (last || p.clone()).copy(p);
     const dist = c => Math.hypot(Math.max(c.x0 - p.x, 0, p.x - c.x1), Math.max(c.z0 - p.z, 0, p.z - c.z1), Math.max(0, p.y - c.y - 8));
     for (const c of live) if (dist(c) > R + 26) drop(c);
     for (let i = Math.floor((p.x - R - 20) / CS); i <= Math.floor((p.x + R + 20) / CS); i++) for (let j = Math.floor((p.z - R - 20) / CS); j <= Math.floor((p.z + R + 20) / CS); j++) { const c = cells.get(key(i, j)); if (c && !c.on) { const d = dist(c); if (d < R) near.push([d, c]); } }
     if (!near.length) return; near.sort((a, b) => a[0] - b[0]); const t0 = performance.now(), budget = jump ? 400 : 1.2;
-    for (const [, c] of near) { live.add(c); c.buf ||= pool.pop() || [new Buf(60000), new Buf(4000)]; for (const n = c.h.length * 2; c.n < n;) { const b = c.h[c.n >> 1], t1 = performance.now(); if (c.n++ & 1) yard(b, c.buf[0], true, c.buf[1]); else house(b, c.buf[0], c.buf[0], true); S.worst = Math.max(S.worst, performance.now() - t1); if (performance.now() - t0 > budget) return; } finish(c); if (performance.now() - t0 > budget) return; }
+    for (const [, c] of near) { live.add(c); c.buf ||= pool.pop() || [new Buf(60000), new Buf(4000)]; for (const n = c.h.length * 2; c.n < n;) { const b = c.h[c.n >> 1], t1 = performance.now(); if (c.n++ & 1) yard(b, c.buf[0], true, c.buf[1]); else house(b, c.buf[0], c.buf[0], true); S.worst = Math.max(S.worst, performance.now() - t1); if (performance.now() - t0 > budget) return; } if (!finish(c, jump)) return; if (performance.now() - t0 > budget) return; }
   };
+  // houses come and go with their squares
+  step.add = L => { for (const b of L) { const c = enter(b); if (live.has(c)) drop(c); } }; step.remove = L => { const s = new Set(L), k = new Set(L.map(b => key(Math.floor(b.x / CS), Math.floor(b.z / CS)))); for (const q of k) { const c = cells.get(q); if (!c) continue; if (live.has(c)) drop(c); c.h = c.h.filter(b => !s.has(b)); if (!c.h.length) cells.delete(q); } };
+  return step;
 }

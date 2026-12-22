@@ -2,6 +2,7 @@
 // It is laid over the map's own grids while loading. cellAt is what every shader asks for land class and crop; ground.js asks fineCell for the same on the CPU.
 import { THREE, gz, drop, free, upload, HALF, HN, CELL } from './core.js';
 import { setCell, COVER } from './ground.js';
+import { GR, classGrid } from './grids.js';
 import { Fn, vec2, ivec2, int, floor, clamp, textureLoad, select, If, sin } from 'three/tsl';
 export const B = { x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9, on: false, c: 2 }; let D = null, fT = null, kT = null;
 let P; export const loadBlock = () => P ||= (async () => {
@@ -30,6 +31,6 @@ export function blockTex(k) { kT = k; const W = (B.x1 - B.x0) / 2, H = (B.z1 - B
 // shader side: the cell size, corner and raw value (class | crop << 4) of the grid that holds a point
 export const inBlock = w => w.x.greaterThan(B.x0).and(w.x.lessThan(B.x1)).and(w.y.greaterThan(B.z0)).and(w.y.lessThan(B.z1));
 const raw = (t, i) => textureLoad(t, i).x.mul(255).add(.5).toInt();
-export const cellAt = (i, fine) => { const v = raw(kT, clamp(i, ivec2(0), ivec2(HN - 1))).toVar(); If(fine, () => { v.assign(raw(fT, clamp(i, ivec2(0), ivec2((B.x1 - B.x0) / 2 - 1, (B.z1 - B.z0) / 2 - 1)))); }); return v; };
+export const cellAt = (i, fine) => { const v = (GR.on ? classGrid(i).mul(255).add(.5).toInt() : raw(kT, clamp(i, ivec2(0), ivec2(HN - 1)))).toVar(); If(fine, () => { v.assign(raw(fT, clamp(i, ivec2(0), ivec2((B.x1 - B.x0) / 2 - 1, (B.z1 - B.z0) / 2 - 1)))); }); return v; };
 // the cells are squares: the border between two of them is drawn wavy, or a slanting field edge shows stairs from the air
 export const cellOf = Fn(([w]) => { const f = inBlock(w).toVar(), q = w.mul(select(f, 1, .5)).toVar(), o = vec2(sin(q.y.mul(1.31).add(sin(q.x.mul(.73)).mul(1.7))), sin(q.x.mul(1.17).add(sin(q.y.mul(.81)).mul(1.9)))).mul(.46); return cellAt(ivec2(floor(select(f, w.sub(vec2(B.x0, B.z0)).div(2), w.add(HALF).div(CELL)).add(o))), f); });

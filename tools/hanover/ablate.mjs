@@ -4,7 +4,7 @@ const js = `(async()=>{const h=__h,q=h.renderer.backend.device.queue,R=h.rendere
 const ab=async(off,on)=>{const A=[],B=[];for(let k=0;k<7;k++){on();await fr();for(let i=0;i<4;i++)A.push(await fr());off();await fr();for(let i=0;i<4;i++)B.push(await fr())}on();return [lo(A),lo(A)-lo(B)]};
 const P={downtown:[62,-33,2,-78,0,14],forest:[-2600,900,3,60,0,14],air:[0,600,300,0,-20,14],strip:[1700,-420,2,0,0,14]};
 for(const n of '${process.env.PLACES || 'downtown,forest'}'.split(',')){h.look(...P[n]);for(let i=0;i<50;i++)await fr();const r=[];const add=(k,[a,d])=>r.push([k,a,d]);
-for(const nm of ['terrain','roads','city','shops','props','trees','grass','crops','water']){const L=S.children.filter(c=>c.name===nm);if(!L.length)continue;const orig=L.map(o=>o.layers.mask);add(nm,await ab(()=>L.forEach(o=>o.traverse(c=>{c.__m??=c.layers.mask;c.layers.mask=0})),()=>L.forEach(o=>o.traverse(c=>{if(c.__m!=null)c.layers.mask=c.__m}))))}
+for(const nm of ['terrain','land','city','shops','trees','grass','crops','water']){const L=S.children.filter(c=>c.name===nm);if(!L.length)continue;const orig=L.map(o=>o.layers.mask);add(nm,await ab(()=>L.forEach(o=>o.traverse(c=>{c.__m??=c.layers.mask;c.layers.mask=0})),()=>L.forEach(o=>o.traverse(c=>{if(c.__m!=null)c.layers.mask=c.__m}))))}
 const ub=h.csm.updateBefore;add('shadow maps',await ab(()=>{h.csm.updateBefore=function(f){ub.call(this,f);for(const l of this.lights)l.shadow.needsUpdate=false}},()=>{h.csm.updateBefore=ub}));
 const rr=R.render;add('whole scene',await ab(()=>{R.render=function(s,c){if(s===S)return;return rr.call(this,s,c)}},()=>{R.render=rr}));
 for(const k in post.quads){const o=post.quads[k],f=o.render;add(k,await ab(()=>{o.render=()=>{}},()=>{o.render=f}))}

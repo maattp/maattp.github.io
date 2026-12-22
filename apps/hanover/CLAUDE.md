@@ -9,7 +9,7 @@ Vehicles: nose at -z, x right, origin on the ground midway between axles.
 
 ## Modules (`src/`)
 core (shared uniforms `U`, state `S`, loaders) · ground (CPU height/class) · terrain (CDLOD mesh) · sky, clouds · water · roads (graph `R`, `roadAt`, `surface`) · airport ·
-city (buildings, material kinds `K`) · houses (period styles) · trees (GPU-culled models and impostors) · grass (scatter engine: blades, flowers, forest floor; `flatten(x, z, r)` presses plants down) · crops (rows, bales, `cropGround` tint used by terrain) · props (poles, wires, signs, lamps, lamp-light map) · cars (instanced renderer) · physics · traffic · play (player, camera, HUD, pause menu) · pad, touch (controller and on-screen controls; keyboard, pad and touch all fill `I` in play.js, one-off actions go through `act`) · audio · post (AO, haze, night light, temporal upscale, bloom, grade) · main (boot and loop)
+city (buildings, material kinds `K`) · town (the baked town, see Memory) · houses (period styles) · trees (GPU-culled models and impostors) · grass (scatter engine: blades, flowers, forest floor; `flatten(x, z, r)` presses plants down) · crops (rows, bales, `cropGround` tint used by terrain) · props (poles, wires, signs, lamps, lamp-light map) · cars (instanced renderer) · physics · traffic · play (player, camera, HUD, pause menu) · pad, touch (controller and on-screen controls; keyboard, pad and touch all fill `I` in play.js, one-off actions go through `act`) · audio · post (AO, haze, night light, temporal upscale, bloom, grade) · main (boot and loop)
 
 Ground: roads (geometry from surveyed outlines, markings, gates, culverts) · roadmat (its shader, by `kind`) · land (terrain materials; `groundColour(w)` for plants to match) · field (fine ground near the camera, streamed) · farmlanes (farm lanes and yards traced from the aerial photo: `laneAt`, `lanesBy`, `addLane`, `addYard`; the ground itself carries them, there is no strip on top) · farms (what stands along them: mailboxes, gates, fences, wires, yard lights, silos, wagons, tanks; `farmParking`) · gtex (scan and noise helpers) · chunks (one mesh drawn as ranges)
 
@@ -25,11 +25,24 @@ Ground: roads (geometry from surveyed outlines, markings, gates, culverts) · ro
 - Night light multiplies the ambient already on a surface (post.js); there are no point lights.
 
 - Nothing static is re-examined per frame (`fast.js`: `settle` marks meshes static, drops their CPU copies, shares one uniform group). Code that edits a static mesh's buffers must set `mesh.userData.dirty = 4`, or the edit is not uploaded: houses lost their doors and windows that way.
+- `pieces` (chunks.js) lets one mesh draw other index ranges in every pass: what the view sees, what each shadow layer sees, with a distance limit for each (`userData.lim` / `limS`). Three draws the shadow layers in the middle of the first lit object, between its `onBeforeRender` and its draw, so the picture and the shadows keep separate range lists; with one list, walls vanish now and then. A low sun must lengthen the shadow limits (`longer`). Buildings are baked in map order (`together`, `Buf.cell`), or their pieces would not be compact.
 - Far shadow layers are drawn 18% oversize and only every 3rd/6th frame; a turning view must not force them all to redraw at once (`Cascades`).
 - `contact.js` draws the dark patch under each vehicle; without it cars look as if they hover. The chase camera has its own vertical spring, so the body is seen to dive and squat.
 - From the driver's seat a vehicle's own pillars, roof and glass are cut away and `cockpit.js` draws them. Its mirrors are traced in the shader (own flank, six nearest vehicles as boxes, a road map drawn on the CPU); nothing is rendered twice.
 - `PHONE` (core.js, `?phone=1` to force) picks smaller textures, shadows and plant ranges. `meter.js` shows the frame rate and lowers the resolution when frames are slow.
 - Vendored three.js carries two edits marked `HANOVER PATCH` (three.nodes.js, three.webgpu.js); reapply them on any upgrade.
+
+## Memory (a phone closes the page near 2 GB, garbage included)
+- The town is baked: `node bake.mjs` runs city.js, houses.js and yards.js once and writes `data/town.bin`; town.js reads it. **Bake again after any change to houses, yards, building looks, hand-made plots, paving or survey data**, and before shipping run `node bake.mjs --check`. The game itself only notices changed plots or paving (it logs an error); a changed house style shows only in `--check`. `?raw=1` builds the town the old way, for comparison.
+- `C.list` holds only hand-made buildings. For the town use `buildingsNear`, `boxes`, `houses` (city.js). House records exist only near the camera.
+- Meshes that come and go use `Feed` / `retire` (fast.js): pooled GPU buffers, written a slice per frame. Creating large filled buffers while driving stalls Chrome for up to half a second.
+- Finished static geometry goes through `send`; it uploads at once and drops the script's copy. Large grids live in `Blocks`.
+- The same bake writes `data/land/`: roads, walks, paint, poles, signs, water and field maps in 1024 m regions, plus `far.bin` for what is seen from afar. pieces.js places them in fixed arenas around the camera; grids.js keeps the ground maps in windows that wrap round. So **bake too after a change to roads, paving, lanes, poles, signs or fields**. Commit `town.bin` and `data/land` once per hand-over: every copy stays in the repository for good.
+- What is baked must depend on its place, not on its position in a list: seed with `seedAt(x, z)` (core.js), or one new road changes every region file.
+- A texture no script reads back goes through `free(t, true)` (core.js): its array is dropped after the upload.
+- `node gpumem.mjs` lists what the graphics chip holds, by source line, and each part against its limit (exit code 1 when over).
+- Headless Chrome has no screen to wait for: pictures queue up for most of a second, and uploads with them. Test streaming with `?ahead=2` (arrive.mjs and stream.mjs do), and never let a script queue more than 4 frames; more has restarted the Mac's graphics.
+- `node stream.mjs 200 phone` flies across town and reports late squares and slow frames. `safmem.sh` measures real Safari (`WK=1 RAM=2048` a bare WebKit with the phone's memory setting).
 
 ## Checking (from `tools/hanover/`)
 `node corner.mjs` steady cornering · `node hill.mjs` undriven cars on a slope · `node pan.mjs` frame time while turning the view · `node flash.mjs dir x,z,yaw,speed` then `flash.py dir` finds things that blink · `node quick.mjs` frame time (`JSFLAGS=--jitless` for a Chrome without its compiler)

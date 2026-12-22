@@ -1,7 +1,7 @@
 // Farm lanes, yards, field entrances and bush tracks: centrelines with width and material, traced from the aerial photo by tools/hanover/lanes. The ground itself carries them (field.js shapes and
 // uploads them near the camera, land.js draws them), so there is no strip laid on top. Far off they come from a coarse map of the whole country.
 // addLane({ p: [[x, z], ...], w: metres, m: material, r0, r1: starts / ends at a road, g: guessed, t: 0 lane 1 track 2 field entrance }) and addYard([[x, z], ...], material) before binLanes().
-import { THREE, gz, HALF, HN, CELL, clamp, PHONE } from './core.js';
+import { THREE, gz, HALF, HN, CELL, clamp, PHONE, free } from './core.js';
 import { COVER } from './ground.js';
 import { Fn, vec2, vec3, float, int, ivec2, textureLoad, floor, mix, If, select } from 'three/tsl';
 export const GRAVEL = 0, ASPHALT = 1, CONCRETE = 2, TWOTRACK = 3, LN = { list: [], yards: [] };
@@ -62,7 +62,7 @@ export function farLanes() {
     for (let i = 1; i <= FR; i++) { if (l) T[i * FW] = l[i * FW + FR]; if (r) T[i * FW + W] = r[i * FW + 1]; if (a) T[i] = a[FR * FW + i]; if (b) T[W * FW + i] = b[FW + i]; } for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const q = nb(dx, dz); if (q) T[(dz < 0 ? 0 : W) * FW + (dx < 0 ? 0 : W)] = q[(dz < 0 ? FR : 1) * FW + (dx < 0 ? FR : 1)]; }
     let m = 0; for (let c = 0; c < 8; c++) { const x0 = (c & 3) * 8, y0 = (c >> 2) * 16; q: for (let y = y0; y < y0 + 18; y++) for (let x = x0; x < x0 + 10; x++) if (T[y * FW + x]) { m |= 1 << c; break q; } }
     const u = id[k] % n, v = id[k] / n | 0; for (let y = 0; y < FW; y++) D.set(T.subarray(y * FW, y * FW + FW), (v * FW + y) * w + u * FW); I[k * 4] = u; I[k * 4 + 1] = v; I[k * 4 + 2] = m; }
-  const mk = (d, n, f) => { const t = new THREE.DataTexture(d, n, n, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; }; pg = mk(I, FT, THREE.RGBAFormat); at = mk(D, w, THREE.RedFormat); LN.far = [tiles.length, D.length + I.length]; LN.tex = [pg, at];
+  const mk = (d, n, f) => { const t = new THREE.DataTexture(d, n, n, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; }; pg = mk(I, FT, THREE.RGBAFormat); at = free(mk(D, w, THREE.RedFormat), true); LN.far = [tiles.length, D.length + I.length]; LN.tex = [pg, at];
 }
 // shader: vec2(share of lane, share of that which is dark)
 export const farLane = Fn(([w]) => {

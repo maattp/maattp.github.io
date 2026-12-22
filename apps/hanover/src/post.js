@@ -1,5 +1,5 @@
 // Frame pipeline: lit scene (jittered, scaled) -> ambient occlusion -> atmosphere -> temporal upscale -> bloom -> tone map.
-import { THREE, U, S, PHONE } from './core.js';
+import { THREE, U, S, PHONE, Q } from './core.js';
 import { makeOcc } from './occ.js';
 import { QL } from './quality.js';
 import { skyLookup } from './sky.js';
@@ -20,7 +20,7 @@ export function makePost(renderer, scene, camera) {
   const main = new THREE.RenderTarget(8, 8, { count: 3, type: HFT, depthBuffer: true, samples: 0 }); main.textures[0].name = 'output'; main.textures[1].name = 'normal'; main.textures[2].name = 'velocity';
   main.textures[1].type = THREE.UnsignedByteType; main.textures[2].type = HFT; main.textures.slice(1).forEach(t => t.minFilter = t.magFilter = THREE.NearestFilter);
   main.depthTexture = new THREE.DepthTexture(8, 8, THREE.FloatType); main.depthTexture.format = THREE.DepthFormat;
-  const cloudRT = [rt(), rt()], cloudLo = rt({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), aoRT = rt({ type: THREE.UnsignedByteType }), comp = rt(), hist = [rt(), rt()], bl = [0, 1, 2, 3, 4, 5].map(() => rt()), up = [0, 1, 2, 3, 4].map(() => rt());
+  const cloudRT = [rt(), rt()], cloudLo = rt({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), aoRT = rt({ type: THREE.UnsignedByteType }), PK = renderer.backend.device?.features.has('rg11b10ufloat-renderable') ? +(Q.get('pack') ?? 0) : 0, small = on => on ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : {}, comp = rt(small(PK)), hist = [rt(small(PK > 1)), rt(small(PK > 1))], bl = [0, 1, 2, 3, 4, 5].map(() => rt(small(PK))), up = [0, 1, 2, 3, 4].map(() => rt(small(PK)));
   const sceneMRT = mrt({ output, normal: vec4(normalView.mul(.5).add(.5), select(roughness.lessThan(.001), float(1), roughness)), velocity: vec4(0, 0, 0, 0) });
   const u = { res: uniform(new THREE.Vector2()), out: uniform(new THREE.Vector2()), jit: uniform(new THREE.Vector2()), inv: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()), pinv: uniform(new THREE.Matrix4()), view: uniform(new THREE.Matrix4()), proj: uniform(new THREE.Matrix4()), near: uniform(.12), ssr: uniform(1), reset: uniform(1), expo: uniform(1), fogY: uniform(280), blend: uniform(.1), shutter: uniform(.45), dbg: uniform(0) };
   // night lamps and headlights: light is added in proportion to what the dim ambient already shows of the surface

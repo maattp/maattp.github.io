@@ -4,6 +4,7 @@ import { H16, KL, packCover, dropLand } from './ground.js';
 import { fineAt, fineH } from './field.js';
 import { cropGround } from './crops.js';
 import { landSurface, loadLand } from './land.js';
+import { GR, buildGrids, heightGrid } from './grids.js';
 import { blockTex, cellOf } from './block.js';
 import { Fn, vec2, vec3, vec4, float, int, ivec2, attribute, positionGeometry, textureLoad, texture, floor, fract, mix, smoothstep, clamp, max, min, length, varying, normalize, cameraViewMatrix, dot, abs, sin, select, pow, If, step, Discard, property, positionWorld } from 'three/tsl';
 const GRID = PHONE ? 32 : 48, LEAF = 32, LV = 7, ROOT = LEAF << LV - 1, RANGE = 2.6;
@@ -17,7 +18,7 @@ export const heightAt = Fn(([w]) => {        // metres: the 4 m field, and near 
   const d = length(w.sub(U.cam.xz)).toVar(), h = float(-1).toVar(), k = smoothstep(400, 330, d).toVar(), c = float(0).toVar(); If(d.lessThan(405), () => { h.assign(fineH(w)); });
   If(h.greaterThan(0).and(k.greaterThanEqual(1)), () => { c.assign(h); }).Else(() => { c.assign(coarseAt(w)); If(h.greaterThan(0), () => { c.assign(mix(c, h, k)); }); }); return c;
 });
-export const coarseAt = Fn(([w]) => {        // bilinear, metres
+export const coarseAt = GR.on ? heightGrid : Fn(([w]) => {        // bilinear, metres
   const g = w.add(HALF).div(CELL).sub(.5), b = floor(g), f = g.sub(b), i = ivec2(b);
   return mix(mix(hAt(i), hAt(i.add(ivec2(1, 0))), f.x), mix(hAt(i.add(ivec2(0, 1))), hAt(i.add(ivec2(1, 1))), f.x), f.y).mul(.01).add(200);
 });
@@ -30,7 +31,7 @@ export const scanN = (layer, uv) => texture(texN, uv).depth(int(layer)).xyz;
 // two scales plus rotation, so a 3 m scan does not tile visibly across a field
 export const detail = Fn(([l, w]) => { const a = scan(l, w.mul(.37)), b = scan(l, vec2(w.x.mul(.83).sub(w.y.mul(.55)), w.x.mul(.55).add(w.y.mul(.83))).mul(.071)); return a.mul(b); });
 export async function makeTerrain(scene) {
-  await loadLand(); packCover(); hTex = upload(tex16(H16, HN)); kTex = upload(free(tex8(KL, HN), true)); dropLand(); blockTex(kTex);
+  await loadLand(); packCover(); if (GR.on) buildGrids(); else { hTex = upload(tex16(H16, HN)); kTex = upload(free(tex8(KL, HN), true)); } dropLand(); blockTex(kTex);
   const mb = await bitmap('data/macro.webp'); macroTex = squeeze(mb, { srgb: true, aniso: 8 }); if (!macroTex) { macroTex = free(new THREE.Texture(mb)); macroTex.colorSpace = THREE.SRGBColorSpace; macroTex.minFilter = THREE.LinearMipmapLinearFilter; macroTex.generateMipmaps = true; macroTex.anisotropy = 8; macroTex.flipY = false; macroTex.needsUpdate = true; }
   const g = new THREE.PlaneGeometry(1, 1, GRID, GRID); g.rotateX(-Math.PI / 2); g.translate(.5, 0, .5);
   const ig = new THREE.InstancedBufferGeometry(); ig.index = g.index; ig.setAttribute('position', g.attributes.position); ig.setAttribute('normal', g.attributes.normal);

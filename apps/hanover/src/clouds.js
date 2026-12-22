@@ -1,10 +1,10 @@
 // Fair-weather cumulus: one density field shared by the ray-marched view and the shadows it throws on the land.
-import { PHONE, THREE, U, gz } from './core.js';
+import { PHONE, THREE, U, gz, free } from './core.js';
 import { skyLookup, overcast } from './sky.js';
 import { Fn, vec2, vec3, vec4, float, texture3D, mix, smoothstep, clamp, max, min, exp, pow, dot, Loop, If, Break, length, abs, select } from 'three/tsl';
 import { uniform } from './fast.js';
 export const CU = { base: uniform(1420), thick: uniform(1050), wind: uniform(new THREE.Vector2()) };
-let ct; export async function loadClouds() { const t = ct = new THREE.Data3DTexture(new Uint8Array(await gz('data/cloud.bin')), 128, 128, 128); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; }
+let ct; export async function loadClouds() { const t = ct = free(new THREE.Data3DTexture(new Uint8Array(await gz('data/cloud.bin')), 128, 128, 128), true); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; }
 const tx = p => texture3D(ct, p, 0);
 const cover = Fn(([xz]) => { const a = tx(vec3(xz.x.div(15500), .37, xz.y.div(15500))).x, b = tx(vec3(xz.x.div(5100), .81, xz.y.div(5100))).x; return clamp(a.mul(.55).add(b.mul(.45)).sub(.5).mul(2.6).add(U.cloud), 0, 1); });
 const dens = Fn(([p, fine]) => {

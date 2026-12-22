@@ -1,5 +1,5 @@
 // Buildings from surveyed footprints and lidar-fitted roofs. Geometry carries metres in uv; the shader draws the material.
-import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze, drop, PHONE } from './core.js'; import { QL } from './quality.js';
+import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze, drop, PHONE, Q } from './core.js'; import { QL } from './quality.js';
 import { height, pavedAt } from './ground.js';
 import { R as RD, roadAt } from './roads.js';
 import { lanesBy } from './farmlanes.js';
@@ -10,10 +10,14 @@ export const C = { pools: [], list: [], driveways: [], signs: [], shrubs: [], so
 // material kinds
 export const K = { shingle: 0, metalRoof: 1, membrane: 2, redBrick: 3, yellowBrick: 4, siding: 5, metal: 6, board: 7, block: 8, trim: 9, glass: 10, garage: 11, door: 12, concrete: 13, sign: 14, shopGlass: 15, stone: 16, stucco: 17, shake: 18, board2: 19, shut: 20,
   rubble: 21, soffit: 22, deck: 23, lattice: 24, lamp: 25, louvre: 26, fabric: 27, pool: 28, mulch: 29, leaf: 30, steel: 31, plastic: 32, log: 33, digit: 34 };
-import { send } from './fast.js';
+import { pieces, marked, morton, together, beyond, longer } from './chunks.js';
+import { send, Feed, retire } from './fast.js';
+import { TOWN, loadTown, checkTown, solidsAt, eachBox, eachHouse, extras as loadExtras, farList, farMesh, farDone, squares, records, farBytes, mostIn, allOf } from './town.js';
 import { classify, house as houseOne, streamHouses, hideRange } from './houses.js';
 import { planYards, yard } from './yards.js';
+let extras = null;
 export async function loadCity(claim) {
+  if (await loadTown()) { extras = await loadExtras(); C.list = []; claim?.(C); index(C.list); return; }
   const j = JSON.parse(new TextDecoder().decode(await gz('data/buildings.json.gz')));
   C.list = j.map((b, i) => { const p = []; for (let k = 0; k < b[7].length; k += 2) p.push([b[7][k] / 100, b[7][k + 1] / 100]); return { i, k: b[0], y: b[1] / 100, lo: b[2] / 100, f: b[3] / 100, dr: b[4] / 100, dt: b[5] & 1, u: b[5] >> 1 & 1, nw: b[5] >> 2 & 1, W: b[6].map(w => ({ x: w[0] / 100, z: w[1] / 100, w: w[2] / 100, d: w[3] / 100, a: w[4] / 1e4, t: w[5], e: w[6] / 100, r: w[7] / 100 })), p, ...(b[8] || {}) }; });
   const [rf, pl] = await Promise.all([fetch('data/roofs.bin').then(q => q.arrayBuffer()), fetch('data/pools.json').then(q => q.json())]), R4 = new Uint8Array(rf); C.pools = pl;
@@ -24,21 +28,27 @@ export async function loadCity(claim) {
     for (const w of b.W) { w.c = Math.cos(w.a); w.s = Math.sin(w.a); }
   }
   C.list = C.list.filter(b => !b.gone);                     // tools/hanover/clear_roads.py: bridge decks the lidar took for buildings
-  classify(C.list); claim?.(C);
-  for (const b of C.list) { const c = b.p, x0 = Math.min(...c.map(p => p[0])), x1 = Math.max(...c.map(p => p[0])), z0 = Math.min(...c.map(p => p[1])), z1 = Math.max(...c.map(p => p[1])); for (let x = Math.floor(x0 / 32); x <= Math.floor(x1 / 32); x++) for (let z = Math.floor(z0 / 32); z <= Math.floor(z1 / 32); z++) { const q = x * 4096 + z; let h = C.solids.get(q); if (!h) C.solids.set(q, h = []); h.push(b); } }
+  classify(C.list); claim?.(C); index(C.list);
 }
-export function buildingsNear(x, z) { return C.solids.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)) || []; }
+function index(L) { for (const b of L) { const c = b.p, x0 = Math.min(...c.map(p => p[0])), x1 = Math.max(...c.map(p => p[0])), z0 = Math.min(...c.map(p => p[1])), z1 = Math.max(...c.map(p => p[1])); for (let x = Math.floor(x0 / 32); x <= Math.floor(x1 / 32); x++) for (let z = Math.floor(z0 / 32); z <= Math.floor(z1 / 32); z++) { const q = x * 4096 + z; let h = C.solids.get(q); if (!h) C.solids.set(q, h = []); h.push(b); } } }
+export function buildingsNear(x, z) { const q = Math.floor(x / 32) * 4096 + Math.floor(z / 32), l = C.solids.get(q); return (TOWN.on ? solidsAt(q, l) : l) || NONE; }
+const NONE = [];
+// every building of a kind, town and hand-made
+export const allKind = k => { const l = C.list.filter(b => b.k === k); return TOWN.on ? [...allOf(k), ...l] : l; };
+// every wall box in the world, and every house
+export const boxes = f => { for (const b of C.list) for (const w of b.W) f(w.x, w.z, w.w, w.d, w.c, w.s); if (TOWN.on) eachBox(f); }, houses = g => { for (const b of C.list) if (b.k === 'house') g(b.x, b.z, b.era === 'nw'); if (TOWN.on) eachHouse(g); };
 export const inW = (w, x, z, m = 0) => { const dx = x - w.x, dz = z - w.z; return Math.abs(dx * w.c + dz * w.s) < w.w / 2 - m && Math.abs(-dx * w.s + dz * w.c) < w.d / 2 - m; };
 // growable vertex store: position, normal, bU (u, v in metres, kind, extra), bC (colour, seed)
 export class Buf {
-  constructor(n = 512) { this.nv = 0; this.ni = 0; this.P = new Float32Array(n * 3); this.N = new Int8Array(n * 3); this.U = new Float16Array(n * 4); this.C = new Float16Array(n * 4); this.I = new Uint32Array(n * 2); }
+  constructor(n = 512, m = n * 2) { this.nv = 0; this.ni = 0; this.P = new Float32Array(n * 3); this.N = new Int8Array(n * 3); this.U = new Float16Array(n * 4); this.C = new Float16Array(n * 4); this.I = new Uint32Array(m); }
   room(v, i) {
     const g = resize;
     if ((this.nv + v) * 3 > this.P.length) { const n = Math.max(this.nv + v, this.P.length / 3 * 1.7 | 0); this.P = g(this.P, n * 3); this.N = g(this.N, n * 3); this.U = g(this.U, n * 4); this.C = g(this.C, n * 4); }
     if (this.ni + i > this.I.length) this.I = g(this.I, Math.max(this.ni + i, this.I.length * 1.7 | 0));
   }
   v(p, n, u, v, k, x, c) { const o = this.nv++, a = o * 3, b = o * 4; this.P[a] = p[0]; this.P[a + 1] = p[1]; this.P[a + 2] = p[2]; this.N[a] = n[0] * 127; this.N[a + 1] = n[1] * 127; this.N[a + 2] = n[2] * 127; this.U[b] = u; this.U[b + 1] = v; this.U[b + 2] = k; this.U[b + 3] = x; this.C[b] = c[0]; this.C[b + 1] = c[1]; this.C[b + 2] = c[2]; this.C[b + 3] = c[3] || 0; return o; }
-  even() { if (this.ni & 1) { this.room(0, 3); this.t(0, 0, 0); } }      // pieces taken out on the GPU must start and end on four bytes
+  cell(k) { const M = this.M ||= []; if (!M.length || M[M.length - 1][0] !== k) M.push([k, this.ni]); }      // what follows stands in square k of the map
+  even() { if (this.ni & 1) { const v = Math.max(0, this.nv - 1); this.room(0, 3); this.t(v, v, v); } }      // pieces taken out on the GPU must start and end on four bytes
   t(a, b, c) { const i = this.ni; this.I[i] = a; this.I[i + 1] = b; this.I[i + 2] = c; this.ni = i + 3; }
   // quad from 4 corners (counter-clockwise seen from outside) with uv in metres
   quad(a, b, c, d, n, uv, k, col, x = 0) { this.room(4, 6); const o = this.v(a, n, uv[0], uv[1], k, x, col); this.v(b, n, uv[2], uv[1], k, x, col); this.v(c, n, uv[2], uv[3], k, x, col); this.v(d, n, uv[0], uv[3], k, x, col); this.t(o, o + 1, o + 2); this.t(o, o + 2, o + 3); }
@@ -57,30 +67,63 @@ export class Buf {
     for (let i = 0; i < seg; i++) { const q = o + i * 2; this.t(q, q + 1, q + 2); this.t(q + 1, q + 3, q + 2); }
     for (const e of [0, 1]) if (caps >> e & 1) { const p = e ? b : a, r = e ? r1 : r0, n = e ? d : d.map(v => -v), c = this.nv; for (let i = 0; i < seg; i++) this.v([p[0] + ring[i][0] * r, p[1] + ring[i][1] * r, p[2] + ring[i][2] * r], n, ring[i][0] * r, ring[i][2] * r, k, ex, col); for (let i = 2; i < seg; i++) e ? this.t(c, c + i, c + i - 1) : this.t(c, c + i - 1, c + i); }
   }
+  // the finished index, square by square
+  parts() { const M = this.M || [[0, 0]]; this.M = null; M[0][1] = 0; return marked(M, this.I, this.P, this.ni); }
   // take: hand the arrays over instead of copying them; this store is finished afterwards
-  geometry(take) { const q = new THREE.BufferGeometry(), n = this.nv, cut = (a, m) => take ? resize(a, m) : a.slice(0, m), A = (a, w, z) => { const t = new THREE.BufferAttribute(cut(a, n * w), w, z); t.own = !!take; return t; }; q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); { const i = cut(this.I, this.ni), s = new THREE.BufferAttribute(take && n < 65535 ? new Uint16Array(i) : i, 1); if (s.array !== i) drop(i); s.own = !!take; q.setIndex(s); } q.computeBoundingSphere(); if (take) { this.P = this.N = this.U = this.C = this.I = null; send(q); } return q; }
+  geometry(take) { const q = new THREE.BufferGeometry(), n = this.nv; q.pieces = this.parts(); const cut = (a, m) => take ? resize(a, m) : a.slice(0, m), A = (a, w, z) => { const t = new THREE.BufferAttribute(cut(a, n * w), w, z); t.own = !!take; return t; }; q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); { const i = cut(this.I, this.ni), s = new THREE.BufferAttribute(take && n < 65535 ? new Uint16Array(i) : i, 1); if (s.array !== i) drop(i); s.own = !!take; q.setIndex(s); } q.computeBoundingSphere(); if (take) { this.P = this.N = this.U = this.C = this.I = null; send(q); } return q; }
 }
 // takes everything and keeps nothing
-class Sink { constructor() { this.nv = this.ni = 0; } room() {} v() { return 0; } t() {} quad() {} tri() {} poly() {} box() {} bar() {} even() {} }
+class Sink { constructor() { this.nv = this.ni = 0; } cell() {} room() {} v() { return 0; } t() {} quad() {} tri() {} poly() {} box() {} bar() {} even() {} }
 const ROOFS = [[.085, .082, .08], [.13, .12, .11], [.10, .085, .072], [.15, .145, .14], [.075, .078, .085], [.14, .10, .075], [.17, .16, .15]], SIDE = [[.62, .61, .57], [.50, .47, .40], [.42, .45, .46], [.58, .53, .42], [.35, .39, .43], [.68, .67, .64], [.30, .33, .30], [.46, .40, .33], [.40, .36, .34]], TRIM = [.72, .72, .69], NEWS = [[.36, .35, .33], [.29, .28, .27], [.44, .41, .36], [.55, .53, .49]];
 const BARNS = [[.33, .335, .33], [.40, .40, .385], [.27, .045, .03], [.22, .19, .16], [.10, .20, .13], [.55, .55, .52]];
+// how far off windows, trim and fences still throw a shadow
+const castTo = () => PHONE ? 90 * Math.min(1.5, longer()) : 250 * longer();
+const IN = PHONE ? 130 : 350, OUT = PHONE ? 200 : 600;
 export function buildCity(scene, atlas, extra) {
   const near = new Map(), far = new Map(), get = (m, x, z, ch) => { const k = clamp((x + HALF) / ch | 0, 0, 99) + 100 * clamp((z + HALF) / ch | 0, 0, 99); let c = m.get(k); if (!c) m.set(k, c = new Buf()); return c; };
   // where each house sits in the shared index buffers, so its close-up version can take its place
-  // A phone models the details of the houses (windows, trim, fences: three quarters of the town's size) only for the 512 m squares it can see them in, and lets go of those it leaves.
-  const tiles = new Map(), sink = new Sink(), job = (b, f) => { const x = (b.x + HALF) / CH | 0, z = (b.z + HALF) / CH | 0, k = x + 100 * z; let t = tiles.get(k); if (!t) tiles.set(k, t = { x: (x + .5) * CH - HALF, z: (z + .5) * CH - HALF, jobs: [], n: 0, buf: null, at: [], mesh: null }); t.jobs.push([b, f]); };
-  const put = (b, f) => { const B = get(far, b.x, b.z, 1408), D = PHONE ? sink : get(near, b.x, b.z, CH); B.even(); D.even(); const i = B.ni, j = D.ni; f(B, D); if (PHONE) job(b, f); B.even(); D.even(); if (b.k === 'house') { const q = b.at ||= []; if (B.ni > i) q.push([B, i, B.ni - i]); if (D.ni > j) q.push([D, j, D.ni - j]); } };
-  for (const b of C.list) if (b.k !== 'dt') put(b, (B, D) => one(b, B, D, atlas));
-  extra?.((x, z) => get(far, x, z, 1408), (x, z) => get(near, x, z, CH)); makeDriveways(); planYards(); for (const b of C.list) if (b.k === 'house') put(b, (B, D) => yard(b, D, false));
-  const g = new THREE.Group(); g.name = 'city'; const m = cityMaterial(atlas), mk = (map, dist) => { for (const c of map.values()) { if (!c.ni) continue; const o = c.mesh = new THREE.Mesh(c.geometry(true), m); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.d = dist; o.userData.c = o.geometry.boundingSphere.center; g.add(o); c.P = c.N = c.U = c.C = c.I = null; } };
-  const stream = cam => {
-    const p = cam.position, L = []; for (const t of tiles.values()) { const d = Math.hypot(Math.max(0, Math.abs(p.x - t.x) - CH / 2), Math.max(0, Math.abs(p.z - t.z) - CH / 2), Math.max(0, p.y - 400)); if (t.mesh) { if (d > QL.det + 200) { for (const [b, e] of t.at) b.at.splice(b.at.indexOf(e), 1); g.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh = null; t.at = []; t.n = 0; } else { t.mesh.visible = d < QL.det; t.mesh.castShadow = d < 70; } } else if (d < QL.det + 50) L.push([d, t]); }
-    if (!L.length) return; L.sort((a, b) => a[0] - b[0]); const t0 = performance.now(), cap = !stream.p || stream.p.distanceTo(p) > 200 ? 4000 : 1.5; stream.p = (stream.p || p.clone()).copy(p);
-    for (const [, t] of L) { const D = t.buf ||= new Buf(8192); while (t.n < t.jobs.length) { const [b, f] = t.jobs[t.n++], j = D.ni; b.st = 0; f(sink, D); D.even(); if (b.k === 'house' && D.ni > j) t.at.push([b, [D, j, D.ni - j]]); if (performance.now() - t0 > cap) return; }
-      t.buf = null; if (!D.ni) { t.jobs = []; tiles.forEach((v, k) => v === t && tiles.delete(k)); continue; } const o = t.mesh = D.mesh = new THREE.Mesh(D.geometry(true), m); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); for (const [b, e] of t.at) { b.at.push(e); if (b.off) hideRange(e, true); } }
+  const sq = (x, z) => morton(x, z, 64), put = (b, f) => { const B = get(far, b.x, b.z, 1408), D = get(near, b.x, b.z, CH), k = sq(b.x, b.z); B.even(); D.even(); B.cell(k); D.cell(k); const i = B.ni, j = D.ni; f(B, D); B.even(); D.even(); if (b.k === 'house') { const q = b.at ||= []; if (B.ni > i) q.push([B, i, B.ni - i]); if (D.ni > j) q.push([D, j, D.ni - j]); } };
+  const g = new THREE.Group(), own = new Map(), at = (m, ch) => (x, z) => { const B = get(m, x, z, ch); B.cell(sq(x, z)); return B; }, hand = () => extra?.(at(own, 1408), at(near, CH)); g.name = 'city'; let baked = null, houses = [];
+  if (TOWN.on) { checkTown(C); for (const n of extras.names) atlas.add(n); hand(); C.driveways = [...C.driveways, ...extras.drives.slice(C.driveways.length)]; for (const q of extras.shrubs) C.shrubs.push(q); drivesDone = true; }
+  else {      // from the survey, with nothing prepared: what the bake runs, and what ?raw=1 shows
+    const order = together(C.list);
+    for (const b of order) if (b.k !== 'dt') put(b, (B, D) => one(b, B, D, atlas)); const names = [...atlas.names.keys()]; hand(); makeDriveways(); const n = C.shrubs.length; planYards(); const shrubs = C.shrubs.slice(n); for (const b of order) if (b.k === 'house') put(b, (B, D) => yard(b, D, false));
+    if (Q.get('bake') === '1') { C.bake = { names, shrubs, most: [...near.values()].reduce((m, c) => [Math.max(m[0], c.nv), Math.max(m[1], c.ni)], [0, 0]), far: [...far].sort((a, b) => a[0] - b[0]).filter(e => e[1].ni).map(([k, c]) => ({ x: k % 100, z: k / 100 | 0, c })) }; return g; } houses = C.list.filter(b => b.k === 'house');
+  }
+  const m = cityMaterial(atlas), show = (q, d) => { const o = pieces(new THREE.Mesh(q, m), q.pieces); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.d = d; o.userData.c = q.boundingSphere.center; g.add(o); return o; }, mk = (map, dist) => { for (const c of map.values()) if (c.ni) { c.mesh = show(c.geometry(true), dist); big.push(c.mesh); } }, big = [];
+  mk(far, 1e9); mk(own, 1e9); mk(near, 900); const st = streamHouses(g, m, houses); if (TOWN.on) baked = streamTown(g, big, show, st, atlas); scene.add(g); g.userData.ready = baked?.ready;
+  g.userData.update = cam => { const cast = castTo(); for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius, u = o.userData, fine = u.d < 1e8; u.limS = fine ? cast : 900; u.lim = fine ? QL.det : beyond(4500); o.castShadow = d < u.limS; o.visible = d < u.lim; } if (baked) { baked.clock('squares', () => baked.update(cam)); baked.clock('close houses', () => st(cam)); } else st(cam); }; return g;
+}
+// The baked town around the camera. Distant meshes come in once, nearest first. The detail of the houses (windows, trim, fences: three quarters of the town's size) is modelled only for the
+// 512 m squares near enough to see it in, from their records, a little each frame, and is let go again behind you. Until a square is done its distant mesh stands there alone.
+// QL.det: how far off windows, trim and fences are drawn; IN and OUT: how much further their square is made and let go
+export function streamTown(g, big, show, st, atlas) {
+  const F = farList().map(f => ({ f, mesh: null })), sink = new Sink(), tiles = squares().map(r => ({ r, x: r.x, z: r.z, state: 0, text: null, o: 0, list: null, n: 0, feed: null, buf: null, at: null, mesh: null })); let last = null, hurry = false, busy = null;
+  const flat = (x, z, p, h) => Math.hypot(Math.max(0, Math.abs(p.x - x) - h), Math.max(0, Math.abs(p.z - z) - h)), store = () => new Buf(...mostIn()), stores = [store()], shells = [], now = () => performance.now(), house = b => b.k === 'house';
+  const S = streamTown.stats = { tiles, F, work: 0, why: '' }, clock = (why, f) => { const a = now(), r = f(), d = now() - a; S.work += d; if (d > 2) S.why = why + ' ' + d.toFixed(1); return r; };
+  // a mesh object that has been drawn before costs the renderer nothing to draw again with another shape; a new one does
+  const put = (geo, d) => { const o = shells.pop(); if (!o) return show(geo, d); pieces(o, geo.pieces); o.geometry = geo; o.userData.c = geo.boundingSphere.center; o.userData.dirty = 4; g.add(o); return o; }, take = o => { g.remove(o); retire(o.geometry); shells.push(o); };
+  const bring = async e => { const d = farMesh(e.f, await farBytes(e.f)); d.step(1e9); e.mesh = show(d.g, 1e9); big.push(e.mesh); };
+  const free = t => { if (t.list) { st.remove(t.list.filter(house)); t.list = t.at = null; } t.text = null; if (t.feed) { retire(t.feed.g); t.feed = null; } if (t.buf) { t.buf.nv = t.buf.ni = 0; t.buf.M = null; if (!stores.length) stores.push(t.buf); t.buf = null; } if (t.mesh) { take(t.mesh); t.mesh = null; } t.n = t.o = t.state = 0; };
+  let asked = 0; const get = async t => { t.state = 1; asked++; try { const x = await records(t.r); if (t.state === 1) { t.text = x; t.o = 0; t.list = []; t.at = []; t.state = 2; } } finally { asked--; } };
+  // one building after the other until the time is up: first the houses, then their yards, then a slice of the finished mesh. true when the square is done
+  const build = (t, until, all) => {
+    const D = t.buf ||= stores.pop() || store(), L = t.list, C = t.r.c;
+    while (t.n < C * 2) { const k = t.n++; let b = L[k % C]; if (k < C) { const e = t.text.indexOf('\n', t.o); b = JSON.parse(t.text.slice(t.o, e)); t.o = e + 1; if (b.fat) { b.at = b.fat.map(([i, a, n]) => [F[i], a, n]); b.fat = null; } L.push(b); } else { t.text = null; if (!house(b)) continue; } D.cell(morton(b.x, b.z, 64)); const j = D.ni; if (k < C) one(b, sink, D, atlas); else yard(b, D, false); D.even(); if (house(b) && D.ni > j) t.at.push([b, [t, j, D.ni - j]]); if (now() > until) return false; }
+    if (D.ni) { if (!t.feed) { t.feed = new Feed(D.P, D.N, D.U, D.C, D.I, D.nv, D.ni); t.feed.g.pieces = D.parts(); if (!all) return false; } if (all) t.feed.step(1e9); else { let ok = false; for (let i = 0; i < 3 && !ok; i++) ok = t.feed.step(); if (!ok) return false; } }
+    t.buf = null; t.state = 3; if (D.ni) { t.mesh = put(t.feed.g, 900); t.feed = null; for (const [b, e] of t.at) { b.at.push(e); if (b.off) hideRange(e, true); } } t.at = null; D.nv = D.ni = 0; D.M = null; if (!stores.length) stores.push(D); st.add(L.filter(house)); return true;
   };
-  mk(far, 1e9); mk(near, 900); const big = [...g.children], st = streamHouses(g, m); scene.add(g);
-  g.userData.update = cam => { for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius; const fine = o.userData.d < 1e8; o.castShadow = d < (fine ? 250 : 900); if (fine) o.visible = d < Math.min(o.userData.d, QL.det); } if (PHONE) stream(cam); st(cam); }; return g;
+  Object.assign(S, { get, build, free });
+  return { stats: S, clock,
+    // before the game says it is ready: every distant mesh, so that no building is ever missing wherever the player turns up, and the detail around the start
+    async ready(p) { const a = now(); for (const e of F) await bring(e); farDone(); S.farTime = Math.round(now() - a); for (const t of tiles) if (flat(t.x, t.z, p, CH / 2) < QL.det) { await get(t); while (!build(t, Infinity, true)); } },
+    update(cam) {
+      const p = cam.position, up = Math.max(0, p.y - 400); if (!last || last.distanceTo(p) > 200) hurry = true; last = (last || p.clone()).copy(p);
+      let best = null, bd = 1e9, next = null, nd = QL.det + IN, late = false; const cast = castTo(); for (const t of tiles) { const d = Math.hypot(flat(t.x, t.z, p, CH / 2), up); if (t.state && d > QL.det + OUT) free(t); else if (d < QL.det + IN) { if (d < QL.det && t.state < 3) late = true; if (t.state === 0 && d < nd) { nd = d; next = t; } if (t.state === 2 && d < bd) { bd = d; best = t; } } if (t.mesh) { t.mesh.visible = d < QL.det; t.mesh.castShadow = d < cast; t.mesh.userData.lim = QL.det; t.mesh.userData.limS = cast; } }
+      if (next && asked < (hurry ? 8 : 1)) get(next); if (!late) hurry = false;
+      const until = now() + (hurry ? 250 : late ? 2.4 : 1.3); if (busy?.state === 2) best = busy; busy = best; if (best) build(best, until, hurry);      // one square to the end before the next is begun: each would need 12 MB to work in
+    }
+  };
 }
 function one(b, B, D, atlas) {
   if (b.k === 'house') return houseOne(b, B, D);

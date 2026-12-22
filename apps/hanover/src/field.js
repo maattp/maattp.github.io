@@ -1,7 +1,7 @@
 // The metre-scale ground along roads: kerbs, boulevards, shoulders, ditches, driveway mouths and the edges of paved lots.
 // The 4 m heightfield cannot hold these, so they are worked out from the pavement outlines (data/surf.bin): exactly for any point on the CPU,
 // and as 1 m tiles around the camera, which the terrain shader and the physics both read, so what is drawn is what is driven.
-import { THREE, gz, HALF, clamp } from './core.js';
+import { THREE, gz, HALF, clamp, free } from './core.js';
 import { coarse, setFine, COVER, pavedAt } from './ground.js';
 import { hasLane, laneIn, lift, Z } from './farmlanes.js';
 import { Fn, vec2, vec4, ivec2, dot, ivec3, float, int, textureLoad, floor, select, If, mix, max, min } from 'three/tsl';
@@ -66,7 +66,7 @@ const some = t => t >= 0 && start && (start[t + 1] > start[t] || lstart && lstar
 // ---- tiles near the camera, in a ring of 32 x 32 slots
 const ids = new Int32Array(SL * SL).fill(-1), data = new Uint8Array(SL * SL * W1 * W1 * 4), AT = SL * W1, lane = new Uint8Array(W1 * W1 * 4); let RAW = false;
 const pageD = new Uint8Array(SL * SL * 4), mk = (d, n) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; };
-export const pageT = mk(pageD, SL), tileT = mk(new Uint8Array(AT * AT * 4), AT), laneT = mk(new Uint8Array(AT * AT * 4), AT);
+export const pageT = mk(pageD, SL), tileT = free(mk(new Uint8Array(AT * AT * 4), AT), true), laneT = free(mk(new Uint8Array(AT * AT * 4), AT), true);
 export const fresh = () => { ids.fill(-1); RAW = true; };
 function fill(t, s) {
   const tx = t % NT, tz = t / NT | 0, x0 = tx * TS - HALF, z0 = tz * TS - HALF; let o = s * W1 * W1 * 4, here = 0;

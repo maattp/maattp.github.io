@@ -7,21 +7,22 @@ import { gMean, gC, gN, nz, raw, crack, sc, sn, gc, gn, hash1, hash2 } from './g
 import { gravelTint, pavers } from './roadmat.js';
 import { Fn, vec2, vec3, vec4, float, int, ivec2, texture, textureLoad, floor, fract, mix, smoothstep, clamp, max, min, abs, dot, sin, cos, select, step, length, pow, If, exp, dFdx, dFdy } from 'three/tsl';
 import { uniformArray } from './fast.js';
+import { GR, loadFields, fieldGrid } from './grids.js';
 import { macroTex } from './terrain.js';
 import { cropGround } from './crops.js';
 import { blockField, cellAt, inBlock, B } from './block.js';
 import { laneFine } from './field.js';
 import { farLane } from './farmlanes.js';
-export let covT; let fldT, sqT, FLD; const HS = (() => { const L = Math.hypot(450, -98.6); return { x: -150, z: 6, ux: 450 / L, uz: -98.6 / L }; })(); const FN = HN / 2;
+export let covT, FLD; let fldT, sqT; const HS = (() => { const L = Math.hypot(450, -98.6); return { x: -150, z: 6, ux: 450 / L, uz: -98.6 / L }; })(); const FN = HN / 2;
 // Hanover Raceway and its paddock (raceway.js), and the drive-in theatre (drivein.js): inside these boxes, paving with 'soil' on the second plane is stone dust
 const RWY = (w => { const a = w.sub(vec2(-200, 735)), s = a.x.mul(Math.cos(-.1676)).add(a.y.mul(Math.sin(-.1676))), v = a.y.mul(Math.cos(-.1676)).sub(a.x.mul(Math.sin(-.1676))); return vec3(select(s.greaterThan(165).and(s.lessThan(540)).and(v.greaterThan(-64)).and(v.lessThan(276)).or(w.x.greaterThan(1896).and(w.x.lessThan(2100)).and(w.y.greaterThan(28)).and(w.y.lessThan(186))), float(1), float(0)), s, v); });
 export const NORR = { x0: 1500, x1: 2400, z0: -1400, z1: -700 };       // a new subdivision, sodded since the photo
 export async function loadLand() {
-  const a = new Uint8Array(await gz('data/field.bin')), n = FN * FN, d = new Uint8Array(n * 4); for (let c = 0, i = 0; c < 4; c++) for (let z = 0; z < FN; z++) { let v = 0; for (let x = 0; x < FN; x++, i++) d[(z * FN + x) * 4 + c] = v = v + a[i] & 255; } drop(a); blockField(d, FN);
+  const n = FN * FN; let d = null; if (GR.on) await loadFields(); else { const a = new Uint8Array(await gz('data/field.bin')); d = new Uint8Array(n * 4); for (let c = 0, i = 0; c < 4; c++) for (let z = 0; z < FN; z++) { let v = 0; for (let x = 0; x < FN; x++, i++) d[(z * FN + x) * 4 + c] = v = v + a[i] & 255; } drop(a); blockField(d, FN); }
   sqT = square(); const mk = (d, n, f, lin) => { const t = new THREE.DataTexture(d, n, n, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = lin ? THREE.LinearFilter : THREE.NearestFilter; if (lin) { free(t); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; } t.needsUpdate = true; return t; };
-  FLD = d; fldT = mk(d, FN, THREE.RGBAFormat, false); const N = COVER.n, m = N * N, D = COVER.data, st = PHONE ? 2 : 1, n2 = N / st, c = new Uint8Array(n2 * n2 * 2); for (let z = 0, o = 0; z < N; z += st) for (let x = 0; x < N; x += st) for (const b of [z * N + x, z * N + x + m]) c[o++] = st === 1 ? D[b] : D[b] + D[b + 1] + D[b + N] + D[b + N + 1] + 2 >> 2; covT = upload(mk(c, n2, THREE.RGFormat, true)); drop(c);
+  if (d) { FLD = d; fldT = mk(d, FN, THREE.RGBAFormat, false); } const N = COVER.n, m = N * N, D = COVER.data, st = PHONE ? 2 : 1, n2 = N / st, c = new Uint8Array(n2 * n2 * 2); for (let z = 0, o = 0; z < N; z += st) for (let x = 0; x < N; x += st) for (const b of [z * N + x, z * N + x + m]) c[o++] = st === 1 ? D[b] : D[b] + D[b + 1] + D[b + N] + D[b + N + 1] + 2 >> 2; covT = upload(mk(c, n2, THREE.RGFormat, true)); drop(c);
 }
-export const landDone = () => { upload(free(fldT, true)); FLD = null; };      // after the crops have asked for the last row direction
+export const landDone = () => { if (!GR.on) upload(free(fldT, true)); FLD = null; };      // after the crops have asked for the last row direction
 // Heritage Square, drawn after the aerial photo at 20 px a metre: R red pavers, G dark lines (the map laid into the paving) and tree pits, B where the pavers are
 function square() {
   const c = new OffscreenCanvas(1200, 1000), g = c.getContext('2d'), poly = (p, col) => { g.fillStyle = col; g.beginPath(); p.forEach(q => g.lineTo(...q)); g.fill(); }, ln = (p, w) => { g.strokeStyle = 'rgb(0,235,255)'; g.lineWidth = w; g.beginPath(); p.forEach(q => g.lineTo(...q)); g.stroke(); }; g.fillStyle = '#000'; g.fillRect(0, 0, 1200, 1000);
@@ -41,6 +42,7 @@ const W = [[.86, 0, 0, 0], [.34, .04, .62, 0], [.06, 0, 0, .34], [.62, 0, .1, 0]
 const V = [[0, .14, 0, .5], [0, 0, 0, 0], [.75, 0, 0, 0], [.28, 0, 0, .2], [0, 0, 1, 0], [0, 0, 1, 0], [0, .62, 1, 0], [0, 0, 2, 0], [0, .05, 0, .5], [0, 0, 0, 1], [0, 0, 0, 0], [0, 0, 0, 1.4], [.6, 0, 0, 0], [0, 0, 0, .3], [0, .15, 0, .5]];
 const uT = uniformArray(T.map(a => new THREE.Vector4(...a))), uW = uniformArray(W.map(a => new THREE.Vector4(...a))), uV = uniformArray(V.map(a => new THREE.Vector4(...a)));
 const M = i => vec3(...texMean[i]), GM = i => vec3(...gMean[i]);
+const fLoad = i => GR.on ? fieldGrid(i) : textureLoad(fldT, clamp(i, ivec2(0), ivec2(FN - 1)));
 // the land without its grain. Call inside an Fn. dx, dy: derivatives of w, or nothing in a vertex shader
 function land(w, dx, dy) {
   const D = s => dx ? [dx.mul(s), dy.mul(s)] : [], px = dx ? max(length(dx), length(dy)).toVar() : float(.3), n0 = nz(w.div(420), ...D(1 / 420)).toVar(), n1 = nz(w.div(47).add(.21), ...D(1 / 47)).toVar(), n2 = nz(w.div(7.3).add(.6), ...D(1 / 7.3)).toVar();
@@ -56,7 +58,7 @@ function land(w, dx, dy) {
   // worked fields: rows, tramlines, headlands, hollows
   const farm = v.z.toVar(), rl = float(0).toVar(), grassEdge = float(0).toVar();
   If(farm.greaterThan(.4), () => {
-    const fp = w.add(HALF).div(8), fl = textureLoad(fldT, clamp(ivec2(floor(fp)), ivec2(0), ivec2(FN - 1))).toVar(), gq = fp.sub(.5), gb = floor(gq), gf = gq.sub(gb), L = (x, y) => textureLoad(fldT, clamp(ivec2(gb).add(ivec2(x, y)), ivec2(0), ivec2(FN - 1))).yw, dw = mix(mix(L(0, 0), L(1, 0), gf.x), mix(L(0, 1), L(1, 1), gf.x), gf.y).mul(255).toVar(), a = fl.x.mul(Math.PI), h = fl.z, c = cos(a), s = sin(a), al = w.x.mul(c).add(w.y.mul(s)), ac = w.y.mul(c).sub(w.x.mul(s)).toVar();
+    const fp = w.add(HALF).div(8), fl = fLoad(ivec2(floor(fp))).toVar(), gq = fp.sub(.5), gb = floor(gq), gf = gq.sub(gb), L = (x, y) => fLoad(ivec2(gb).add(ivec2(x, y))).yw, dw = mix(mix(L(0, 0), L(1, 0), gf.x), mix(L(0, 1), L(1, 1), gf.x), gf.y).mul(255).toVar(), a = fl.x.mul(Math.PI), h = fl.z, c = cos(a), s = sin(a), al = w.x.mul(c).add(w.y.mul(s)), ac = w.y.mul(c).sub(w.x.mul(s)).toVar();
     const wet = dw.y.sub(128).div(127).clamp(-1, 1), ed = dw.x.add(n2.x.sub(.5).mul(3)), hay = step(1.5, farm), head = smoothstep(17, 15.5, ed), wob = nz(vec2(al.div(180), h)).x.sub(.5).mul(1.2);
     tint.mulAssign(mix(vec3(1.22, 1.10, 1.0), vec3(.76, .90, .92), smoothstep(-.6, .6, wet.add(n1.x.sub(.5).mul(.5))))); tint.mulAssign(h.sub(.5).mul(.22).add(1));
     const line = (P, hw, x) => { const q = abs(fract(x.div(P)).sub(.5)).sub(.5).abs().mul(P); return smoothstep(px.mul(.8).add(hw), hw * .5, q).mul(min(float(1), float(hw * 2).div(px))); }, sp = 27, tm = max(line(sp, .32, ac.add(wob).add(.95)), line(sp, .32, ac.add(wob).sub(.95))).mul(head.oneMinus()), crop = hay.oneMinus();

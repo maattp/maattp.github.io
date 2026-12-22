@@ -2,7 +2,7 @@
 // The land is a picture (tools/hanover/build_map.py); roads, houses and names are drawn over it, sharp at any zoom.
 import { HALF, SIZE, PHONE, clamp } from './core.js';
 import { R, roadAt } from './roads.js';
-import { C } from './city.js';
+import { boxes } from './city.js';
 import { AIR } from './airport.js';
 const TOWN = [['Hanover', 60, 20, 3], ['Walkerton', -9600, 2300, 3], ['Neustadt', 2234, 8205, 2], ['Ayton', 8120, 10800, 2], ['Elmwood', -2185, -9966, 2], ['Allan Park', 7780, -1731, 1]];
 const SPOT = [['Airport', -2640, -738, 0], ['Drive-in', 2040, 95, 0], ['Raceway and casino', 150, 650, 0], ['Hospital', -75, 1101, 1], ['P&H Centre', 0, 0, 9], ['Walmart', 2457, -788, 1], ['Canadian Tire', 1858, -557, 2], ['Independent', 1626, -480, 2], ['Food Basics', -157, 749, 2], ['Library', 210, -38, 2], ['Town Park', -536, -914, 1], ['Marl Lake', -2003, -1402, 1], ['Ruhl Lake', -3088, -2129, 1], ['Pearl Lake', -2408, -5661, 1], ["Westfall's Lake", 2276, -3631, 1], ['Habermehl Lake', 132, -6947, 1], ['McDonald Lake', 6601, -8997, 1]].filter(s => s[3] < 9);
@@ -17,12 +17,12 @@ function prepare() {
   for (const e of R.edges) { const m = e.n >> 1, t = tiles[at(e.P[m * 3], e.P[m * 3 + 2])], p = t.p[e.c] ||= new Path2D(), b = t.b; for (let i = 0; i < e.n; i++) { const x = e.P[i * 3], z = e.P[i * 3 + 2]; p[i ? 'lineTo' : 'moveTo'](x, z); b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); }
     if (e.name >= 0 && e.c < 5 && e.L > 60) { const x = e.P[m * 3], z = e.P[m * 3 + 2], q = Math.max(0, m - 3), r = Math.min(e.n - 1, m + 3); let a = Math.atan2(e.P[r * 3 + 2] - e.P[q * 3 + 2], e.P[r * 3] - e.P[q * 3]); if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI; const n = R.names[e.name]; if (n) { if (!N.has(n)) N.set(n, []); N.get(n).push([e.c, x, z, a, e.L]); } } }
   names = [...N].map(([n, l]) => [n, l.sort((a, b) => b[4] - a[4]), Math.min(...l.map(q => q[0]))]).sort((a, b) => a[2] - b[2]);
-  for (const b of C.list) { if (!b.p?.length) continue; const p = houses[at(b.x, b.z)] ||= new Path2D(); b.p.forEach((q, i) => p[i ? 'lineTo' : 'moveTo'](q[0], q[1])); p.closePath(); }
+  boxes((x, z, w, d, c, s) => { const p = houses[at(x, z)] ||= new Path2D(); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) p[i + j < -1 ? 'moveTo' : 'lineTo'](x + i * w / 2 * c - j * d / 2 * s, z + i * w / 2 * s + j * d / 2 * c); p.closePath(); });
 }
 function draw() {
   if (!tiles) prepare(); const x0 = cx - W / 2 / s, z0 = cz - H / 2 / s, x1 = cx + W / 2 / s, z1 = cz + H / 2 / s, px = s / D; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#c4cda0'; g.fillRect(0, 0, W, H); g.setTransform(s, 0, 0, s, W / 2 - cx * s, H / 2 - cz * s); g.imageSmoothingQuality = 'high'; if (img) g.drawImage(img, -HALF, -HALF, SIZE, SIZE);
   g.lineCap = g.lineJoin = 'round'; const seen = tiles.filter((t, i) => t.b[0] < x1 && t.b[2] > x0 && t.b[1] < z1 && t.b[3] > z0), wide = [15, 11, 9, 8, 5, 3, 2];
-  if (px > .22) { g.fillStyle = '#cdbfae'; g.strokeStyle = '#a3937f'; g.lineWidth = .8 * D / s; houses.forEach((p, i) => { const a = (i % NT) * TS - HALF, b = (i / NT | 0) * TS - HALF; if (p && a < x1 + 60 && a + TS > x0 - 60 && b < z1 + 60 && b + TS > z0 - 60) { g.fill(p); if (px > .6) g.stroke(p); } }); }
+  if (px > .22) { g.fillStyle = '#cdbfae'; g.strokeStyle = '#a3937f'; g.lineWidth = 1.6 * D / s; houses.forEach((p, i) => { const a = (i % NT) * TS - HALF, b = (i / NT | 0) * TS - HALF; if (p && a < x1 + 60 && a + TS > x0 - 60 && b < z1 + 60 && b + TS > z0 - 60) { if (px > .6) g.stroke(p); g.fill(p); }      /* the line first: a house is several boxes, and only its outline should show */ }); }
   for (const pass of [0, 1]) for (let c = 6; c >= 0; c--) { if (px < FROM[c]) continue; const w = Math.max(wide[c], LEAST[c] * D / s); if (!pass && c > 4) continue; g.strokeStyle = pass ? COL[c] : EDGE[c]; g.lineWidth = pass ? w : w + 1.6 * D / s; g.setLineDash(c > 4 ? [5 * D / s, 4 * D / s] : []); for (const t of seen) if (t.p[c]) g.stroke(t.p[c]); } g.setLineDash([]);
   g.strokeStyle = '#8f98a3'; for (const a of AIR.strips) if (a.k === 'runway') { g.lineWidth = Math.max(a.w, 4 * D / s); g.beginPath(); a.p.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[2])); g.stroke(); }
   // names, the important ones first; one that would touch another is left out

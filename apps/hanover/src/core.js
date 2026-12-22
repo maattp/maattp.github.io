@@ -48,6 +48,8 @@ export class Blocks {
 }
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// a seed that hangs on a place and not on a place in a list: one road more then changes nothing elsewhere, and the baked files of the other regions stay as they are
+export const seedAt = (x, z) => (Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(z), 19349663)) >>> 0;
 export function rng(s) { return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 // ---- layered scan textures: colour in texC (sRGB), normal.xy + roughness in texN
 export let texC, texN, texMean;

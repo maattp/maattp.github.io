@@ -1,6 +1,6 @@
 // Headless screenshots on the real GPU.  node shot.mjs out  "x,z,up,yaw,pitch,tod" ...   env: W,H,WAIT(ms per view),JS(run once after boot),QS
 import { spawn } from 'node:child_process'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
-const ROOT = path.resolve(import.meta.dirname, '../../apps/hanover'), [out, ...views] = process.argv.slice(2), W = +process.env.W || 1600, Hh = +process.env.H || 900, WAIT = +process.env.WAIT || 1800;
+const ROOT = path.resolve(process.env.APP || path.join(import.meta.dirname, '../../apps/hanover')), [out, ...views] = process.argv.slice(2), W = +process.env.W || 1600, Hh = +process.env.H || 900, WAIT = +process.env.WAIT || 1800;
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.webp': 'image/webp', '.json': 'application/json', '.wasm': 'application/wasm' };
 const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])).replace(/\/$/, '/index.html'); if (!f.startsWith(ROOT)) return r.writeHead(403).end(); fs.readFile(f, (e, b) => e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }).end(b)); }).listen(0, '127.0.0.1');
 await new Promise(r => srv.on('listening', r)); const port = srv.address().port, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hsh-'));

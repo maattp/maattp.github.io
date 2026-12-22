@@ -1,14 +1,13 @@
 // Road graph and everything built on it: pavement, junctions, kerbs, sidewalks, paint, ironwork, driveways and bridges.
 // Pavement outlines come from data/surf.bin (tools/hanover/build_surfaces.py). pave(x, z) is the one height of the driven surface: meshes and physics both use it.
-import { THREE, gz, HALF, rng, clamp, drop, resize } from './core.js'; import { QL } from './quality.js';
+import { THREE, gz, HALF, rng, seedAt, clamp, drop, resize } from './core.js'; import { QL } from './quality.js';
 import { height, pavedAt, coarse, klass } from './ground.js';
 import { C as TOWN, buildingsNear, inW } from './city.js';
 import { waterY } from './water.js';
 import { AIR, buildAirport } from './airport.js';
 import { SF, RG, loadSurf, setRings, setLots, field } from './field.js';
 import { LN, loadLanes, binLanes, farLanes, laneAt } from './farmlanes.js';
-import { chunked } from './chunks.js'; import { lanePaint, OWN, ours } from './lanepaint.js';
-import { roadMaterial } from './roadmat.js';
+import { PC, offer, checkRoads } from './pieces.js'; import { lanePaint, OWN, ours } from './lanepaint.js';
 import { loadGroundTex } from './gtex.js';
 export const R = { nodes: [], edges: [], names: [] }; const CH = 704, NC = 32;
 const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -19,7 +18,7 @@ export async function loadRoads() {
     const d = e[12], n = d.length / 3, P = new Float32Array(n * 3), S = new Float32Array(n); let a = 0, b = 0, c = 0;
     for (let k = 0; k < n; k++) { a += d[k * 3]; b += d[k * 3 + 1]; c += d[k * 3 + 2]; P[k * 3] = a / 100; P[k * 3 + 1] = b / 100; P[k * 3 + 2] = c / 100; if (k) S[k] = S[k - 1] + Math.hypot(P[k * 3] - P[k * 3 - 3], P[k * 3 + 2] - P[k * 3 - 1]); }
     const o = { i, a: e[0], b: e[1], c: e[2], name: e[3], w: SF.w[i] / 100, l: e[5], g: e[6], u: e[7], v: e[8], o: e[9], br: e[10], s: e[11], P, S, n, L: S[n - 1], pk: SF.pk[i] / 10, ja: SF.ja[i] / 100, jb: SF.jb[i] / 100, wa: SF.we[i * 2] / 100, wb: SF.we[i * 2 + 1] / 100 };
-    const h = Math.abs(Math.sin((e[3] + 1) * 12.9898 + (e[3] ? 0 : i)) * 43758.5453) % 1; o.tone = SF.tone[i] ? clamp((SF.tone[i] - 92) / 84, 0, 1) : e[2] <= 1 ? .42 + h * .3 : .55 + h * .35;
+    const h = Math.abs(Math.sin((e[3] + 1) * 12.9898 + (e[3] ? 0 : seedAt(P[0], P[2]) % 9973)) * 43758.5453) % 1; o.tone = SF.tone[i] ? clamp((SF.tone[i] - 92) / 84, 0, 1) : e[2] <= 1 ? .42 + h * .3 : .55 + h * .35;
     o.own = OWN(o, j.names[o.name] || ''); R.nodes[o.a].e.push(o); R.nodes[o.b].e.push(o); return o;
   });
   for (const e of R.edges) for (let k = 0; k < e.n - 1; k++) {      // segment hash, 32 m cells
@@ -99,7 +98,7 @@ export function controls() {
     if (!minor.length) { let pr = null, pb = -2; for (const a of n.E) for (const b of n.E) if (a.i < b.i) { const A = away(n, a), B = away(n, b), s = -(A[0] * B[0] + A[1] * B[1]) + (a.name === b.name ? .5 : 0); if (s > pb) { pb = s; pr = [a, b]; } } list = n.E.filter(e => !pr?.includes(e)); } for (const e of list) if (R.nodes[e.a] === n) e.stopA = true; else e.stopB = true; }
   for (const n of R.nodes) if (n.E.length > 2) for (const e of n.E) { const A = away(n, e); let w = 0; for (const q of n.E) if (q !== e) { const B = away(n, q), c = Math.abs(A[0] * B[1] - A[1] * B[0]); if (c > .35) w = Math.max(w, q.w / 2 / c); } n.w = Math.max(n.w || 0, w); const s = Math.min((w || e.w / 2) + (n.sig ? 6.1 : e.u ? 2.6 : 2), e.L * .42); if (R.nodes[e.a] === n) e.sa = s; else e.sb = s; }
 }
-export function buildRoads(scene, buildings) {
+export function buildRoads(buildings) {
   controls(); const drives = buildings?.driveways || [], rect = [], ramps = [];
   // real paving from the aerial photo wins over a guessed driveway
   for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 1.5) continue; const dx = (d.x1 - d.x0) / L, dz = (d.z1 - d.z0) / L, h = d.w / 2; let on = 0; for (let k = 0; k < 12; k++) for (const o of [-.6, .6]) if (pavedAt(d.x0 + dx * L * (k + .5) / 12 - dz * h * o, d.z0 + dz * L * (k + .5) / 12 + dx * h * o) > 0) on++; d.real = d.real || on >= 15; if (d.real) continue; const c = (a, b) => [d.x0 + dx * a - dz * b, d.z0 + dz * a + dx * b]; rect.push([c(-.2, -h), c(L + 1, -h), c(L + 1, h), c(-.2, h)]); }
@@ -114,6 +113,7 @@ export function buildRoads(scene, buildings) {
     for (const r of ramps) if (Math.abs(r[0] - x) < 3 && Math.abs(r[1] - z) < 3) { const d = Math.hypot(r[0] - x, r[1] - z); if (d < 2.4) return 1 - ss(1.2, 2.2, d); }
     const q = field(x + nx * 1.6, z + nz * 1.6), a = q ? 1 - ss(-.25, .55, q.ld) : 0; if (a > .99 || downtown(x, z)) return a; const c1 = pavedAt(x + nx * 2, z + nz * 2), c2 = pavedAt(x + nx * 4.6, z + nz * 4.6), c3 = pavedAt(x + nx * 7.5, z + nz * 7.5); return Math.max(a, ss(-.1, .7, Math.min(c1, c2, c3 + .3)));
   });
+  checkRoads(); if (PC.on) { const no = { v: () => 0, t() {} }; buildAirport({ strip() {}, at: () => no }); return; }      // built already (pieces.js)
   // ---- pavement
   for (const e of R.edges) { if (e.c > 3 || e.br) { if (e.br) bridge(e); continue; } if (e.ja >= e.L - .5) continue; const s0 = e.ja, s1 = e.L - e.jb, f = sections(e, s0, s1, e.L > 60 ? 6 : 4), kind = e.g ? 1 : 0, lf = (e.own ? 1 : Math.min(e.l, 7)) | (e.u ? 8 : 0) | (e.o ? 16 : 0) | (!e.pk && !e.own && (e.c <= 2 || !e.g && !e.u && e.c === 3) ? 32 : 0) | (e.pk ? 64 : 0) | (TOWN.fresh?.(e) ? 128 : 0); let prev = null;
     const fine = [f[0]]; for (let i = 1; i < f.length; i++) { const a = f[i - 1], b = f[i]; if (b.s - a.s > 2.6 && (a.s < s0 + 14 || b.s > s1 - 14 || a.s < 16 || b.s > e.L - 16)) { const m = Math.ceil((b.s - a.s) / 2); for (let k = 1; k < m; k++) { const p = spot(e, a.s + (b.s - a.s) * k / m); p.w = halfW(e, p.s); fine.push(p); } } fine.push(b); }
@@ -147,7 +147,7 @@ export function buildRoads(scene, buildings) {
   for (const n of R.nodes) if (n.E.length > 2) for (const e of n.E) { const A = R.nodes[e.a] === n, st = A ? e.stopA : e.stopB; if (e.g || e.L < 14 || !(n.sig || st && (e.c <= 2 || n.E.some(q => q.c <= 2) || e.i % 5 < 2)) || e.o && (e.o > 0) === A) continue; const s = A ? e.sa : e.sb, p = spot(e, A ? s : e.L - s), o = A ? -1 : 1, w = across(p, o), c = e.l === 3 ? -e.w / 6 + .1 : e.l === 4 || e.l === 2 ? .15 : -w; line(p.x + p.nx * o * c, p.z + p.nz * o * c, p.x + p.nx * o * w, p.z + p.nz * o * w, n.sig ? .45 : .4);
     if (e.l === 3 && n.sig && !e.own) for (const d of [7, 26]) if (e.L > s + d + 20) arrow(spot(e, A ? s + d : e.L - s - d), 0, A ? -1 : 1, 'l'); }
   for (const e of R.edges) if (e.c < 3 && !e.br && !e.g && !e.o && !e.pk && !e.own) for (const A of [1, 0]) { const j = A ? e.ja : e.jb, s = (A ? e.sa : e.sb) + .35, n = R.nodes[A ? e.a : e.b]; if (!(j > s) || n.E.length < 3 || !(n.sig || (A ? e.stopA : e.stopB))) continue; const off = e.l === 3 ? [e.w / 6, -e.w / 6] : e.u && e.l < 4 ? [0] : [.11, -.11], a = spot(e, A ? s : e.L - s), b = spot(e, A ? j : e.L - j); for (const o of off) line(a.x + a.nx * o, a.z + a.nz * o, b.x + b.nx * o, b.z + b.nz * o, .11, 2); }   // centre line on across the flare to the stop bar
-  for (const e of R.edges) { if (e.c > 3 || e.br || e.g || !e.u) continue; const s0 = e.ja + 3, s1 = e.L - e.jb - 3, r = rng(e.i * 91 + 7); 
+  for (const e of R.edges) { if (e.c > 3 || e.br || e.g || !e.u) continue; const s0 = e.ja + 3, s1 = e.L - e.jb - 3, r = rng(seedAt(e.P[0], e.P[2])); 
     if (e.pk) for (const o of [-1, 1]) for (let s = Math.max(s0, (e.sa || 0) + 7); s < Math.min(s1, e.L - (e.sb || 0) - 7); s += 6.6) { const p = spot(e, s), u = o * (e.w / 2 - e.pk), g = spot(e, s + .01), tx = -p.nz * -1, tz = p.nx * -1, x = p.x + p.nx * u, z = p.z + p.nz * u, q = field(p.x + p.nx * o * (e.w / 2 + 1.5), p.z + p.nz * o * (e.w / 2 + 1.5)); if (q && q.ld < .5) continue; line(x - tx * .55, z - tz * .55, x + tx * .55, z + tz * .55, .11); line(x, z, x + p.nx * o * .75, z + p.nz * o * .75, .11); }
     for (let s = s0 + 8 + r() * 30; s < s1; s += 48 + r() * 30) { const p = spot(e, s), u = (r() - .5) * 1.4 + (r() < .5 ? e.w * .22 : 0), x = p.x + p.nx * u, z = p.z + p.nz * u; iron(x, z, r() < .75 ? .34 : .13, 0); if (r() < .5) iron(x + 1.2 + r(), z + 1.5 * r(), .1, 0); }
     for (let s = s0 + 4 + r() * 20; s < s1; s += 58 + r() * 22) for (const o of [-1, 1]) { const p = spot(e, s), u = o * (halfW(e, s) - .3), x = p.x + p.nx * u, z = p.z + p.nz * u, c = at(2, x, z), y = Y(x, z) - .002, k = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const X = x + p.nx * a * .27 + p.nz * b * .3, Z = z + p.nz * a * .27 - p.nx * b * .3; return c.v(X, y, Z, 0, 1, 0, a, b, 4, 1, .3, 99, 0, .3); }); c.t(k[0], k[1], k[2], k[0], k[2], k[3]); } }
@@ -181,9 +181,5 @@ export function buildRoads(scene, buildings) {
   }
   function box(c, x, y, z, a, b, d, k) { for (const [nx, ny, nz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) { const ux = nz || ny, uz = -nx, vy = ny ? 0 : 1, vz = ny ? 1 : 0, q = []; for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) q.push(c.v(x + (nx + ux * s) * a, y + (ny + vy * t) * b, z + (nz + uz * s + vz * t) * d, nx, ny, nz, s, t, k)); c.t(q[0], q[1], q[2], q[0], q[2], q[3]); if (ny) c.t(q[2], q[1], q[0], q[3], q[2], q[0]); } }
   buildAirport({ strip, chunk, at });
-  const m = roadMaterial(), g = new THREE.Group(), meshes = []; g.name = 'roads'; let nv = 0;
-  sets.forEach((set, l) => { const C = [...set.entries()].sort((a, b) => a[0] - b[0]).map(e => e[1]).filter(c => c.m), n = C.reduce((a, c) => a + c.n, 0), mi = C.reduce((a, c) => a + c.m, 0); if (!mi) return; const p = new Float32Array(n * 3), nr = new Int8Array(n * 4), A = new Float32Array(n * 4), B = new Uint8Array(n * 4), I = new Uint32Array(mi), P = []; let v = 0, i = 0;
-    for (const c of C) { p.set(c.p.subarray(0, c.n * 3), v * 3); nr.set(c.nr.subarray(0, c.n * 4), v * 4); A.set(c.a.subarray(0, c.n * 4), v * 4); B.set(c.b.subarray(0, c.n * 4), v * 4); for (let k = 0; k < c.m; k++) I[i + k] = c.i[k] + v; const bx = new THREE.Box3().setFromArray(c.p.subarray(0, c.n * 3)); P.push([i, c.m, bx.getBoundingSphere(new THREE.Sphere()), LY[l][1]]); v += c.n; i += c.m; [c.p, c.nr, c.a, c.b, c.i].forEach(drop); }
-    const o = chunked('roads' + l, { position: [p, 3], normal: [nr, 4, true], rA: [A, 4], rB: [B, 4, true] }, I, P, m); g.add(o); meshes.push(o); nv += n; set.clear(); });
-  g.userData.update = cam => { for (const o of meshes) o.userData.update(cam, /[124]$/.test(o.name) ? QL.side : 1); }; g.userData.verts = nv; g.userData.gates = gates.map(([e, s, o, w]) => { const p = spot(e, s); return [p.x, p.z, p.nx * o, p.nz * o, w]; }); scene.add(g); return g;
+  ['pave', 'kerb', 'paint', 'field', 'walk'].forEach((n, l) => { offer(n, [...sets[l]].sort((a, b) => a[0] - b[0]).map(([, c]) => ({ a: [c.p, c.nr, c.a, c.b], nv: c.n, i: c.i, ni: c.m }))); sets[l].clear(); });
 }

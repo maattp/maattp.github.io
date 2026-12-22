@@ -1,9 +1,9 @@
 // Rivers and ponds: a mesh cut from the lidar water levels. The surface runs with the current (data/flow.bin), breaks white over riffles, and lets the bed show through where it is shallow.
 // waterY(x, z) is what floats and splashes ask.
-import { THREE, U, gz, drop, Blocks, Grow, HALF, HN, CELL, clamp, rng } from './core.js';
-import { chunked } from './chunks.js';
+import { THREE, U, PHONE, gz, drop, Blocks, Grow, HALF, HN, CELL, clamp, rng } from './core.js';
+import { chunked, look, beyond } from './chunks.js';
 import { loadBlock, blockWater } from './block.js';
-import { heightAt } from './terrain.js';
+import { heightAt } from './terrain.js'; import { height } from './ground.js';
 import { gMean, gC, nz, raw } from './gtex.js';
 import { Fn, vec2, vec3, vec4, float, positionWorld, mix, smoothstep, cameraViewMatrix, normalize, length, attribute, varying, texture, fract, abs, exp, dFdx, dFdy, max, min, property, dot, refract, floor, If } from 'three/tsl';
 // level (cm above 200 m, 0 = dry) and the three planes of the current, as blocks of 64 x 64 cells: whole grids would be 160 MB, nearly all of it dry land
@@ -21,16 +21,17 @@ function ripples(n = 512) {
 }
 // kept apart from buildWater: its shader functions live as long as the game, and would keep all this alive with them
 function surface() {
-  const P = new Grow(Float32Array, 3e5), F = new Grow(Float32Array, 3e5), B = 22, tiles = Array.from({ length: B * B }, () => null); let up = new Int32Array(HN).fill(-1), dn = new Int32Array(HN).fill(-1);
+  const P = new Grow(Float32Array, 3e5), F = new Grow(Float32Array, 3e5), B = PHONE ? 44 : 22, tiles = Array.from({ length: B * B }, () => null); let up = new Int32Array(HN).fill(-1), dn = new Int32Array(HN).fill(-1);
   const v = (ids, x, z, w) => { let i = ids[x]; if (i < 0) { ids[x] = i = P.length / 3; P.push((x + .5) * CELL - HALF, 200 + w * .01, (z + .5) * CELL - HALF); const fx = FL[0].at(x, z), fz = FL[1].at(x, z), on = fx || fz; F.push(on ? (fx - 128) / 127 : 0, on ? (fz - 128) / 127 : 0, FL[2].at(x, z) / 248); } return i; };
   for (let z = 0; z < HN - 1; z++) { for (let x = 0; x < HN - 1; x++) { if (!(x & 63) && WL.I[(z >> 6) * WL.w + (x >> 6)] === -1) { x += 63; continue; } const wa = WL.at(x, z), wb = wa && WL.at(x + 1, z), wc = wb && WL.at(x, z + 1), wd = wc && WL.at(x + 1, z + 1); if (!wd) continue; const a = v(up, x, z, wa), b = v(up, x + 1, z, wb), c = v(dn, x, z + 1, wc), d = v(dn, x + 1, z + 1, wd); (tiles[(z * B / HN | 0) * B + (x * B / HN | 0)] ||= new Grow(Uint32Array, 384)).push(a, c, b, b, c, d); } const t = up; up = dn; dn = t.fill(-1); }
   const p = P.take(), n = tiles.reduce((a, t) => a + (t?.length || 0), 0), I = new Uint32Array(n), Q = []; let q = 0; const p3 = new THREE.Vector3(); for (const t of tiles) if (t) { const i = t.take(); I.set(i, q); const bx = new THREE.Box3(); for (const k of i) bx.expandByPoint(p3.fromArray(p, k * 3)); Q.push([q, i.length, bx.getBoundingSphere(new THREE.Sphere()), 1e9]); q += i.length; drop(i); }
   FL = null; return { P: p, F: F.take(), I, Q };
 }
 export function buildWater(scene) {
-  const { P, F, I, Q } = surface(), n0 = P.length / 3;
+  const { P, F, I, Q } = surface(), n0 = P.length / 3, W = new Int8Array(n0 * 4);      // the current: the two directions as they were measured (1/127), then the speed in two halves
+  for (let i = 0; i < n0; i++) { const v = Math.round(F[i * 3 + 2] * 248); W[i * 4] = Math.round(F[i * 3] * 127); W[i * 4 + 1] = Math.round(F[i * 3 + 1] * 127); W[i * 4 + 2] = v >> 1; W[i * 4 + 3] = v & 1; } drop(F);
   const nor = new Int8Array(n0 * 4); for (let i = 1; i < nor.length; i += 4) nor[i] = 127; const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
-  const rip = ripples(), w0 = positionWorld.xz, dist = length(positionWorld.sub(U.cam)), flow = varying(attribute('flow', 'vec3'), 'vFlow'), nrm = property('vec4', 'waterN');
+  const rip = ripples(), w0 = positionWorld.xz, dist = length(positionWorld.sub(U.cam)), flow = varying((f => vec3(f.xy, f.z.mul(2).add(f.w).mul(127 / 248)))(attribute('flow', 'vec4')), 'vFlow'), nrm = property('vec4', 'waterN');
   const col = Fn(() => {
     const w = w0.toVar(), dx = dFdx(w).toVar(), dy = dFdy(w).toVar(), px = max(length(dx), length(dy)).toVar(), sp = length(flow.xy).toVar(), t = U.time, n0 = nz(w.div(60), dx.div(60), dy.div(60)).toVar(), rf = smoothstep(.25, .85, flow.z.add(n0.x.sub(.5).mul(.5))).mul(smoothstep(.1, .3, sp)).toVar();
     const dep0 = positionWorld.y.sub(heightAt(w)).toVar(), vel = flow.xy.mul(rf.mul(1.1).add(.55)).toVar(), s = vec3(0).toVar();
@@ -50,6 +51,7 @@ export function buildWater(scene) {
     const far = smoothstep(.02, .9, px); nrm.assign(vec4(N, max(mix(float(.045), float(.20), far).add(rf.mul(.06)), foam.mul(.6)))); return c;
   })().toVar();
   m.colorNode = vec4(col, 1); m.roughnessNode = nrm.w.add(col.x.mul(0)); m.normalNode = Fn(() => cameraViewMatrix.mul(vec4(nrm.xyz.add(col.x.mul(0)), 0)).xyz.normalize())();
-  const grp = chunked('water', { position: [P, 3], normal: [nor, 4, true], flow: [F, 3] }, I, Q, m);
-  scene.add(grp); return grp;
+  const grp = chunked('water', { position: [P, 3], normal: [nor, 4, true], flow: [W, 4, true] }, I, Q, m), up = grp.userData.update;
+  // from the ground a river far off lies hidden behind its banks and the woods. (This runs before the town's update, which asks for the same view)
+  grp.userData.update = cam => { look(cam, cam.position.y - height(cam.position.x, cam.position.z)); const far = beyond(2600); for (const q of Q) q[3] = far; up(cam); }; scene.add(grp); return grp;
 }

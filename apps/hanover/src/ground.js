@@ -8,6 +8,8 @@ export function cover(x, z) { const n = 5120, i = Math.floor(x + 2560), j = Math
 // the first of the two alone, without making an array: this is asked millions of times while loading
 export function pavedAt(x, z) { const i = Math.floor(x + 2560), j = Math.floor(z + 2560); if (i < 0 || j < 0 || i >= 5120 || j >= 5120) return -8; return ((PV ? PV.at(i, j) : COVER.data[j * 5120 + i]) - 128) / 16; }
 export function packCover() { const n = 5120, d = COVER.data; PV = new Blocks(Uint8Array, n, 4, d); SO = new Blocks(Uint8Array, n, 4, d.subarray(n * n)); drop(d); COVER.data = null; }
+// changes whenever the paving does (see town.js)
+export const coverHash = () => { let h = 7; for (const a of [PV.I, new Uint32Array(PV.D.buffer), SO.I, new Uint32Array(SO.D.buffer)]) for (let i = 0; i < a.length; i++) h = Math.imul(h ^ a[i], 16777619); return h | 0; };
 export function packLand(crop) { COVER.crops?.(KL, crop); for (let i = 0; i < KL.length; i++) KL[i] |= crop[i] << 4; LC = new Blocks(Uint8Array, HN, 3, KL); }
 export const dropLand = () => { KL = null; };
 export async function loadGround(step) {
@@ -28,4 +30,4 @@ export function coarse(x, z) {
 export function normal(x, z, out) { const e = 2, a = height(x - e, z) - height(x + e, z), b = height(x, z - e) - height(x, z + e); return out.set(a, 2 * e, b).normalize(); }
 let cell = null; export const setCell = f => { cell = f; };      // a finer grid over part of the map (block.js): -1 outside it
 const land = (x, z) => { const v = cell ? cell(x, z) : -1; return v < 0 ? LC.at(clamp((x + HALF) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, HN - 1)) : v; };
-export const klass = (x, z) => land(x, z) & 15, crop = (x, z) => land(x, z) >> 4, cropIJ = (i, j) => LC.at(i, j) >> 4;
+export const klass = (x, z) => land(x, z) & 15, crop = (x, z) => land(x, z) >> 4, cropIJ = (i, j) => LC.at(i, j) >> 4, land8 = (i, j) => LC.at(i, j);
