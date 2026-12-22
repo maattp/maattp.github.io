@@ -29,6 +29,7 @@ import * as Cars from './cars.js';
 import { initCockpit } from './cockpit.js';
 import { makeMeter } from './meter.js';
 import { makeGuard } from './guard.js';
+import { makeHelpers, Helpers } from './helpers.js';
 import { warmUp, Warm, relayer, layerStep, Layer } from './warm.js';
 import { makeContacts } from './contact.js'; import { loadPeople, initPeople, info as folkInfo } from './people.js'; import * as Folk from './folk.js';
 import { startSqueeze } from './bc.js';
@@ -51,7 +52,7 @@ async function boot() {
   if (!navigator.gpu) throw new Error('This game needs WebGPU. Open it in a current version of Chrome.');
   const lim = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.limits.maxSampledTexturesPerShaderStage ?? 16;      // the ground reads about 20 textures
   const renderer = H.renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, powerPreference: 'high-performance', reversedDepthBuffer: true, trackTimestamp: Q.has('perf'), requiredLimits: { maxSampledTexturesPerShaderStage: Math.min(lim, 32) } });
-  await renderer.init(); R3.r = renderer; if (PHONE) startSqueeze(renderer); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
+  await renderer.init(); R3.r = renderer; if (PHONE) makeHelpers(renderer.backend.device, 5); if (PHONE) startSqueeze(renderer); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; $('#view').append(renderer.domElement); renderer.autoClear = true;
   const scene = H.scene = new THREE.Scene(), camera = H.camera = new THREE.PerspectiveCamera(60, 1, .12, 60000);
   say('Lidar terrain', .1); // one at a time keeps the peak down on a phone
@@ -79,7 +80,7 @@ async function boot() {
   let due = 0; const most = +(Q.get('ahead') || 99), gq = renderer.backend.device.queue, paced = now => { if (due >= most) return; frame(now); due++; const f = () => { due--; H.lag = (H.lag || 0) * .9 + (performance.now() - now) * .1; }; gq.onSubmittedWorkDone().then(f, f); };
   // look all round behind the loading screen: materials, shapes and vehicles are prepared the first time they are seen, which stopped the picture (stall.mjs, warm.js)
   H.steps = [['sky', () => updateSky(renderer, scene, 0, true)], ['field', () => { updateGrids(camera.position); updateField(renderer, camera.position); }], ...[['terrain', terrain], ['land', land], ['farms', H.farms], ['water', H.water], ['city', city], ['homes', H.homes], ['shops', H.shops], ['trees', trees], ['grass', grass], ['crops', crops]].map(([n, o]) => [n, () => o.userData.update(camera)])];
-  await warmUp(H, say);
+  H.Helpers = Helpers; await warmUp(H, say);
   if (!PHONE && QL.want === 'auto' && !Q.has('test') && !Q.has('fixed')) { const g = [], c = [], was = H.pause; H.pause = true; for (let i = 0; i < 14; i++) { const t = performance.now(); frame(t); c.push(performance.now() - t); await gq.onSubmittedWorkDone(); g.push(performance.now() - t); } H.pause = was; const mid = a => a.slice(4).sort((x, y) => x - y)[4]; judge(H.speed = mid(g), mid(c)); }
   H.loop = paced; addEventListener('hanover-speed', async () => { const box = $('#speed'), pre = box.querySelector('pre'), done = v => box.classList.toggle('done', v); if (box.classList.contains('on')) return; box.classList.add('on'); done(false); pre.textContent = ''; const wake = P.wake; P.wake = 1e9; const m = await import('./speed.js'), p = camera.position, f = camera.getWorldDirection(new THREE.Vector3()), up = p.y - G.height(p.x, p.z); const text = H.speedText = await m.speedTest(H, s => box.querySelector('b').textContent = s, [['Here', [p.x, p.z, up, Math.atan2(-f.x, -f.z) * 180 / Math.PI, Math.asin(f.y) * 180 / Math.PI, S.tod]], ['Downtown', [0, -26, 1.7, -80, -3, 15]]]); P.wake = Math.max(wake, 40); box.querySelector('b').textContent = 'Speed test'; pre.textContent = text; done(true); });
   $('#speed [data-s=copy]').onclick = async e => { try { await navigator.clipboard.writeText(H.speedText); e.target.textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#speed pre')); e.target.textContent = 'Hold the text to copy'; } }; $('#speed [data-s=close]').onclick = () => $('#speed').classList.remove('on');
