@@ -6,7 +6,7 @@ import { updateSky, sunLight, lightDir } from './sky.js';
 import { loadRoads, shapeGround, clearTrees, buildRoads, R, roadAt } from './roads.js';
 import { loadCity, buildCity, makeDriveways, C, SignAtlas } from './city.js';
 import { at, claimDowntown, buildDowntown, finishDowntown } from './downtown.js';
-import './midtown.js'; import { BEDS, clearStreet } from './westend.js'; import { fenceWalls } from './strip.js'; import './bigstores.js'; import './plaza.js';
+import './midtown.js'; import { BEDS, clearStreet } from './westend.js'; import { fenceWalls } from './strip.js'; import './bigstores.js'; import './plaza.js'; import './raceway.js';
 import { loadTrees, makeTrees, T } from './trees.js';
 import { loadGrass, makeGrass } from './grass.js';
 import { loadCrops, makeCrops, mergeCrops, fieldAt, trample } from './crops.js';
