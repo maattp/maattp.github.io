@@ -65,6 +65,7 @@ export class House {
       if (t) bar([a, t], [b, t], fr * 1.1); const G = Array.isArray(h.grid?.[0]) ? h.grid[i] : h.grid; if (G) this.nr(() => { const [nc, nr, from = y0, hi] = G, ga = a + fr, gb = b - fr; for (let k = 1; k < nc; k++) { const m = ga + (gb - ga) * k / nc; bar([m, from], [m, Math.min(hi ?? 99, yT(m))], .018, -e + .03); } for (let k = 1; k < nr; k++) { const y = from + ((hi ?? Math.min(yT(ga), yT(gb))) - from) * k / nr; bar([ga, y], [gb, y], .018, -e + .03); } });
       if (h.sash) this.nr(() => { const g = fr * 1.05, lo = y0 + fr, hi = t || Math.min(yT(a + .02), yT(b - .02)); for (const m of [a + g, b - g]) bar([m, lo], [m, hi], .035, -e + .035); }); });
   }
+  none() {}      // an opening left open
   // ring of cut stones over an arched head; w = [width, kind, colour, extra]
   arch(W, h, w) { const T = h.top, n = T.length - 1, m = (h.s0 + h.s1) / 2, r = T[n >> 1][1] - T[0][1], hw = (h.s1 - h.s0) / 2, R = (hw * hw + r * r) / (2 * r), cy = T[n >> 1][1] - R; for (let i = 0; i < n; i++) { const A = T[i], B = T[i + 1], o = p => { const l = Math.hypot(p[0] - m, p[1] - cy); return [p[0] + (p[0] - m) / l * w[0], p[1] + (p[1] - cy) / l * w[0]]; }, C = o(B), D = o(A), g = this.r() * .22 + .86, c = [w[2][0] * g, w[2][1] * g, w[2][2] * g, .3 + i * .05], k = .012, L = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
       this.f([L(A, B, k), L(B, A, k), L(C, D, k), L(D, C, k)].map(p => W.P(p[0], p[1], .025)), [0, 0, .2, 0, .2, .25, 0, .25], K.concrete, c); if (!i || i === n - 1) this.strip(W, i ? C : D, i ? B : A, .02, 0, .025, K.concrete, c, 0); } this.f([...T.map(p => W.P(p[0], p[1], .025)), ...T.slice().reverse().map(p => W.P(p[0], p[1] + .001, 0))].slice(0, 3), [0, 0, 1, 0, 1, 1], K.concrete, w[2]); }
@@ -135,6 +136,15 @@ export class House {
     const u = q * .9; this.f([[x0, y - u, z1], [x0, y - u, z0], [cx, Y - u, z0], [cx, Y - u, z1]], [z1, 0, z0, 0, z0, h * k, z1, h * k], o.ck ?? K.soffit, o.cc || m.so); this.f([[x1, y - u, z0], [x1, y - u, z1], [cx, Y - u, z1], [cx, Y - u, z0]], [z0, 0, z1, 0, z1, h * k, z0, h * k], o.ck ?? K.soffit, o.cc || m.so);
     if (!o.noside) { this.eaveSide(x1, z0, z1, y, m, 1); this.eaveSide(x0, z0, z1, y, m, -1); }
     if (o.ret) for (const s of [0, 1]) { const a = s ? x1 - o.ret : x0, b = s ? x1 : x0 + o.ret, hh = o.rh || .2; this.box(a, b, y - q, y - q + hh, z1 - (o.over || .4), z1 + .02, K.trim, m.tr, 1 | 4 | 8 | 32); this.f([[a, y - q + hh, z1 + .02], [b, y - q + hh, z1 + .02], [b, y - q + hh + .1, z1 - (o.over || .4)], [a, y - q + hh + .1, z1 - (o.over || .4)]], [0, 0, 1, 0, 1, .4, 0, .4], K.shingle, m.sh); }
+    return Y;
+  }
+  // the same roof turned a quarter: its ridge runs along the street, its gables face the sides. ends: 1 left, 2 right, both by default
+  gabx(x0, x1, z0, z1, y, p, m, o = {}) {
+    const cz = (z0 + z1) / 2, h = (z1 - z0) / 2, Y = y + h * p, k = Math.hypot(1, p), q = (o.rake || .165) * k, u = q * .9;
+    this.slope([[x0, z1], [x1, z1], [x1, cz], [x0, cz]], (x, z) => y + (z1 - z) * p, (x, z) => [x, (z1 - z) * k], m); this.slope([[x0, cz], [x1, cz], [x1, z0], [x0, z0]], (x, z) => y + (z - z0) * p, (x, z) => [x, (z - z0) * k], m); this.cap([x0, Y, cz], [x1, Y, cz], m);
+    for (const [a, b] of o.front || [[x0, x1]]) this.eave(a, b, z1, y, m); this.eaveBack(x0, x1, z0, y, m);
+    this.f([[x0, y - u, z1], [x0, Y - u, cz], [x1, Y - u, cz], [x1, y - u, z1]], [z1, x0, cz, x0, cz, x1, z1, x1], K.soffit, m.so); this.f([[x0, Y - u, cz], [x0, y - u, z0], [x1, y - u, z0], [x1, Y - u, cz]], [cz, x0, z0, x0, z0, x1, cz, x1], K.soffit, m.so);
+    for (const f of [-1, 1]) { if (!((o.ends ?? 3) & (f < 0 ? 1 : 2))) continue; const X = f > 0 ? x1 : x0, W = { P: (s, yy, e) => [X + f * e, yy, f > 0 ? -s : s] }, A = f > 0 ? -z1 : z0, C = f > 0 ? -cz : cz, D = f > 0 ? -z0 : z1; for (const [a, b] of [[[A, y - q / 2 + .01], [C, Y - q / 2 + .01]], [[C, Y - q / 2 + .01], [D, y - q / 2 + .01]]]) this.strip(W, a, b, q / k, -.03, .025, K.trim, m.tr); }
     return Y;
   }
   // a small roof leaning against a wall: high edge at the back
