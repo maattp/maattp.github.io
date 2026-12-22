@@ -10,7 +10,7 @@ const PX = (w, h) => w * h, ALL = {
   high: { n: 'High', scale: .67, out: PX(2560, 1600), plant: 1, thick: 1, tree: 1, wood: .8, shadow: 2048, turns: [1, 1, 3, 6], ao: 1, blur: 1, cars: 90, home: 1, det: 900, side: 1 },
   ultra: { n: 'Ultra', scale: .85, out: PX(3456, 2234), plant: 1, thick: 1, tree: 1.35, wood: 1, shadow: 3072, turns: [1, 1, 2, 4], ao: 1, blur: 1, cars: 110, home: 1.5, det: 900, side: 1 },
 };
-const FONE = { low: { ...ALL.low, scale: .5, out: PX(1311, 603), plant: .65, thick: .6, tree: .6, wood: .1, home: .6, det: 300, side: .32 }, medium: { ...ALL.medium, scale: .6, out: PX(1520, 700), plant: .85, thick: .8, tree: .75, wood: .16, ao: 0, blur: 0, cars: 45, det: 380, side: .38 }, high: { ...ALL.high, scale: .7, out: PX(1748, 804), tree: .9, wood: .25, shadow: 1024, turns: [1, 1, 4, 8], blur: 0, cars: 45, det: 460, side: .45 } };
+const FONE = { low: { ...ALL.low, scale: .5, out: PX(1311, 603), plant: .65, thick: .6, tree: .6, wood: .1, home: .6, det: 300, side: .32 }, medium: { ...ALL.medium, scale: .6, out: PX(1520, 700), plant: .85, thick: .8, tree: .75, wood: .16, turns: [1, 2, 4, 8], ao: 0, blur: 0, cars: 45, det: 380, side: .38 }, high: { ...ALL.high, scale: .7, out: PX(1748, 804), tree: .9, wood: .25, shadow: 1024, turns: [1, 2, 4, 8], blur: 0, cars: 45, det: 460, side: .45 } };
 const T = PHONE ? FONE : ALL, KEY = 'hanover-quality', NAMES = ['auto', ...Object.keys(T)];
 // what Auto walks down, best first: a level, or a level with a smaller picture
 export const LADDER = PHONE ? [['high'], ['high', .6, 1], ['medium'], ['medium', .54, .85], ['low'], ['low', .45, .9]] : [['ultra'], ['high'], ['high', .6, .77], ['medium'], ['medium', .54, .8], ['low'], ['low', .5, .75], ['low', .5, .5]];

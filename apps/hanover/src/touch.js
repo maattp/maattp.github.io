@@ -26,6 +26,8 @@ export function release() { F.clear(); gas = brk = 0; runLock = false; T.steer =
 const mark = (n, v) => el[n].classList.toggle('dn', v), rest = () => { base.style.transform = ''; knob.style.transform = ''; base.classList.remove('dn'); };
 function pick(x, y) { let b = null, bd = 20; for (const [n, s] of B) { if (!s.includes(set) || el[n].hidden) continue; const r = el[n].getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); if (d < bd) { bd = d; b = n; } } return b; }
 function on(type, e) {
+  // the corner map: no click comes from a tap while another finger is down (the thumb on the stick), so the lifted finger opens it
+  if (e.target.id === 'map') { if (type === 'touchend' && cb.playing()) { const t = e.changedTouches[0], r = e.target.getBoundingClientRect(); if (e.cancelable) e.preventDefault(); if (t.clientX > r.left - 12 && t.clientX < r.right + 12 && t.clientY > r.top - 12 && t.clientY < r.bottom + 12) cb.act('map'); } return; }
   if (e.target.closest?.('.ui')) return;                          // menus and the title are ordinary buttons
   if (e.cancelable) e.preventDefault(); const live = new Set([...e.touches].map(t => t.identifier)); for (const id of [...F.keys()]) if (!live.has(id)) up(id, type === 'touchend'); if (type === 'touchend' || type === 'touchcancel') return;
   

@@ -2,7 +2,7 @@
 // octahedral impostors baked at boot from the same models. One compute pass sorts every tree into indirect draws for the view and for each shadow cascade.
 import { hidden } from './occ.js';
 import { QL } from './quality.js';
-import { THREE, gz, U, HALF, clamp, bitmap, PHONE, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
+import { Q, THREE, gz, U, HALF, clamp, bitmap, PHONE, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
 import { height, klass, pavedAt } from './ground.js';
 import { VP } from './cars.js';
 import { cloudShadow } from './clouds.js';
@@ -98,7 +98,7 @@ function readModels() {
   for (const q of [g, w]) { q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); send(q); } drop(A.raw); A.raw = null; return { head, leaf: g, wood: w };
 }
 const AOC = a => pow(a, .7).mul(.85).add(.40).min(1.1);      // light that has bounced through green leaves fills the crown
-const K1 = .42, K2 = .13, D0 = PHONE ? 17 : 26, D1 = PHONE ? 40 : 62, D2 = PHONE ? 78 : 118, F = 8, FP = PHONE ? 48 : 96, SSB = 4, GX = 6, EXT = 1.3;
+const K1 = .42, K2 = .13, D0 = PHONE ? 17 : 26, D1 = PHONE ? 40 : 62, D2 = PHONE ? 78 : 118, F = 8, FP = +Q.get('fp') || (PHONE ? 80 : 96), SSB = PHONE && FP > 48 ? 2 : 4, GX = 6, EXT = 1.3;
 // the share of the trees that is drawn at a distance d: deep in a wood a few broader crowns stand for all of them. U.wood is the picture quality
 const stay = (wood, d) => select(wood, tcl(U.wood.mul(3200).div(d), U.wood.mul(.16), 1), tcl(U.wood.mul(5200).div(d), U.wood.mul(.3), 1)), stay1 = (wood, d) => select(wood, tcl(float(3200).div(d), .16, 1), tcl(float(5200).div(d), .3, 1));
 const thin = d => { const a = smoothstep(D0 * .5, D0 * .97, d), b = smoothstep(D0 * 1.05, D1 * .97, d), c = smoothstep(D1 * 1.05, D2 * .9, d); return mix(mix(mix(float(1.2), float(K1), a), float(K2), b), float(K2 * .72), c); };   // share of the cards still shown at a distance
@@ -106,7 +106,7 @@ const frameDir = Fn(([f]) => { const e = f.div(F - 1).mul(2).sub(1), p = vec2(e.
 const basis = d => { const up = select(abs(d.y).greaterThan(.999), vec3(0, 0, 1), vec3(0, 1, 0)), rt = normalize(cross(up, d)); return [rt, cross(d, rt)]; };
 const oct = n => { const s = abs(n.x).add(abs(n.y)).add(abs(n.z)), p = n.xy.div(s), q = vec2(float(1).sub(abs(p.y)).mul(select(p.x.greaterThanEqual(0), 1, -1)), float(1).sub(abs(p.x)).mul(select(p.y.greaterThanEqual(0), 1, -1))); return select(n.z.greaterThanEqual(0), p, q).mul(.5).add(.5); };
 const unoct = e => { const f = e.mul(2).sub(1), z = float(1).sub(abs(f.x)).sub(abs(f.y)), t = max(z.negate(), 0); return normalize(vec3(f.x.add(select(f.x.greaterThanEqual(0), t.negate(), t)), f.y.add(select(f.y.greaterThanEqual(0), t.negate(), t)), z)); };
-export const PL = {};                        // shared with grass.js: leaf and bark textures, frustum planes
+export const JT = uniform(.06); export const PL = {};                        // shared with grass.js: leaf and bark textures, frustum planes
 export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   const { head, leaf, wood } = readModels(), NM = head.length, tx = (b, srgb, k = 8) => { const z = squeeze(b, { srgb, aniso: k }); if (z) return z; const t = free(new THREE.Texture(b)); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = k; t.needsUpdate = true; return t; };
   const stack = (b, srgb) => { const z = squeeze(b, { srgb, w: 512, h: 512, wrap: true, aniso: 8, array: true }); if (z) return z; const S = 512, n = b.height / S, cv = new OffscreenCanvas(S, b.height), g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0); const t = free(new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, S, b.height).data.buffer), S, S, n)); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; };
@@ -191,7 +191,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   const impostor = k => {
     const sh = k > 0, m = new LeafMaterial({ side: THREE.DoubleSide, alphaTest: .5 }, bC.element(list.element(instanceIndex))), q = inst(), far = smoothstep(3000, 9000, length(q.p.xyz.sub(U.cam))), dd = length(q.p.xyz.sub(U.cam)), broad = pow(stay1(q.wd.greaterThan(.5), dd).div(max(stay(q.wd.greaterThan(.5), dd), .004)), .42).min(2.6), sc = sh ? vec3(q.rr, q.p.w.mul(.5), q.rr) : vec3(q.rr.mul(broad), q.p.w.mul(.5), q.rr.mul(broad)).mul(far.mul(.25).add(1)), ctr = q.p.xyz.add(vec3(0, q.p.w.mul(.5), 0)), v0 = sh ? q.unrot(sun) : q.unrot(U.cam.sub(ctr)), v1 = normalize(v0.div(sc)), vd = normalize(vec3(v1.x, max(v1.y, .001), v1.z)), [rt, up] = basis(vd), xy = positionGeometry.xy, loc = rt.mul(xy.x).add(up.mul(xy.y)).mul(EXT);
     const wp = ctr.add(q.rot(loc.mul(sc))); m.positionNode = wp; const o1 = vd.xz.div(abs(vd.x).add(vd.y).add(abs(vd.z))), e = vec2(o1.x.add(o1.y), o1.x.sub(o1.y)).mul(.5).add(.5).mul(F - 1), cr = q.rot(vec3(1, 0, 0)), K1v = varying(vec4(e, q.sp.mod(GX).toFloat(), q.sp.div(GX).toFloat())), K2v = varying(vec4(hue(q), cr.x)), K3v = varying(vec4(positionGeometry.xy.mul(.5).add(.5), cr.z, smoothstep(D2 * .84, D2, q.e))), K4v = varying(vec4(loc, q.wd)), ev = K1v.xy, org = K1v.zw, pv = K4v.xyz, dv = varying(vd);
-    const jt = vec2(interleavedGradientNoise(screenCoordinate.xy), interleavedGradientNoise(screenCoordinate.yx.add(47))), look = Fn(() => {
+    const jt = (o => vec2(interleavedGradientNoise(screenCoordinate.xy.add(o)), interleavedGradientNoise(screenCoordinate.yx.add(47).add(o))).sub(.5).mul(JT).add(.5))(U.frame.mod(8).mul(5.588).mul(select(JT.lessThan(.9), float(1), float(0)))), look = Fn(() => {
       const f = sh ? floor(ev.add(.5)) : tcl(floor(ev.add(jt)), 0, F - 1), d = frameDir(f), [r1, u1] = basis(d), P = pv.toVar(), at = p => org.mul(F).add(f).add(tcl(vec2(dot(p, r1), dot(p, u1).negate()).div(EXT * 2).add(.5), .012, .988)).div(vec2(GX * F, Math.ceil(NM / GX) * F));
       const a0 = at(P); if (!sh) { const c0 = texture(view0, a0).level(1).a, z0 = texture(view1, a0).level(1).w.div(max(c0, .1)).mul(2).sub(1).mul(EXT * 1.42), t = z0.sub(dot(P, d)).div(max(dot(dv, d), .3)); P.addAssign(dv.mul(t.mul(step(.15, c0)))); } return vec3(at(P), 0);
     })().toVar(), dx = K3v.xy.div(vec2(GX * F, Math.ceil(NM / GX) * F)), smp = t => texture(t, look.xy).grad(dx.dFdx(), dx.dFdy());
