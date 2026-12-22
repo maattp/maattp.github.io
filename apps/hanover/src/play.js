@@ -49,10 +49,11 @@ export async function initPlay(renderer) {
   return P;
 }
 export function add(name, x, z, yaw, color) { const b = new Body(name, color); b.pos.set(x, 0, z); const m = b.model, c = new Car(b, m.h, yaw); Tr.loose.push(c); return c; }
-let offer = null, offerT = 0;               // an offer stays good for a moment, or a slow car rolls away between reading the button and pressing it
+let offer = null, offerT = 0, offerD = 0;               // an offer stays good for a moment, or a slow car rolls away between reading the button and pressing it
 function near() {
-  const now = performance.now(), n = closest(); if (n) { offer = n; offerT = now; return n; } if (!offer || now - offerT > 900) return offer = null;
-  const b = offer.car ? Tr.loose.includes(offer.car) && offer.car.b : offer.drv ? Tr.cars.includes(offer.drv) && !offer.drv.crash && offer.drv.b : Tr.parked.get(offer.park)?.b; return b && b.pos.distanceTo(P.pos) < 9 ? offer : offer = null;
+  const now = performance.now(), n = closest(); if (n) { offer = n; offerT = now; offerD = 0; return n; } if (!offer) return null;
+  const b = offer.car ? Tr.loose.includes(offer.car) && offer.car.b : offer.drv ? Tr.cars.includes(offer.drv) && !offer.drv.crash && offer.drv.b : Tr.parked.get(offer.park)?.b; const d = b ? b.pos.distanceTo(P.pos) : 99; if (now - offerT > 900) { offerD ||= d; if (d > offerD + .6) return offer = null; }      // and at the edge of reach it stays until one of the two moves off
+  return d < 9 ? offer : offer = null;
 }
 function closest() {                            // the closest thing with a door, what you face before what is behind you
   let b = null, bd = 1e9; const t = (body, f, zf, zb, hw, o) => { const x = P.pos.x - body.pos.x, z = P.pos.z - body.pos.z; if (x * x + z * z > 200) return; const l = clamp(x * f.x + z * f.z, -zb, -zf), s = clamp(-x * f.z + z * f.x, -hw, hw), ax = x - f.x * l + f.z * s, az = z - f.z * l - f.x * s, d = Math.hypot(ax, az), q = d + (ax * Math.sin(P.yaw) + az * Math.cos(P.yaw) < 0 ? 2 : 0); if (q < bd && d < 2.6) { bd = q; b = { ...o, body, name: SPEC[body.name].n }; } };
