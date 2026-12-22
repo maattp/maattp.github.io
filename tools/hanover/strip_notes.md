@@ -76,3 +76,13 @@ Frame M: origin (-200, 735), turned -0.1676 rad; s east, v south. N is the same 
 - Lot rows and lamp posts follow the photo. The map's service lanes south and east of the stand predate the present casino and run through it: 1590, 1606, 1607, 1608. AI traffic does not use them.
 - trotters.js: one instanced mesh, pose in a uniform array (this frame and the last). A mesh in the shops' group needs userData.d (metres seen) or it is hidden.
 - Not confirmed from photos: tote board, seat colour, finish line, track side of the casino in detail.
+
+## Drive-in theatre (`drivein.js`)
+Where: OSM way 116024438, about (2030, 95), east of County Road 28. Frames: `DW` = world metres, `DI` = along the screen tower from its south-west end, v towards the cars.
+From the 2020s aerial photo and lidar: outline of the gravel, entrance, screen tower 14.8 x 4.5 m and 14.6 m high, ticket booth, seven curved rows about 12.4 m apart round (1955, 40), snack bar 16.2 x 11.6 m and 2.65 m high, fences. From the road (Street View, June 2026, looked at only): white block front with eight shuttered windows, letter board, brown shingled back, stone ticket booth with leaning glass, tan metal fence, globe lamps.
+Invented: walls, windows, doors and signs of the snack bar and projection booth, the back door, number and places of the evening's cars, film titles, all six film pictures.
+- Ground: `paintGround(D, 'DW', GROUND)` in raceway.js; the land-cover raster had beans and a farmyard here, `COVER.crops` puts mown grass over it before the crops are packed.
+- Cars: `STALLS` entries with `h: [20.3, 1.2]` exist only between those hours (traffic.js).
+- Ordinary buildings replaced: 968 (barn, snack bar) and 2552 (shop, screen tower).
+- Film: one quad with a 1536 x 768 atlas (half on phones), hidden by `userData.d` by day and beyond 2.6 km; `stepFilm(dt)` in main.js moves it on.
+- `corral()` in strip.js switches off the stalls it stands on. `it()` knows only 'N' and 'S'; use `ew()` for 'W' and 'E'.
