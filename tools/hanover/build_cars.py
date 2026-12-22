@@ -352,7 +352,7 @@ def one(name):
     for a, t in use: bytex[t] = bytex.get(t, 0) + a
     order = sorted(bytex, key=lambda t: -bytex[t]); S = 2048 if c.get('plane') or name in ('crownvic', 'explorer', 'sprinter') else 1024; atlas = Image.new('RGBA', (S, S), (128, 128, 128, 255)); rects = {}; free = [(0, 0, S)]; tot = sum(bytex.values()) or 1
     for t in order:                                    # buddy allocation, big textures first
-        i = finish(t); w = min(max(i.size), S); want = min(w, S if len(order) == 1 else S // 2 if bytex[t] / tot > .10 else S // 4 if bytex[t] / tot > .02 else S // 8); want = max(want, min(w, S // 4)) if isinstance(t, str) else want; want = max(want, S // 4 if bytex[t] > 1 else 0) if isinstance(t, str) else want; want = 2 ** int(math.log2(max(want, 32))); r = None
+        i = finish(t); w = min(max(i.size), S); want = min(w, S if len(order) == 1 else S // 2 if bytex[t] / tot > .10 else S // 4 if bytex[t] / tot > .02 else S // 8); want = max(want, min(w, S // 4)) if isinstance(t, str) else want; want = max(want, (S // 2 if name == 'schoolbus' else S // 4) if bytex[t] > 1 else 0) if isinstance(t, str) else want; want = 2 ** int(math.log2(max(want, 32))); r = None
         while want >= 16 and r is None:
             f = [q for q in free if q[2] >= want]
             if not f: want //= 2; continue
