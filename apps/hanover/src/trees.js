@@ -91,7 +91,7 @@ function readModels() {
   for (const q of [g, w]) q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); A.raw = null; return { head, leaf: g, wood: w };
 }
 const AOC = a => pow(a, .7).mul(.85).add(.40).min(1.1);      // light that has bounced through green leaves fills the crown
-const K1 = .42, K2 = .13, D0 = 26, D1 = 62, D2 = 118, F = 8, FP = PHONE ? 48 : 96, SSB = 4, GX = 6, EXT = 1.3;
+const K1 = .42, K2 = .13, D0 = PHONE ? 17 : 26, D1 = PHONE ? 40 : 62, D2 = PHONE ? 78 : 118, F = 8, FP = PHONE ? 48 : 96, SSB = 4, GX = 6, EXT = 1.3;
 const thin = d => { const a = smoothstep(D0 * .5, D0 * .97, d), b = smoothstep(D0 * 1.05, D1 * .97, d), c = smoothstep(D1 * 1.05, D2 * .9, d); return mix(mix(mix(float(1.2), float(K1), a), float(K2), b), float(K2 * .72), c); };   // share of the cards still shown at a distance
 const frameDir = Fn(([f]) => { const e = f.div(F - 1).mul(2).sub(1), p = vec2(e.x.add(e.y), e.x.sub(e.y)).mul(.5), y = float(1).sub(abs(p.x)).sub(abs(p.y)); return normalize(vec3(p.x, max(y, 0), p.y)); });
 const basis = d => { const up = select(abs(d.y).greaterThan(.999), vec3(0, 0, 1), vec3(0, 1, 0)), rt = normalize(cross(up, d)); return [rt, cross(d, rt)]; };

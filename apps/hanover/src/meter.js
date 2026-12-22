@@ -1,6 +1,6 @@
 // Frame rate readout (top right) and automatic resolution: steps down when the picture is what holds the frame rate back, steps back if that did not help.
-import { Q } from './core.js';
-const TIER = [[.67, 2560 * 1600], [.6, 2240 * 1400], [.54, 1920 * 1200], [.5, 1600 * 1000]];
+import { Q, PHONE } from './core.js';
+const TIER = PHONE ? [[.7, 1748 * 804], [.6, 1748 * 804], [.55, 1520 * 700], [.5, 1400 * 644], [.45, 1311 * 603]] : [[.67, 2560 * 1600], [.6, 2240 * 1400], [.54, 1920 * 1200], [.5, 1600 * 1000]];
 export function makeMeter(post, resized) {
   const el = document.getElementById('fps'), jit = typeof WebAssembly !== 'undefined'; let n = 0, t0 = 0, cpu = 0, tier = 0, slow = 0, trial = 0, stop = Q.has('test') || Q.has('fixed'), skip = 6;
   const set = k => { tier = k; [post.scale, post.maxOut] = TIER[k]; resized(); skip = 2; };

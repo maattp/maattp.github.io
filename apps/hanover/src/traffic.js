@@ -1,5 +1,5 @@
 // Drivers on a lane graph: car-following, curve speeds, stop signs, signals, gaps for left turns. Cars you hit become real bodies.
-import { THREE, U, clamp, rng } from './core.js';
+import { THREE, U, clamp, rng, PHONE } from './core.js';
 import { R, roadAt, controls } from './roads.js';
 import { C } from './city.js';
 import { AIR } from './airport.js';
@@ -52,7 +52,7 @@ function mayGo(d, t, rest) {                 // t: the turn about to be entered
   for (const o of cars) { if (o === d || o.crash) continue; const s = o.path[o.i]; if (s.turn || s.node !== n || s.e === e) continue; const ot = o.path[o.i + 1]; if (!ot || !conflict(t, ot)) continue; const r = s.len - o.u, os = n.sig ? sigState(n, s.e) === 2 : stopAt(s.e, n); if (os) { if (stop && o.stopped > d.stopped + .2 && r < 4) return false; continue; } if (r / Math.max(o.v, 2) < (stop ? 5.2 : 4.4) && (o.v > .5 || r < 6 && o.stopped < 3)) return false; } return true;
 }
 let seen = null; const eye = v3();
-export function stepTraffic(dt, cam, player, want = 90) {
+export function stepTraffic(dt, cam, player, want = PHONE ? 45 : 90) {
   eye.copy(cam.position); segsOn.clear(); turning.clear(); for (const d of cars) { if (d.crash) continue; const s = d.path[d.i], l = segsOn.get(s.key); if (l) l.push(d); else segsOn.set(s.key, [d]); if (s.turn) { const t = turning.get(s.node); if (t) t.push(d); else turning.set(s.node, [d]); } }
   const obs = []; if (player?.car) obs.push(player.car); else if (player?.pos) obs.push({ foot: true, b: { pos: player.pos }, hw: .5, zf: -.5, zb: .5 }); for (const l of loose) obs.push(l);
   for (const d of cars) { if (d.crash) continue; let v0 = d.target(), gap = 1e9, dv = 0, dist = -d.u; const front = -d.zf, i0 = d.i;

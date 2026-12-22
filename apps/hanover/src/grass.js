@@ -1,6 +1,6 @@
 // Ground cover near the camera: grass blades, wild flowers, ferns, saplings, litter. World-anchored grids are tested on the GPU every frame, what survives
 // goes into indirect draws. Density falls with distance blade by blade, so no ring shows. crops.js uses the same scatter engine.
-import { THREE, U, HALF, SIZE, bitmap } from './core.js';
+import { THREE, U, HALF, SIZE, bitmap, PHONE } from './core.js';
 import { COVER } from './ground.js';
 import { heightAt, klassAt, macroTex } from './terrain.js';
 import { LeafMaterial, gust, motion, PL } from './trees.js';
@@ -122,13 +122,13 @@ export function makeGrass(renderer, scene, fieldAt) {
     const wild = float(0).toVar(); If(lawn.not().and(k.notEqual(int(1))).and(ld.lessThan(11.9)), () => { If(ld.lessThan(1.1), () => { h.assign(.08); den.assign(.16); dry.assign(.35); }).ElseIf(ld.lessThan(n3.mul(.8).add(2.9)), () => { h.assign(.15); den.assign(.85); }).ElseIf(crop.equal(0).or(ld.lessThan(8)), () => { h.assign(n3.mul(.22).add(.55)); den.assign(1); dry.assign(.2); wild.assign(1); }); }); den.mulAssign(smoothstep(.4, .6, M.y).oneMinus());
     return { k, h, den, dry, tint, M, ld, n1, n2, n3, wild, lawn, crop };
   };
-  const LVG = [[.17, 256, 21, 7], [.46, 316, 72, 8], [1.38, 272, 186, 9]].map(([cell, n, R1, seed], l) => Fn(() => {
+  const LVG = (PHONE ? [[.2, 150, 14, 7], [.56, 170, 46, 8], [1.6, 150, 118, 9]] : [[.17, 256, 21, 7], [.46, 316, 72, 8], [1.38, 272, 186, 9]]).map(([cell, n, R1, seed], l) => Fn(() => {
     const i = instanceIndex.toInt(), c = ivec2(floor(U.cam.xz.div(cell))).add(ivec2(i.mod(n).sub(n / 2), i.div(n).sub(n / 2))).toVar(), r = rand4(c, seed).toVar(), p = vec2(c).add(r.xy).mul(cell).toVar(), dv = p.sub(U.cam.xz), d2 = dot(dv, dv); If(d2.greaterThan(R1 * R1), () => { Return(); });
     const y = heightAt(p).toVar(), w = vec3(p.x, y, p.y); If(length(w.sub(U.cam)).greaterThan(R1).or(inView(w, l === 2 ? 2 : .9).not()), () => { Return(); });
     const g = cover(p, r), den = g.den.mul(l === 2 ? smoothstep(.10, .24, g.h) : l === 1 ? mix(smoothstep(66, 30, length(dv)), float(1), smoothstep(.08, .2, g.h)) : float(1)).toVar(); If(den.lessThan(.04), () => { Return(); });
     If(uint(l).equal(uint(0)).and(g.h.lessThan(.1)).and(length(dv).greaterThan(17.5)), () => { Return(); }); const e = .6, gx = heightAt(p.add(vec2(e, 0))).sub(y).div(e), gz = heightAt(p.add(vec2(0, e))).sub(y).div(e), pr = pressAt(p); sc.put(l ? uint(l) : select(g.h.lessThan(.1), uint(3), uint(0)), vec4(p.x, y.sub(.008), p.y, g.h.mul(r.w.mul(.35).add(.82)).mul(pr.mul(-.8).add(1))), vec4(g.tint, pack(g.dry, w)), vec4(r.z.mul(6.283), gx, gz, den));
   })().compute(n * n));
-  const HC = .55, HN2 = 236, HR = 64, herbC = Fn(() => {
+  const HC = .55, HN2 = PHONE ? 146 : 236, HR = PHONE ? 39 : 64, herbC = Fn(() => {
     const i = instanceIndex.toInt(), c = ivec2(floor(U.cam.xz.div(HC))).add(ivec2(i.mod(HN2).sub(HN2 / 2), i.div(HN2).sub(HN2 / 2))).toVar(), r = rand4(c, 21).toVar(), s = rand4(c, 22).toVar(), p = vec2(c).add(r.xy).mul(HC).toVar(), dv = p.sub(U.cam.xz); If(dot(dv, dv).greaterThan(HR * HR), () => { Return(); });
     const y = heightAt(p).toVar(), w = vec3(p.x, y, p.y), d = length(w.sub(U.cam)).toVar(); If(d.greaterThan(HR).or(inView(w, 1.6).not()), () => { Return(); });
     const g = cover(p, r), b = uint(999).toVar(), sz = s.x.mul(.5).add(.75).toVar(), q = r.z, far = float(HR).toVar(), tn = vec3(1).toVar(), pa = mx_noise_float(vec3(p.mul(.11), 11)).toVar(), pb = mx_noise_float(vec3(p.mul(.075), 17)).toVar(), is = v => g.k.equal(int(v)), pick = (n, f = HR) => { b.assign(K[n]); far.assign(f); }; If(g.M.y.greaterThan(.3), () => { Return(); });

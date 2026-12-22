@@ -1,6 +1,6 @@
 // What the open ground looks like: grass, soil, litter, gravel, mud and straw blended by height along natural borders, worked fields, and the paved yards of the town.
 // groundColour(w) is the plain colour of the land at a point (no fine grain), for grass and anything else that has to match it.
-import { THREE, U, HALF, SIZE, HN, CELL, texMean, gz, free } from './core.js';
+import { THREE, U, HALF, SIZE, HN, CELL, texMean, gz, free, PHONE } from './core.js';
 import { COVER } from './ground.js';
 import { texC, texN } from './core.js';
 import { gMean, gC, gN, nz, raw, crack, sc, sn, gc, gn, hash1, hash2 } from './gtex.js';
@@ -14,7 +14,7 @@ export const NORR = { x0: 1500, x1: 2400, z0: -1400, z1: -700 };       // a new 
 export async function loadLand() {
   const a = new Uint8Array(await gz('data/field.bin')), n = FN * FN, d = new Uint8Array(n * 4); for (let c = 0, i = 0; c < 4; c++) for (let z = 0; z < FN; z++) { let v = 0; for (let x = 0; x < FN; x++, i++) d[(z * FN + x) * 4 + c] = v = v + a[i] & 255; }
   sqT = square(); const mk = (d, n, f, lin) => { const t = new THREE.DataTexture(d, n, n, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = lin ? THREE.LinearFilter : THREE.NearestFilter; if (lin) { free(t); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; } t.needsUpdate = true; return t; };
-  FLD = d; fldT = mk(d, FN, THREE.RGBAFormat, false); const m = COVER.n * COVER.n, c = new Uint8Array(m * 2); for (let i = 0; i < m; i++) { c[i * 2] = COVER.data[i]; c[i * 2 + 1] = COVER.data[i + m]; } covT = mk(c, COVER.n, THREE.RGFormat, true);
+  FLD = d; fldT = mk(d, FN, THREE.RGBAFormat, false); const N = COVER.n, m = N * N, D = COVER.data, st = PHONE ? 2 : 1, n2 = N / st, c = new Uint8Array(n2 * n2 * 2); for (let z = 0, o = 0; z < N; z += st) for (let x = 0; x < N; x += st) for (const b of [z * N + x, z * N + x + m]) c[o++] = st === 1 ? D[b] : D[b] + D[b + 1] + D[b + N] + D[b + N + 1] + 2 >> 2; covT = mk(c, n2, THREE.RGFormat, true);
 }
 // Heritage Square, drawn after the aerial photo at 20 px a metre: R red pavers, G dark lines (the map laid into the paving) and tree pits, B where the pavers are
 function square() {
