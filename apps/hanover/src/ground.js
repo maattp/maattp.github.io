@@ -11,7 +11,7 @@ export async function loadGround(step) {
     let p = z ? o[(z - 1) * HN] : 0;
     for (let x = 0; x < HN; x++, i++) { const v = b[i] | b[i + n] << 8; p = p + ((v >> 1) ^ -(v & 1)) & 65535; o[i] = p; }
   }
-  drop(h);
+  COVER.land?.(o); drop(h);
 }
 let fine = null; export const setFine = f => { fine = f; };      // metre-scale shape beside roads (field.js)
 export const height = (x, z) => fine?.(x, z) ?? coarse(x, z);
