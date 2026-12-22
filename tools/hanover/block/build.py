@@ -33,7 +33,7 @@ hs = json.loads(gzip.open(f'{OUT}/buildings.json.gz').read())
 for i, p in BL:
     if hs[i][0] == 'house': cv2.circle(near, (int(p[:, 0].mean() - X0), int(p[:, 1].mean() - Z0)), 46, 1, -1)
 land[(near > 0) & ~tree & (g > .05)] = 11
-for p in LAWN: m = poly(p) > 0; land[m & ~tree] = 11; land[m & tree] = 14
+for p in LAWN: m = poly(p) > 0; land[m & (~tree | (D < .6))] = 11; land[m & tree & (D >= .6)] = 14
 for p in MARSH: land[(poly(p) > 0) & (land != 1)] = 3
 fence = cv2.dilate(tree.astype('u1'), np.ones((3, 3), 'u1')) > 0; cut = fence | (rdw > 0) | (cv2.dilate(ln, np.ones((3, 3), 'u1')) > 0) | (yd > 0) | (cv2.dilate(bl, np.ones((3, 3), 'u1')) > 0) | (cv2.dilate(wat, np.ones((7, 7), 'u1')) > 0)
 for p in ROUGH: cut |= poly(p) > 0
@@ -42,6 +42,7 @@ for j, (n, c, k, a, p) in enumerate(F, 1):
     m = (poly(p) > 0) & ~cut; m = cv2.morphologyEx(m.astype('u1'), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
     land[m] = k; crop[m] = c; num[m] = j * 37 % 255 + 1; dist = np.maximum(dist, cv2.distanceTransform(m.astype('u1'), cv2.DIST_L2, 5)); ang[poly(p) > 0] = (a or 0) % 180
     print(f'{n:20s} {m.sum() / 1e4:5.1f} ha')
+for p in LAWN: m = (poly(p) > 0) & (~tree | (D < .6)); land[m] = 11; crop[m] = 0; num[m] = 0; ang[m] = -1; dist[m] = 0
 v = (rdw > 0) & (land == 1); land[v] = 0                                    # a gravel road has a grassy shoulder even in the bush
 for p in GRAVEL: land[(poly(p) > 0) & ~tree] = 10
 land[(cv2.dilate(ln, np.ones((3, 3), 'u1')) > 0) & np.isin(land, (1, 14))] = 0; land[wat > 0] = 2
@@ -93,5 +94,12 @@ for (p, y, dep) in WATER:
     m1 = poly(p); m4 = cv2.dilate(cv2.resize(m1, (W // 4, H // 4), interpolation=cv2.INTER_AREA), np.ones((3, 3), 'u1')) if False else cv2.dilate((cv2.resize(m1.astype('f4'), (W // 4, H // 4), interpolation=cv2.INTER_AREA) > .02).astype('u1'), np.ones((3, 3), 'u1'))
     wl[m4 > 0] = round((y - 200) * 100); e = cv2.resize(cv2.distanceTransform(m1, cv2.DIST_L2, 5), (W // 4, H // 4), interpolation=cv2.INTER_AREA); dig = np.maximum(dig, np.where(e > 0, np.minimum(e * .28 + .12, dep), 0))
 yy, xx = np.nonzero(dig > 0); lv = np.array([wl[a, b] for a, b in zip(yy, xx)], 'i4'); hc = np.clip(lv - dig[yy, xx] * 100, 0, 65535).astype('<u2'); HT = np.uint32(len(yy)).tobytes() + yy.astype('<u2').tobytes() + xx.astype('<u2').tobytes() + hc.tobytes()
-head = json.dumps(dict(box=[X0, Z0, X1, Z1], n=len(o), nh=len(yy))).encode(); head += b' ' * (-len(head) % 4); body = np.uint32(len(head)).tobytes() + head + f2.tobytes() + raw.tobytes() + wl.tobytes() + HT + (b'\0' * (-len(HT) % 4)) + T; b = gzip.compress(body, 9, mtime=0); open(f'{OUT}/block.bin', 'wb').write(b); print('block.bin', len(b) // 1024, 'KB of', len(body) // 1024)
+# ---- round bales: dropped along the windrows of a few cut fields
+BALE = []; rb = np.random.default_rng(12)
+for nm, da, dr in (('meadow', 34, 19), ('Grey 3 hay', 46, 25), ('N3', 52, 26), ('S6', 44, 24)):
+    j = [q[0] for q in F].index(nm); p = np.array(F[j][4]); a = np.radians(F[j][3]); u = np.array([np.cos(a), np.sin(a)]); v = np.array([-u[1], u[0]]); c0 = p.mean(0); core = cv2.erode(((num == (j + 1) * 37 % 255 + 1) & (crop == 6)).astype('u1'), np.ones((13, 13), 'u1'))
+    for r in np.arange(-400, 400, dr):
+        s0_ = rb.uniform(0, da)
+        for t in np.arange(-500, 500, da): q = c0 + u * (t + s0_ + rb.uniform(-6, 6)) + v * (r + rb.uniform(-.8, .8)); X_, Z_ = int(q[0] - X0), int(q[1] - Z0); BALE += [[round(float(q[0]), 1), round(float(q[1]), 1), round(float(a + rb.uniform(-.35, .35)), 2)]] if 0 <= X_ < W and 0 <= Z_ < H and core[Z_, X_] else []
+print('bales', len(BALE)); head = json.dumps(dict(box=[X0, Z0, X1, Z1], n=len(o), nh=len(yy), bales=BALE)).encode(); head += b' ' * (-len(head) % 4); body = np.uint32(len(head)).tobytes() + head + f2.tobytes() + raw.tobytes() + wl.tobytes() + HT + (b'\0' * (-len(HT) % 4)) + T; b = gzip.compress(body, 9, mtime=0); open(f'{OUT}/block.bin', 'wb').write(b); print('block.bin', len(b) // 1024, 'KB of', len(body) // 1024)
 np.savez_compressed(f'{HERE}/shots-block/built.npz', land=land, crop=crop, X=X + X0, Z=Z + Z0, H=HH, R=RR, m=m, tree=tree)
