@@ -4,6 +4,7 @@ import { uniform } from './fast.js';
 export { THREE };
 export const HALF = 11264, SIZE = 22528, HN = 5632, CELL = 4;
 export const Q = new URLSearchParams(location.search);
+export const PHONE = Q.has('phone') ? Q.get('phone') !== '0' : /iPhone|iPad|Android/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches;   // smaller buffers, shorter ranges, touch controls
 export const U = {
   time: uniform(0), dt: uniform(0.016), frame: uniform(0),
   sunDir: uniform(new THREE.Vector3(0.4, 0.7, 0.3).normalize()), sunCol: uniform(new THREE.Color(1, 1, 1)),
