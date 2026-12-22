@@ -34,7 +34,7 @@ export async function initPlay(renderer) {
   initShell(el);
   addEventListener('wheel', e => { P.zoom = clamp((P.zoom || 1) * (1 + e.deltaY * .001), .6, 2.6); }, { passive: true });
   // your pickup, by the kerb on 10th Street
-  await Promise.all(['ram', 'cessna', 'piper'].map(loadModel)); const [sx, sz] = (Q.get('spawn') || '40,-14').split(',').map(Number), h = roadAt(sx, sz, e => e.c < 4, 60) || roadAt(0, 0, e => e.c < 4, 60), e = h.e, k = h.k, ax = e.P[k * 3], az = e.P[k * 3 + 2], dx = e.P[k * 3 + 3] - ax, dz = e.P[k * 3 + 5] - az, L = Math.hypot(dx, dz), px = ax + dx * h.t, pz = az + dz * h.t, o = e.w / 2 - 1.25, yaw = Math.atan2(-dx, -dz);
+  if (PHONE) for (const n of ['ram', 'cessna', 'piper']) await loadModel(n); else await Promise.all(['ram', 'cessna', 'piper'].map(loadModel)); const [sx, sz] = (Q.get('spawn') || '40,-14').split(',').map(Number), h = roadAt(sx, sz, e => e.c < 4, 60) || roadAt(0, 0, e => e.c < 4, 60), e = h.e, k = h.k, ax = e.P[k * 3], az = e.P[k * 3 + 2], dx = e.P[k * 3 + 3] - ax, dz = e.P[k * 3 + 5] - az, L = Math.hypot(dx, dz), px = ax + dx * h.t, pz = az + dz * h.t, o = e.w / 2 - 1.25, yaw = Math.atan2(-dx, -dz);
   const own = add('ram', px - dz / L * o, pz + dx / L * o, yaw, 0x14305c); own.keep = true; P.pos.set(px - dz / L * (o + 3.4), 0, pz + dx / L * (o + 3.4)); P.pos.y = groundY(P.pos.x, P.pos.z); P.yaw = yaw + .5; P.home = own;
   const a = AIR.apron; if (a) for (const [n, t] of [['cessna', .22], ['piper', .5], ['cessna', .8]]) { const z = a.z0 + (a.z1 - a.z0) * t; let x0 = 1e9, x1 = -1e9; for (let x = a.x0; x < a.x1; x += 2) if (a.has(x, z)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } if (x1 > x0) add(n, (x0 + x1) / 2, z, PIO / 2, 0xffffff).keep = true; }
   return P;

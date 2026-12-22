@@ -13,6 +13,7 @@ export const still = T.overrideNodes([[T.modelWorldMatrix, () => I4], [T.modelNo
 export const R3 = { r: null };             // the renderer, once it runs
 // this buffer attribute's array goes as soon as the GPU has it
 export const once = a => { a.onUploadCallback = function () { if (this.own) drop(this.array); this.array = new this.array.constructor(0); }; };
+export const shed = a => { a.own = true; once(a); return a; };
 export const gpuOnly = n => { n.value.own = true; once(n.value); return n; };      // a storage buffer that only shaders read after its first upload
 const lean = o => { const g = o.geometry; if (!g || g.lean) return; g.lean = true; if (!g.boundingSphere) g.computeBoundingSphere(); for (const a of [...Object.values(g.attributes), g.index]) if (a) { const b = a.data || a; if (b.usage === THREE.StaticDrawUsage && !b.onUploadCallback) once(b); } };
 let hold = 0; export const refresh = (n = 3) => { hold = n; };      // after a resize or a new environment map: rebind everything for a few frames
