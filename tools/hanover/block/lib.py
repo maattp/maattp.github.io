@@ -30,4 +30,10 @@ def houses():
     return [(i, np.array(b[7]).reshape(-1, 2) / 100) for i, b in enumerate(J('buildings.json.gz')) if not (len(b) > 8 and isinstance(b[-1], dict) and b[-1].get('gone'))]
 def lanes():
     j = J('lanes.json.gz'); f = lambda a: np.array(a).reshape(-1, 2).cumsum(0) / 10
-    return [(l[0], l[1], l[2] / 10, f(l[4:])) for l in j['lanes']], [(y[0], f(y[1:])) for y in j['yards']]
+    src = open(f'{OUT}/../src/farmblock.js').read(); get = lambda n: json.loads(src[src.index(f'const {n} = ') + len(n) + 9:].split(';\n')[0]); mend = get('MEND')      # the hand-made lanes of farmblock.js count too
+    La = []
+    for l in j['lanes']:
+        p = f(l[4:]); q = next((m for m in mend if np.hypot(*(p[0] - m[0])) < .3 and (m[0][0] != 5017.7 or p[1][1] > 1142)), None)
+        if q is None: La.append((l[0], l[1], l[2] / 10, p))
+        elif q[1]: La.append((l[0], l[1], q[2] if len(q) > 2 else l[2] / 10, np.array(q[1], 'f8')))
+    return La + [(0, m, w, np.array(p, 'f8')) for p, w, m, _ in get('LANES')], [(y[0], f(y[1:])) for y in j['yards']] + [(0, np.array(p, 'f8')) for p in get('YARDS')]

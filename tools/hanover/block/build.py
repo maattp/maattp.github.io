@@ -73,6 +73,11 @@ for i in rng.permutation(len(zz)):
     q = 3 if green[zz[i], xx[i]] else 4
     if occ[max(0, zz[i] - q):zz[i] + q + 1, max(0, xx[i] - q):xx[i] + q + 1].min(): occ[zz[i], xx[i]] = 0; fx.append(xx[i]); fz.append(zz[i])
 fx, fz = np.array(fx), np.array(fz); print('bush infill', len(fx)); x, z = np.r_[x, fx], np.r_[z, fz]; HH = np.r_[HH, np.maximum(cv2.dilate(h, np.ones((3, 3), 'u1'))[fz, fx] * rng.uniform(.8, .97, len(fx)), 2.4)]; RR = np.r_[RR, np.where(green[fz, fx], 2., 2.7)]
+# along the roads the edge of the bush is a wall of leaves down to the ground, not a row of bare trunks
+dr = cv2.distanceTransform((rd == 0).astype('u1'), cv2.DIST_L2, 5); occ = np.ones((H, W), 'u1'); occ[z[HH < 6], x[HH < 6]] = 0; cand = (dr > 2) & (dr < 6.5) & (cv2.boxFilter(tree.astype('f4'), -1, (9, 9)) > .35) & (D > .4) & (cv2.dilate(ln, np.ones((5, 5), 'u1')) == 0) & (yd == 0) & (wat == 0) & (own == 0) & (h > 1.5); zz, xx = np.nonzero(cand); fx, fz = [], []
+for i in rng.permutation(len(zz)):
+    if occ[max(0, zz[i] - 2):zz[i] + 3, max(0, xx[i] - 2):xx[i] + 3].min(): occ[zz[i], xx[i]] = 0; fx.append(xx[i]); fz.append(zz[i])
+fx, fz = np.array(fx), np.array(fz); print('roadside brush', len(fx)); x, z = np.r_[x, fx], np.r_[z, fz]; BR = np.r_[np.zeros(len(HH), bool), np.ones(len(fx), bool)]; HH = np.r_[HH, rng.uniform(1.8, 4.4, len(fx))]; RR = np.r_[RR, rng.uniform(1.2, 1.9, len(fx))]
 i = (z * 2 + 1, x * 2 + 1); con = GR[i] > -.032; lum = LL[i]; dens = D[z, x]; hou = near[z, x] > 0; spr = np.zeros((H, W), 'u1')
 for p in SPRUCE: poly(p, out=spr)
 u = rng.random(len(x)); patch = gaussian_filter(rng.normal(size=(H // 8 + 1, W // 8 + 1)), 5); patch = (patch / patch.std())[z // 8, x // 8]; wet = cv2.dilate(((land == 3) | (wat > 0)).astype('u1'), np.ones((31, 31), 'u1'))[z, x] > 0
@@ -81,7 +86,7 @@ wood = dens > .62; m = np.where(wood, pick([(2, 30), (3, 14), (23, 10), (6, 12),
 m = np.where(wood & (patch > .9), pick([(7, 60), (8, 20), (5, 20)]), m); m = np.where((lum > 88) & (HH > 8), pick([(7, 55), (4, 35), (20, 10)]), m); m = np.where(wet & (HH > 6), pick([(9, 35), (4, 30), (5, 20), (20, 5), (8, 10)]), m)
 m = np.where((HH < 9.5) & ~con, np.where(wood, pick([(11, 60), (8, 18), (7, 12), (5, 10)]), pick([(11, 45), (10, 22), (8, 12), (5, 12), (22, 9)])), m); m = np.where((HH < 4.6) & ~con, np.where(wet, pick([(12, 85), (9, 15)]), pick([(12, 48), (13, 14), (10, 18), (11, 20)])), m)
 c = np.where(wood, pick([(15, 78), (17, 12), (19, 4), (18, 6)]), pick([(14, 80), (16, 20)])); c = np.where(HH > 17.5, pick([(18, 45), (17, 40), (16, 15)]), c); c = np.where((HH < 7) & (dens < .75), 14, c); c = np.where(~wood & (HH > 10) & (HH <= 17.5), pick([(14, 70), (16, 30)]), c)
-c = np.where((c == 15) & (rim[z, x] | ~wood), 14, c); c = np.where(hou & (HH > 5) & ~wood, pick([(16, 78), (14, 12), (18, 10)]), c); c = np.where(spr[z, x] > 0, np.where((dens > .75) & (HH > 8), 17, 16), c); m = np.where(con, c, m); tint = (con & hou & (m == 16) & (u * 97 % 1 < .22)) | False
+c = np.where((c == 15) & (rim[z, x] | ~wood), 14, c); c = np.where(hou & (HH > 5) & ~wood, pick([(16, 78), (14, 12), (18, 10)]), c); c = np.where(spr[z, x] > 0, np.where((dens > .75) & (HH > 8), 17, 16), c); m = np.where(con, c, m); m = np.where(BR, np.where(con & (u < .8), 14, pick([(12, 34), (11, 40), (13, 8), (10, 18)])), m); con = np.where(BR, m == 14, con); RR = np.where(con & (dens > .55) & ~BR, RR * 1.3, RR); tint = (con & hou & (m == 16) & (u * 97 % 1 < .22)) | False
 for (px, pz, pr, mm, tt) in PLANT: k = np.hypot(x + X0 - px, z + Z0 - pz) < pr; m[k] = mm; tint[k] = tt; con[k] = 14 <= mm <= 19
 k = np.ones(len(x), bool)
 for p in OPEN: k &= poly(p)[z, x] == 0
