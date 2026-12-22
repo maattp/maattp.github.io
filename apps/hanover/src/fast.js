@@ -12,10 +12,12 @@ export const still = T.overrideNodes([[T.modelWorldMatrix, () => I4], [T.modelNo
 // Once a buffer is on the GPU the script's copy is dead weight: drop it. House swaps edit the index on the GPU (houses.js).
 export const R3 = { r: null };             // the renderer, once it runs
 // this buffer attribute's array goes as soon as the GPU has it
-export const once = a => { a.onUploadCallback = function () { if (this.own) drop(this.array); this.array = new this.array.constructor(0); }; };
+export const once = a => { a.once = true; a.onUploadCallback = function () { if (this.own) drop(this.array); this.array = new this.array.constructor(0); }; };
 export const shed = a => { a.own = true; once(a); return a; };
-export const gpuOnly = n => { n.value.own = true; once(n.value); return n; };      // a storage buffer that only shaders read after its first upload
-const lean = o => { const g = o.geometry; if (!g || g.lean) return; g.lean = true; if (!g.boundingSphere) g.computeBoundingSphere(); for (const a of [...Object.values(g.attributes), g.index]) if (a) { const b = a.data || a; if (b.usage === THREE.StaticDrawUsage && !b.onUploadCallback) once(b); } };
+// send a finished geometry to the graphics chip now and drop it here. Left to the renderer that happens when a thing is first drawn, so everything out of view, and all of loading, piles up in memory.
+export const send = g => { if (!g.boundingSphere) g.computeBoundingSphere(); g.lean = true; const A = R3.r._attributes; for (const a of Object.values(g.attributes)) if (a.isBufferAttribute && a.usage === THREE.StaticDrawUsage) { if (!a.once) once(a); A.update(a, 1); } if (g.index) { if (!g.index.once) once(g.index); A.update(g.index, 2); } return g; };
+export const gpuOnly = n => { n.value.own = true; once(n.value); R3.r._attributes.update(n.value, 3); return n; };      // a storage buffer that only shaders read after its first upload
+const lean = o => { const g = o.geometry; if (!g || g.lean) return; g.lean = true; if (!g.boundingSphere) g.computeBoundingSphere(); for (const a of [...Object.values(g.attributes), g.index]) if (a) { const b = a.data || a; if (b.usage === THREE.StaticDrawUsage && !b.once) once(b); } };
 let hold = 0; export const refresh = (n = 3) => { hold = n; };      // after a resize or a new environment map: rebind everything for a few frames
 export function settle(scene) {                                     // call once per frame before drawing
   scene.matrixWorldAutoUpdate = false; const on = hold <= 0; if (hold > 0) hold--;

@@ -9,6 +9,7 @@ export const C = { pools: [], list: [], driveways: [], signs: [], shrubs: [], so
 // material kinds
 export const K = { shingle: 0, metalRoof: 1, membrane: 2, redBrick: 3, yellowBrick: 4, siding: 5, metal: 6, board: 7, block: 8, trim: 9, glass: 10, garage: 11, door: 12, concrete: 13, sign: 14, shopGlass: 15, stone: 16, stucco: 17, shake: 18, board2: 19, shut: 20,
   rubble: 21, soffit: 22, deck: 23, lattice: 24, lamp: 25, louvre: 26, fabric: 27, pool: 28, mulch: 29, leaf: 30, steel: 31, plastic: 32, log: 33, digit: 34 };
+import { send } from './fast.js';
 import { classify, house as houseOne, streamHouses, hideRange } from './houses.js';
 import { planYards, yard } from './yards.js';
 export async function loadCity(claim) {
@@ -55,7 +56,7 @@ export class Buf {
     for (const e of [0, 1]) if (caps >> e & 1) { const p = e ? b : a, r = e ? r1 : r0, n = e ? d : d.map(v => -v), c = this.nv; for (let i = 0; i < seg; i++) this.v([p[0] + ring[i][0] * r, p[1] + ring[i][1] * r, p[2] + ring[i][2] * r], n, ring[i][0] * r, ring[i][2] * r, k, ex, col); for (let i = 2; i < seg; i++) e ? this.t(c, c + i, c + i - 1) : this.t(c, c + i - 1, c + i); }
   }
   // take: hand the arrays over instead of copying them; this store is finished afterwards
-  geometry(take) { const q = new THREE.BufferGeometry(), n = this.nv, cut = (a, m) => take ? resize(a, m) : a.slice(0, m), A = (a, w, z) => { const t = new THREE.BufferAttribute(cut(a, n * w), w, z); t.own = !!take; return t; }; q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); { const i = cut(this.I, this.ni), s = new THREE.BufferAttribute(take && n < 65535 ? new Uint16Array(i) : i, 1); if (s.array !== i) drop(i); s.own = !!take; q.setIndex(s); } q.computeBoundingSphere(); if (take) this.P = this.N = this.U = this.C = this.I = null; return q; }
+  geometry(take) { const q = new THREE.BufferGeometry(), n = this.nv, cut = (a, m) => take ? resize(a, m) : a.slice(0, m), A = (a, w, z) => { const t = new THREE.BufferAttribute(cut(a, n * w), w, z); t.own = !!take; return t; }; q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); { const i = cut(this.I, this.ni), s = new THREE.BufferAttribute(take && n < 65535 ? new Uint16Array(i) : i, 1); if (s.array !== i) drop(i); s.own = !!take; q.setIndex(s); } q.computeBoundingSphere(); if (take) { this.P = this.N = this.U = this.C = this.I = null; send(q); } return q; }
 }
 // takes everything and keeps nothing
 class Sink { constructor() { this.nv = this.ni = 0; } room() {} v() { return 0; } t() {} quad() {} tri() {} poly() {} box() {} bar() {} even() {} }

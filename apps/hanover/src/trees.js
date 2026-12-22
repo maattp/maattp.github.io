@@ -5,7 +5,7 @@ import { height, klass, pavedAt } from './ground.js';
 import { VP } from './cars.js';
 import { cloudShadow } from './clouds.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, ivec2, varying, mix, smoothstep, abs, fract, floor, step, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Discard, mrt, interleavedGradientNoise, screenCoordinate, clamp as tcl, pow, exp, normalView, diffuseColor, positionViewDirection, positionWorld, uv, output, outputStruct, property } from 'three/tsl';
-import { uniform, uniformArray, gpuOnly, once } from './fast.js';
+import { uniform, uniformArray, gpuOnly, send } from './fast.js';
 export const T = { cells: null, X: null, Z: null, H: null, R: null, ty: null, sd: null, n: 0, CN: 88, extra: null, pos: null };
 export async function loadTrees() {
   const [b, p, lc, ln, bc, bn] = await Promise.all([gz('data/trees.bin'), gz('data/plants.bin'), ...['leafc', 'leafn', 'barkc', 'barkn'].map(n => bitmap(`tex/${n}.webp`))]), c = T.CN * T.CN, cnt = new Uint32Array(b, 0, c); let n = 0; T.cells = new Uint32Array(c + 1);
@@ -90,8 +90,8 @@ function readModels() {
   });
   const g = new THREE.BufferGeometry(), w = new THREE.BufferGeometry(), B = (a, k, z) => new THREE.BufferAttribute(a, k, z);
   g.setAttribute('position', B(L.p, 3)); g.setAttribute('tO', B(L.o, 3)); g.setAttribute('tC', B(L.cn, 4, true)); g.setAttribute('tN', B(L.n, 4, true)); g.setAttribute('tE', B(L.e, 4, true)); g.setAttribute('uv', B(L.uv, 2, true)); g.setIndex(B(L.i, 1));
-  w.setIndex(attr(W.i, 1)); w.setAttribute('position', attr(W.p, 3)); w.setAttribute('tO', attr(W.o, 3)); w.setAttribute('tC', attr(W.n, 4, true)); w.setAttribute('uv', attr(W.uv, 2)); w.setAttribute('tM', attr(W.m, 2)); for (const q of [g, w]) for (const a of [...Object.values(q.attributes), q.index]) { a.own = true; once(a); }
-  for (const q of [g, w]) q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); drop(A.raw); A.raw = null; return { head, leaf: g, wood: w };
+  w.setIndex(attr(W.i, 1)); w.setAttribute('position', attr(W.p, 3)); w.setAttribute('tO', attr(W.o, 3)); w.setAttribute('tC', attr(W.n, 4, true)); w.setAttribute('uv', attr(W.uv, 2)); w.setAttribute('tM', attr(W.m, 2)); for (const q of [g, w]) for (const a of [...Object.values(q.attributes), q.index]) a.own = true;
+  for (const q of [g, w]) { q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); send(q); } drop(A.raw); A.raw = null; return { head, leaf: g, wood: w };
 }
 const AOC = a => pow(a, .7).mul(.85).add(.40).min(1.1);      // light that has bounced through green leaves fills the crown
 const K1 = .42, K2 = .13, D0 = PHONE ? 17 : 26, D1 = PHONE ? 40 : 62, D2 = PHONE ? 78 : 118, F = 8, FP = PHONE ? 48 : 96, SSB = 4, GX = 6, EXT = 1.3;
