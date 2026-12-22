@@ -1,6 +1,6 @@
 // Kit for hand-modelled main-street buildings: walls with real openings, shopfronts with rooms behind the glass, trim, awnings and painted signs.
 // Facade coordinates: t metres left to right as seen from the street, y up from the sidewalk, o outward from the wall.
-import { THREE, U, rng, clamp, PHONE, free } from './core.js';
+import { THREE, U, rng, clamp, PHONE, free, squeeze } from './core.js';
 import { K } from './city.js';
 import { height } from './ground.js';
 import { skyLookup } from './sky.js';
@@ -111,7 +111,7 @@ export class Fr {
   }
 }
 export function facadeMeshes(scene) {
-  const T = free(new THREE.CanvasTexture(at.c)); T.colorSpace = THREE.SRGBColorSpace; T.flipY = false; T.anisotropy = 16; T.generateMipmaps = true; T.minFilter = THREE.LinearMipmapLinearFilter; const A = attribute('fc', 'vec4'), g = new THREE.Group(); g.name = 'shops';
+  const T = squeeze(at.c, { srgb: true, aniso: 16 }) || free(new THREE.CanvasTexture(at.c)); T.colorSpace = THREE.SRGBColorSpace; T.flipY = false; T.anisotropy = 16; T.generateMipmaps = true; T.minFilter = THREE.LinearMipmapLinearFilter; const A = attribute('fc', 'vec4'), g = new THREE.Group(); g.name = 'shops';
   const s = new THREE.MeshStandardNodeMaterial(), t = texture(T, uv()); s.colorNode = vec4(t.rgb.mul(A.rgb).mul(.82), 1); s.roughnessNode = float(.45); s.emissiveNode = t.rgb.mul(A.w).mul(U.night.mul(.9).add(.05));
   const c = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); c.colorNode = vec4(t.rgb.mul(A.rgb).mul(.82), 1); c.opacityNode = t.a; c.alphaTest = .45; c.roughnessNode = float(.6); c.normalNode = normalize(cameraViewMatrix.mul(vec4(attribute('normal', 'vec3'), 0)).xyz); c.emissiveNode = t.rgb.mul(A.w).mul(U.night.mul(.9).add(.05));
   const G = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false }), v = normalize(U.cam.sub(positionWorld)), f = pow(float(1).sub(abs(dot(normalWorld, v))), 4); G.colorNode = vec4(.012, .016, .016, 1); G.opacityNode = mix(float(.20), float(.97), f); G.roughnessNode = float(.035); G.metalnessNode = float(0); G.envMapIntensity = 2.2;

@@ -40,11 +40,16 @@ export async function initPlay(renderer) {
   return P;
 }
 export function add(name, x, z, yaw, color) { const b = new Body(name, color); b.pos.set(x, 0, z); const m = b.model, c = new Car(b, m.h, yaw); Tr.loose.push(c); return c; }
-function near() {                            // the closest thing with a door, what you face before what is behind you
+let offer = null, offerT = 0;               // an offer stays good for a moment, or a slow car rolls away between reading the button and pressing it
+function near() {
+  const now = performance.now(), n = closest(); if (n) { offer = n; offerT = now; return n; } if (!offer || now - offerT > 900) return offer = null;
+  const b = offer.car ? Tr.loose.includes(offer.car) && offer.car.b : offer.drv ? Tr.cars.includes(offer.drv) && !offer.drv.crash && offer.drv.b : Tr.parked.get(offer.park)?.b; return b && b.pos.distanceTo(P.pos) < 9 ? offer : offer = null;
+}
+function closest() {                            // the closest thing with a door, what you face before what is behind you
   let b = null, bd = 1e9; const t = (body, f, zf, zb, hw, o) => { const x = P.pos.x - body.pos.x, z = P.pos.z - body.pos.z; if (x * x + z * z > 200) return; const l = clamp(x * f.x + z * f.z, -zb, -zf), s = clamp(-x * f.z + z * f.x, -hw, hw), ax = x - f.x * l + f.z * s, az = z - f.z * l - f.x * s, d = Math.hypot(ax, az), q = d + (ax * Math.sin(P.yaw) + az * Math.cos(P.yaw) < 0 ? 2 : 0); if (q < bd && d < 2.6) { bd = q; b = { ...o, body, name: SPEC[body.name].n }; } };
   for (const c of Tr.loose) t(c.b, c.f, c.zf, c.zb, c.hw, { car: c }); for (const [k, p] of Tr.parked) if (p) t(p.b, p.f, p.zf, p.zb, p.hw, { park: k }); for (const d of Tr.cars) if (!d.crash && d.v < 4) t(d.b, d.fv, d.zf, d.zb, d.hw, { drv: d }); return b;
 }
-export function enter(n) { let c = n.car; if (n.park != null) { const p = Tr.takeParked(n.park); c = new Car(p.b, p.b.model.h, p.yaw); } else if (n.drv) { c = Tr.release(n.drv); if (!c) return; } const i = Tr.loose.indexOf(c); if (i >= 0) Tr.loose.splice(i, 1); c.b.lit = 0; P.car = c; c.keep = true; c.rest = 0; P.ox = P.oy = 0; P.cy = Math.atan2(-c.f.x, -c.f.z); P.thr = 0; P.flap = 0; P.fresh = true; P.view = 0; jump = false; }
+export function enter(n) { offer = null; let c = n.car; if (n.park != null) { const p = Tr.takeParked(n.park); c = new Car(p.b, p.b.model.h, p.yaw); } else if (n.drv) { c = Tr.release(n.drv); if (!c) return; } const i = Tr.loose.indexOf(c); if (i >= 0) Tr.loose.splice(i, 1); c.b.lit = 0; P.car = c; c.keep = true; c.rest = 0; P.ox = P.oy = 0; P.cy = Math.atan2(-c.f.x, -c.f.z); P.thr = 0; P.flap = 0; P.fresh = true; P.view = 0; jump = false; }
 export function exit() { const c = P.car; if (!c) return; c.b.hidden = false; const s = c.hw + .7; P.pos.copy(c.b.pos).addScaledVector(c.r, -s); if (!c.plane) P.pos.addScaledVector(c.f, .4); if (blocked(P.pos.x, P.pos.z)) P.pos.addScaledVector(c.r, 2 * s); P.v.copy(c.v).multiplyScalar(.5); P.pos.y = Math.max(P.pos.y, groundY(P.pos.x, P.pos.z, P.pos.y + 1)); P.yaw = Math.atan2(-c.f.x, -c.f.z); P.pitch = 0; c.b.lit = P.lights ? LIT.head : 0; c.age = 0; Tr.loose.push(c); P.car = null; }
 const blocked = (x, z) => buildingsNear(x, z).some(b => b.W.some(w => { const a = x - w.x, c = z - w.z; return Math.abs(a * w.c + c * w.s) < w.w / 2 + .3 && Math.abs(-a * w.s + c * w.c) < w.d / 2 + .3; }));
 function walk(dt) {

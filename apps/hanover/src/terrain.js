@@ -1,5 +1,5 @@
 // Continuous-LOD terrain over a 22.5 km heightfield, shaded from land class + aerial colour + scanned detail.
-import { THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap } from './core.js';
+import { THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap, free, squeeze } from './core.js';
 import { H16, KL } from './ground.js';
 import { fineAt } from './field.js';
 import { cropGround } from './crops.js';
@@ -29,7 +29,7 @@ export const scanN = (layer, uv) => texture(texN, uv).depth(int(layer)).xyz;
 export const detail = Fn(([l, w]) => { const a = scan(l, w.mul(.37)), b = scan(l, vec2(w.x.mul(.83).sub(w.y.mul(.55)), w.x.mul(.55).add(w.y.mul(.83))).mul(.071)); return a.mul(b); });
 export async function makeTerrain(scene) {
   await loadLand(); hTex = tex16(H16, HN); kTex = tex8(KL, HN);
-  const mb = await bitmap('data/macro.webp'); macroTex = new THREE.Texture(mb); macroTex.colorSpace = THREE.SRGBColorSpace; macroTex.minFilter = THREE.LinearMipmapLinearFilter; macroTex.generateMipmaps = true; macroTex.anisotropy = 8; macroTex.flipY = false; macroTex.needsUpdate = true;
+  const mb = await bitmap('data/macro.webp'); macroTex = squeeze(mb, { srgb: true, aniso: 8 }); if (!macroTex) { macroTex = free(new THREE.Texture(mb)); macroTex.colorSpace = THREE.SRGBColorSpace; macroTex.minFilter = THREE.LinearMipmapLinearFilter; macroTex.generateMipmaps = true; macroTex.anisotropy = 8; macroTex.flipY = false; macroTex.needsUpdate = true; }
   const g = new THREE.PlaneGeometry(1, 1, GRID, GRID); g.rotateX(-Math.PI / 2); g.translate(.5, 0, .5);
   const ig = new THREE.InstancedBufferGeometry(); ig.index = g.index; ig.setAttribute('position', g.attributes.position); ig.setAttribute('normal', g.attributes.normal);
   const data = new Float32Array(1400 * 4), inst = new THREE.InstancedBufferAttribute(data, 4); inst.setUsage(THREE.DynamicDrawUsage); ig.setAttribute('tileInst', inst);
