@@ -49,10 +49,11 @@ export async function initPlay(renderer) {
   return P;
 }
 export function add(name, x, z, yaw, color) { const b = new Body(name, color); b.pos.set(x, 0, z); const m = b.model, c = new Car(b, m.h, yaw); Tr.loose.push(c); return c; }
-let offer = null, offerT = 0;               // an offer stays good for a moment, or a slow car rolls away between reading the button and pressing it
+let offer = null, offerT = 0, offerD = 0;               // an offer stays good for a moment, or a slow car rolls away between reading the button and pressing it
 function near() {
-  const now = performance.now(), n = closest(); if (n) { offer = n; offerT = now; return n; } if (!offer || now - offerT > 900) return offer = null;
-  const b = offer.car ? Tr.loose.includes(offer.car) && offer.car.b : offer.drv ? Tr.cars.includes(offer.drv) && !offer.drv.crash && offer.drv.b : Tr.parked.get(offer.park)?.b; return b && b.pos.distanceTo(P.pos) < 9 ? offer : offer = null;
+  const now = performance.now(), n = closest(); if (n) { offer = n; offerT = now; offerD = 0; return n; } if (!offer) return null;
+  const b = offer.car ? Tr.loose.includes(offer.car) && offer.car.b : offer.drv ? Tr.cars.includes(offer.drv) && !offer.drv.crash && offer.drv.b : Tr.parked.get(offer.park)?.b; const d = b ? b.pos.distanceTo(P.pos) : 99; if (now - offerT > 900) { offerD ||= d; if (d > offerD + .6) return offer = null; }      // and at the edge of reach it stays until one of the two moves off
+  return d < 9 ? offer : offer = null;
 }
 function closest() {                            // the closest thing with a door, what you face before what is behind you
   let b = null, bd = 1e9; const t = (body, f, zf, zb, hw, o) => { const x = P.pos.x - body.pos.x, z = P.pos.z - body.pos.z; if (x * x + z * z > 200) return; const l = clamp(x * f.x + z * f.z, -zb, -zf), s = clamp(-x * f.z + z * f.x, -hw, hw), ax = x - f.x * l + f.z * s, az = z - f.z * l - f.x * s, d = Math.hypot(ax, az), q = d + (ax * Math.sin(P.yaw) + az * Math.cos(P.yaw) < 0 ? 2 : 0); if (q < bd && d < 2.6) { bd = q; b = { ...o, body, name: SPEC[body.name].n }; } };
@@ -114,7 +115,7 @@ export function hud(dt, cam) {
   g.strokeStyle = '#7fb4c9'; for (const s of AIR.strips) { if (s.k !== 'runway') continue; g.lineWidth = Math.max(s.w, 7 / k); g.beginPath(); s.p.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[2])); g.stroke(); } if (P.home && P.home !== c) { g.fillStyle = '#e9c46a'; g.beginPath(); g.arc(P.home.b.pos.x, P.home.b.pos.z, 7 * X / k, 0, 7); g.fill(); } g.restore(); g.translate(W / 2, W * .58); g.scale(X, X); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -15); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.fill();
 }
 // ---- the shell: pausing, menus, screen size
-const touchState = () => { const c = P.car, v = c ? c.v.length() : 0, n = P.near; return { set: !c ? 'f' : c.plane ? 'p' : 'c', near: n && { name: n.name, fly: /Cessna|Piper/.test(n.name) }, exit: c && (c.plane ? v < 5.5 : v < 11), lights: P.lights, rev: c && (c.rev || v < .8), tipped: c && !c.plane && (c.u.y < .55 && v < 3 || helpless(c)), stuck: c && !c.plane && helpless(c), power: P.thr, flap: P.flap, ground: c && c.on > 1 }; };
+const verb = n => /Cessna|Piper/.test(n) ? 'Fly' : /quad|Side-by-side|Harley/.test(n) ? 'Ride' : 'Drive', touchState = () => { const c = P.car, v = c ? c.v.length() : 0, n = P.near; return { set: !c ? 'f' : c.plane ? 'p' : 'c', near: n && { name: n.name, verb: verb(n.name) }, exit: c && (c.plane ? v < 5.5 : v < 11), lights: P.lights, rev: c && (c.rev || v < .8), tipped: c && !c.plane && (c.u.y < .55 && v < 3 || helpless(c)), stuck: c && !c.plane && helpless(c), power: P.thr, flap: P.flap, ground: c && c.on > 1 }; };
 const alone = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches, upr = () => PHONE && matchMedia('(orientation: portrait)').matches; let kept = null;
 // The picture is always landscape on a phone: turning it upright must not rebuild the buffers. A home-screen app is given a wrong height at launch, so there the size comes from the screen itself.
 export function viewSize() {
