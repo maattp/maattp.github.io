@@ -13,10 +13,12 @@ import { Body, loadModel, LIT, M, CAMO } from './cars.js';
 import { Car, overlap, bump, groundY, SPEC } from './physics.js';
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z), rnd = Math.random;
 import { STALLS, share, rankStalls } from './strip.js'; import { onRoad } from './folk.js'; import { prepLanes, lateral, laneAllows, nextLane, lastLane, joinClear, changeLane } from './lanes.js';
-const MIX = [['f150', 9], ['ram', 6], ['pickup90', 4], ['civic', 9], ['compact', 5], ['hatch', 5], ['minivan', 7], ['suvgen', 7], ['tucson', 7], ['compass', 6], ['q7', 2], ['model3', 3], ['cruze', 6], ['passat', 4], ['sedan10', 5], ['suburban', 3], ['bronco', 1.4], ['mustang', 1], ['camaro', .8], ['corvette', .25]], WORK = [['sprinter', 3], ['service', 1.5], ['postvan', 1.5], ['schoolbus', .6], ['garbage', .6], ['towtruck', .8], ['cascadia', 2.2], ['dump', 1.6], ['crownvic', .7], ['ambulance', .3]];
+const MIX = [['f150', 9], ['ram', 6], ['pickup90', 4], ['civic', 9], ['compact', 5], ['hatch', 5], ['minivan', 7], ['suvgen', 7], ['tucson', 7], ['compass', 6], ['q7', 2], ['model3', 3], ['cruze', 6], ['corolla', 6], ['fj', 1.6], ['passat', 4], ['sedan10', 5], ['suburban', 3], ['bronco', 1.4], ['mustang', 1], ['camaro', .8], ['corvette', .25]], WORK = [['sprinter', 3], ['service', 1.5], ['postvan', 1.5], ['schoolbus', .6], ['garbage', .6], ['towtruck', .8], ['cascadia', 2.2], ['dump', 1.6], ['crownvic', .7], ['ambulance', .3]];
 const pick = (a, r) => { let t = a.reduce((s, q) => s + q[1], 0) * r; for (const q of a) if ((t -= q[1]) <= 0) return q[0]; return a[0][0]; };
 export const PAINT = [[0xd9d9d6, 24], [0x0c0d0f, 20], [0x4c4f53, 18], [0x9b9ea1, 14], [0x7a0d10, 8], [0x14305c, 8], [0x2f3b45, 4], [0x3d1c12, 2], [0x1f3a2a, 2], [0x8a7a5a, 2]];
 export const paint = r => pick(PAINT, r); const FIX = { crownvic: 0xf2f2f0, cascadia: 0x8c1414, sprinter: 0xe6e6e2 };
+const OWN = { corolla: [[0x96141c, 40], [0xb4b7ba, 20], [0xe4e4e1, 14], [0x111214, 12], [0x55595d, 8], [0x2a3f5c, 6]], fj: [[0xe0a81c, 22], [0x2d62a8, 20], [0xa3a7a9, 16], [0x111214, 16], [0x9c1b1b, 12], [0x6d6a4a, 14]] };   // the paints they were sold in
+const colour = (n, r) => FIX[n] ?? (OWN[n] ? pick(OWN[n], r) : paint(r));
 export const cars = [], parked = new Map(), loose = [];
 const drivable = e => e.c < 4 && !(e.own && e.c === 3), segsOn = new Map(), turning = new Map(); let signals = [];
 export function initTraffic() {
@@ -26,7 +28,7 @@ export function initTraffic() {
   prepLanes(laneOff);
   signals = R.nodes.filter(n => n.sig); for (const n of signals) { const a = away(n, n.E[0]); n.ax = a; n.off = (n.x * .37 + n.z * .11) % 60; }
   // a phone gets a dozen kinds, one at a time (warm.js): all of them at once is what closed it
-  if (PHONE) { const keep = new Set(['f150', 'pickup90', 'civic', 'minivan', 'suvgen', 'tucson', 'cruze', 'hatch', 'sprinter', 'cascadia', 'schoolbus']); for (const L of [MIX, WORK]) L.splice(0, L.length, ...L.filter(([n]) => keep.has(n))); }
+  if (PHONE) { const keep = new Set(['f150', 'pickup90', 'civic', 'minivan', 'suvgen', 'tucson', 'cruze', 'corolla', 'fj', 'hatch', 'sprinter', 'cascadia', 'schoolbus']); for (const L of [MIX, WORK]) L.splice(0, L.length, ...L.filter(([n]) => keep.has(n))); }
   else fetchKinds();
 }
 export const kinds = () => [...new Set([...MIX, ...WORK].map(([n]) => n))];
@@ -52,7 +54,7 @@ function choose(seg, ride) {
   if (!best) return null; const [e, dir, c, cr] = best; return edgeSeg(e, dir, e.o ? e.l > 1 ? seg.lane || 0 : 0 : nextLane(seg, e, c, cr), ride);
 }
 export class Driver {
-  constructor(seg, u, name) { this.name = name; this.path = [seg]; this.i = 0; this.u = u; this.v = 0; this.ride = !!COATS[name]; this.b = new Body(name, this.ride ? COATS[name][rnd() * COATS[name].length | 0] : FIX[name] ?? paint(rnd())); this.b.driver = true; this.s = SPEC[name]; this.f = .93 + rnd() * .17; this.T = 1.05 + rnd() * .7; this.wait = 0; this.stopped = 0; this.big = this.s.m > 5000; this.acc = this.big ? .95 : 1.7 + rnd() * .5; this.a = 0; this.extend(); this.v = this.target() * .85; this.len = 5; this.pose(0); }
+  constructor(seg, u, name) { this.name = name; this.path = [seg]; this.i = 0; this.u = u; this.v = 0; this.ride = !!COATS[name]; this.b = new Body(name, this.ride ? COATS[name][rnd() * COATS[name].length | 0] : colour(name, rnd())); this.b.driver = true; this.s = SPEC[name]; this.f = .93 + rnd() * .17; this.T = 1.05 + rnd() * .7; this.wait = 0; this.stopped = 0; this.big = this.s.m > 5000; this.acc = this.big ? .95 : 1.7 + rnd() * .5; this.a = 0; this.extend(); this.v = this.target() * .85; this.len = 5; this.pose(0); }
   extend() { while (this.path.length - this.i < 4) { const l = this.path[this.path.length - 1], n = choose(l, this.ride); if (!n) { this.end = true; break; } this.path.push(turnSeg(l, n), n); } while (this.i > 2) { this.path.shift(); this.i--; } }
   target() { const s = this.path[this.i], e = s.e || s.b.e; return Math.min(e.v / 3.6 * this.f, this.big ? 24 : this.ride ? 11 : 99, s.turn ? s.vmax : 99); }
   ahead(d) { let i = this.i, u = this.u + d; while (u > this.path[i].len && i < this.path.length - 1) { u -= this.path[i].len; i++; } while (u < 0 && i > 0) { i--; u += this.path[i].len; } return this.path[i].at(u); }
@@ -103,12 +105,12 @@ function spawn(cam, first) {
 const hrOK = () => U.sunDir.value.y > .08 && U.rain.value < .3;      // nobody is out on a quad in the dark or the rain
 let pk = 0; function park(p) {              // a car in most driveways, always the same one
   const D = C.driveways; for (let n = 0; n < 60 && D.length; n++) { pk = (pk + 1) % D.length; const d = D[pk], q = (d.x0 - p.x) ** 2 + (d.z0 - p.z) ** 2, has = parked.get(pk); if (q > 420 * 420) { if (has) has.b.free(); if (parked.has(pk)) parked.delete(pk); continue; } if (parked.has(pk) || q > 330 * 330) continue; const r = rng(pk * 77 + 5); if (r() < .38 || d.free) { parked.set(pk, null); continue; } const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 7.5) { parked.set(pk, null); continue; } const name = pick(MIX, r()); if (!M.get(name)?.h) continue;
-    const ux = (d.x1 - d.x0) / L, uz = (d.z1 - d.z0) / L, out = r() < .25, s = d.b?.drives?.length ? 3.4 + r() * .8 : 2.5 + r() * Math.min(3, L - 7), o = d.o ?? (d.w > 5 ? (r() < .5 ? -1.35 : 1.35) : 0), x = d.x0 + ux * s - uz * o, z = d.z0 + uz * s + ux * o, yaw = Math.atan2(out ? -ux : ux, out ? -uz : uz) + (r() - .5) * .06, b = new Body(name, FIX[name] ?? paint(r())); b.pos.set(x, 0, z); const c = new Car(b, M.get(name).h, yaw); parked.set(pk, { b, yaw, f: { x: -Math.sin(yaw), z: -Math.cos(yaw) }, hw: c.hw, zf: c.zf, zb: c.zb }); }
+    const ux = (d.x1 - d.x0) / L, uz = (d.z1 - d.z0) / L, out = r() < .25, s = d.b?.drives?.length ? 3.4 + r() * .8 : 2.5 + r() * Math.min(3, L - 7), o = d.o ?? (d.w > 5 ? (r() < .5 ? -1.35 : 1.35) : 0), x = d.x0 + ux * s - uz * o, z = d.z0 + uz * s + ux * o, yaw = Math.atan2(out ? -ux : ux, out ? -uz : uz) + (r() - .5) * .06, b = new Body(name, colour(name, r())); b.pos.set(x, 0, z); const c = new Car(b, M.get(name).h, yaw); parked.set(pk, { b, yaw, f: { x: -Math.sin(yaw), z: -Math.cos(yaw) }, hw: c.hw, zf: c.zf, zb: c.zb }); }
 }
 let lk = 0, ln = 0, ranked = false; function parkLots(p) {     // the shops' lots: stalls that hold a car, from strip.js
   if (!ranked) { ranked = true; rankStalls(); }
   for (let n = 0; n < 60 && n < STALLS.length; n++) { lk = (lk + 1) % STALLS.length; const d = STALLS[lk], key = 's' + lk, q = (d.x - p.x) ** 2 + (d.z - p.z) ** 2, has = parked.get(key), shut = d.h ? !(S.tod > d.h[0] || S.tod < d.h[1]) : d.k > share(S.tod, d.late); if (q > 300 * 300 || shut && !(q < 8100 && d.on)) { if (d.on) { has?.b.free(); parked.delete(key); d.on = 0; ln--; } continue; } if (d.on || q > 250 * 250 || ln >= 260) continue; const r = rng(lk * 91 + 13), name = d.m ? d.m[r() * d.m.length | 0] : pick(MIX, r()); if (!M.get(name)?.h) continue;
-    const b = new Body(name, FIX[name] ?? paint(r())); b.lot = 1; b.pos.set(d.x, 0, d.z); const c = new Car(b, M.get(name).h, d.yaw); parked.set(key, { b, yaw: d.yaw, f: { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, hw: c.hw, zf: c.zf, zb: c.zb }); d.on = 1; ln++; }
+    const b = new Body(name, colour(name, r())); b.lot = 1; b.pos.set(d.x, 0, d.z); const c = new Car(b, M.get(name).h, d.yaw); parked.set(key, { b, yaw: d.yaw, f: { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, hw: c.hw, zf: c.zf, zb: c.zb }); d.on = 1; ln++; }
 }
 // Quads in the country: by barns, at the edge of woods and hayfields, beside houses that stand alone. The places are worked out once, tested against everything solid, and filled only near the player.
 export const COATS = { quad: [0x9c1010, 0x1f5a2a, CAMO], sportquad: [0xc9a400, 0x1246a8], sxs: [0x9c1010, 0x1f5a2a, CAMO] }, RIDES = [];

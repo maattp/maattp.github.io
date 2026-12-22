@@ -272,4 +272,5 @@ def write(name, f):
     for q in spans: lods.append([[at, len(q)], [0, 0], [0, 0]]); at += len(q)
     f3 = lambda a: [round(float(v), 3) for v in a]; rr = ex.pop('rr', RF); h = dict(n=name, s=S, nv=base, ni=len(I), lods=lods, wheels=[[x, RF if z < 0 else rr, z, RF if z < 0 else rr, w] for x, z, w in ZZ], lo=[f3(lo)[0], 0., f3(lo)[2]], hi=f3(hi), tex=False, ground=f3([hi[0], lo[2], hi[2]]), **ex); j = json.dumps(h, default=float).encode(); j += b' ' * (-(len(j) + 4) % 4)
     open(f'{APP}/cars/{name}.bin', 'wb').write(gzip.compress(len(j).to_bytes(4, 'little') + j + b''.join(recs) + I.tobytes(), 9, mtime=0)); print(f"{name}: {np.round(hi - lo, 2).tolist()} m, tris {[len(q) // 3 for q in spans]}, verts {base}, {os.path.getsize(f'{APP}/cars/{name}.bin') // 1024} kB, low point {lo[1]:.3f}")
-for n in sys.argv[1:] or ('quad', 'sportquad', 'sxs'): write(n, globals()[n])
+if __name__ == '__main__':
+    for n in sys.argv[1:] or ('quad', 'sportquad', 'sxs'): write(n, globals()[n])
