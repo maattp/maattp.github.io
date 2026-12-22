@@ -30,12 +30,44 @@ def clean(R,T):
             if l['f']<.55 and l['L']>(18 if sure else 45) and (sure or not(H or big) or l['L']>(260 if l['f']>.42 else 130)): n['guess']+=1; continue
             keep.append(l)
         r['lanes']=keep
+    # a guess is only for a farm nothing traced reaches, and starts at a road
+    RT=STRtree([ls for i,e,ls in RL if not e[10]]); RW=[e[4]/200 for i,e,ls in RL if not e[10]]; A=[LS(l['P']) for r in R for l in r['lanes'] if l['f']>=.55]; at=STRtree(A); HB=[BL[i][0]=='house' or Polygon(BP[i]).area>90 for i in range(len(BL))]; n['spare']=0
+    for r in R:
+        ok=[]
+        for l in r['lanes']:
+            if l['f']<.55 and l['b']>=-1:
+                q=LS(l['P']); road=min(RT.geometries[RT.nearest(p)].distance(p) for p in (Point(l['P'][0]),Point(l['P'][-1])))<12; C=[Point(BC[i]) for i in r['g'] if HB[i]]; served=bool(C) and all(len(at.query(c,predicate='dwithin',distance=38)) for c in C)
+                if served or not road and q.length>28: n['spare']+=1; continue
+            ok.append(l)
+        r['lanes']=ok
+    # no lane goes through a building
+    BT=STRtree([Polygon(p).buffer(0).buffer(-1.2) for b,p in zip(BL,BP) if not(len(b)>8 and b[8] and b[8].get('gone'))]); n['wall']=0
+    def out(l):
+        q=LS(l['P']); k=[BT.geometries[j] for j in BT.query(q,predicate='intersects') if not BT.geometries[j].is_empty]
+        if not k: return [l]
+        n['wall']+=1; g=q.difference(unary_union(k).buffer(1.6)); o=[]
+        for p in getattr(g,'geoms',[g]):
+            if p.geom_type=='LineString' and p.length>=12: m=dict(l); m['P']=np.asarray(p.coords); m['L']=p.length; o.append(m)
+        return o
+    for r in R: r['lanes']=[m for l in r['lanes'] for m in out(l)]
+    T=[m for l in T for m in out(l)]
     T=[m for l in T for m in cutw(l)]; deep=[inside(resample(np.asarray(l['P'],float),4.)[0]) for l in T]; Q=[LS(l['P']) for l in T]; tq=STRtree(Q); o=[]
     for l,d,q in zip(T,deep,Q):
         if d>.45:
             c=q.interpolate(.5,normalized=True); par=sum(1 for j in tq.query(c,predicate='dwithin',distance=45) if deep[j]>.45)-1
             if par or l['f']<.9 or l['L']<100: n['rows']+=1; continue
         o.append(l)
+    # an end that stops just short of a road or of another lane, and points at it, goes on to it
+    L=[l for r in R for l in r['lanes']]+o; Q=[LS(l['P']) for l in L]; q=STRtree(Q); n['joined']=0
+    for i,l in enumerate(L):
+        P=np.asarray(l['P'],float)
+        for e in (0,1):
+            X=P[::-1] if e else P; p=Point(X[0]); k=min(len(X)-1,4); d=X[0]-X[k]; d=d/(np.hypot(*d)+1e-9); k=RT.nearest(p); g=RT.geometries[k]; hw=RW[k]; c=[(g.distance(p)-hw,g,hw)]+[(Q[j].distance(p),Q[j],0) for j in q.query(p,predicate='dwithin',distance=16) if j!=i]; D,g,hw=min(c,key=lambda v:v[0])
+            if not 3.2<D<16: continue
+            t=g.interpolate(g.project(p)); v=np.array([t.x,t.y])-X[0]; v=v*(D/(D+hw))
+            if v@d<.6*D or len(BT.query(LS([X[0],X[0]+v]),predicate='intersects')): continue
+            m=int(D//2)+1; X=np.r_[X[0]+v*np.linspace(1,0,m,endpoint=False)[:,None],X]; P=X[::-1] if e else X; n['joined']+=1
+        l['P']=P
     print('taken out',n); return R,o
 def finish(R,T,E):
     R,T=clean(R,T); L=[l for r in R for l in r['lanes']]+T+E
