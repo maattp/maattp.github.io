@@ -77,3 +77,14 @@ Raw data is gitignored in `data/`.
 - The corner map opens from the lifted finger in `touch.js`: browsers send no click while another finger is down.
 - Hand-made places: `homes.js` (a street), `farmblock.js` (a farm block), `raceway.js`, `drivein.js`, `dealers.js`, `bigmap.js` (the map you can travel by).
 - **Data files:** every commit of a rebuilt file keeps another full copy in the repository. Rebuild at most once per release, never in between.
+
+## Older phones, Androids, weak computers
+
+- **`LEAN`** (`core.js`, `?lean=1/0`): phones with 6 GB or less. iPhones up to the 15 family are told by screen size (Safari does not report memory; the 15 Pro has the same size as the 15, so it is lean too), Androids by `navigator.deviceMemory` < 8 or a page that was closed on them before. The 16 Pro and 17 Pro must never be lean. It shortens detail ranges, uses 768 shadow maps, packs the height grid to a byte a cell (`packHeights` in `ground.js`: use `heightIJ`, never `H16`, after loading), and streams the distant building meshes (`shift` in `city.js`). Peak in Safari's engine: 1.36 GB normally, 1.13 GB lean.
+- **`FRAIL`**: lean and closed by the phone last time: starts at Low.
+- **`tryLevels`** (`quality.js`; `?tries=1` forces it): lean phones and Androids time the levels behind the loading screen and take the best that holds 60. Other iPhones start at High. The last step of `LADDER` is a steady 30 (`QL.cap`), never on a 16 Pro or newer.
+- **Pictures** are compressed on the graphics chip: BC7, or ASTC 4x4 where BC7 cannot be read (`?tc=astc` forces it, `?raw=tex` turns it off). On computers too.
+- **26 sampled textures** in the ground shader, exactly 16 samplers, 7 storage buffers: do not add a sampler. Chips that allow only 16 textures get a message (`?textures=16` shows it).
+- Androids draw at most about 60 pictures a second and go full screen, sideways, on the start tap.
+- Only simulated so far, never run on an older iPhone or an Android.
+- `tools/hanover/alive.mjs` lists the arrays still held after loading, by the line that made them.

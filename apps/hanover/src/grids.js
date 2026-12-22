@@ -3,7 +3,7 @@
 //   height  4 m to 2 km, then 16 m        land class and crop  4 m to 4 km, then 16 m        field map and crop map (row direction, edge, number, wetness; direction, height)  8 m to 3.5 km, then 32 m
 // The script's own heights stay whole: physics and everything that is placed on the map use those.
 import { THREE, HALF, HN, PHONE, Q, clamp, upload, free } from './core.js';
-import { H16, KL, land8 } from './ground.js';
+import { H16, KL, land8, heightIJ } from './ground.js';
 import { uniform, R3 } from './fast.js';
 import { Fn, vec2, vec4, float, ivec2, int, textureLoad, floor, max, abs, clamp as cl, mix, smoothstep, If } from 'three/tsl';
 export const GR = { on: PHONE && !Q.has('raw') && !Q.has('bake') };
@@ -26,7 +26,7 @@ const sums = (a, w) => { for (let i = 0; i < a.length; i++) if (i % w) a[i] = a[
 // heights and land class: once ground.js has them and the crops are merged in
 export function buildGrids() {
   const n = HN / 4, h = new Uint8Array(n * n * 2), k = new Uint8Array(n * n); for (let z = 0, i = 0; z < n; z++) for (let x = 0; x < n; x++, i++) { let s = 8; for (let b = 0; b < 4; b++) for (let a = 0, o = (z * 4 + b) * HN + x * 4; a < 4; a++) s += H16[o + a]; s >>= 4; h[i * 2] = s & 255; h[i * 2 + 1] = s >> 8; k[i] = KL[(z * 4 + 2) * HN + x * 4 + 2]; }
-  W.h = new Window(two(h, n, 1024, 2, THREE.RGFormat), 1024, n, 16, 4, 2, (i, j, w, H, out) => { for (let z = 0, o = 0; z < H; z++) { const r = lim(j + z) * HN; for (let x = 0; x < w; x++) { const v = H16[r + lim(i + x)]; out[o++] = v & 255; out[o++] = v >> 8; } } });
+  W.h = new Window(two(h, n, 1024, 2, THREE.RGFormat), 1024, n, 16, 4, 2, (i, j, w, H, out) => { for (let z = 0, o = 0; z < H; z++) { const r = lim(j + z); for (let x = 0; x < w; x++) { const v = heightIJ(lim(i + x), r); out[o++] = v & 255; out[o++] = v >> 8; } } });
   W.k = new Window(two(k, n, 2048, 1, THREE.RedFormat), 2048, n, 16, 4, 1, (i, j, w, H, out) => { for (let z = 0, o = 0; z < H; z++) { const r = lim(j + z); for (let x = 0; x < w; x++) out[o++] = land8(lim(i + x), r); } });
 }
 // data/land/fields.bin: the field map and the crop map in squares of 1024 m, and once more in 32 m cells

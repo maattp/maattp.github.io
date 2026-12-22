@@ -2,7 +2,7 @@
 // octahedral impostors baked at boot from the same models. One compute pass sorts every tree into indirect draws for the view and for each shadow cascade.
 import { hidden } from './occ.js';
 import { QL } from './quality.js';
-import { Q, THREE, gz, U, HALF, clamp, bitmap, PHONE, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
+import { Q, THREE, gz, U, HALF, clamp, bitmap, PHONE, LEAN, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
 import { height, klass, pavedAt } from './ground.js';
 import { VP } from './cars.js';
 import { cloudShadow } from './clouds.js';
@@ -98,7 +98,7 @@ function readModels() {
   for (const q of [g, w]) { q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); send(q); } drop(A.raw); A.raw = null; return { head, leaf: g, wood: w };
 }
 const AOC = a => pow(a, .7).mul(.85).add(.40).min(1.1);      // light that has bounced through green leaves fills the crown
-const K1 = .42, K2 = .13, D0 = PHONE ? 17 : 26, D1 = PHONE ? 40 : 62, D2 = PHONE ? 78 : 118, F = 8, FP = +Q.get('fp') || (PHONE ? 80 : 96), SSB = PHONE && FP > 48 ? 2 : 4, GX = 6, EXT = 1.3;
+const K1 = .42, K2 = .13, D0 = PHONE ? 17 : 26, D1 = PHONE ? 40 : 62, D2 = PHONE ? 78 : 118, F = 8, FP = +Q.get('fp') || (LEAN ? 56 : PHONE ? 80 : 96), SSB = PHONE && FP > 48 ? 2 : 4, GX = 6, EXT = 1.3;
 // the share of the trees that is drawn at a distance d: deep in a wood a few broader crowns stand for all of them. U.wood is the picture quality
 const stay = (wood, d) => select(wood, tcl(U.wood.mul(3200).div(d), U.wood.mul(.16), 1), tcl(U.wood.mul(5200).div(d), U.wood.mul(.3), 1)), stay1 = (wood, d) => select(wood, tcl(float(3200).div(d), .16, 1), tcl(float(5200).div(d), .3, 1));
 const thin = d => { const a = smoothstep(D0 * .5, D0 * .97, d), b = smoothstep(D0 * 1.05, D1 * .97, d), c = smoothstep(D1 * 1.05, D2 * .9, d); return mix(mix(mix(float(1.2), float(K1), a), float(K2), b), float(K2 * .72), c); };   // share of the cards still shown at a distance

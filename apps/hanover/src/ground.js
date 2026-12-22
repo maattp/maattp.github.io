@@ -25,7 +25,16 @@ let fine = null; export const setFine = f => { fine = f; };      // metre-scale 
 export const height = (x, z) => fine?.(x, z) ?? coarse(x, z);
 export function coarse(x, z) {
   const u = clamp((x + HALF) / CELL - .5, 0, HN - 1.001), v = clamp((z + HALF) / CELL - .5, 0, HN - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * HN + i;
+  if (H8) return 200 + .01 * ((h8(i, j) * (1 - a) + h8(i + 1, j) * a) * (1 - b) + (h8(i, j + 1) * (1 - a) + h8(i + 1, j + 1) * a) * b);
   return 200 + .01 * ((H16[k] * (1 - a) + H16[k + 1] * a) * (1 - b) + (H16[k + HN] * (1 - a) + H16[k + HN + 1] * a) * b);
+}
+// the heights in half the space, once everything is placed: a byte a cell, counted from the lowest of its 8 x 8 cells. Where those span more than 2.55 m the steps are 2 or 4 cm and so on
+let H8 = null, HB, HS; const h8 = (i, j) => { const q = (j >> 3) * (HN >> 3) + (i >> 3); return HB[q] + (H8[j * HN + i] << HS[q]); };
+export const heightIJ = (i, j) => H8 ? h8(i, j) : H16[j * HN + i];
+export function packHeights() {
+  const m = HN >> 3, r = new Uint8Array(HN * HN), lo = new Uint16Array(m * m), sh = new Uint8Array(m * m);
+  for (let q = 0; q < m * m; q++) { const o = ((q / m | 0) * HN + q % m) * 8; let a = 65535, b = 0; for (let z = 0; z < 8; z++) for (let x = 0; x < 8; x++) { const v = H16[o + z * HN + x]; if (v < a) a = v; if (v > b) b = v; } let s = 0; while (b - a + (1 << s >> 1) >> s > 255) s++; lo[q] = a; sh[q] = s; for (let z = 0; z < 8; z++) for (let x = 0; x < 8; x++) { const k = o + z * HN + x; r[k] = H16[k] - a + (1 << s >> 1) >> s; } }
+  HB = lo; HS = sh; H8 = r; drop(H16); H16 = null;
 }
 export function normal(x, z, out) { const e = 2, a = height(x - e, z) - height(x + e, z), b = height(x, z - e) - height(x, z + e); return out.set(a, 2 * e, b).normalize(); }
 let cell = null; export const setCell = f => { cell = f; };      // a finer grid over part of the map (block.js): -1 outside it

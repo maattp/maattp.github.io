@@ -1,7 +1,7 @@
 // The town as it was built once, offline, by the game's own code (tools/hanover/bake.mjs runs city.js, houses.js and yards.js in Chrome and saves the result here).
 // Building 12 500 houses and their yards at every start cost seconds and left the script heap full of holes; now a start reads finished meshes, and house records are unpacked only for the squares near the player.
 // data/town.bin: u32 header length, header JSON, then gzipped pieces: solids (collision boxes, driveways, shrubs), the distant meshes, and one piece of house records per 512 m square.
-import { THREE, HALF, Q, drop, PHONE } from './core.js';
+import { THREE, HALF, Q, drop, PHONE, LEAN } from './core.js';
 import { coverHash } from './ground.js';
 import { h1 } from './trees.js';
 import { Feed } from './fast.js';
@@ -43,7 +43,7 @@ export const farBytes = async f => new Uint8Array(await unzip(f.o, f.n));
 // all go through one set of arrays, as big as the biggest needs: 63 MB of new ones would all lie about until the browser cleans up
 let one = null; const room = () => { const v = Math.max(...head.far.map(f => f.v)), m = Math.max(...head.far.map(f => f.i)); return one = { P: new Float32Array(v * 3), N: new Int8Array(v * 4), U: new Uint16Array(v * 4), K: new Uint16Array(v * 4), I: new Uint32Array(m) }; };
 // the distant meshes are all in: let go of the arrays and of their part of the file, half of it. The records are its last part
-export function farDone() { if (one) { Object.values(one).forEach(drop); one = null; } if (cut) return; const o = Math.min(...head.rec.map(r => r.o)), b = body.slice(o); drop(body); body = b; cut = o; }
+export function farDone() { if (one && !LEAN) { Object.values(one).forEach(drop); one = null; } if (cut || LEAN) return; const o = Math.min(...head.rec.map(r => r.o)), b = body.slice(o); drop(body); body = b; cut = o; }
 export function farMesh(f, b) {
   const v = f.v, m = f.i, { P, N, U, K, I } = one || room(); let q = 0;
   for (let k = 0; k < 3; k++) { let s = f.p[k]; const a = q, c = q + v, d = q + v * 2; for (let i = 0; i < v; i++) { const z = b[a + i] | b[c + i] << 8 | b[d + i] << 16; s += z >> 1 ^ -(z & 1); P[i * 3 + k] = s / 1024; } q += v * 3; }

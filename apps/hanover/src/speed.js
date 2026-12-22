@@ -1,6 +1,6 @@
 // Speed test in the pause menu: times each part of the picture on this very machine by leaving it out, then shows numbers to copy.
 // Eight pictures are drawn without a pause and the graphics chip waited for: that is the time the work needs, not the rhythm of the screen.
-import { THREE, PHONE, U } from './core.js';
+import { THREE, PHONE, LEAN, U } from './core.js';
 import { QL } from './quality.js';
 import { Occ } from './occ.js';
 import { last } from './guard.js';
@@ -17,7 +17,7 @@ export async function speedTest(h, say, spots) {
   const T = { all: () => () => {}, 'half size': size(.5), world: hide(all), trees: hide(by('trees')), ground: hide(by('terrain')), 'roads, poles': hide(by('land')), 'grass, crops': hide(by('grass', 'crops')), buildings: hide(by('city', 'homes', 'shops')), 'cars, rest': hide(all.filter(c => !c.name)), shadows, compute, 'hidden trees drawn': () => { Occ.on = false; return () => { Occ.on = true; }; }, 'contact shade': qd('ao'), clouds: qd('clouds', 'cloudFill'), air: qd('combine'), upscale: qd('upscale'), blur: qd('blur'), 'glow, finish': qd('bloomDown', 'bloomUp', 'final') };
   if (last()) lines.push('picture: ' + last()); lines.push(`canvas put back ${h.Layer.n} times, shaders ${h.Warm.made} of ${h.Warm.asked}, ${h.Warm.late} late, ${h.Helpers.used || 0} helpers${h.Helpers.why ? ' (' + h.Helpers.why + ')' : ''}, start ${(h.Warm.ms / 1000).toFixed(1)} s`);
   try {
-    const i = renderer.info; lines.push(`Hanover ${document.getElementById('ver')?.textContent} ${QL.want}/${QL.level} ${po.u.res.value.x}x${po.u.res.value.y} of ${po.u.out.value.x}x${po.u.out.value.y}, screen ${innerWidth}x${innerHeight}@${devicePixelRatio}${PHONE ? ' phone' : ''}`);
+    const i = renderer.info; lines.push(`Hanover ${document.getElementById('ver')?.textContent} ${QL.want}/${QL.level} ${po.u.res.value.x}x${po.u.res.value.y} of ${po.u.out.value.x}x${po.u.out.value.y}, screen ${innerWidth}x${innerHeight}@${devicePixelRatio}${PHONE ? ' phone' : ''}${LEAN ? ' lean' : ''}${h.tried ? ', levels tried ' + h.tried.map(v => v.toFixed(0)).join(' ') + ' ms' : ''}`);
     for (const [name, p] of spots) {
       h.look(...p); for (let k = 0; k < 8; k++) await one(); const R = {}, J = [], keys = Object.keys(T); let n = 0; i.autoReset = false; i.reset(); h.frame(performance.now()); const tri = i.render.triangles, dc = i.render.drawCalls; i.autoReset = true;
       for (let r = 0; r < 3; r++) for (const k of keys) { const u = T[k](); try { await one(); (R[k] ||= []).push(await one()); if (k === 'all') J.push(js); } finally { u(); } say(`${name} ${Math.round(++n / keys.length / 3 * 100)} %`); }

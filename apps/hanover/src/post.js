@@ -156,9 +156,9 @@ export function makePost(renderer, scene, camera) {
       camera.projectionMatrix.copy(PJ); camera.projectionMatrixInverse.copy(PJ).invert();
       const go = (q, t) => { renderer.setRenderTarget(t); q.render(renderer); };
       occ(vp, PJ); if (QL.ao) go(ao, aoRT); else if (post.shaded !== false || aoW !== r.x) { renderer.setRenderTarget(aoRT); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.setClearColor(0x000000, 0); aoW = r.x; } post.shaded = !!QL.ao; const cN = cloudRT[i & 1]; cloudH.value = cloudRT[i + 1 & 1].texture; if (camera.position.y < CU.base.value - 20 && !post.fullClouds) { cOff.value.set(...[[0, 0], [1, 1], [1, 0], [0, 1]][i & 3]); go(cloudFew, cloudLo); go(cloudFill, cN); } else go(cloudQ, cN); cloudT.value = cN.texture; go(comb, comp); const a = hist[i & 1], b = hist[i + 1 & 1]; hi.value = a.texture; go(taa, b); const sm = QL.blur ? mbRT : b; if (QL.blur) { mbSrc.value = b.texture; go(mblur, mbRT); } if (post.over?.children[0]?.visible) { renderer.autoClear = false; renderer.setRenderTarget(sm); renderer.render(post.over, camera); renderer.autoClear = true; }
-      src.value = sm.texture; tx.value.set(1 / u.out.value.x, 1 / u.out.value.y); go(down, bl[0]);
-      const top = post.glowTop ?? (PHONE ? 3 : 5); for (let k = 1; k <= top; k++) { src.value = bl[k - 1].texture; tx.value.set(1 / bl[k - 1].width, 1 / bl[k - 1].height); go(down, bl[k]); }
-      for (let k = top - 1; k >= 0; k--) { lo.value = k === top - 1 ? bl[top].texture : up[k + 1].texture; hi2.value = bl[k].texture; tx.value.set(1 / lo.value.image.width, 1 / lo.value.image.height); go(upq, up[k]); }
+      const top = post.glowTop ?? (PHONE ? 3 : 5); src.value = sm.texture; tx.value.set(1 / u.out.value.x, 1 / u.out.value.y); go(down, bl[0]); if (i % (QL.glow || 1) === 0 || first) {      // at Low the glow is made for every second picture
+      for (let k = 1; k <= top; k++) { src.value = bl[k - 1].texture; tx.value.set(1 / bl[k - 1].width, 1 / bl[k - 1].height); go(down, bl[k]); }
+      for (let k = top - 1; k >= 0; k--) { lo.value = k === top - 1 ? bl[top].texture : up[k + 1].texture; hi2.value = bl[k].texture; tx.value.set(1 / lo.value.image.width, 1 / lo.value.image.height); go(upq, up[k]); } }
       const e0 = exRT[i & 1], e1 = exRT[i + 1 & 1]; exPrev.value = e0.texture; exSrc.value = bl[Math.min(top, 4)].texture; go(expo, e1); exT.value = e1.texture; u.reset.value = 0; fi.value = sm.texture; go(fin, null); i++; first = false; U.frame.value = i % 64;
     } };
   return post;

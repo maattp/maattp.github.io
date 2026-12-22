@@ -3,7 +3,7 @@
 // Each kind of thing lives in one pair of buffers of fixed size, big enough for the fullest place on the map. A pack (one 512 m square) takes a stretch of them and gives it back behind you:
 // nothing is made or thrown away while driving. Until a pack is there the ground texture shows the road.
 // data/land/index.json: what is where. data/land/<x>_<z>.bin: gzipped packs of one 2048 m region; data/land/far.bin: pavement, which is seen from everywhere.
-import { THREE, HALF, PHONE, Q, clamp, drop } from './core.js';
+import { THREE, HALF, PHONE, LEAN, Q, clamp, drop } from './core.js';
 import { ranged, pieces, longer } from './chunks.js'; import { QL } from './quality.js';
 import { R3, Mail } from './fast.js';
 import { RG } from './field.js';
@@ -13,7 +13,7 @@ const ROAD = [['position', 'q', 3, 1024], ['normal', 'n', 4], ['rA', 'q', 4, 512
 const GL = { q: [F32, false], n: [I8, true], b: [U8, true], h: [F16, false], f: [F32, false] }, BY = { q: 3, n: 1, b: 1, h: 2, f: 4 };
 // see: how far off its nearest edge a piece is still drawn (metres), on a phone and elsewhere. side: times QL.side, the range of kerbs, paint and sidewalks at this quality level; most: the largest QL.side there is, for the size of the buffers
 export const SETS = { pave: { L: ROAD, see: [4200, 1e9], far: 1 }, field: { L: ROAD, see: [2500, 6000], far: 1 }, kerb: { L: ROAD, see: [560, 560], side: 1 }, paint: { L: ROAD, see: [480, 480], side: 1 }, walk: { L: ROAD, see: [1500, 1500], side: 1 }, prop: { L: PROP, see: [800, 1500] }, wire: { L: WIRE, see: [560, 640] } };
-const NAMES = Object.keys(SETS), see = (s, k = QL.side) => SETS[s].see[PHONE ? 0 : 1] * (SETS[s].side ? k : 1), MOST = PHONE ? .45 : 1, PACK = 512, REGION = 2048;
+const NAMES = Object.keys(SETS), see = (s, k = QL.side) => SETS[s].see[PHONE ? 0 : 1] * (SETS[s].side ? k : 1), MOST = LEAN ? .36 : PHONE ? .45 : 1, PACK = 512, REGION = 2048;
 export const PC = { on: false, stale: '', raw: null, stats: null };
 const fnv = (h, a, k) => { for (let i = 0; i < a.length; i++) h = Math.imul(h ^ Math.round(a[i] * k), 16777619); return h >>> 0; };
 let index = null;

@@ -1,5 +1,5 @@
 // The driver's seat: dashboard, turning wheel, working dials and mirror for the vehicle the player sits in. One mesh, one draw call, built once per model.
-import { THREE, U, S, HALF, SIZE, clamp } from './core.js'; import { LM } from './props.js';
+import { squeeze, THREE, U, S, HALF, SIZE, clamp } from './core.js'; import { LM } from './props.js';
 import { uniform, uniformArray } from './fast.js';
 import { VP, mirrorEnv, lit0 } from './cars.js';
 import { R as ROADS } from './roads.js'; import * as Tr from './traffic.js'; import { AIR } from './airport.js';
@@ -22,7 +22,7 @@ function atlas() {                             // 4x4 dial faces
   at(9, () => { rim(); arc(PI / 180 * 45, PI / 3, 226, 16, '#b3201a'); for (let v = 0; v <= 8; v++) tick((-60 + v * 15) * PI / 180, v % 4 ? 212 : 194, 236, v % 4 ? 5 : 9); num(-PI / 3, 150, 'C', 54); num(PI / 3, 150, 'H', 54); cap('TEMP', 70, 34); });
   at(10, () => { x.fillStyle = '#0d1520'; x.fillRect(-256, -256, 512, 512); x.fillStyle = '#e6ebf0'; F(64, 500); x.fillText('98.5 FM', 0, -110); F(28, 400); x.fillStyle = '#8fa3b5'; x.fillText('GREY BRUCE', 0, -50); x.strokeStyle = '#33506a'; x.lineWidth = 4; x.beginPath(); x.moveTo(-220, 20); x.lineTo(220, 20); x.stroke(); ['MEDIA', 'PHONE', 'MAP'].forEach((t, i) => { F(28, 600); x.fillStyle = i ? '#8fa3b5' : '#e6ebf0'; x.fillText(t, (i - 1) * 150, 90); }); F(40, 500); x.fillStyle = '#e6ebf0'; x.fillText('21°        AUTO        21°', 0, 180); });
   at(11, () => { x.fillStyle = '#101112'; x.fillRect(-256, -256, 512, 512); ['118.0', '122.8'].forEach((t, i) => { const y = -120 + i * 200; x.fillStyle = '#050505'; x.fillRect(-230, y - 60, 460, 110); F(80, 600); x.fillStyle = '#ff7a2a'; x.fillText(t, -20, y); }); });
-  AT = new THREE.CanvasTexture(c); AT.colorSpace = THREE.SRGBColorSpace; AT.flipY = false; AT.anisotropy = 8; AT.generateMipmaps = true; AT.minFilter = THREE.LinearMipmapLinearFilter;
+  AT = squeeze(c, { srgb: true, aniso: 8 }) || new THREE.CanvasTexture(c); AT.colorSpace = THREE.SRGBColorSpace; AT.flipY = false; AT.anisotropy = 8; AT.generateMipmaps = true; AT.minFilter = THREE.LinearMipmapLinearFilter;
 }
 // ---- the mirrors: a ray sent back from the glass meets the vehicle itself, up to six others, the roads behind (a small map that follows the car), then the treeline and the sky
 const NM = 6, MW = 256, near = uniformArray([...Array(NM)].map(() => new THREE.Vector4(0, -99, 0, 0))), turn = uniformArray([...Array(NM)].map(() => new THREE.Vector4(1, 0, 1, 1))), coat = uniformArray([...Array(NM)].map(() => new THREE.Vector4())), many = uniform(0, 'int'), at0 = uniform(new THREE.Vector2(1e6, 0));

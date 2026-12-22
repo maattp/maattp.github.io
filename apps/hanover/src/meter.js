@@ -12,7 +12,7 @@ export function makeMeter(post, resized) {
     n++; cpu += ms; if (!t0) t0 = now; const d = now - t0; if (d < 1000) return; const f = n / d * 1000, c = cpu / n; n = 0; cpu = 0; t0 = now; if (document.hidden || d > 3000) { gap = late = 0; return; } note(f, c, lag || 0); gap = late = 0;
     el.textContent = `${Math.round(f)} fps · ${c.toFixed(0)} ms script · ${(lag || 0).toFixed(0)} ms delay · ${post.u.res.value.x}×${post.u.res.value.y}` + (jit ? '' : ' · Chrome’s JavaScript compiler is off'); el.classList.toggle('bad', f < 40);
     if (stop || QL.want !== 'auto') return; if (skip > 0) { skip--; return; }
-    if (trial) { if (f < trial * 1.05 && ++since > 1) { stop = true; rung(QL.rung - since); } else if (f >= trial * 1.05) since = 0; trial = 0; return; }
-    slow = f < 52 ? slow + 1 : 0; if (slow >= 3 && QL.rung < LADDER.length - 1) { slow = 0; trial = f; rung(QL.rung + 1); }
+    if (trial && QL.cap) trial = 0; if (trial) { if (f < trial * 1.05 && ++since > 1) { stop = true; rung(QL.rung - since); } else if (f >= trial * 1.05) since = 0; trial = 0; return; }
+    slow = f < (QL.cap ? 26 : 52) ? slow + 1 : 0; if (slow >= 3 && QL.rung < LADDER.length - 1) { slow = 0; trial = f; rung(QL.rung + 1); }
   };
 }
