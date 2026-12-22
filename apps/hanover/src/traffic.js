@@ -1,5 +1,5 @@
 // Drivers on a lane graph: car-following, curve speeds, stop signs, signals, gaps for left turns. Cars you hit become real bodies.
-import { THREE, U, clamp, rng, PHONE } from './core.js';
+import { THREE, U, S, clamp, rng, PHONE } from './core.js';
 import { R, roadAt, pave, controls } from './roads.js';
 import { C, buildingsNear, inW } from './city.js';
 import { height, klass } from './ground.js';
@@ -96,7 +96,7 @@ let pk = 0; function park(p) {              // a car in most driveways, always t
     const ux = (d.x1 - d.x0) / L, uz = (d.z1 - d.z0) / L, out = r() < .25, s = d.b?.drives?.length ? 3.4 + r() * .8 : 2.5 + r() * Math.min(3, L - 7), o = d.o ?? (d.w > 5 ? (r() < .5 ? -1.35 : 1.35) : 0), x = d.x0 + ux * s - uz * o, z = d.z0 + uz * s + ux * o, yaw = Math.atan2(out ? -ux : ux, out ? -uz : uz) + (r() - .5) * .06, b = new Body(name, FIX[name] ?? paint(r())); b.pos.set(x, 0, z); const c = new Car(b, M.get(name).h, yaw); parked.set(pk, { b, yaw, f: { x: -Math.sin(yaw), z: -Math.cos(yaw) }, hw: c.hw, zf: c.zf, zb: c.zb }); }
 }
 let lk = 0, ln = 0; function parkLots(p) {     // the shops' lots: stalls that hold a car, from strip.js
-  for (let n = 0; n < 60 && n < STALLS.length; n++) { lk = (lk + 1) % STALLS.length; const d = STALLS[lk], key = 's' + lk, q = (d.x - p.x) ** 2 + (d.z - p.z) ** 2, has = parked.get(key); if (q > 300 * 300) { if (d.on) { has?.b.free(); parked.delete(key); d.on = 0; ln--; } continue; } if (d.on || q > 250 * 250 || ln >= 260) continue; const r = rng(lk * 91 + 13), name = d.m ? d.m[r() * d.m.length | 0] : pick(MIX, r()); if (!M.get(name)?.h) continue;
+  for (let n = 0; n < 60 && n < STALLS.length; n++) { lk = (lk + 1) % STALLS.length; const d = STALLS[lk], key = 's' + lk, q = (d.x - p.x) ** 2 + (d.z - p.z) ** 2, has = parked.get(key), shut = d.h && !(S.tod > d.h[0] || S.tod < d.h[1]); if (q > 300 * 300 || shut && !(q < 8100 && d.on)) { if (d.on) { has?.b.free(); parked.delete(key); d.on = 0; ln--; } continue; } if (d.on || q > 250 * 250 || ln >= 260) continue; const r = rng(lk * 91 + 13), name = d.m ? d.m[r() * d.m.length | 0] : pick(MIX, r()); if (!M.get(name)?.h) continue;
     const b = new Body(name, FIX[name] ?? paint(r())); b.lot = 1; b.pos.set(d.x, 0, d.z); const c = new Car(b, M.get(name).h, d.yaw); parked.set(key, { b, yaw: d.yaw, f: { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, hw: c.hw, zf: c.zf, zb: c.zb }); d.on = 1; ln++; }
 }
 // Quads in the country: by barns, at the edge of woods and hayfields, beside houses that stand alone. The places are worked out once, tested against everything solid, and filled only near the player.
