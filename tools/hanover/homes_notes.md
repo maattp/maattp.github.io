@@ -19,6 +19,28 @@ The panorama positions are about 0.8 m off along the street against lidar and ae
 | 2702 | raised | warm tan ashlar, grey siding | brown-grey, brown, timber trusses | one double, dark taupe | front, right side |
 | 2722 | bungalow, hips only | grey ashlar | black-charcoal, black | two black flush | front, left side |
 | 2737 | raised | tan ashlar, taupe shakes, stone arches | brown, charcoal; blue door | one double, black | front, left side |
+| 2731, 2721, 2700, 2713, 2695, 2736, 2732, 2716 | the eight houses of the middle; each is described at the head of its entry in `homes.js` | | | | fronts, some sides |
+| 2680 | log house, side gable, two timber trusses | honey squared logs, brown boards in the gables | brown | one double, brown | front, right side |
+| 2686 | bungalow, open porch gable | grey-brown ledgestone, charcoal shakes | charcoal | two dark grey raised-panel | front, left side |
+| 2673 | craftsman, four shake gables | cream shakes, dark board and batten, tan stone | charcoal, white | a wide and a single, white | front, left side |
+| 2682 | bungalow, two wings and a white porch | light grey stone, dark shakes | charcoal, white | two black | front, both sides |
+| 2684 | bungalow, stone arches over the doors | blue-grey stone, dark shakes; blue door | brown-grey, dark grey | two arched, grey | front, right side |
+| 2662 | corner, white gable | white painted stone, black board and batten | black | a wide and a single, black | front, part of both sides |
+| 2683 | bungalow, open porch gable; red door | grey-brown stone | charcoal | two grey | front, part of both sides |
+| 2678 | bungalow, tall dark entry | pale ashlar, charcoal plaster | charcoal, black | two black flush, side lights | front, left side |
+| 2681 | bungalow, red-brown timbers | tan stone, dark siding | brown | two, each with a glass strip above | front, left side |
+| 2672 | corner, taupe gable over the garage | cream stone, taupe plaster | brown-grey, cream | a single and a wide, red-brown | front, right side |
+| 2688 | black farmhouse, five gables | black shakes and boards, fieldstone | charcoal | two cedar carriage doors | front |
+| 2693 | bungalow, timber porch | light ashlar | charcoal, black | two grey, one hidden by a van | front |
+| 2734 | bungalow, porch with a black rail | grey stone, dark shakes | charcoal, navy | two navy | front, right side |
+| 2708, 2707 | rows of four townhouses, two storeys | dark brick and cream siding; tan brick and grey boards | charcoal | four grey each | front, one end |
+| 2692 | corner of the cross street | tan stone, dark shakes | brown | two dark taupe | front, left side |
+| 2690 | bungalow, arched porch beam | brown stone, dark shakes | brown, taupe | two taupe | front |
+| 2687 | white farmhouse, wrap-around porch | white board and batten, wood porch | grey, white | two black and a side door | front |
 
-Not visible from the road, so matched to the visible sides: every rear wall (deck positions and covered porches follow the aerial photo and lidar), and the
-right-hand garage door of 2726. The street has no sidewalk; the lots at the south end are still gravel and weeds.
+Not visible from the road, so matched to the visible sides: every rear wall (deck positions and covered porches follow the aerial photo and lidar), the
+right-hand garage door of 2726, the second door of 2713, the first of 2693 and the right-hand door of 2707.
+
+**Houses no picture shows.** Four lots were still bare in June 2024: 2701, 2694, 2689 and 2676. Their outline, roof shape, roof colour and drive (2689) come from
+the newer aerial photo; 2676 was only framed on it. Walls, doors, windows and porches are made up after the houses beside them. Replace them when newer pictures exist.
+The street has no sidewalk; the lots at the south end and at both ends of the north-west arm are still sand, gravel and weeds.
