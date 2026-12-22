@@ -21,11 +21,19 @@ export const P = { pos: v3(), v: v3(), yaw: 0, pitch: 0, car: null, view: 0, ox:
 export const I = { steer: 0, thr: 0, brk: 0, hb: false, mx: 0, my: 0, run: false, pitch: 0, roll: 0, yaw: 0, power: 0, wheel: 0, idle: 0, honk: false, back: false };
 const KEYS = { KeyE: 'use', KeyC: 'view', KeyL: 'lights', KeyY: 'weather', KeyT: 'time', KeyF: 'flaps', KeyR: 'reset', Space: 'jump', Escape: 'pause' }; let jump = false, lastCam = null, padRun = false, padLook = 0, turned = false;
 const upright = c => { const p = c.b.pos; c.place(p.x, p.z, Math.atan2(-c.f.x, -c.f.z)); c.p.y += .3; };
+// Back to the right-hand lane of the nearest road, facing the way the car was pointing, in a spot nobody is using
+const taken = (x, z) => [...Tr.cars, ...Tr.loose, ...Tr.parked.values()].some(o => o && o !== P.car && o.b !== P.car?.b && Math.hypot(o.b.pos.x - x, o.b.pos.z - z) < 8);
+export function rescue(c) {
+  const p = c.b.pos, L = []; for (const e of R.edges) { if (e.c > 3 || e.br || e.L < 12) continue; for (let k = 0; k < e.n - 1; k++) { const x = (e.P[k * 3] + e.P[k * 3 + 3]) / 2, z = (e.P[k * 3 + 2] + e.P[k * 3 + 5]) / 2, d = Math.hypot(x - p.x, z - p.z); if (d < 3000) L.push([d, e, k, x, z]); } }
+  L.sort((a, b) => a[0] - b[0]); for (const [, e, k, x, z] of L.slice(0, 40)) { let dx = e.P[k * 3 + 3] - e.P[k * 3], dz = e.P[k * 3 + 5] - e.P[k * 3 + 2]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const s = e.o || dx * c.f.x + dz * c.f.z > 0 ? 1 : -1; dx *= s; dz *= s; const o = e.o ? 0 : e.w / 4, X = x - dz * o, Z = z + dx * o; if (taken(X, Z)) continue; c.place(X, Z, Math.atan2(-dx, -dz)); c.jam = 0; P.sunk = 0; P.fresh = true; return true; }
+  upright(c); return false;
+}
+const helpless = c => c.jam > 2 || c.wet;
 export const invert = { get on() { try { return localStorage.getItem('hanover-invert') === '1'; } catch { return false; } }, set on(v) { try { localStorage.setItem('hanover-invert', v ? '1' : '0'); } catch { /* private mode */ } inv = v ? -1 : 1; } }; let inv = invert.on ? -1 : 1;
 export function act(a) {
   const c = P.car; if (a === 'pause') return pause(!P.paused); if (P.paused && !['view', 'time', 'weather', 'lights', 'reset'].includes(a)) return;
   if (a === 'use' || a === 'exit') { if (c) { if (c.v.length() < 6 || !c.plane) exit(); } else { const n = near(); if (n) enter(n); } } else if (a === 'view') { P.view = (P.view + 1) % 4; if (P.view === 1 && c && !c.h.eye) P.view = 2; } else if (a === 'lights') P.lights = !P.lights; else if (a === 'weather') say(W.next()); else if (a === 'time') S.tod = (S.tod + 1) % 24;
-  else if (a === 'flaps') { if (c?.plane) P.flap = P.flap >= 1 ? 0 : P.flap + .5; } else if (a === 'reset') { if (c && !c.plane) upright(c); } else if (a === 'jump') { if (!c) jump = true; }
+  else if (a === 'flaps') { if (c?.plane) P.flap = P.flap >= 1 ? 0 : P.flap + .5; } else if (a === 'reset') { if (c && !c.plane) { if (c.wet || c.jam > .8 || c.u.y > .55 && !roadAt(c.p.x, c.p.z, e => e.c < 4, .5)) rescue(c); else upright(c); } } else if (a === 'jump') { if (!c) jump = true; }
 }
 const setMode = m => { if (P.mode === m) return false; P.mode = m; document.body.dataset.mode = m; if (m !== 'touch') release(); prompt = '-'; return true; };
 function look(dx, dy) { P.idle = 0; padLook = 0; if (P.car) { P.ox -= dx; P.oy = clamp(P.oy - dy, -.5, 1.1); } else { P.yaw -= dx; P.pitch = clamp(P.pitch - dy, -1.5, 1.5); } }
@@ -77,7 +85,7 @@ function gather(dt, now) {                   // one frame of every device
 export function stepPlay(dt, cam) {
   if (!P.on) return; gather(dt, performance.now()); const car = P.car; P.idle += dt; if (car) { let i; if (car.plane) { P.thr = T.lever ?? clamp(P.thr + dt * .55 * I.power, 0, 1); i = { thr: P.thr, brk: I.wheel * .8 + (P.thr < .02 && car.on > 1 ? I.idle * .6 : 0), pitch: I.pitch, roll: I.roll, yaw: I.yaw, flap: P.flap }; i.steer = clamp(i.yaw + (car.on > 1 ? i.roll : 0), -1, 1); }
     else i = { thr: I.thr, brk: I.brk, steer: I.steer, hb: I.hb };
-    if (P.auto) i = { ...i, ...P.auto(car) }; P.in = i; car.step(dt, i); let l = P.lights || U.night.value > .3 ? LIT.head : 0; if (!car.plane) { car.back = car.rev && i.brk > .05 || car.fwd < -.3 ? true : i.thr > .05 || car.fwd > .5 ? false : car.back; if (i.brk > .05 && !car.rev || i.hb || i.thr > .05 && car.fwd < -.8) l |= LIT.brake; if (car.back) l |= LIT.reverse; } car.b.lit = l; P.pos.copy(car.b.pos); P.v.copy(car.v); P.honk = I.honk; if (car.hit > 2) P.shake = Math.min(1, P.shake + car.hit * .04); } else walk(dt);
+    if (P.auto) i = { ...i, ...P.auto(car) }; P.in = i; car.step(dt, i); let l = P.lights || U.night.value > .3 ? LIT.head : 0; if (!car.plane) { car.back = car.rev && i.brk > .05 || car.fwd < -.3 ? true : i.thr > .05 || car.fwd > .5 ? false : car.back; if (i.brk > .05 && !car.rev || i.hb || i.thr > .05 && car.fwd < -.8) l |= LIT.brake; if (car.back) l |= LIT.reverse; } car.b.lit = l; if (!car.plane) { P.sunk = car.wet ? (P.sunk || 0) + dt : 0; if (P.sunk > 4) rescue(car); const m = helpless(car); if (m !== P.stuck) { P.stuck = m; if (m && P.mode !== 'touch') say(P.mode === 'pad' ? 'Stuck? Hold B to get back on the road' : 'Stuck? Press R to get back on the road'); else if (!m) say(''); } } P.pos.copy(car.b.pos); P.v.copy(car.v); P.honk = I.honk; if (car.hit > 2) P.shake = Math.min(1, P.shake + car.hit * .04); } else walk(dt);
   P.shake *= Math.exp(-dt * 5); if (PHONE) showTouch(dt, touchState());
 }
 const q1 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ'), t1 = v3(), t2 = v3();
@@ -106,7 +114,7 @@ export function hud(dt, cam) {
   g.strokeStyle = '#7fb4c9'; for (const s of AIR.strips) { if (s.k !== 'runway') continue; g.lineWidth = Math.max(s.w, 7 / k); g.beginPath(); s.p.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[2])); g.stroke(); } if (P.home && P.home !== c) { g.fillStyle = '#e9c46a'; g.beginPath(); g.arc(P.home.b.pos.x, P.home.b.pos.z, 7 * X / k, 0, 7); g.fill(); } g.restore(); g.translate(W / 2, W * .58); g.scale(X, X); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -15); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.fill();
 }
 // ---- the shell: pausing, menus, screen size
-const verb = n => /Cessna|Piper/.test(n) ? 'Fly' : /quad|Side-by-side|Harley/.test(n) ? 'Ride' : 'Drive', touchState = () => { const c = P.car, v = c ? c.v.length() : 0, n = P.near; return { set: !c ? 'f' : c.plane ? 'p' : 'c', near: n && { name: n.name, verb: verb(n.name) }, exit: c && (c.plane ? v < 5.5 : v < 11), lights: P.lights, rev: c && (c.rev || v < .8), tipped: c && !c.plane && c.u.y < .55 && v < 3, power: P.thr, flap: P.flap, ground: c && c.on > 1 }; };
+const touchState = () => { const c = P.car, v = c ? c.v.length() : 0, n = P.near; return { set: !c ? 'f' : c.plane ? 'p' : 'c', near: n && { name: n.name, fly: /Cessna|Piper/.test(n.name) }, exit: c && (c.plane ? v < 5.5 : v < 11), lights: P.lights, rev: c && (c.rev || v < .8), tipped: c && !c.plane && (c.u.y < .55 && v < 3 || helpless(c)), stuck: c && !c.plane && helpless(c), power: P.thr, flap: P.flap, ground: c && c.on > 1 }; };
 const alone = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches, upr = () => PHONE && matchMedia('(orientation: portrait)').matches; let kept = null;
 // The picture is always landscape on a phone: turning it upright must not rebuild the buffers. A home-screen app is given a wrong height at launch, so there the size comes from the screen itself.
 export function viewSize() {

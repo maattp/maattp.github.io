@@ -27,7 +27,10 @@ export function setRings(paveY, dropAt) {
   RG.n = o.x.length; RG.x = Float32Array.from(o.x); RG.z = Float32Array.from(o.z); RG.y = Float32Array.from(o.y); RG.f = Uint8Array.from(o.f); RG.k = Float32Array.from(o.k); RG.next = Int32Array.from(o.nx); RG.start = o.start;
   [start, list] = bin(RG.n, i => { const j = RG.next[i]; return RG.f[i] & 2 || RG.f[j] & 2 ? null : [RG.x[i], RG.z[i], RG.x[j], RG.z[j]]; }, REACH); ids.fill(-1); RAW = true;
 }
-export function setLots(extra = []) {      // extra: rectangles [[x, z] x 4], wound like the lots
+// lawns and planted islands inside a parking lot: [x, z, ux, uz, s0, s1, v0, v1], s along (ux, uz). They cut holes in the lots.
+export const GREEN = []; let gbin = new Map();
+const greens = () => { gbin = new Map(); for (const g of GREEN) { const [ox, oz, ux, uz, a, b, c, d] = g, X = [], Z = []; for (const s of [a - 1, b + 1]) for (const v of [c - 1, d + 1]) { X.push(ox + ux * s - uz * v); Z.push(oz + uz * s + ux * v); } const t = v => clamp((v + HALF) / TS | 0, 0, NT - 1); for (let z = t(Math.min(...Z)); z <= t(Math.max(...Z)); z++) for (let x = t(Math.min(...X)); x <= t(Math.max(...X)); x++) { const k = z * NT + x; if (!gbin.has(k)) gbin.set(k, []); gbin.get(k).push(g); } } };
+export function setLots(extra = []) { greens();      // extra: rectangles [[x, z] x 4], wound like the lots
   const P = [], N = [], R = []; let q = 0, r = 0; const ring = p => { const s = P.length / 2, n = p.length; for (let i = 0; i < n; i++) { P.push(p[i][0], p[i][1]); N.push(s + (i + 1) % n); R.push(r); } r++; };
   for (const n of SF.lotN) { const p = []; for (let i = 0; i < n; i++, q++) p.push([SF.lotX[q * 2], SF.lotX[q * 2 + 1]]); ring(p); } for (const p of extra) { let A = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; }); ring(A < 0 ? p.slice().reverse() : p); }
   LX = Float32Array.from(P); LN = Int32Array.from(N); LR = Int32Array.from(R); [lstart, llist] = bin(LN.length, i => { const j = LN[i]; return [LX[i * 2], LX[i * 2 + 1], LX[j * 2], LX[j * 2 + 1]]; }, LREACH); ids.fill(-1); RAW = true;
@@ -43,6 +46,7 @@ function near(t, x, z) {                    // signed distance to the pavement a
   if (bi >= 0) { const d = Math.sqrt(bd), j = RG.next[bi]; Q.d = bs > 0 ? -d : d; Q.ye = RG.y[bi] + (RG.y[j] - RG.y[bi]) * bt; Q.k = RG.f[bi]; Q.drop = RG.k[bi] + (RG.k[j] - RG.k[bi]) * bt; } else Q.d = 1e3;
   Q.ld = 99; if (lstart) { const e0 = lstart[t], E = lstart[t + 1]; if (E > e0) { let r = -1, d0 = 1e9, s0 = 0; for (let e = e0; e <= E; e++) { const i = e < E ? llist[e] : -1, rr = i < 0 ? -2 : LR[i]; if (rr !== r) { if (r >= 0) { const d = s0 > 0 ? -Math.sqrt(d0) : Math.sqrt(d0); if (d < Q.ld) Q.ld = d; } r = rr; d0 = 1e9; if (i < 0) break; }
       const j = LN[i], ax = LX[i * 2], az = LX[i * 2 + 1], dx = LX[j * 2] - ax, dz = LX[j * 2 + 1] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz || 1e-9; let u = (px * dx + pz * dz) / L; u = u < 0 ? 0 : u > 1 ? 1 : u; const ox = px - dx * u, oz = pz - dz * u, d = ox * ox + oz * oz; if (d < d0 - 1e-9) { d0 = d; s0 = dx * pz - dz * px; } } } }
+  if (Q.ld < 1 && gbin.size) { const G = gbin.get(t); if (G) for (const [ox, oz, ux, uz, a, b, c, e] of G) { const p = x - ox, q = z - oz, s = p * ux + q * uz, v = q * ux - p * uz, i = Math.min(s - a, b - s, v - c, e - v); if (i > -.5 && i > Q.ld) Q.ld = i; } }
   return bi >= 0;
 }
 // cross-section of the land beside the pavement. d metres out from its edge, ye the edge height, b the natural ground

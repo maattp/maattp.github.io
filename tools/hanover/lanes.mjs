@@ -1,6 +1,6 @@
-// Traffic on the wide part of 10th Street, stepped without drawing: node lanes.mjs [minutes]   overlaps, cars off their pavement, sideways speed, queues, lane changes
+// Traffic on the wide part of 10th Street, stepped without drawing: node lanes.mjs [minutes] [x,y,z to watch from]   overlaps, cars off their pavement, sideways speed, queues, lane changes
 import { execFileSync } from 'node:child_process'; const min = +(process.argv[2] || 6);
-const js = `(async()=>{const h=__h;h.field=(await import('/src/field.js')).field;const T=h.Tr,D=1/30,cam={position:new h.THREE.Vector3(1800,260,-420)};h.pause=true;const box=d=>{const f=d.fv,m=-(d.zf+d.zb)/2;return{x:d.b.pos.x+f.x*m,z:d.b.pos.z+f.z*m,f,l:(d.zb-d.zf)/2-.1,w:d.hw-.08}};
+const js = `(async()=>{const h=__h;h.field=(await import('/src/field.js')).field;const T=h.Tr,D=1/30,cam={position:new h.THREE.Vector3(${process.argv[3] || '1800,260,-420'})};h.pause=true;const box=d=>{const f=d.fv,m=-(d.zf+d.zb)/2;return{x:d.b.pos.x+f.x*m,z:d.b.pos.z+f.z*m,f,l:(d.zb-d.zf)/2-.1,w:d.hw-.08}};
 const hit=(p,q)=>{const a=box(p),b=box(q),dx=a.x-b.x,dz=a.z-b.z;for(const[x,z]of[[a.f.x,a.f.z],[-a.f.z,a.f.x],[b.f.x,b.f.z],[-b.f.z,b.f.x]]){const r=o=>Math.abs(o.f.x*x+o.f.z*z)*o.l+Math.abs(-o.f.z*x+o.f.x*z)*o.w;if(Math.abs(dx*x+dz*z)>r(a)+r(b))return false}return true};
 const ov=new Map(),off=new Map(),st={ch:0,l0:0,l1:0,max:0,wait:0,side:0};let last=new Map();
 for(let i=0;i<${min}*60/D;i++){h.U.time.value+=D;T.stepTraffic(D,cam,null,90);if(i<900||i%3)continue;const L=T.cars;for(let a=0;a<L.length;a++){const c=L[a],s=c.path[c.i];if(s.e?.l>=4)st['l'+s.lane]++;if(s.u1&&last.get(c)!==s.u1){last.set(c,s.u1);st.ch++}st.wait=Math.max(st.wait,c.wait);
