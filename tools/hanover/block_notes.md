@@ -12,7 +12,7 @@ Outlines, lanes, roofs and colours: the open aerial photo (spring, before the le
 Farm on the county road (barn with the orange doors, maroon sheds, brick house) · white house with timber gables at the corner · side-split, dormered bungalow, two stone houses, yellow-brick house on the concession · grey barns with two silos · green-roofed barn, partly · steel truss bridge · gate and clearing on the townline · green-sided house with a school bus, and the iron gate with stone pillars, on the side road · drive between cedars with the wagon wheels.
 
 ## Lanes
-`MEND` in farmblock.js corrects or drops lanes of the map-wide tracing by their first point, `LANES` and `YARDS` add what it did not find; `block/lib.py` reads the same lists, so trees keep off them. Run `block/build.py` after changing any.
+Corrections of the map-wide tracing are in `lanes/edits.json`; in farmblock.js `LANES` and `YARDS` add what it did not find; `block/lib.py` reads the same lists, so trees keep off them. Run `block/build.py` after changing any.
 
 ## Assumed (hidden from the road; roof, size and colour from above, the rest guessed)
 All buildings along the cabin lane and at the ponds. The houses in the cedars by the river. The old farmhouse at the end of the long lane and its small sheds. The dark barn and its house. Backs and far sides of everything. Every window that faces away from a road.

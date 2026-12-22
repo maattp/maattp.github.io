@@ -6,6 +6,7 @@ EDITS=json.load(open(f'{LANES}/edits.json')) if os.path.exists(f'{LANES}/edits.j
 def white(P):
     lo=np.floor(P.min(0)).astype(int)-4; w,h=map(int,np.ceil(P.max(0)).astype(int)+5-lo); a=ndsm(int(lo[0]),int(lo[1]),w,h); im=photo(int(lo[0]),int(lo[1]),w,h).astype('f4'); mn=cv2.dilate(im.min(2),np.ones((3,3))); q=np.floor(P-lo).astype(int); hh=cv2.blur(a,(3,3))[q[:,1],q[:,0]]; return (hh>.5)&(hh<3)&(mn[q[:,1],q[:,0]]>195)
 def runs(k): a=np.flatnonzero(np.diff(np.r_[0,k.astype(int),0])); return list(zip(a[::2],a[1::2]))
+GAPS=[]
 def clean(R,T):
     f=np.frombuffer(gzip.decompress(open(f'{OUT}/field.bin','rb').read()),'u1').reshape(4,2816,2816); D=np.cumsum(f[1],axis=1,dtype='u1'); KL=np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(),'u1').reshape(5632,5632); n=dict(white=0,rows=0,guess=0)
     def inside(P): i=((P+HALF)//8).astype(int).clip(0,2815); j=((P+HALF)//4).astype(int).clip(0,5631); return float(((D[i[:,1],i[:,0]]>13)&np.isin(KL[j[:,1],j[:,0]],(4,5,6,7))).mean())
@@ -24,9 +25,21 @@ def clean(R,T):
         for a,b in runs(~k):
             if (b-a)*2>=16: m=dict(l); m['P']=P[a:b]; m['L']=(b-a)*2.; o.append(m)
         return o
+    # which traced lanes hang together with a public road
+    PR=STRtree([ls for i,e,ls in RL if not e[10]]); PW=[e[4]/200 for i,e,ls in RL if not e[10]]; meets=lambda p:(lambda k:PR.geometries[k].distance(p)<PW[k]+9)(PR.nearest(p)); SL=[LS(l['P']) for r in R for l in r['lanes'] if l['f']>=.55]; ST=STRtree(SL); joined=[False]*len(SL); todo=[i for i,g in enumerate(SL) if meets(Point(g.coords[0])) or meets(Point(g.coords[-1]))]
+    for i in todo: joined[i]=True
+    while todo:
+        i=todo.pop()
+        for j in ST.query(SL[i],predicate='dwithin',distance=9):
+            if not joined[j]: joined[j]=True; todo.append(j)
+    reach=lambda p,d:any(joined[j] for j in ST.query(p,predicate='dwithin',distance=d)); n['only']=0
+    def only(l):                                # a guess that is the one way in: starts at a road, and nothing joined to a road is near its far end
+        a,b=Point(l['P'][0]),Point(l['P'][-1]); A,B=meets(a),meets(b)
+        return A!=B and l['f']>=.36 and l['L']<520 and not reach(b if A else a,30)
     for r in R:
         r['lanes']=[m for l in r['lanes'] for m in cutw(l)]; sure=any(l['root'] and l['f']>=.55 for l in r['lanes']); H=any(BL[i][0]=='house' for i in r['g']); big=max(Polygon(BP[i]).area for i in r['g'])>120; keep=[]
         for l in r['lanes']:
+            if l['f']<.55 and only(l): l['only']=True; n['only']+=1; keep.append(l); continue
             if l['f']<.55 and l['L']>(18 if sure else 45) and (sure or not(H or big) or l['L']>(260 if l['f']>.42 else 130)): n['guess']+=1; continue
             keep.append(l)
         r['lanes']=keep
@@ -37,7 +50,7 @@ def clean(R,T):
         for l in r['lanes']:
             if l['f']<.55 and l['b']>=-1:
                 q=LS(l['P']); road=min(RT.geometries[RT.nearest(p)].distance(p) for p in (Point(l['P'][0]),Point(l['P'][-1])))<12; C=[Point(BC[i]) for i in r['g'] if HB[i]]; served=bool(C) and all(len(at.query(c,predicate='dwithin',distance=38)) for c in C)
-                if served or not road and q.length>28: n['spare']+=1; continue
+                if not l.get('only') and (served or not road and q.length>28): n['spare']+=1; continue
             ok.append(l)
         r['lanes']=ok
     # no lane goes through a building
@@ -58,7 +71,7 @@ def clean(R,T):
             if par or l['f']<.9 or l['L']<100: n['rows']+=1; continue
         o.append(l)
     # water with no bridge is the end of a lane; a car's width is kept from every wall
-    live=[Polygon(p).buffer(0) for b,p in zip(BL,BP) if not(len(b)>8 and b[8] and b[8].get('gone'))]; WT=STRtree([g.buffer(1.7,join_style=2) for g in live]); n.update(water=0,moved=0,spur=0)
+    live=[Polygon(p).buffer(0) for b,p in zip(BL,BP) if not(len(b)>8 and b[8] and b[8].get('gone'))]; WT=STRtree([g.buffer(2.1,join_style=2) for g in live]); n.update(water=0,moved=0,spur=0)
     def dry(l):
         P=resample(np.asarray(l['P'],float),2.)[0]; j=((P+HALF)//4).astype(int).clip(0,5631); k=np.isin(KL[j[:,1],j[:,0]],(2,12)); wet=np.zeros(len(k),bool)
         for a,b in runs(k):
@@ -84,29 +97,63 @@ def clean(R,T):
     for r in R: r['lanes']=[clear(m) for l in r['lanes'] for m in dry(l)]
     o=[clear(m) for l in o for m in dry(l)]
     # a weak line that leaves a lane and ends nowhere is not a lane
+    def wig(P):
+        P=resample(np.asarray(P,float),5.)[0]; P=np.c_[gaussian_filter1d(P[:,0],.7,mode='nearest'),gaussian_filter1d(P[:,1],.7,mode='nearest')]; d=np.diff(P,axis=0); c=np.diff(np.unwrap(np.arctan2(d[:,1],d[:,0]))); return float(np.degrees(np.abs(np.diff(c)).mean())) if len(c)>1 else 99
     L=[l for r in R for l in r['lanes']]+o; Q=[LS(l['P']) for l in L]; q=STRtree(Q); LT=STRtree(live); bad=set()
     for i,l in enumerate(L):
         if l['f']>=.8 or l['f']<.55: continue
         for e in (0,-1):
             p=Point(l['P'][e]); k=RT.nearest(p)
             if RT.geometries[k].distance(p)<RW[k]+14 or any(j!=i for j in q.query(p,predicate='dwithin',distance=7)) or len(LT.query(p,predicate='dwithin',distance=16)): continue
+            if l['L']>60 and (meets(Point(l['P'][0])) or meets(Point(l['P'][-1]))) and wig(l['P'])<7: continue
             bad.add(id(l)); n['spur']+=1; break
     for r in R: r['lanes']=[l for l in r['lanes'] if id(l) not in bad]
     o=[l for l in o if id(l) not in bad]
+    join([l for r in R for l in r['lanes']]+o,BT,n)
+    json.dump([g.tolist() for g in GAPS],open(f'{WORK}/gaps.json','w')); print('taken out',n); return R,o
+RT=STRtree([ls for i,e,ls in RL]); RW=[e[4]/200 for i,e,ls in RL]
+def join(L,BT,n,only=False):
     # an end that stops just short of a road or of another lane, and points at it, goes on to it
-    L=[l for r in R for l in r['lanes']]+o; Q=[LS(l['P']) for l in L]; q=STRtree(Q); n['joined']=0
+    Q=[LS(l['P']) for l in L]; q=STRtree(Q); n['joined']=0
     for i,l in enumerate(L):
+        if only and l['b']!=-4: continue
         P=np.asarray(l['P'],float)
         for e in (0,1):
-            X=P[::-1] if e else P; p=Point(X[0]); k=min(len(X)-1,4); d=X[0]-X[k]; d=d/(np.hypot(*d)+1e-9); k=RT.nearest(p); g=RT.geometries[k]; hw=RW[k]; c=[(g.distance(p)-hw,g,hw)]+[(Q[j].distance(p),Q[j],0) for j in q.query(p,predicate='dwithin',distance=16) if j!=i]; D,g,hw=min(c,key=lambda v:v[0])
-            if not 3.2<D<16: continue
+            X=P[::-1] if e else P; p=Point(X[0]); k=min(len(X)-1,4); d=X[0]-X[k]; d=d/(np.hypot(*d)+1e-9); k=RT.nearest(p); deck=RL[k][1][10]; g=RT.geometries[k]; hw=RW[k]; c=[(g.distance(p)-hw,g,hw)]+[(Q[j].distance(p),Q[j],0) for j in q.query(p,predicate='dwithin',distance=16) if j!=i]; D,g,hw=min(c,key=lambda v:v[0])
+            if deck and hw: continue      # not up onto a bridge
+            if D>=16:                       # a wider gap (a loop whose last bit was missed) only where the photo shows it: paler than both sides nearly all the way
+                far=[(g.distance(p)-hw,g,hw)]+[(Q[j].distance(p),Q[j],0) for j in q.query(p,predicate='dwithin',distance=42) if j!=i]; got=None
+                kd=min(len(X)-1,9); dd=X[0]-X[kd]; ray=LS([X[0],X[0]+dd/(np.hypot(*dd)+1e-9)*95]); aim=[(D2,g2,h2,g2.interpolate(g2.project(p))) for D2,g2,h2 in sorted(far,key=lambda v:v[0])[:4]]
+                for j in RT.query(ray,predicate='intersects'): c=RT.geometries[j].intersection(ray).representative_point(); aim.append((max(c.distance(p)-RW[j],1),RT.geometries[j],RW[j],c))
+                for D2,g2,h2,t2 in aim:
+                    if D2>90 or l['f']<.6 or l['b']==-2: continue
+                    s2=X[0]+d*D2*.45; tt=np.linspace(0,1,24)[:,None]; B=(1-tt)**2*X[0]+2*tt*(1-tt)*s2+tt**2*np.array([t2.x,t2.y]); v=np.array([t2.x,t2.y])-X[0]
+                    if v@d<.5*np.hypot(*v) or len(BT.query(LS(B),predicate='intersects')): continue
+                    x0,z0=np.floor(B.min(0)-9).astype(int); w0,h0=(np.ceil(B.max(0)+9)-[x0,z0]).astype(int); ph=gaussian_filter1d(gaussian_filter1d(photo(int(x0),int(z0),int(w0),int(h0)).astype('f4').mean(2),1,axis=0),1,axis=1); f=np.gradient(B,axis=0); f=np.c_[-f[:,1],f[:,0]]/(np.hypot(*f.T)[:,None]+1e-9)
+                    at=lambda S:ph[tuple(np.clip((S-[x0,z0]).astype(int),0,[w0-1,h0-1])[:,::-1].T)]
+                    mid=np.max([at(B+f*o) for o in (-1.5,0,1.5)],0); side=np.maximum(at(B+f*6),at(B-f*6))
+                    if (mid-side>7).mean()>(.75 if D2<46 else .85): got=B; break
+                if got is not None: X=np.r_[got[::-1][:-1],X]; P=X[::-1] if e else X; n['gap']=n.get('gap',0)+1; GAPS.append(got[0])
+                continue
+            if D<=(1 if only else 3.2): continue
             t=g.interpolate(g.project(p)); v=np.array([t.x,t.y])-X[0]; v=v*(D/(D+hw))
             if v@d<.6*D or len(BT.query(LS([X[0],X[0]+v]),predicate='intersects')): continue
             m=int(D//2)+1; X=np.r_[X[0]+v*np.linspace(1,0,m,endpoint=False)[:,None],X]; P=X[::-1] if e else X; n['joined']+=1
         l['P']=P
-    print('taken out',n); return R,o
+def calm(L):
+    # the finder's line trembles by a metre or two where the photo shows an even curve: keep the shape, lose the tremble, never more than 1.7 m from the traced line and never into a wall
+    WT=STRtree([Polygon(p).buffer(0).buffer(1.6,join_style=2) for b,p in zip(BL,BP) if not(len(b)>8 and b[8] and b[8].get('gone'))]); k=0; deep=lambda X:sum(LS(X).intersection(WT.geometries[j]).length for j in WT.query(LS(X),predicate='intersects'))
+    for l in L:
+        P=resample(np.asarray(l['P'],float),2.)[0]
+        if len(P)<10: continue
+        for tol in (1.5,.9,.5):
+            S=resample(np.asarray(LS(P).simplify(tol).coords),2.)[0]; m=len(S); pad=8
+            if m<8: break
+            E=np.r_[2*S[0]-S[pad-1:0:-1] if m>pad else S[:0],S,2*S[-1]-S[-2:-pad-1:-1] if m>pad else S[:0]]; G=np.c_[gaussian_filter1d(E[:,0],2.6,mode='nearest'),gaussian_filter1d(E[:,1],2.6,mode='nearest')]; G=G[pad-1:pad-1+m] if m>pad else G; G[0],G[-1]=P[0],P[-1]
+            if max(LS(P).distance(Point(q)) for q in G)<1.7 and max(LS(G).distance(Point(q)) for q in P)<1.9 and deep(G)<=deep(P)+.05: l['P0']=P; l['P']=G; k+=1; break
+    print('calmed',k)
 def finish(R,T,E):
-    R,T=clean(R,T); L=[l for r in R for l in r['lanes']]+T+E
+    R,T=clean(R,T); L=[l for r in R for l in r['lanes']]+T+E; calm(L)
     for l in L: l['g']=bool(l['f']<.55 and l['b']>-3)
     for q in EDITS:
         if q[0]=='del':
@@ -123,10 +170,11 @@ def finish(R,T,E):
                     if j-i>2: m=dict(l); m['P']=P[i:j]; N.append(m)
             L=N
         elif q[0]=='add': P=resample(np.array(q[1],float),2.)[0]; L.append(dict(P=np.c_[gaussian_filter1d(P[:,0],1.5,mode='nearest'),gaussian_filter1d(P[:,1],1.5,mode='nearest')],w=q[2],m=q[3],g=bool(q[4]),f=0 if q[4] else 1,b=-4,root=True))
+    live=[Polygon(p).buffer(0) for b,p in zip(BL,BP) if not(len(b)>8 and b[8] and b[8].get('gone'))]; join(L,STRtree(live),{},True)
     O=[]
     for l in L:
         if 'm' not in l:
-            c=[float(np.median(v)) for v in col(l['P'])]; l['c']=c; e='g' in l and l['g']
+            c=[float(np.median(v)) for v in col(l.get('P0',l['P']))]; l['c']=c; e='g' in l and l['g']
             l['m']=1 if c[0]<150 and c[1]<14.5 and c[2]<9.5 and l['b']!=-2 else 2 if c[0]>198 and c[1]<12 else 3 if l['b']==-2 and (c[0]<140 or l['w']<3) or l['b']>=-1 and not e and c[0]<125 and c[1]>18 and l.get('L',0)>60 or l['b']==-3 and c[0]<150 else 0
         S=np.asarray(LS(l['P']).simplify(.2).coords); l['S']=S; l['t']=0 if l['b']>=-1 or l['b']==-4 else 1 if l['b']==-2 else 2; O.append(l)
     Y=[]

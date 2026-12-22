@@ -1,7 +1,7 @@
 // Continuous-LOD terrain over a 22.5 km heightfield, shaded from land class + aerial colour + scanned detail.
 import { PHONE, THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap, free, squeeze, upload } from './core.js';
 import { H16, KL, packCover, dropLand } from './ground.js';
-import { fineAt } from './field.js';
+import { fineAt, fineH } from './field.js';
 import { cropGround } from './crops.js';
 import { landSurface, loadLand } from './land.js';
 import { blockTex, cellOf } from './block.js';
@@ -14,7 +14,8 @@ const tex16 = (d, n) => { const t = new THREE.DataTexture(new Uint8Array(d.buffe
 const tex8 = (d, n) => { const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; };
 const hAt = p => dot(textureLoad(hTex, clamp(p, ivec2(0), ivec2(HN - 1))).xy, vec2(255, 65280));
 export const heightAt = Fn(([w]) => {        // metres: the 4 m field, and near the camera the metre-scale ground beside roads
-  const c = coarseAt(w).toVar(), d = length(w.sub(U.cam.xz)); If(d.lessThan(405), () => { const f = fineAt(w); c.assign(mix(c, f.x, smoothstep(400, 330, d).mul(select(f.y.lessThan(90), float(1), float(0))))); }); return c;
+  const d = length(w.sub(U.cam.xz)).toVar(), h = float(-1).toVar(), k = smoothstep(400, 330, d).toVar(), c = float(0).toVar(); If(d.lessThan(405), () => { h.assign(fineH(w)); });
+  If(h.greaterThan(0).and(k.greaterThanEqual(1)), () => { c.assign(h); }).Else(() => { c.assign(coarseAt(w)); If(h.greaterThan(0), () => { c.assign(mix(c, h, k)); }); }); return c;
 });
 export const coarseAt = Fn(([w]) => {        // bilinear, metres
   const g = w.add(HALF).div(CELL).sub(.5), b = floor(g), f = g.sub(b), i = ivec2(b);
@@ -43,8 +44,8 @@ export async function makeTerrain(scene) {
   const wxz = varying(world, 'vWorldXZ'); m.positionNode = vec3(world.x, heightAt(world), world.y);
   const dist = length(positionWorld.sub(U.cam));
   const bump = property('vec4', 'landBump'), shade = Fn(() => {
-    const w = wxz.toVar(), ds = dist.toVar(), fg = vec4(0, 99, 4, 0).toVar(); If(ds.lessThan(405), () => { fg.assign(fineAt(w)); }); If(fg.y.lessThan(-.16).and(fg.y.greaterThan(-2.4)).and(ds.lessThan(330)), () => { Discard(); });
-    return landSurface(w, ds, fg, bump);
+    const w = wxz.toVar(), ds = dist.toVar(), fg = vec4(0, 99, 4, 0).toVar(), tile = float(0).toVar(); If(ds.lessThan(405), () => { fg.assign(fineAt(w, tile)); }); If(fg.y.lessThan(-.16).and(fg.y.greaterThan(-2.4)).and(ds.lessThan(330)), () => { Discard(); });
+    return landSurface(w, ds, fg, bump, tile);
   })().toVar();
   m.colorNode = vec4(shade, 1); m.roughnessNode = bump.z.add(shade.x.mul(0));
   m.normalNode = Fn(() => { const z = shade.x.mul(0), e = clamp(dist.mul(.006), .7, 24), n = vec3(0, 1, 0).toVar(); If(bump.w.greaterThan(.5), () => { n.assign(groundNormal(wxz, e)); }).Else(() => { n.assign(coarseNormal(wxz, max(e, 1.5))); }); return cameraViewMatrix.mul(vec4(normalize(vec3(n.x.add(bump.x.mul(.75)).add(z), n.y, n.z.sub(bump.y.mul(.75)))), 0)).xyz.normalize(); })();

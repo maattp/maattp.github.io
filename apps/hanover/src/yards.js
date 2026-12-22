@@ -5,6 +5,7 @@ import { height, pavedAt } from './ground.js';
 import { K, C, inW, buildingsNear } from './city.js';
 import { roadAt } from './roads.js';
 import { trunks } from './trees.js';
+import { laneAt } from './farmlanes.js';
 import { attribute, vec2, vec3, vec4, float, fract, abs, max, min, length, positionWorld, normalWorld, cameraViewMatrix, smoothstep, select, interleavedGradientNoise, screenCoordinate, faceDirection, dFdx, dFdy, step } from 'three/tsl';
 const UP = [0, 1, 0], CON = [.40, .385, .355], GALV = [.42, .43, .44], BLK = [.028, .028, .030], WH = [.68, .68, .66], CEDAR = [[.27, .19, .115], [.23, .20, .165], [.31, .22, .13], [.18, .14, .105], [.24, .22, .20]];
 // chain-link mesh: coverage dithers into the temporal filter, so it thins out instead of crawling
@@ -32,7 +33,7 @@ function plan(b) {
   const lot = b.lot = { L, R, B, ...me }, used = [], P = b.yard = { items: [], fence: [], beds: [], walk: null };
   // asked thousands of times per yard: no arrays, no closures
   let hit = false; const onTrunk = () => { hit = true; };
-  const blocked = (u, v, rad, pave = .1) => { const x = f.x + tx * u + nx * v, z = f.z + tz * u + nz * v; if (pavedAt(x, z) > -rad * .8 + pave) return true; if (road(u, v, rad + .6)) return true; for (const p of C.pools) if (Math.hypot(p[0] - x, p[1] - z) < p[2] / 2 + rad) return true; if (rad > .3) for (const k of b.keep) if (Math.hypot(k[0] - x, k[1] - z) < k[2] + rad * .7) return true; for (const w of b.wings) if (inW(w, x, z, -rad)) return true; for (const o of near) for (const w of o.W) if (inW(w, x, z, -rad)) return true; hit = false; trunks(x, z, rad + .35, onTrunk); return hit; };
+  const blocked = (u, v, rad, pave = .1) => { const x = f.x + tx * u + nx * v, z = f.z + tz * u + nz * v; if (pavedAt(x, z) > -rad * .8 + pave) return true; const ln = laneAt(x, z, rad + 1.2); if (ln && ln.le < rad + 1) return true; if (road(u, v, rad + .6)) return true; for (const p of C.pools) if (Math.hypot(p[0] - x, p[1] - z) < p[2] / 2 + rad) return true; if (rad > .3) for (const k of b.keep) if (Math.hypot(k[0] - x, k[1] - z) < k[2] + rad * .7) return true; for (const w of b.wings) if (inW(w, x, z, -rad)) return true; for (const o of near) for (const w of o.W) if (inW(w, x, z, -rad)) return true; hit = false; trunks(x, z, rad + .35, onTrunk); return hit; };
   const street = (u, v) => { const [x, z] = W(u, v); return near.some(o => { const g = o.k === 'house' && o.front; if (!g) return false; const a = x - g.x, c = z - g.z, e = a * g.nx + c * g.nz; return e > .5 && e < 14 && Math.abs(a * g.tx + c * g.tz) < g.L / 2 + 5; }); };
   const free = (u, v, rad) => !street(u, v) && u - rad > L + .3 && u + rad < R - .3 && v - rad > B + .3 && !used.some(k => Math.hypot(k[0] - u, k[1] - v) < k[2] + rad) && !blocked(u, v, rad) && (rad < 1.2 || ![[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([i, j]) => blocked(u + i * rad * .75, v + j * rad * .75, .3)));
   const add = (type, u, v, rad, o = {}) => { const [x, z] = W(u, v), a = o.a ?? 0, ca = Math.cos(a), sa = Math.sin(a); used.push([u, v, rad]); P.items.push({ type, x, z, y: height(x, z), ux: tx * ca - nx * sa, uz: tz * ca - nz * sa, seed: r() * 1e6 | 0, ...o }); return P.items[P.items.length - 1]; };

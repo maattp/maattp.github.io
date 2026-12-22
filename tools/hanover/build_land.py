@@ -1,7 +1,7 @@
 """Land classes with natural edges, and what makes a field look farmed. Reads shared data/mid and data/raw, writes only apps/hanover/data:
 klass.bin  4 m land class, as in build_ground.py, but fields are traced on the July satellite image between hedges, roads and streams, and woods end where the lidar canopy ends
 field.bin  8 m, 4 planes: row direction (0..255 = 0..180 deg from east towards south), metres to the field edge, field number, wetness (128 neutral, more = hollow)"""
-import json, gzip, numpy as np, rasterio, cv2
+import json, gzip, os, numpy as np, rasterio, cv2
 from collections import Counter
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely.geometry import Polygon, LineString
@@ -24,6 +24,16 @@ GN = set(json.load(open(f'{HERE}/lanes/gone.json'))); MB = json.load(open(f'{MID
 for i, b in enumerate(MB):
     if b['k'] in ('house', 'shop', 'church', 'school', 'apartment'): cv2.fillPoly(yard[i in GN], [np.round((np.array(Polygon(b['p']).buffer(24 if b['k'] == 'house' else 12).exterior.coords) + HALF) / 4 * 16 - 8).astype('i4')], 1, shift=4)
 m = (yard[1] > 0) & (yard[0] == 0) & (old == 9); old = old.copy(); old[m] = np.where(np.isin(crop[m], (9, 2)), 0, crop[m]); print('phantom yards cleared', int(m.sum()) * 16 / 1e4, 'ha')
+# farmyard outlines in the map data take in whole lots: only what lies by a traced yard or a building, or is gravel in the photo, is yard (lanes/build_lanes.py; the lanes of the last run do)
+if os.path.exists(f'{OUT}/lanes.json.gz'):
+    LJ = json.loads(gzip.open(f'{OUT}/lanes.json.gz').read()); by = np.zeros((G, G), 'u1'); px4 = lambda p: np.round((np.asarray(p) + HALF) / 4 * 16 - 8).astype('i4'); q = lambda a: np.array(a, float).reshape(-1, 2).cumsum(0) / 10
+    for y in LJ['yards']: cv2.fillPoly(by, [px4(q(y[1:]))], 1, shift=4)
+    for i, b in enumerate(MB):
+        if i not in GN: cv2.fillPoly(by, [px4(b['p'])], 1, shift=4)
+    by = cv2.dilate(by, np.ones((3, 3), 'u1')); ph = np.zeros((G, G), 'f4')
+    with rasterio.open(f'{RAW}/ortho1.tif') as f: ph = f.read(out_shape=(f.count, G, G), resampling=rasterio.enums.Resampling.average)[:3].astype('f4')
+    pale = gaussian_filter(ph.mean(0), 1) > 172; pale &= gaussian_filter(ph.max(0) - ph.min(0), 1) < 42; t = np.zeros((G, G), bool); c0 = (HALF - 2560) // 4; t[c0:-c0, c0:-c0] = True
+    m = (old == 13) & (by == 0) & ~pale & ~t; old[m] = np.where(np.isin(crop[m], (4, 5, 6, 7, 8)), crop[m], 0); print('farmyard given back', int(m.sum()) * 16 / 1e4, 'ha of', int((old == 13).sum() + m.sum()) * 16 / 1e4); del ph
 # ---- what separates fields: canopy, roads, streams, yards, water
 canopy = gaussian_filter((nd > 1.6).astype('f4'), 1.6); bar = np.zeros((G, G), 'u1')
 for e in json.loads(gzip.open(f'{OUT}/roads.json.gz').read())['edges']:             # where the roads lie now (after build_surfaces.py)

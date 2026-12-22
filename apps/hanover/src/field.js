@@ -4,7 +4,7 @@
 import { THREE, gz, HALF, clamp } from './core.js';
 import { coarse, setFine, COVER, pavedAt } from './ground.js';
 import { hasLane, laneIn, lift, Z } from './farmlanes.js';
-import { Fn, vec2, vec4, ivec2, float, int, textureLoad, floor, select, If, mix, max, min } from 'three/tsl';
+import { Fn, vec2, vec4, ivec2, dot, ivec3, float, int, textureLoad, floor, select, If, mix, max, min } from 'three/tsl';
 export const SF = {};                      // decoded surf.bin arrays
 export const TS = 32, NT = 704, SL = 32, W1 = TS + 1, REACH = 12, LREACH = 4;
 export async function loadSurf() {
@@ -69,11 +69,12 @@ const pageD = new Uint8Array(SL * SL * 4), mk = (d, n) => { const t = new THREE.
 export const pageT = mk(pageD, SL), tileT = mk(new Uint8Array(AT * AT * 4), AT), laneT = mk(new Uint8Array(AT * AT * 4), AT);
 export const fresh = () => { ids.fill(-1); RAW = true; };
 function fill(t, s) {
-  const tx = t % NT, tz = t / NT | 0, x0 = tx * TS - HALF, z0 = tz * TS - HALF; let o = s * W1 * W1 * 4;
+  const tx = t % NT, tz = t / NT | 0, x0 = tx * TS - HALF, z0 = tz * TS - HALF; let o = s * W1 * W1 * 4, here = 0;
   for (let j = 0; j < W1; j++) for (let i = 0; i < W1; i++, o += 4) { const x = x0 + i, z = z0 + j, on = near(t, x, z), h = clamp(Math.round((shape(on, x, z) - 200) * 200), 0, 65535);
     data[o] = h & 255; data[o + 1] = h >> 8; data[o + 2] = on ? clamp(Math.round((Q.d + 4) * 16), 0, 255) : 255; data[o + 3] = clamp(Math.round(Q.ld * 8 + 32), 0, 63) | (on ? Q.k & 1 ? 0 : Q.k & 4 ? 2 : Q.k & 16 ? 3 : 1 : 0) << 6;
-    const q = o - s * W1 * W1 * 4, m = Z.e < REACH; lane[q] = m ? clamp(Math.round(Z.a * 16 + 128), 0, 255) : 255; lane[q + 1] = m ? clamp(Math.round((Z.e + 4) * 28), 0, 255) : 255; lane[q + 2] = m ? Z.m + 1 | (Z.y || Z.l?.t !== 1 ? 0 : 8) : 0; lane[q + 3] = m && Z.l ? Z.l.i * 37 & 255 : 128; }
-  ids[s] = t; const p = s * 4; pageD[p] = tx & 255; pageD[p + 1] = tz & 255; pageD[p + 2] = 128 | tx >> 8 | tz >> 8 << 2;
+    const q = o - s * W1 * W1 * 4, m = Z.e < REACH; lane[q] = m ? clamp(Math.round(Z.a * 16 + 128), 0, 255) : 255; lane[q + 1] = m ? clamp(Math.round((Z.e + 4) * 28), 0, 255) : 255; lane[q + 2] = m ? Z.m + 1 | (Z.y || Z.l?.t !== 1 ? 0 : 8) : 0; lane[q + 3] = m && Z.l ? (Z.l.i * 37 & 248) | (Z.y ? 0 : Math.round(7 * clamp(Math.min(Z.n / 4, on ? (Q.d - 1.5) / 7 : 1), 0, 1))) : 128; if (m) for (let c = 0; c < 8; c++) if (i >= (c & 3) * 8 && i <= (c & 3) * 8 + 8 && j >= (c >> 2) * 16 && j <= (c >> 2) * 16 + 16) here |= 1 << c; }
+  ids[s] = t; const p = s * 4; pageD[p] = tx & 255; pageD[p + 1] = tz & 255; pageD[p + 2] = 128 | tx >> 8 | tz >> 8 << 2; pageD[p + 3] = here;      // which eighths of the tile (8 x 16 m) have a lane or yard near
+ 
 }
 const slot = t => ((t / NT | 0) % SL) * SL + t % NT % SL;
 const P = { h: 0, d: 0, ld: 0, k: 0 };
@@ -94,22 +95,36 @@ export function updateField(renderer, cam) {
   for (const [, x, z] of ring) { const i = cx + x, j = cz + z; if (i < 0 || j < 0 || i >= NT || j >= NT) continue; const t = j * NT + i; if (!some(t)) continue; const s = slot(t); if (ids[s] === t) continue; if (done && performance.now() - t0 > cap) { idle = false; break; } fill(t, s); done++; dv.queue.writeTexture({ texture: up[1], origin: [(s % SL) * W1, (s / SL | 0) * W1] }, data, { offset: s * W1 * W1 * 4, bytesPerRow: W1 * 4 }, [W1, W1]); dv.queue.writeTexture({ texture: up[2], origin: [(s % SL) * W1, (s / SL | 0) * W1] }, lane, { bytesPerRow: W1 * 4 }, [W1, W1]); }
   if (done) dv.queue.writeTexture({ texture: up[0] }, pageD, { bytesPerRow: SL * 4 }, [SL, SL]);
 }
+// tile (a variable) gets 0 where there is no tile, else 1.5 + which eighths of it have a lane near
 // shader side: (height, metres outside the pavement, metres outside a lot, verge kind). y >= 90 means no tile here
-export const fineAt = Fn(([w]) => {
+export const fineAt = Fn(([w, tile]) => {
   const p = w.add(HALF).toVar(), t = ivec2(floor(p.div(TS))).toVar(), s = t.bitAnd(ivec2(SL - 1)).toVar(), g = ivec2(textureLoad(pageT, s).xy.mul(255).add(.5)).toVar(), hi = textureLoad(pageT, s).z.mul(255).add(.5).toInt(), r = vec4(0, 99, 4, 0).toVar();
   If(g.x.equal(t.x.bitAnd(int(255))).and(g.y.equal(t.y.bitAnd(int(255)))).and(hi.equal(int(128).bitOr(t.x.shiftRight(int(8))).bitOr(t.y.shiftRight(int(8)).shiftLeft(int(2))))), () => {
-    const q = p.sub(vec2(t).mul(TS)), i = floor(q).toVar(), f = q.sub(i).toVar(), b = s.mul(int(W1)).add(ivec2(i)).toVar(), rd = (x, y) => textureLoad(tileT, b.add(ivec2(x, y))).mul(255).add(.25), a00 = rd(0, 0).toVar(), a10 = rd(1, 0).toVar(), a01 = rd(0, 1).toVar(), a11 = rd(1, 1).toVar(), L = a => { const v = floor(a.w), k = floor(v.div(64)); return vec4(a.x.sub(.25).add(a.y.sub(.25).mul(256)), a.z.sub(.25), v.sub(k.mul(64)), k); };
+    if (tile) tile.assign(textureLoad(pageT, s).w.mul(255).add(1.5)); const q = p.sub(vec2(t).mul(TS)), i = floor(q).toVar(), f = q.sub(i).toVar(), b = s.mul(int(W1)).add(ivec2(i)).toVar(), rd = (x, y) => textureLoad(tileT, b.add(ivec2(x, y))).mul(255).add(.25), a00 = rd(0, 0).toVar(), a10 = rd(1, 0).toVar(), a01 = rd(0, 1).toVar(), a11 = rd(1, 1).toVar(), L = a => { const v = floor(a.w), k = floor(v.div(64)); return vec4(a.x.sub(.25).add(a.y.sub(.25).mul(256)), a.z.sub(.25), v.sub(k.mul(64)), k); };
     const m = mix(mix(L(a00), L(a10), f.x), mix(L(a01), L(a11), f.x), f.y).toVar(); r.assign(vec4(m.x.mul(.005).add(200), m.y.div(16).sub(4), m.z.sub(32).div(8), floor(a00.w.div(64)))); If(m.y.greaterThan(254.5), () => { r.y.assign(50); });
   }); return r;
 });
 
-// the farm lane at a point, for the ground shader and the plants: e metres outside its edge (5 = none), a metres right of its centre line (over 7.9 = a yard), k share of each material (gravel, asphalt, concrete, two-track), h a number for each lane, on = there is a tile here
-export function laneFine(w) {
-  const p = w.add(HALF).toVar(), t = ivec2(floor(p.div(TS))).toVar(), s = t.bitAnd(ivec2(SL - 1)).toVar(), pg = textureLoad(pageT, s).mul(255).add(.5).toVar(), e = float(5).toVar(), a = float(7.95).toVar(), k = vec4(0).toVar(), h = float(.5).toVar(), on = float(0).toVar();
-  If(int(pg.x).equal(t.x.bitAnd(int(255))).and(int(pg.y).equal(t.y.bitAnd(int(255)))).and(int(pg.z).equal(int(128).bitOr(t.x.shiftRight(int(8))).bitOr(t.y.shiftRight(int(8)).shiftLeft(int(2))))), () => {
-    on.assign(1); const q = p.sub(vec2(t).mul(TS)), i = floor(q).toVar(), f = q.sub(i).toVar(), b = s.mul(int(W1)).add(ivec2(i)).toVar(), rd = (x, y) => textureLoad(laneT, b.add(ivec2(x, y))).mul(255).toVar(), c = [rd(0, 0), rd(1, 0), rd(0, 1), rd(1, 1)], g = f.oneMinus(), W = [g.x.mul(g.y), f.x.mul(g.y), g.x.mul(f.y), f.x.mul(f.y)].map(v => v.toVar());
-    const lo = c.map(v => v.x).reduce((u, v) => min(u, v)), hi = c.map(v => v.x).reduce((u, v) => max(u, v)), sum = z => c.map((v, n) => z(v).mul(W[n])).reduce((u, v) => u.add(v)); e.assign(sum(v => v.y).div(28).sub(4)); a.assign(sum(v => v.x).sub(128).div(16));
-    If(hi.sub(lo).greaterThan(40), () => { const m = f.x.greaterThan(.5), n = f.y.greaterThan(.5); a.assign(select(n, select(m, c[3].x, c[2].x), select(m, c[1].x, c[0].x)).sub(128).div(16)); });       // two lanes meet here: take the nearest
-    for (let n = 0; n < 4; n++) { const m = c[n].z.add(.5).toInt().bitAnd(int(7)).toVar(); k.addAssign(vec4(m.equal(int(1)), m.equal(int(2)), m.equal(int(3)), m.equal(int(4))).mul(W[n])); } h.assign(c[0].w.div(255));
-  }); return { e, a, k, h, on };
+// only the height, for normals and the shape of the mesh: -1 where there is no tile
+export const fineH = Fn(([w]) => {
+  const p = w.add(HALF).toVar(), t = ivec2(floor(p.div(TS))).toVar(), s = t.bitAnd(ivec2(SL - 1)).toVar(), g = ivec3(textureLoad(pageT, s).xyz.mul(255).add(.5)).toVar(), r = float(-1).toVar();
+  If(g.x.equal(t.x.bitAnd(int(255))).and(g.y.equal(t.y.bitAnd(int(255)))).and(g.z.equal(int(128).bitOr(t.x.shiftRight(int(8))).bitOr(t.y.shiftRight(int(8)).shiftLeft(int(2))))), () => {
+    const q = p.sub(vec2(t).mul(TS)), i = floor(q).toVar(), f = q.sub(i).toVar(), b = s.mul(int(W1)).add(ivec2(i)).toVar(), H = (x, y) => dot(textureLoad(tileT, b.add(ivec2(x, y))).xy, vec2(255, 65280)); r.assign(mix(mix(H(0, 0), H(1, 0), f.x), mix(H(0, 1), H(1, 1), f.x), f.y).mul(.005).add(200)); });
+  return r;
+});
+// the farm lane at a point, for the ground shader and the plants: e metres outside its edge (5 = none), a metres right of its centre line (over 7.9 = a yard), k share of each material (gravel, asphalt, concrete, two-track), h a number for each lane (.5 near its ends), o 1 out on the lane and 0 near the road, a yard or another lane, on = there is a tile here
+export function laneFine(w, tile = null) {      // tile: what fineAt found, for the ground shader, which asks at every pixel and wants k only as "a lane near" when it is over 2 m from one
+  const p = w.add(HALF).toVar(), t = ivec2(floor(p.div(TS))).toVar(), s = t.bitAnd(ivec2(SL - 1)).toVar(), e = float(5).toVar(), a = float(7.95).toVar(), k = vec4(0).toVar(), h = float(.5).toVar(), on = float(0).toVar(), o = float(0).toVar(), q = p.sub(vec2(t).mul(TS)).toVar(), u8 = floor(q.div(vec2(8, 16))).toVar();
+  const has = m => m.shiftRight(u8.x.add(u8.y.mul(4)).toInt()).bitAnd(int(1)).equal(int(1)), read = () => {
+    const i = floor(q).toVar(), f = q.sub(i).toVar(), b = s.mul(int(W1)).add(ivec2(i)).toVar(), rd = (x, y) => textureLoad(laneT, b.add(ivec2(x, y))).mul(255).toVar(), c = [rd(0, 0), rd(1, 0), rd(0, 1), rd(1, 1)], g = f.oneMinus(), W = [g.x.mul(g.y), f.x.mul(g.y), g.x.mul(f.y), f.x.mul(f.y)].map(v => v.toVar()), sum = z => c.map((v, n) => z(v).mul(W[n])).reduce((u, v) => u.add(v));
+    e.assign(sum(v => v.y).div(28).sub(4));
+    const all = () => {
+      const lo = c.map(v => v.x).reduce((u, v) => min(u, v)), hi = c.map(v => v.x).reduce((u, v) => max(u, v)); a.assign(sum(v => v.x).sub(128).div(16));
+      If(hi.sub(lo).greaterThan(40), () => { const m = f.x.greaterThan(.5), n = f.y.greaterThan(.5); a.assign(select(n, select(m, c[3].x, c[2].x), select(m, c[1].x, c[0].x)).sub(128).div(16)); });       // two lanes meet here: take the nearest
+      for (let n = 0; n < 4; n++) { const m = c[n].z.add(.5).toInt().bitAnd(int(7)).toVar(); k.addAssign(vec4(m.equal(int(1)), m.equal(int(2)), m.equal(int(3)), m.equal(int(4))).mul(W[n])); }
+      const mk7 = v => { const u = v.w.add(.25); return u.sub(floor(u.div(8)).mul(8)).sub(.25).div(7); }; o.assign(sum(mk7)); h.assign(mix(.5, floor(c[0].w.add(.25).div(8)).div(31), o)); };
+    if (tile) If(e.lessThan(2.01), all).Else(() => { k.x.assign(sum(v => min(v.z, 1))); }); else all(); };
+  if (tile) If(tile.greaterThan(.5), () => { on.assign(1); If(has(tile.sub(1).toInt()), read); });
+  else { const pg = textureLoad(pageT, s).mul(255).add(.5).toVar(); If(int(pg.x).equal(t.x.bitAnd(int(255))).and(int(pg.y).equal(t.y.bitAnd(int(255)))).and(int(pg.z).equal(int(128).bitOr(t.x.shiftRight(int(8))).bitOr(t.y.shiftRight(int(8)).shiftLeft(int(2))))), () => { on.assign(1); If(has(int(pg.w)), read); }); }
+  return { e, a, k, h, on, o };
 }
