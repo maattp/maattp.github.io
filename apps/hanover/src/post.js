@@ -5,7 +5,7 @@ import { QL } from './quality.js';
 import { skyLookup } from './sky.js';
 import { LM } from './props.js';
 import { HALF, SIZE } from './core.js';
-import { march, CU } from './clouds.js';
+import { march, marchFew, CU } from './clouds.js';
 import { heightAt } from './terrain.js';
 import { VP } from './cars.js';
 import { Fn, vec2, vec3, vec4, float, int, ivec2, uv, texture, textureLoad, mrt, output, normalView, screenCoordinate, If, Break, Loop, mix, clamp, max, min, dot, exp, pow, sqrt, abs, normalize, length, smoothstep, cos, sin, fract, floor, select, interleavedGradientNoise, cross, sign, roughness } from 'three/tsl';
@@ -20,7 +20,7 @@ export function makePost(renderer, scene, camera) {
   const main = new THREE.RenderTarget(8, 8, { count: 3, type: HFT, depthBuffer: true, samples: 0 }); main.textures[0].name = 'output'; main.textures[1].name = 'normal'; main.textures[2].name = 'velocity';
   main.textures[1].type = THREE.UnsignedByteType; main.textures[2].type = HFT; main.textures.slice(1).forEach(t => t.minFilter = t.magFilter = THREE.NearestFilter);
   main.depthTexture = new THREE.DepthTexture(8, 8, THREE.FloatType); main.depthTexture.format = THREE.DepthFormat;
-  const cloudRT = rt(), aoRT = rt({ type: THREE.UnsignedByteType }), comp = rt(), hist = [rt(), rt()], bl = [0, 1, 2, 3, 4, 5].map(() => rt()), up = [0, 1, 2, 3, 4].map(() => rt());
+  const cloudRT = [rt(), rt()], cloudLo = rt({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), aoRT = rt({ type: THREE.UnsignedByteType }), comp = rt(), hist = [rt(), rt()], bl = [0, 1, 2, 3, 4, 5].map(() => rt()), up = [0, 1, 2, 3, 4].map(() => rt());
   const sceneMRT = mrt({ output, normal: vec4(normalView.mul(.5).add(.5), select(roughness.lessThan(.001), float(1), roughness)), velocity: vec4(0, 0, 0, 0) });
   const u = { res: uniform(new THREE.Vector2()), out: uniform(new THREE.Vector2()), jit: uniform(new THREE.Vector2()), inv: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()), pinv: uniform(new THREE.Matrix4()), view: uniform(new THREE.Matrix4()), proj: uniform(new THREE.Matrix4()), near: uniform(.12), ssr: uniform(1), reset: uniform(1), expo: uniform(1), fogY: uniform(280), blend: uniform(.1), shutter: uniform(.45), dbg: uniform(0) };
   // night lamps and headlights: light is added in proportion to what the dim ambient already shows of the surface
@@ -47,7 +47,20 @@ export function makePost(renderer, scene, camera) {
   })());
   const aoT = texture(aoRT.texture);
   // --- clouds at half the internal resolution, resolved by the temporal pass
-  const cloudQ = quad(Fn(() => { const p = uv(), d = D(ivec2(floor(p.mul(u.res)))), w = worldAt(p, max(d, 1e-7)), ray = w.sub(U.cam), under = U.cam.y.lessThan(CU.base); const o = vec4(0, 0, 0, 1).toVar(); If(d.lessThan(1e-7).or(under.not()), () => { o.assign(march(U.cam, normalize(ray), select(d.lessThan(1e-7), float(1e6), length(ray)), interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mul(5.588238))))); }); return o; })()), cloudT = texture(cloudRT.texture);
+  const cloudQ = quad(Fn(() => { const p = uv(), d = D(ivec2(floor(p.mul(u.res)))), w = worldAt(p, max(d, 1e-7)), ray = w.sub(U.cam), under = U.cam.y.lessThan(CU.base); const o = vec4(0, 0, 0, 1).toVar(); If(d.lessThan(1e-7).or(under.not()), () => { o.assign(march(U.cam, normalize(ray), select(d.lessThan(1e-7), float(1e6), length(ray)), interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mul(5.588238))))); }); return o; })()), cloudT = texture(cloudRT[0].texture), cloudH = texture(cloudRT[1].texture), cSize = uniform(new THREE.Vector2()), cOff = uniform(new THREE.Vector2());
+  // From below, a quarter of them is marched each frame and the rest comes from the frames before, turned with the camera (they are too far away for anything else to matter).
+  // An alpha of 2 marks what has never been looked at: places well behind the ground and the houses.
+  const cloudFew = quad(Fn(() => {
+    const p = floor(screenCoordinate.xy).mul(2).add(cOff).add(.5).div(cSize).toVar(), at = (x, y) => D(ivec2(floor(clamp(p.add(vec2(x, y).div(cSize)), 0, .9999).mul(u.res)))), d = min(min(min(at(0, 0), at(-4, -4)), min(at(4, -4), at(-4, 4))), at(4, 4)), o = vec4(0, 0, 0, 2).toVar();
+    If(d.lessThan(1e-7), () => { o.assign(marchFew(U.cam, normalize(worldAt(p, float(1e-7)).sub(U.cam)), float(1e6), interleavedGradientNoise(floor(screenCoordinate.xy).add(U.frame.mul(5.588238))))); }); return o;
+  })());
+  const cloudFill = quad(Fn(() => {
+    const hp = floor(screenCoordinate.xy).toVar(), p = hp.add(.5).div(cSize), q = floor(hp.div(2)).toVar(), top = ivec2(cSize.add(1).div(2)).sub(1), few = (x, y) => textureLoad(cloudLo.texture, clamp(ivec2(q).add(ivec2(x, y)), ivec2(0), top)), own = few(0, 0).toVar(), mine = q.mul(2).add(cOff).equal(hp).all().and(own.a.lessThan(1.5));
+    const c = u.prev.mul(vec4(worldAt(p, float(1e-7)), 1)), b = vec2(c.x.div(c.w).mul(.5).add(.5), c.y.div(c.w).mul(-.5).add(.5)), old = cloudH.sample(b).level(0).toVar(), ok = u.reset.lessThan(.5).and(b.x.greaterThan(0)).and(b.y.greaterThan(0)).and(b.x.lessThan(1)).and(b.y.lessThan(1)).and(old.a.lessThan(1.001)).toVar(), o = vec4(0, 0, 0, 2).toVar();
+    If(ok, () => { o.assign(select(mine, mix(old, own, .35), old)); }).ElseIf(mine, () => { o.assign(own); }).Else(() => {
+      const sum = vec4(0).toVar(), n = float(0).toVar(), side = hp.sub(q.mul(2)).sub(cOff), g = ivec2(select(side.x.lessThan(0), -1, 1), select(side.y.lessThan(0), -1, 1)).toVar(); for (const [x, y, w] of [[0, 0, 1], [1, 0, .5], [0, 1, .5], [1, 1, .25]]) { const v = textureLoad(cloudLo.texture, clamp(ivec2(q).add(g.mul(ivec2(x, y))), ivec2(0), top)).toVar(), k = select(v.a.lessThan(1.5), float(w), float(0)); sum.addAssign(v.mul(k)); n.addAssign(k); } If(n.greaterThan(0), () => { o.assign(sum.div(n)); });
+    }); return o;
+  })());
   // --- atmosphere: exponential height haze, coloured by the sky behind it
   const comb = quad(Fn(() => {
     const p = uv(), px = ivec2(floor(p.mul(u.res))), d = D(px), w = worldAt(p, max(d, 1e-7)), ray = w.sub(U.cam), dir = normalize(ray), c = textureLoad(main.textures[0], px).rgb.toVar();
@@ -82,7 +95,7 @@ export function makePost(renderer, scene, camera) {
       });
       const dist = length(ray), H = 900, k = ray.y.div(H), dens = exp(U.cam.y.sub(u.fogY).max(-50).div(-H)).mul(select(abs(k).lessThan(.001), float(1), float(1).sub(exp(k.negate())).div(k))), od = dist.mul(dens).mul(U.haze);
       const T = exp(vec3(1.15e-5, 2.0e-5, 4.1e-5).mul(1.35).add(1.9e-5).mul(od).negate()), hz = vec3(dir.x, max(dir.y, .015), dir.z).normalize(), S1 = skyLookup(hz), g = pow(max(dot(dir, U.sunDir), 0), 8).mul(.25).add(.92); c.assign(c.mul(T).add(S1.mul(g).mul(vec3(1).sub(T))));
-    }); If(d.lessThan(1e-7).or(U.cam.y.greaterThan(CU.base)), () => { const k = cloudT.sample(p); c.assign(c.mul(k.a).add(k.rgb)); }); return vec4(max(c, 0), 1);
+    }); If(d.lessThan(1e-7).or(U.cam.y.greaterThan(CU.base)), () => { const k = cloudT.sample(p); c.assign(c.mul(k.a.min(1)).add(k.rgb)); }); return vec4(max(c, 0), 1);
   })());
   // --- temporal upscale
   const ci = texture(comp.texture), hi = texture(hist[0].texture), YC = c => vec3(dot(c, vec3(.25, .5, .25)), dot(c, vec3(.5, 0, -.5)), dot(c, vec3(-.25, .5, -.25))), RGB = c => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z)), tm = c => c.div(lum(c).add(1)), itm = c => c.div(max(float(1).sub(lum(c)), .002));
@@ -121,11 +134,11 @@ export function makePost(renderer, scene, camera) {
     const enc = select(g.lessThanEqual(.0031308), g.mul(12.92), pow(g, 1 / 2.4).mul(1.055).sub(.055)), dn = interleavedGradientNoise(screenCoordinate.xy.add(U.frame)).sub(.5).div(255); return vec4(enc.add(dn), 1);
   })());
   const occ = makeOcc(renderer, main.depthTexture, u.res, u.near); let i = 0, aoW = 0, first = true; const vp = new THREE.Matrix4(), PJ = new THREE.Matrix4(), size = new THREE.Vector2();
-  const post = { quads: { ao, clouds: cloudQ, combine: comb, upscale: taa, blur: mblur, bloomDown: down, bloomUp: upq, final: fin }, scale: PHONE ? .7 : .67, main, u, sceneMRT, maxOut: PHONE ? 1748 * 804 : 2560 * 1600,
+  const post = { quads: { ao, clouds: cloudFew, cloudFill, cloudsAll: cloudQ, combine: comb, upscale: taa, blur: mblur, bloomDown: down, bloomUp: upq, final: fin }, scale: PHONE ? .7 : .67, main, u, sceneMRT, maxOut: PHONE ? 1748 * 804 : 2560 * 1600,
     resize(w, h, force) {
       const key = [w, h, this.scale, this.maxOut, devicePixelRatio] + ''; if (key === this.key && !force) return false; this.key = key;      // phones send the same size several times, and every setSize empties the canvas
       const pr = Math.min(devicePixelRatio, Math.sqrt(this.maxOut / (w * h))); renderer.setPixelRatio(pr); renderer.setSize(w, h); renderer.getDrawingBufferSize(size); const o = size, r = [Math.round(o.x * this.scale), Math.round(o.y * this.scale)];
-      main.setSize(...r); comp.setSize(...r); aoRT.setSize(...r.map(v => PHONE ? Math.ceil(v / 2) : v)); cloudRT.setSize(...r.map(v => Math.ceil(v / 2))); hist.forEach(t => t.setSize(o.x, o.y)); mbRT.setSize(o.x, o.y); bl.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1))); up.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1)));
+      main.setSize(...r); comp.setSize(...r); aoRT.setSize(...r.map(v => PHONE ? Math.ceil(v / 2) : v)); { const h = r.map(v => Math.ceil(v / 2)); cloudRT.forEach(t => t.setSize(...h)); cloudLo.setSize(...h.map(v => Math.ceil(v / 2))); cSize.value.set(...h); } hist.forEach(t => t.setSize(o.x, o.y)); mbRT.setSize(o.x, o.y); bl.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1))); up.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1)));
       u.res.value.set(...r); u.out.value.copy(o); u.reset.value = 1; first = true; camera.aspect = w / h; camera.updateProjectionMatrix(); return true;
     },
     lights(Tr, P, cam) {
@@ -141,7 +154,7 @@ export function makePost(renderer, scene, camera) {
       renderer.setMRT(sceneMRT); renderer.setRenderTarget(main); renderer.setClearColor(0x000000, 0); const ctx = renderer.contextNode; renderer.contextNode = still; renderer.render(scene, camera); renderer.contextNode = ctx; renderer.setMRT(null);
       camera.projectionMatrix.copy(PJ); camera.projectionMatrixInverse.copy(PJ).invert();
       const go = (q, t) => { renderer.setRenderTarget(t); q.render(renderer); };
-      occ(vp, PJ); if (QL.ao) go(ao, aoRT); else if (post.shaded !== false || aoW !== r.x) { renderer.setRenderTarget(aoRT); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.setClearColor(0x000000, 0); aoW = r.x; } post.shaded = !!QL.ao; go(cloudQ, cloudRT); go(comb, comp); const a = hist[i & 1], b = hist[i + 1 & 1]; hi.value = a.texture; go(taa, b); const sm = QL.blur ? mbRT : b; if (QL.blur) { mbSrc.value = b.texture; go(mblur, mbRT); } if (post.over?.children[0]?.visible) { renderer.autoClear = false; renderer.setRenderTarget(sm); renderer.render(post.over, camera); renderer.autoClear = true; }
+      occ(vp, PJ); if (QL.ao) go(ao, aoRT); else if (post.shaded !== false || aoW !== r.x) { renderer.setRenderTarget(aoRT); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.setClearColor(0x000000, 0); aoW = r.x; } post.shaded = !!QL.ao; const cN = cloudRT[i & 1]; cloudH.value = cloudRT[i + 1 & 1].texture; if (camera.position.y < CU.base.value - 20 && !post.fullClouds) { cOff.value.set(...[[0, 0], [1, 1], [1, 0], [0, 1]][i & 3]); go(cloudFew, cloudLo); go(cloudFill, cN); } else go(cloudQ, cN); cloudT.value = cN.texture; go(comb, comp); const a = hist[i & 1], b = hist[i + 1 & 1]; hi.value = a.texture; go(taa, b); const sm = QL.blur ? mbRT : b; if (QL.blur) { mbSrc.value = b.texture; go(mblur, mbRT); } if (post.over?.children[0]?.visible) { renderer.autoClear = false; renderer.setRenderTarget(sm); renderer.render(post.over, camera); renderer.autoClear = true; }
       src.value = sm.texture; tx.value.set(1 / u.out.value.x, 1 / u.out.value.y); go(down, bl[0]);
       for (let k = 1; k < 6; k++) { src.value = bl[k - 1].texture; tx.value.set(1 / bl[k - 1].width, 1 / bl[k - 1].height); go(down, bl[k]); }
       for (let k = 4; k >= 0; k--) { lo.value = k === 4 ? bl[5].texture : up[k + 1].texture; hi2.value = bl[k].texture; tx.value.set(1 / lo.value.image.width, 1 / lo.value.image.height); go(upq, up[k]); }

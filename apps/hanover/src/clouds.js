@@ -17,10 +17,10 @@ const dens = Fn(([p, fine]) => {
 });
 export const cloudShadow = Fn(([w]) => { const s = max(U.sunDir.y, .12), p = w.add(U.sunDir.mul(CU.base.add(CU.thick.mul(.16)).sub(w.y).div(s))); const o = overcast(); return mix(float(1), float(.24), smoothstep(.0, .5, dens(p, float(0)))).mul(mix(float(1), float(.12), o)); });
 // rgb = light scattered in, a = transmittance
-export const march = Fn(([o, dir, tMax, ns]) => {
+const marcher = (N, far) => Fn(([o, dir, tMax, ns]) => {
   const col = vec3(0).toVar(), T = float(1).toVar(), y0 = CU.base.sub(o.y), y1 = y0.add(CU.thick), dy = select(abs(dir.y).lessThan(.0005), float(.0005), dir.y), a = y0.div(dy), b = y1.div(dy), t0 = max(min(a, b), 0).toVar(), t1 = min(min(max(a, b), tMax), 42000).toVar(), dep = float(0).toVar();
   If(t1.greaterThan(t0), () => {
-    const N = PHONE ? 44 : 56, st = min(t1.sub(t0).div(N), PHONE ? 460 : 420).toVar(), mu = dot(dir, U.sunDir), hg = g => float((1 - g * g) / (4 * Math.PI)).div(pow(float(1 + g * g).sub(mu.mul(2 * g)), 1.5)), ph = hg(.72).mul(.55).add(hg(-.18).mul(.6)), zen = skyLookup(vec3(0, 1, 0)), hor = skyLookup(vec3(U.sunDir.z, .12, U.sunDir.x.negate()).normalize()), t = t0.add(st.mul(ns)).toVar();
+    const st = min(t1.sub(t0).div(N), far).toVar(), mu = dot(dir, U.sunDir), hg = g => float((1 - g * g) / (4 * Math.PI)).div(pow(float(1 + g * g).sub(mu.mul(2 * g)), 1.5)), ph = hg(.72).mul(.55).add(hg(-.18).mul(.6)), zen = skyLookup(vec3(0, 1, 0)), hor = skyLookup(vec3(U.sunDir.z, .12, U.sunDir.x.negate()).normalize()), t = t0.add(st.mul(ns)).toVar();
     Loop(N, () => {
       If(T.lessThan(.015).or(t.greaterThan(t1)), () => { Break(); });
       const p = o.add(dir.mul(t)), d = dens(p, float(1)).toVar();
@@ -33,3 +33,4 @@ export const march = Fn(([o, dir, tMax, ns]) => {
     const A = T.oneMinus(), m = dep.div(max(A, 1e-3)), f = exp(m.mul(-1 / 21000).mul(U.haze)), hz = skyLookup(vec3(dir.x, max(dir.y, .015), dir.z).normalize()); col.assign(mix(hz.mul(A), col, f));
   }); return vec4(col, T);
 });
+export const march = marcher(PHONE ? 44 : 56, PHONE ? 460 : 420), marchFew = marcher(PHONE ? 24 : 40, PHONE ? 800 : 560);      // the second one is averaged over many frames
