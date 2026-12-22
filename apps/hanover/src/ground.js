@@ -5,6 +5,8 @@ let LC, PV, SO;                            // the same class and crop grid, and 
 // Town cover from the aerial photo, 5120 m square centred on the origin, 1 m cells, two planes: signed distance to paving (128 = edge, 16 per metre, more = paved), bare soil 0..255
 export const COVER = { n: 5120, data: null };
 export function cover(x, z) { const n = 5120, i = Math.floor(x + 2560), j = Math.floor(z + 2560); if (i < 0 || j < 0 || i >= n || j >= n) return [-8, 0]; if (PV) return [(PV.at(i, j) - 128) / 16, SO.at(i, j) / 255]; const k = j * n + i; return [(COVER.data[k] - 128) / 16, COVER.data[k + n * n] / 255]; }
+// the first of the two alone, without making an array: this is asked millions of times while loading
+export function pavedAt(x, z) { const i = Math.floor(x + 2560), j = Math.floor(z + 2560); if (i < 0 || j < 0 || i >= 5120 || j >= 5120) return -8; return ((PV ? PV.at(i, j) : COVER.data[j * 5120 + i]) - 128) / 16; }
 export function packCover() { const n = 5120, d = COVER.data; PV = new Blocks(Uint8Array, n, 4, d); SO = new Blocks(Uint8Array, n, 4, d.subarray(n * n)); drop(d); COVER.data = null; }
 export function packLand(crop) { for (let i = 0; i < KL.length; i++) KL[i] |= crop[i] << 4; LC = new Blocks(Uint8Array, HN, 3, KL); }
 export const dropLand = () => { KL = null; };

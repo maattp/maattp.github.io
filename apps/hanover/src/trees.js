@@ -1,7 +1,7 @@
 // 1.9 million surveyed trees. Models grown offline (tools/hanover/grow_trees.py) are thinned continuously with distance, then handed over to
 // octahedral impostors baked at boot from the same models. One compute pass sorts every tree into indirect draws for the view and for each shadow cascade.
 import { THREE, gz, U, HALF, clamp, bitmap, PHONE, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
-import { height, klass, cover } from './ground.js';
+import { height, klass, pavedAt } from './ground.js';
 import { VP } from './cars.js';
 import { cloudShadow } from './clouds.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, ivec2, varying, mix, smoothstep, abs, fract, floor, step, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Discard, mrt, interleavedGradientNoise, screenCoordinate, clamp as tcl, pow, exp, normalView, diffuseColor, positionViewDirection, positionWorld, uv, output, outputStruct, property } from 'three/tsl';
@@ -23,25 +23,28 @@ export function trunks(x, z, reach, f) {
 const MAPLE = [0, 1, 22], TINTS = [[1, 1, 1], [.62, .13, .62], [.86, 1.02, 1.5], [1.18, 1.10, .92], [1.16, 1.12, .62], [.84, .92, .86], [1.06, .98, .80], [1, 1, 1]];
 const h1 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const near = (x, z, r, f) => f(klass(x + r, z)) || f(klass(x - r, z)) || f(klass(x, z + r)) || f(klass(x, z - r)), WET = k => k === 2 || k === 3 || k === 12, TOWN = k => k === 9 || k === 11, OPEN = k => k !== 1 && k !== 3;
-function choose(i, x, z) {                   // [model, tint]
-  const wood = T.ty[i] & 2, sd = T.sd[i], H = T.H[i] * .2, r = h1(sd + x * .013, z * .017 + sd * 1.7), con = (T.ty[i] & 1) && (wood || (sd * 7 & 255) < 105), g = h1(Math.floor(x / 70), Math.floor(z / 70)), pick = (...a) => { let q = r; for (const [w, m, t = 0] of a) { if (q < w) return [m, t]; q -= w; } return [a[a.length - 1][1], a[a.length - 1][2] || 0]; };
+// share, model + tint * 256, share, model ...: which kinds stand in each sort of place
+const PK = [[.75, 14, .25, 16], [.72, 15, .14, 19, .14, 17], [.62, 18, .30, 17, .08, 15], [.8, 15, .2, 17], [.85, 17, .15, 18], [.42, 15, .30, 17, .2, 18, .08, 16], [.45, 12, .30, 13, .25, 11], [.7, 11, .3, 12], [.42, 11, .24, 8, .22, 7, .12, 10], [.34, 4, .20, 5, .16, 20, .12, 8, .18, 9], [.62, 7, .24, 8, .14, 2], [.30, 0, .22, 1, .16, 22, .12, 6, .10, 5, .10, 23], [.60, 2, .18, 3, .09, 6, .07, 23, .03, 20, .03, 5], [.30, 2, .26, 3, .17, 23, .13, 6, .08, 5, .06, 20], [.8, 14, .2, 16], [.30, 16, .22, 528, .30, 14, .12, 18, .06, 529], [.40, 16, .08, 528, .36, 14, .16, 18], [.72, 12, .14, 13, .14, 268], [.62, 12, .25, 13, .13, 10], [.30, 10, .10, 1546, .34, 11, .10, 267, .16, 12], [.42, 9, .24, 4, .14, 5, .12, 8, .08, 20], [.26, 11, .10, 267, .18, 8, .18, 22, .08, 278, .12, 1029, .08, 7], [.20, 0, .16, 1, .13, 22, .08, 256, .16, 772, .10, 6, .08, 1029, .06, 8, .03, 9], [.24, 0, .20, 1, .14, 22, .12, 6, .11, 5, .06, 20, .07, 4, .06, 23]];
+const pick = (a, q) => { let i = 0; for (; i < a.length - 2; i += 2) { if (q < a[i]) break; q -= a[i]; } return a[i + 1]; };
+function choose(i, x, z) {                   // model + tint * 256
+  const wood = T.ty[i] & 2, sd = T.sd[i], H = T.H[i] * .2, r = h1(sd + x * .013, z * .017 + sd * 1.7), con = (T.ty[i] & 1) && (wood || (sd * 7 & 255) < 105), g = h1(Math.floor(x / 70), Math.floor(z / 70));
   if (wood) {
     const wet = klass(x, z) === 3 || near(x, z, 14, WET), edge = near(x, z, 9, OPEN);
-    if (con) { if (H < 5) return pick([.75, 14], [.25, 16]); if (wet) return pick([.72, 15], [.14, 19], [.14, 17]); if (H > 18) return pick([.62, 18], [.30, 17], [.08, 15]); return g < .35 ? pick([.8, 15], [.2, 17]) : g < .62 ? pick([.85, 17], [.15, 18]) : pick([.42, 15], [.30, 17], [.2, 18], [.08, 16]); }
-    if (H < 5) return edge ? pick([.45, 12], [.30, 13], [.25, 11]) : pick([.7, 11], [.3, 12]);
-    if (H < 11) return pick([.42, 11], [.24, 8], [.22, 7], [.12, 10]);
-    if (wet) return pick([.34, 4], [.20, 5], [.16, 20], [.12, 8], [.18, 9]);
-    if (g < .16) return pick([.62, 7], [.24, 8], [.14, 2]);
-    if (edge) return pick([.30, 0], [.22, 1], [.16, 22], [.12, 6], [.10, 5], [.10, 23]);
-    return g < .62 ? pick([.60, 2], [.18, 3], [.09, 6], [.07, 23], [.03, 20], [.03, 5]) : pick([.30, 2], [.26, 3], [.17, 23], [.13, 6], [.08, 5], [.06, 20]);
+    if (con) { if (H < 5) return pick(PK[0], r); if (wet) return pick(PK[1], r); if (H > 18) return pick(PK[2], r); return g < .35 ? pick(PK[3], r) : g < .62 ? pick(PK[4], r) : pick(PK[5], r); }
+    if (H < 5) return edge ? pick(PK[6], r) : pick(PK[7], r);
+    if (H < 11) return pick(PK[8], r);
+    if (wet) return pick(PK[9], r);
+    if (g < .16) return pick(PK[10], r);
+    if (edge) return pick(PK[11], r);
+    return g < .62 ? pick(PK[12], r) : pick(PK[13], r);
   }
   const town = TOWN(klass(x, z)) || near(x, z, 16, TOWN);
-  if (con) return H < 3.4 ? pick([.8, 14], [.2, 16]) : town ? pick([.30, 16], [.22, 16, 2], [.30, 14], [.12, 18], [.06, 17, 2]) : pick([.40, 16], [.08, 16, 2], [.36, 14], [.16, 18]);
-  if (H < 3.2) return town ? pick([.72, 12], [.14, 13], [.14, 12, 1]) : pick([.62, 12], [.25, 13], [.13, 10]);
-  if (H < 6.5) return pick([.30, 10], [.10, 10, 6], [.34, 11], [.10, 11, 1], [.16, 12]);
-  if (!town && near(x, z, 12, WET)) return pick([.42, 9], [.24, 4], [.14, 5], [.12, 8], [.08, 20]);
-  if (town) return H < 10 ? pick([.26, 11], [.10, 11, 1], [.18, 8], [.18, 22], [.08, 22, 1], [.12, 5, 4], [.08, 7]) : pick([.20, 0], [.16, 1], [.13, 22], [.08, 0, 1], [.16, 4, 3], [.10, 6], [.08, 5, 4], [.06, 8], [.03, 9]);
-  return pick([.24, 0], [.20, 1], [.14, 22], [.12, 6], [.11, 5], [.06, 20], [.07, 4], [.06, 23]);
+  if (con) return H < 3.4 ? pick(PK[14], r) : town ? pick(PK[15], r) : pick(PK[16], r);
+  if (H < 3.2) return town ? pick(PK[17], r) : pick(PK[18], r);
+  if (H < 6.5) return pick(PK[19], r);
+  if (!town && near(x, z, 12, WET)) return pick(PK[20], r);
+  if (town) return H < 10 ? pick(PK[21], r) : pick(PK[22], r);
+  return pick(PK[23], r);
 }
 // ------------------------------------------------------------ leaf light: wrapped diffuse, light through the blade, a little wax. No grazing sheen, which is what washed crowns white
 class LeafLight extends THREE.LightingModel {
@@ -129,9 +132,9 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   // ---------- instances
   const N = T.n + shrubs.length, pos = new Float32Array(N * 4), meta = new Uint32Array(N);
   for (let q = 0; q < T.CN * T.CN; q++) { const x0 = (q % T.CN) * 256 - HALF, z0 = (q / T.CN | 0) * 256 - HALF; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) {
-    const s = T.sd[i]; let x = x0 + T.X[i] + (s & 15) / 16, z = z0 + T.Z[i] + (s >> 4) / 16; const H = T.H[i] * .2, c = cover(x, z)[0];
-    if (c > -.5) { const gx = cover(x + 1.5, z)[0] - cover(x - 1.5, z)[0], gz2 = cover(x, z + 1.5)[0] - cover(x, z - 1.5)[0], l = Math.hypot(gx, gz2); if (l > .1) { const m = Math.min(3, c + .9); x -= gx / l * m; z -= gz2 / l * m; } }      // the crown's peak hangs over the pavement, the trunk stands beside it
-    const [m, t] = choose(i, x, z), h = head[m], k = h.R / h.H, R = clamp(T.R[i] * .05 * (T.ty[i] & 2 ? 1.04 : .95), H * k * .62, H * k * (H < 3.2 ? 2.1 : h.con ? 1.35 : 1.5)); pos[i * 4] = x; pos[i * 4 + 1] = height(x, z); pos[i * 4 + 2] = z; pos[i * 4 + 3] = H; meta[i] = Math.min(255, R / .05) | s << 8 | m << 16 | (T.ty[i] >> 1 & 1) << 21 | t << 22;
+    const s = T.sd[i]; let x = x0 + T.X[i] + (s & 15) / 16, z = z0 + T.Z[i] + (s >> 4) / 16; const H = T.H[i] * .2, c = pavedAt(x, z);
+    if (c > -.5) { const gx = pavedAt(x + 1.5, z) - pavedAt(x - 1.5, z), gz2 = pavedAt(x, z + 1.5) - pavedAt(x, z - 1.5), l = Math.hypot(gx, gz2); if (l > .1) { const m = Math.min(3, c + .9); x -= gx / l * m; z -= gz2 / l * m; } }      // the crown's peak hangs over the pavement, the trunk stands beside it
+    const mt = choose(i, x, z), m = mt & 255, t = mt >> 8, h = head[m], k = h.R / h.H, R = clamp(T.R[i] * .05 * (T.ty[i] & 2 ? 1.04 : .95), H * k * .62, H * k * (H < 3.2 ? 2.1 : h.con ? 1.35 : 1.5)); pos[i * 4] = x; pos[i * 4 + 1] = height(x, z); pos[i * 4 + 2] = z; pos[i * 4 + 3] = H; meta[i] = Math.min(255, R / .05) | s << 8 | m << 16 | (T.ty[i] >> 1 & 1) << 21 | t << 22;
   } }
   for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0) || 1, ux = (d.x1 - d.x0) / L, uz = (d.z1 - d.z0) / L, mx = (d.x0 + d.x1) / 2, mz = (d.z0 + d.z1) / 2, R = L / 2 + 4;     // nothing grows on a driveway or against its house
     for (let cz = Math.floor((mz - R + HALF) / 256); cz <= Math.floor((mz + R + HALF) / 256); cz++) for (let cx = Math.floor((mx - R + HALF) / 256); cx <= Math.floor((mx + R + HALF) / 256); cx++) for (let q = cz * T.CN + cx, i = T.cells[q]; i < T.cells[q + 1]; i++) { const a = pos[i * 4] - d.x0, b = pos[i * 4 + 2] - d.z0, u = a * ux + b * uz, v = Math.abs(a * uz - b * ux), rr = T.R[i] * .05; if (u > -2 && u < L && v < d.w / 2 + (T.H[i] < 35 ? Math.min(rr, 2) * .8 : .7)) { pos[i * 4 + 1] = -500; T.H[i] = 0; } } }

@@ -3,7 +3,7 @@
 // eig 1980-94 brick + siding, projecting garage | late 1995-2014 wide hip bungalows, twin garage doors | nw 2015+ stone front, dark trim, shake gables
 import { THREE, rng, clamp } from './core.js';
 import { K, C, Buf, inW } from './city.js';
-import { height, cover } from './ground.js';
+import { height, pavedAt } from './ground.js';
 import { R3 } from './fast.js';
 import { yard, chainMaterial } from './yards.js';
 const pal = (r, a) => { const c = a[r() * a.length | 0], v = .92 + r() * .16; return c.map(x => x * v); };
@@ -57,7 +57,7 @@ function sheet(D, F, y0, top, bands, holes, gy, o = 0, back = false) {
 }
 // where the aerial photo shows paving meeting the front: spans [centre, width] along the front, from its middle
 function paving(x, z, tx, tz, nx, nz, L) {
-  const S = []; let a = null; for (let u = -L / 2 - 4; u <= L / 2 + 4.5; u += .5) { let n = 0; for (const o of [2.2, 3.4, 4.6]) if (cover(x + tx * u + nx * o, z + tz * u + nz * o)[0] > .25) n++; if (n >= 2 && u <= L / 2 + 4) { if (a == null) a = u; } else if (a != null) { if (u - a >= 1.9) S.push([(a + u - .5) / 2, u - a + .4]); a = null; } } return S;
+  const S = []; let a = null; for (let u = -L / 2 - 4; u <= L / 2 + 4.5; u += .5) { let n = 0; for (const o of [2.2, 3.4, 4.6]) if (pavedAt(x + tx * u + nx * o, z + tz * u + nz * o) > .25) n++; if (n >= 2 && u <= L / 2 + 4) { if (a == null) a = u; } else if (a != null) { if (u - a >= 1.9) S.push([(a + u - .5) / 2, u - a + .4]); a = null; } } return S;
 }
 export function house(b, B, D, fine = false) {
   const r = rng(b.i * 7919 + 77), q = rng(b.i * 104729 + 5), era = b.era, y0 = b.lo - .6, fnd = { vic: .55, war: .6, mid: .6, eig: .45, late: .45, nw: .45 }[era], fx = Math.cos(b.f), fz = Math.sin(b.f), hs = r();
@@ -292,7 +292,7 @@ export function house(b, B, D, fine = false) {
     for (const e of [-1, 1]) { const h = w / 2, l = Math.hypot(h, rise), nn = [F.ux * e * rise / l, h / l, F.uz * e * rise / l], P = (a, y, o) => F.p(s + a, y, o), hx = h + .2, ye = y1 - .19 + .08, a = P(e * hx, ye, d + .2), c = P(0, y1 + rise + .08, d + .2), g = P(0, y1 + rise + .08, 0), f2 = P(e * hx, ye, 0); D.quad(...(e > 0 ? [a, f2, g, c] : [f2, a, c, g]), nn, [0, 0, d, l], rk, rc, tabs); const a2 = P(e * hx, ye - .14, d + .2), c2 = P(0, y1 + rise - .06, d + .2), a3 = P(e * hx, ye - .14, 0), c3 = P(0, y1 + rise - .06, 0); D.quad(...(e > 0 ? [a2, a, c, c2] : [a, a2, c2, c]), F.n, [0, 0, 1, .2], K.trim, trim); D.quad(...(e > 0 ? [c2, c3, a3, a2] : [a2, a3, c3, c2]), DN, [0, 0, 1, .2], K.trim, W); D.quad(...(e > 0 ? [a2, a3, f2, a] : [a3, a2, a, f2]), e > 0 ? F.r : F.l, [0, 0, d, .15], K.trim, trim); }
     F.box(D, s, (F0 - .08 + y0) / 2, d + .5, .8, (F0 - .08 - y0) / 2, .5, K.concrete, CON, 29); steps(F, s, d + 1, fnd - .08, .8, r() < .6 ? [.26, .22, .17] : null); for (const e of [-1, 1]) rail(F.at(s + e * .76, d + .05), F.at(s + e * .76, d + .96), F0 - .08, W); }
   // ---- back deck with stairs, or a patio slab
-  function deck(F, s, k, d) { const w = 2.1 + (k * 7 % 1) * 1.1, a = Math.max(.1, s - w), c = Math.min(F.L - .1, s + w), dp = d + .9; const [x, z] = F.at((a + c) / 2, dp / 2), g = height(x, z); if (cover(...F.at((a + c) / 2, dp + 6))[0] > 1) { } if (k > .62 || F0 - g < .3) { D.box(x, g + .03, z, F.ux, F.uz, (c - a) / 2 + .2, .06, dp / 2 + .3, K.concrete, CON, 29); F.box(D, s, (F0 - .12 + g - .1) / 2, .35, .9, (F0 - .12 - g + .1) / 2, .35, K.concrete, CON, 29); b.deck = { F, a, c, d: dp, y: g + .09, s }; return; }
+  function deck(F, s, k, d) { const w = 2.1 + (k * 7 % 1) * 1.1, a = Math.max(.1, s - w), c = Math.min(F.L - .1, s + w), dp = d + .9; const [x, z] = F.at((a + c) / 2, dp / 2), g = height(x, z); if (pavedAt(...F.at((a + c) / 2, dp + 6)) > 1) { } if (k > .62 || F0 - g < .3) { D.box(x, g + .03, z, F.ux, F.uz, (c - a) / 2 + .2, .06, dp / 2 + .3, K.concrete, CON, 29); F.box(D, s, (F0 - .12 + g - .1) / 2, .35, .9, (F0 - .12 - g + .1) / 2, .35, K.concrete, CON, 29); b.deck = { F, a, c, d: dp, y: g + .09, s }; return; }
     const wc2 = k < .3 ? [.25, .19, .13, hs] : k < .45 ? [.22, .20, .18, hs] : [.30, .22, .14, hs], y = F0 - .05; b.deck = { F, a, c, d: dp, y, s, wood: 1 }; D.quad(F.p(a, y, dp), F.p(c, y, dp), F.p(c, y, 0), F.p(a, y, 0), UP, [0, 0, c - a, dp], K.deck, wc2); F.box(D, (a + c) / 2, y - .11, dp / 2, (c - a) / 2, .105, dp / 2, K.deck, vary(wc2, .85), 45); for (const e of [a + .12, (a + c) / 2, c - .12]) { const [px, pz] = F.at(e, dp - .15), h = height(px, pz); D.box(px, (y - .2 + h - .2) / 2, pz, F.ux, F.uz, .06, (y - h) / 2, .06, K.deck, wc2, 15); }
     const st = a + .75, P = (e, o) => F.at(e, o); rail(P(st + .55, dp - .05), P(c - .05, dp - .05), y, wc2); rail(P(a + .05, .06), P(a + .05, dp - .05), y, wc2); rail(P(c - .05, .06), P(c - .05, dp - .05), y, wc2); if (fine) for (const [e, o] of [[a + .05, dp - .05], [st + .55, dp - .05], [c - .05, dp - .05], [a + .05, .08], [c - .05, .08]]) F.box(D, e, y + .52, o, .045, .52, .045, K.deck, wc2, 31); const rs = y - height(...F.at(st, dp + .5)), n = Math.max(1, Math.round(rs / .19)); for (let i = 0; i < n; i++) F.box(D, st - .1, y - rs * (i + 1) / (n + 1) - .02, dp + .14 + i * .27, .5, .02, .145, K.deck, wc2, 63); for (const e of [-1, 1]) if (n > 0) F.box(D, st - .1 + e * .48, y - rs * .5, dp + n * .13, .02, rs * .28, n * .13 + .05, K.deck, wc2, 63); }
   // ---- ridge and hip caps
