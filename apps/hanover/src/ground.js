@@ -5,7 +5,7 @@ export let H16, KL;                        // u16 cm above 200 m; land class
 export const COVER = { n: 5120, data: null };
 export function cover(x, z) { const n = 5120, i = Math.floor(x + 2560), j = Math.floor(z + 2560); if (i < 0 || j < 0 || i >= n || j >= n) return [-8, 0]; const k = j * n + i; return [(COVER.data[k] - 128) / 16, COVER.data[k + n * n] / 255]; }
 export async function loadGround(step) {
-  const [h, k, c] = await Promise.all([gz('data/height.bin'), gz('data/klass.bin'), gz('data/cover.bin.gz')]); COVER.data = new Uint8Array(c); step?.();
+  const [h, k, c] = await Promise.all([gz('data/height.bin'), gz('data/klass.bin'), gz('data/cover.bin.gz')]); COVER.data = new Uint8Array(c); COVER.fix?.(COVER.data); step?.();
   const b = new Uint8Array(h), n = HN * HN, o = H16 = new Uint16Array(n); KL = new Uint8Array(k);
   for (let z = 0, i = 0; z < HN; z++) {
     let p = z ? o[(z - 1) * HN] : 0;

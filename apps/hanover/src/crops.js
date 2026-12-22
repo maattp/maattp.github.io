@@ -6,7 +6,8 @@ import { heightAt } from './terrain.js';
 import { LeafMaterial, gust, motion, T } from './trees.js';
 import { Cards, cardMaterial, scatter, inView, rand4, rowTex, maskAt, pressAt, herbTex, flatten, pack } from './grass.js';
 import { cloudShadow } from './clouds.js';
-import { Fn, vec2, vec3, vec4, float, int, uint, ivec2, attribute, instancedArray, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, floor, max, min, select, length, dot, normalize, sin, cos, cameraViewMatrix, uniformArray, atomicAdd, atomicStore, atomicLoad, If, Return, Discard, clamp, pow, uv, fract, interleavedGradientNoise, screenCoordinate, positionWorld, mx_noise_float } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, uint, ivec2, attribute, instancedArray, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, floor, max, min, select, length, dot, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Return, Discard, clamp, pow, uv, fract, interleavedGradientNoise, screenCoordinate, positionWorld, mx_noise_float } from 'three/tsl';
+import { uniformArray } from './fast.js';
 const F = { crop: null, ah: null, bales: null }; let cropT, ahT; const H2 = HN / 2;
 export async function loadCrops() {
   const b = await gz('data/fields.bin'), n = HN * HN, m = H2 * H2; F.crop = new Uint8Array(b, 0, n); const ah = F.ah = new Uint8Array(m * 2), a = new Uint8Array(b, n, m), h = new Uint8Array(b, n + m, m); for (let i = 0; i < m; i++) { ah[i * 2] = a[i]; ah[i * 2 + 1] = h[i]; }
@@ -20,21 +21,22 @@ export const cropGround = Fn(([w, macro, dist]) => {
   const f = fieldAt(w), c = f.x.mul(255).add(.5).toInt(), an = f.y.mul(Math.PI * 255 / 255), l = clamp(dot(macro, vec3(.3, .6, .1)).div(.085), .55, 1.5), v = f.z.sub(.5), far = smoothstep(35, 330, dist), up = vec3(1).toVar(), soil = vec3(.085, .058, .036).toVar();
   const row = dot(w, vec2(sin(an).negate(), cos(an))), tram = smoothstep(.55, .25, abs(fract(row.div(18)).sub(.5)).mul(18)), swath = sin(row.mul(Math.PI * 2 / 6.1)).mul(.5).add(.5), pt = mx_noise_float(vec3(w.mul(.012), 9)).mul(.16).add(mx_noise_float(vec3(w.mul(.05), 4)).mul(.09)).add(1);
   If(c.equal(1), () => { up.assign(vec3(.046, .083, .021).mul(v.mul(.35).add(1))); }).ElseIf(c.equal(2), () => { up.assign(vec3(.056, .103, .025).mul(v.mul(.35).add(1))); }).ElseIf(c.equal(3), () => { up.assign(vec3(.29, .208, .092).mul(v.mul(.25).add(1)).mul(tram.mul(-.28).add(1))); soil.assign(vec3(.16, .115, .062)); })
-    .ElseIf(c.equal(4), () => { up.assign(vec3(.27, .212, .112).mul(swath.mul(.16).add(.92)).mul(v.mul(.2).add(1))); soil.assign(up); }).ElseIf(c.equal(5), () => { up.assign(vec3(.068, .101, .029).mul(v.mul(.4).add(1))); soil.assign(up.mul(.8)); }).ElseIf(c.equal(6), () => { up.assign(vec3(.122, .142, .054).mul(swath.mul(.22).add(.89)).mul(v.mul(.35).add(1))); soil.assign(up); });
-  const shade = select(c.greaterThan(3), float(1), mix(float(.62), float(1), far)); return vec4(mix(soil, up, select(c.greaterThan(3), float(1), far)).mul(shade).mul(mix(float(1), l, .4)).mul(pt), select(c.greaterThan(0), .93, 0));
+    .ElseIf(c.equal(4), () => { up.assign(vec3(.27, .212, .112).mul(swath.mul(.16).add(.92)).mul(v.mul(.2).add(1))); soil.assign(up); }).ElseIf(c.equal(5), () => { up.assign(vec3(.068, .101, .029).mul(v.mul(.4).add(1))); soil.assign(up.mul(.8)); }).ElseIf(c.equal(6), () => { up.assign(vec3(.112, .148, .048).mul(swath.mul(.22).add(.89)).mul(v.mul(.35).add(1))); soil.assign(up); });
+  const shade = select(c.greaterThan(3), float(1), mix(float(.62), float(1), far)); return vec4(mix(soil, up, select(c.greaterThan(3), float(1), far)).mul(shade).mul(mix(float(1), l, .4)).mul(pt), select(c.greaterThan(3), .6, select(c.greaterThan(0), far.mul(.93), 0)));
 });
 // wheels press down what they roll over: called each frame with the player's car
-export function trample(c) { if (!c || c.plane || c.v.lengthSq() < .2) return; const p = c.b.pos; if (p.y > height(p.x, p.z) + 1.5) return; for (const s of [-1, 1]) for (const e of [c.zf * .7, c.zb * .7]) { const x = p.x + c.r.x * s * c.hw * .8 - c.f.x * e, z = p.z + c.r.z * s * c.hw * .8 - c.f.z * e; if (cropAt(x, z) || [0, 3, 7, 12, 14].includes(klass(x, z))) flatten(x, z, .3); } }
+export function trample(c) { if (!c || c.plane || c.v.lengthSq() < .2) return; const p = c.b.pos; if (p.y > height(p.x, p.z) + 1.5) return; for (const s of [-1, 0, 1]) for (const e of [c.zf * .8, c.zb * .7]) { const x = p.x + c.r.x * s * c.hw * .8 - c.f.x * e, z = p.z + c.r.z * s * c.hw * .8 - c.f.z * e; if (cropAt(x, z) || [0, 3, 7, 12, 14].includes(klass(x, z))) flatten(x, z, .4); } }
 function plants() {
   const c = new Cards(), P = Math.PI; let s = 9; const r = (a = 1, b = 0) => { s = s * 16807 % 2147483647; return b + (a - b) * s / 2147483647; };
-  const corn = (n, seg, tas) => { for (const a of tas ? [0, 1.05, 2.1] : [.5]) c.strip(20, [0, 0, 0], [.01, 1, 0], [Math.cos(a), 0, Math.sin(a)], tas ? .028 : .034, 1.78, 2, 0, 0, .16, t => 1.1 - t * .55);
+  const corn = (n, seg, tas) => { for (const a of tas ? [0, 1.05, 2.1] : [.5]) c.strip(20, [0, 0, 0], [.01, 1, 0], [Math.cos(a), 0, Math.sin(a)], tas ? .028 : .034, 1.78, 2, 0, 0, .16, t => 1.1 - t * .82);
     for (let i = 0; i < n; i++) { const t = i / (n - 1), y = .22 + t * 1.42, a = (i % 2) * P + r(.7, -.7), l = (.62 + .34 * Math.sin(Math.min(1, t * 1.25) * P)) * r(1.05, .92), up = 1.15 + t * 1.1; c.strip(20, [0, y, 0], [Math.cos(a), up, Math.sin(a)], [-Math.sin(a), r(.3, -.3), Math.cos(a)], tas ? .074 : .105, l * r(1.08, .85), seg, r(2.1, 1.35) - t * .5, 0, .82, t2 => Math.min(1, .55 + t2 * 2.4) * Math.pow(Math.max(0, 1 - t2), .62) + .02); }
     if (tas) for (const a of [.2, 1.8]) c.strip(14, [0, 1.70, 0], [.02, 1, 0], [Math.cos(a), 0, Math.sin(a)], .30, .44, 1); else c.strip(14, [0, 1.70, 0], [0, 1, 0], [1, 0, 0], .30, .44, 1); c.end(); };
   corn(12, 5, true); corn(8, 2, false);
   for (let i = 0; i < 4; i++) { const a = i * P / 4 + .2; c.strip(11, [Math.cos(a + 1.5) * .05, -.02, Math.sin(a + 1.5) * .05], [Math.cos(a + 1.57) * .22 * (i % 2 ? 1 : -1), 1, Math.sin(a + 1.57) * .22], [Math.cos(a), 0, Math.sin(a)], .52, .82, 1); } for (let i = 0; i < 3; i++) c.strip(11, [Math.cos(i * 2.1) * -.12, .22, Math.sin(i * 2.1) * -.12], [Math.cos(i * 2.1), .9, Math.sin(i * 2.1)], [-Math.sin(i * 2.1), 0, Math.cos(i * 2.1)], .45, .52, 1); c.end();
   c.cross(11, .60, .80, 2, -.02, .3); c.end(); c.cross(12, .46, .90, 2, -.01, .2); c.strip(12, [.05, -.01, .1], [.1, 1, .05], [.8, 0, -.6], .46, .84, 1); c.end(); c.cross(13, .40, .42, 2, -.01, .1); c.end(); return c;
 }
-export function makeCrops(renderer, scene) {
+export function makeCrops(renderer, scene, rows) { // rows(x, z)[0]: how land.js draws the soil, so plants stand on its ridges
+  if (rows) { const n = H2 * H2, a = F.ah; for (let i = 0; i < n; i++) { const x = i % H2, z = i / H2 | 0; if (F.crop[(z * 2) * HN + x * 2] || F.crop[(z * 2 + 1) * HN + x * 2 + 1]) a[i * 2] = rows(x * 8 - HALF + 4, z * 8 - HALF + 4)[0] / Math.PI * 255 + .5 | 0; } ahT.needsUpdate = true; }
   const geo = plants(), TC = 8, GN = 132, TMAX = 120, SL = 1792, NR0 = 47, NPL = 44, FAR = 520;
   const sc = scatter(renderer, [3200, 26000, 5000, 26000, 26000, 26000, 6000, 1500], [...geo.parts.map((p, i) => [...p, i]), [15 * 24, 0, 6], [18 * 12, 0, 7]]);
   const tiles = instancedArray(TMAX, 'ivec2'), tn = instancedArray(1, 'uint').toAtomic(), treset = Fn(() => { atomicStore(tn.element(0), uint(0)); })().compute(1);

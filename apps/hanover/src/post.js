@@ -1,12 +1,13 @@
 // Frame pipeline: lit scene (jittered, scaled) -> ambient occlusion -> atmosphere -> temporal upscale -> bloom -> tone map.
-import { THREE, U, S } from './core.js';
+import { THREE, U, S, PHONE } from './core.js';
 import { skyLookup } from './sky.js';
 import { LM } from './props.js';
 import { HALF, SIZE } from './core.js';
 import { march, CU } from './clouds.js';
 import { heightAt } from './terrain.js';
 import { VP } from './cars.js';
-import { Fn, vec2, vec3, vec4, float, int, ivec2, uv, uniform, uniformArray, texture, textureLoad, mrt, output, normalView, screenCoordinate, If, Break, Loop, mix, clamp, max, min, dot, exp, pow, sqrt, abs, normalize, length, smoothstep, cos, sin, fract, floor, select, interleavedGradientNoise, cross, sign, roughness } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, ivec2, uv, texture, textureLoad, mrt, output, normalView, screenCoordinate, If, Break, Loop, mix, clamp, max, min, dot, exp, pow, sqrt, abs, normalize, length, smoothstep, cos, sin, fract, floor, select, interleavedGradientNoise, cross, sign, roughness } from 'three/tsl';
+import { uniform, uniformArray, still } from './fast.js';
 const V3 = THREE.Vector3, HFT = THREE.HalfFloatType;
 const rt = (o = {}) => new THREE.RenderTarget(8, 8, { type: HFT, depthBuffer: false, ...o });
 const quad = f => { const m = new THREE.NodeMaterial(); m.fragmentNode = f; m.depthTest = m.depthWrite = false; m.toneMapped = false; return new THREE.QuadMesh(m); };
@@ -115,7 +116,7 @@ export function makePost(renderer, scene, camera) {
     const enc = select(g.lessThanEqual(.0031308), g.mul(12.92), pow(g, 1 / 2.4).mul(1.055).sub(.055)), dn = interleavedGradientNoise(screenCoordinate.xy.add(U.frame)).sub(.5).div(255); return vec4(enc.add(dn), 1);
   })());
   let i = 0, first = true; const vp = new THREE.Matrix4(), PJ = new THREE.Matrix4(), size = new THREE.Vector2();
-  const post = { scale: .67, main, u, sceneMRT, maxOut: 2560 * 1600,
+  const post = { quads: { ao, clouds: cloudQ, combine: comb, upscale: taa, blur: mblur, bloomDown: down, bloomUp: upq, final: fin }, scale: PHONE ? .7 : .67, main, u, sceneMRT, maxOut: PHONE ? 1748 * 804 : 2560 * 1600,
     resize(w, h) {
       const pr = Math.min(devicePixelRatio, Math.sqrt(this.maxOut / (w * h))); renderer.setPixelRatio(pr); renderer.setSize(w, h); renderer.getDrawingBufferSize(size); const o = size, r = [Math.round(o.x * this.scale), Math.round(o.y * this.scale)];
       main.setSize(...r); comp.setSize(...r); aoRT.setSize(...r); cloudRT.setSize(...r.map(v => Math.ceil(v / 2))); hist.forEach(t => t.setSize(o.x, o.y)); mbRT.setSize(o.x, o.y); bl.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1))); up.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1)));
@@ -131,7 +132,7 @@ export function makePost(renderer, scene, camera) {
       const r = u.res.value; if (!first) u.prev.value.copy(vp); vp.multiplyMatrices(PJ, camera.matrixWorldInverse); if (first) u.prev.value.copy(vp); VP.cur.value.copy(vp); VP.prev.value.copy(u.prev.value); pre?.();
       camera.projectionMatrix.copy(PJ); camera.projectionMatrix.elements[8] -= u.jit.value.x * 2 / r.x; camera.projectionMatrix.elements[9] += u.jit.value.y * 2 / r.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       u.inv.value.copy(vp).invert(); u.pinv.value.copy(PJ).invert(); u.proj.value.copy(PJ); u.view.value.copy(camera.matrixWorldInverse); U.cam.value.copy(camera.position);
-      renderer.setMRT(sceneMRT); renderer.setRenderTarget(main); renderer.setClearColor(0x000000, 0); renderer.render(scene, camera); renderer.setMRT(null);
+      renderer.setMRT(sceneMRT); renderer.setRenderTarget(main); renderer.setClearColor(0x000000, 0); const ctx = renderer.contextNode; renderer.contextNode = still; renderer.render(scene, camera); renderer.contextNode = ctx; renderer.setMRT(null);
       camera.projectionMatrix.copy(PJ); camera.projectionMatrixInverse.copy(PJ).invert();
       const go = (q, t) => { renderer.setRenderTarget(t); q.render(renderer); };
       go(ao, aoRT); go(cloudQ, cloudRT); go(comb, comp); const a = hist[i & 1], b = hist[i + 1 & 1]; hi.value = a.texture; go(taa, b); mbSrc.value = b.texture; go(mblur, mbRT); if (post.over?.children[0]?.visible) { renderer.autoClear = false; renderer.setRenderTarget(mbRT); renderer.render(post.over, camera); renderer.autoClear = true; }

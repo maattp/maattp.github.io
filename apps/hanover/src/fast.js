@@ -1,0 +1,29 @@
+// Keeps the JavaScript per frame small. Nothing in the world has its own transform (geometry is in world coordinates, vehicles are placed in
+// the shader), so matrices and settings are the same for every object: they are uploaded once per frame, not once per object and pass.
+import * as THREE from 'three/webgpu';
+import * as T from 'three/tsl';
+import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+export const uniform = (...a) => T.uniform(...a).setGroup(T.renderGroup), uniformArray = (...a) => T.uniformArray(...a).setGroup(T.renderGroup);
+const I4 = T.mat4(T.vec4(1, 0, 0, 0), T.vec4(0, 1, 0, 0), T.vec4(0, 0, 1, 0), T.vec4(0, 0, 0, 1)), I3 = T.mat3(T.vec3(1, 0, 0), T.vec3(0, 1, 0), T.vec3(0, 0, 1));
+// material context for the scene and its shadow passes: every model matrix is the identity
+export const still = T.overrideNodes([[T.modelWorldMatrix, () => I4], [T.modelNormalMatrix, () => I3]]);
+// Once a buffer is on the GPU the script's copy is dead weight: drop it. Meshes whose index is edited later (house swaps) keep theirs.
+const lean = o => { const g = o.geometry; if (!g || g.lean) return; g.lean = true; if (!g.boundingSphere) g.computeBoundingSphere(); for (const a of [...Object.values(g.attributes), o.parent.name === 'city' ? null : g.index]) if (a) { const b = a.data || a; if (b.usage === THREE.StaticDrawUsage) b.onUploadCallback = function () { this.array = new this.array.constructor(0); }; } };
+let hold = 0; export const refresh = (n = 3) => { hold = n; };      // after a resize or a new environment map: rebind everything for a few frames
+export function settle(scene) {                                     // call once per frame before drawing
+  scene.matrixWorldAutoUpdate = false; const on = hold <= 0; if (hold > 0) hold--;
+  for (const g of scene.children) if (g.name && g.name !== 'cars' && g.name !== 'grass' && g.name !== 'crops' && g.name !== 'trees') { if (g.isMesh) g.static = on && !g.geometry.isInstancedBufferGeometry; else for (const o of g.children) { o.static = on; lean(o); } }
+}
+// Shadow cascades: the two near ones follow every frame, the far ones take turns unless the view has moved a lot.
+export class Cascades extends CSMShadowNode {
+  updateBefore(f) {
+    const L = this.lights, c = this.camera, n = this.n = (this.n || 0) + 1, keep = this.keep ||= [], e = c.matrixWorld.elements;
+    super.updateBefore(f);
+    for (let i = 0; i < L.length; i++) {
+      const l = L[i], k = keep[i], every = [1, 1, 3, 6][i] || 1; l.shadow.autoUpdate = false;
+      const turned = !k || k.d.x * -e[8] + k.d.y * -e[9] + k.d.z * -e[10] < .9994 || k.p.distanceTo(c.position) > (i === 2 ? 4 : 14);
+      if (every === 1 || turned || n % every === i - 2) { l.shadow.needsUpdate = true; keep[i] = { d: new THREE.Vector3(-e[8], -e[9], -e[10]), p: c.position.clone(), a: l.position.clone(), t: l.target.position.clone() }; }
+      else { l.position.copy(k.a); l.target.position.copy(k.t); l.updateMatrixWorld(); l.target.updateMatrixWorld(); }
+    }
+  }
+}

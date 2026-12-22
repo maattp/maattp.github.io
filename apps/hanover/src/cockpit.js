@@ -1,7 +1,8 @@
 // The driver's seat: dashboard, turning wheel, working dials and mirror for the vehicle the player sits in. One mesh, one draw call, built once per model.
 import { THREE, U, S, clamp } from './core.js';
+import { uniform, uniformArray } from './fast.js';
 import { VP, mirrorEnv, lit0 } from './cars.js';
-import { Fn, If, vec2, vec3, vec4, float, attribute, texture, uniform, uniformArray, varying, mix, smoothstep, select, step, max, abs, fract, sin, cos, length, normalize, dot, cross, reflect, cameraViewMatrix, mrt, positionWorld, normalGeometry, positionGeometry } from 'three/tsl';
+import { Fn, If, vec2, vec3, vec4, float, attribute, texture, varying, mix, smoothstep, select, step, max, abs, fract, sin, cos, length, normalize, dot, cross, reflect, cameraViewMatrix, mrt, positionWorld, normalGeometry, positionGeometry } from 'three/tsl';
 const PI = Math.PI, NP = 14, piv = uniformArray([...Array(NP)].map(() => new THREE.Vector4())), axs = uniformArray([...Array(NP)].map(() => new THREE.Vector4(0, 0, 1, 0))), ang = uniformArray([...Array(NP)].map(() => new THREE.Vector4())), M1 = uniform(new THREE.Matrix4()), M0 = uniform(new THREE.Matrix4()), att = uniform(new THREE.Vector2()), glow = uniform(0), blink = uniform(new THREE.Vector4());
 const KM = 220, sweep = (v, m) => -(-122 + 244 * clamp(v / m, 0, 1.02)) * PI / 180, WHEEL = 1, SPD = 2, TAC = 3, FUEL = 4, TEMP = 5, ALT = 6, ALT2 = 7, VSI = 8, HDG = 9, TURN = 10, YOKE = 11;
 let AT, mat, mesh; const built = new Map(), CELL = 4;

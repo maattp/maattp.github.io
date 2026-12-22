@@ -1,13 +1,14 @@
 // Ground cover near the camera: grass blades, wild flowers, ferns, saplings, litter. World-anchored grids are tested on the GPU every frame, what survives
 // goes into indirect draws. Density falls with distance blade by blade, so no ring shows. crops.js uses the same scatter engine.
-import { THREE, U, HALF, SIZE, bitmap } from './core.js';
+import { THREE, U, HALF, SIZE, bitmap, PHONE } from './core.js';
 import { COVER } from './ground.js';
 import { heightAt, klassAt, macroTex } from './terrain.js';
 import { LeafMaterial, gust, motion, PL } from './trees.js';
 import { cloudShadow } from './clouds.js';
 import { R } from './roads.js';
 import { C } from './city.js';
-import { Fn, vec2, vec3, vec4, float, int, uint, uvec3, ivec2, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, fract, floor, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, uniform, uniformArray, atomicAdd, atomicStore, atomicLoad, If, Return, mrt, clamp, pow, positionWorld, uv, mx_noise_float, positionLocal } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, uint, uvec3, ivec2, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, fract, floor, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Return, mrt, clamp, pow, positionWorld, uv, mx_noise_float, positionLocal } from 'three/tsl';
+import { uniform, uniformArray } from './fast.js';
 const A = {};
 export async function loadGrass() { [A.herb, A.row] = await Promise.all([bitmap('tex/herb.webp'), bitmap('tex/croprow.webp')]); }
 export const herbTex = () => A.tex || (A.tex = (() => { const t = new THREE.Texture(A.herb); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; })());
@@ -117,17 +118,17 @@ export function makeGrass(renderer, scene, fieldAt) {
   const cover = (p, r) => {
     const j = vec2(mx_noise_float(vec3(p.mul(.31), 0)), mx_noise_float(vec3(p.mul(.31), 7))).mul(3.2), k = klassAt(p.add(j)).toVar(), c = cls.element(k).toVar(), M = maskAt(p).toVar(), n1 = mx_noise_float(vec3(p.mul(.045), 3)).toVar(), n2 = mx_noise_float(vec3(p.mul(.9), 1)).toVar(), n3 = mx_noise_float(vec3(p.mul(.21), 5)).toVar(), macro = texture(macroTex, p.add(HALF).div(SIZE)).level(0).rgb.mul(.5), h = c.x.toVar(), den = c.y.toVar(), dry = c.z.toVar(), lawn = c.w.greaterThan(.5), ld = M.x.oneMinus().mul(12).toVar(), fld = fieldAt(p.add(j.mul(.3))).toVar(), crop = fld.x.mul(255).add(.5).toInt().toVar();
     const tint = mix(macro, vec3(.057, .086, .024), .62).mul(n1.mul(.2).add(1)).toVar(); If(lawn, () => { tint.assign(mix(macro, mix(vec3(.066, .118, .024), vec3(.105, .128, .040), smoothstep(0, .55, n1.add(n2.mul(.35)))), .86)); h.mulAssign(n3.mul(.5).add(1)); }).Else(() => { h.mulAssign(n3.mul(.9).add(1.05)); den.mulAssign(clamp(n2.mul(.7).add(n3.mul(.5)).add(1.0), .25, 1)); });
-    If(crop.greaterThan(0), () => { den.assign(0); If(crop.equal(5), () => { den.assign(1); h.assign(n3.mul(.12).add(.46)); dry.assign(.12); tint.assign(mix(macro, vec3(.072, .108, .030), .7)); }).ElseIf(crop.equal(6), () => { den.assign(.9); h.assign(.075); dry.assign(.42); tint.assign(mix(macro, vec3(.115, .135, .050), .7)); }); });
+    If(crop.greaterThan(0), () => { den.assign(0); If(crop.equal(5), () => { den.assign(1); h.assign(n3.mul(.12).add(.46)); dry.assign(.12); tint.assign(mix(macro, vec3(.072, .108, .030), .7)); }).ElseIf(crop.equal(6), () => { den.assign(.95); h.assign(.085); dry.assign(.24); tint.assign(mix(macro, vec3(.100, .142, .042), .8)); }); });
     const wild = float(0).toVar(); If(lawn.not().and(k.notEqual(int(1))).and(ld.lessThan(11.9)), () => { If(ld.lessThan(1.1), () => { h.assign(.08); den.assign(.16); dry.assign(.35); }).ElseIf(ld.lessThan(n3.mul(.8).add(2.9)), () => { h.assign(.15); den.assign(.85); }).ElseIf(crop.equal(0).or(ld.lessThan(8)), () => { h.assign(n3.mul(.22).add(.55)); den.assign(1); dry.assign(.2); wild.assign(1); }); }); den.mulAssign(smoothstep(.4, .6, M.y).oneMinus());
     return { k, h, den, dry, tint, M, ld, n1, n2, n3, wild, lawn, crop };
   };
-  const LVG = [[.17, 256, 21, 7], [.46, 316, 72, 8], [1.38, 272, 186, 9]].map(([cell, n, R1, seed], l) => Fn(() => {
+  const LVG = (PHONE ? [[.2, 150, 14, 7], [.56, 170, 46, 8], [1.6, 150, 118, 9]] : [[.17, 256, 21, 7], [.46, 316, 72, 8], [1.38, 272, 186, 9]]).map(([cell, n, R1, seed], l) => Fn(() => {
     const i = instanceIndex.toInt(), c = ivec2(floor(U.cam.xz.div(cell))).add(ivec2(i.mod(n).sub(n / 2), i.div(n).sub(n / 2))).toVar(), r = rand4(c, seed).toVar(), p = vec2(c).add(r.xy).mul(cell).toVar(), dv = p.sub(U.cam.xz), d2 = dot(dv, dv); If(d2.greaterThan(R1 * R1), () => { Return(); });
     const y = heightAt(p).toVar(), w = vec3(p.x, y, p.y); If(length(w.sub(U.cam)).greaterThan(R1).or(inView(w, l === 2 ? 2 : .9).not()), () => { Return(); });
     const g = cover(p, r), den = g.den.mul(l === 2 ? smoothstep(.10, .24, g.h) : l === 1 ? mix(smoothstep(66, 30, length(dv)), float(1), smoothstep(.08, .2, g.h)) : float(1)).toVar(); If(den.lessThan(.04), () => { Return(); });
     If(uint(l).equal(uint(0)).and(g.h.lessThan(.1)).and(length(dv).greaterThan(17.5)), () => { Return(); }); const e = .6, gx = heightAt(p.add(vec2(e, 0))).sub(y).div(e), gz = heightAt(p.add(vec2(0, e))).sub(y).div(e), pr = pressAt(p); sc.put(l ? uint(l) : select(g.h.lessThan(.1), uint(3), uint(0)), vec4(p.x, y.sub(.008), p.y, g.h.mul(r.w.mul(.35).add(.82)).mul(pr.mul(-.8).add(1))), vec4(g.tint, pack(g.dry, w)), vec4(r.z.mul(6.283), gx, gz, den));
   })().compute(n * n));
-  const HC = .55, HN2 = 236, HR = 64, herbC = Fn(() => {
+  const HC = .55, HN2 = PHONE ? 146 : 236, HR = PHONE ? 39 : 64, herbC = Fn(() => {
     const i = instanceIndex.toInt(), c = ivec2(floor(U.cam.xz.div(HC))).add(ivec2(i.mod(HN2).sub(HN2 / 2), i.div(HN2).sub(HN2 / 2))).toVar(), r = rand4(c, 21).toVar(), s = rand4(c, 22).toVar(), p = vec2(c).add(r.xy).mul(HC).toVar(), dv = p.sub(U.cam.xz); If(dot(dv, dv).greaterThan(HR * HR), () => { Return(); });
     const y = heightAt(p).toVar(), w = vec3(p.x, y, p.y), d = length(w.sub(U.cam)).toVar(); If(d.greaterThan(HR).or(inView(w, 1.6).not()), () => { Return(); });
     const g = cover(p, r), b = uint(999).toVar(), sz = s.x.mul(.5).add(.75).toVar(), q = r.z, far = float(HR).toVar(), tn = vec3(1).toVar(), pa = mx_noise_float(vec3(p.mul(.11), 11)).toVar(), pb = mx_noise_float(vec3(p.mul(.075), 17)).toVar(), is = v => g.k.equal(int(v)), pick = (n, f = HR) => { b.assign(K[n]); far.assign(f); }; If(g.M.y.greaterThan(.3), () => { Return(); });

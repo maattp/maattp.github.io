@@ -1,5 +1,5 @@
 // Drivers on a lane graph: car-following, curve speeds, stop signs, signals, gaps for left turns. Cars you hit become real bodies.
-import { THREE, U, clamp, rng } from './core.js';
+import { THREE, U, clamp, rng, PHONE } from './core.js';
 import { R, roadAt, controls } from './roads.js';
 import { C } from './city.js';
 import { AIR } from './airport.js';
@@ -52,7 +52,7 @@ function mayGo(d, t, rest) {                 // t: the turn about to be entered
   for (const o of cars) { if (o === d || o.crash) continue; const s = o.path[o.i]; if (s.turn || s.node !== n || s.e === e) continue; const ot = o.path[o.i + 1]; if (!ot || !conflict(t, ot)) continue; const r = s.len - o.u, os = n.sig ? sigState(n, s.e) === 2 : stopAt(s.e, n); if (os) { if (stop && o.stopped > d.stopped + .2 && r < 4) return false; continue; } if (r / Math.max(o.v, 2) < (stop ? 5.2 : 4.4) && (o.v > .5 || r < 6 && o.stopped < 3)) return false; } return true;
 }
 let seen = null; const eye = v3();
-export function stepTraffic(dt, cam, player, want = 90) {
+export function stepTraffic(dt, cam, player, want = PHONE ? 45 : 90) {
   eye.copy(cam.position); segsOn.clear(); turning.clear(); for (const d of cars) { if (d.crash) continue; const s = d.path[d.i], l = segsOn.get(s.key); if (l) l.push(d); else segsOn.set(s.key, [d]); if (s.turn) { const t = turning.get(s.node); if (t) t.push(d); else turning.set(s.node, [d]); } }
   const obs = []; if (player?.car) obs.push(player.car); else if (player?.pos) obs.push({ foot: true, b: { pos: player.pos }, hw: .5, zf: -.5, zb: .5 }); for (const l of loose) obs.push(l);
   for (const d of cars) { if (d.crash) continue; let v0 = d.target(), gap = 1e9, dv = 0, dist = -d.u; const front = -d.zf, i0 = d.i;
@@ -82,6 +82,6 @@ let pk = 0; function park(p) {              // a car in most driveways, always t
 }
 let lk = 0, ln = 0; function parkLots(p) {     // the shops' lots: stalls that hold a car, from strip.js
   for (let n = 0; n < 60 && n < STALLS.length; n++) { lk = (lk + 1) % STALLS.length; const d = STALLS[lk], key = 's' + lk, q = (d.x - p.x) ** 2 + (d.z - p.z) ** 2, has = parked.get(key); if (q > 300 * 300) { if (d.on) { has?.b.free(); parked.delete(key); d.on = 0; ln--; } continue; } if (d.on || q > 250 * 250 || ln >= 260) continue; const r = rng(lk * 91 + 13), name = d.m ? d.m[r() * d.m.length | 0] : pick(MIX, r()); if (!M.get(name)?.h) continue;
-    const b = new Body(name, FIX[name] ?? paint(r())); b.pos.set(d.x, 0, d.z); const c = new Car(b, M.get(name).h, d.yaw); parked.set(key, { b, yaw: d.yaw, f: { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, hw: c.hw, zf: c.zf, zb: c.zb }); d.on = 1; ln++; }
+    const b = new Body(name, FIX[name] ?? paint(r())); b.lot = 1; b.pos.set(d.x, 0, d.z); const c = new Car(b, M.get(name).h, d.yaw); parked.set(key, { b, yaw: d.yaw, f: { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, hw: c.hw, zf: c.zf, zb: c.zb }); d.on = 1; ln++; }
 }
 export function takeParked(k) { const p = parked.get(k); parked.set(k, null); return p; }

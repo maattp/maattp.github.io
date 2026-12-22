@@ -1,7 +1,8 @@
 // Vehicle models and their instanced renderer. One storage record per vehicle; wheels spin and steer in the vertex shader.
-import { THREE, gz, U, S, clamp, rng } from './core.js';
+import { THREE, gz, U, S, clamp, rng, PHONE, bitmap, free as free_ } from './core.js';
+import { uniform, uniformArray } from './fast.js';
 import { skyLookup, envRT } from './sky.js';
-import { Fn, If, vec2, vec3, vec4, float, int, attribute, storage, texture, uniform, uniformArray, varying, property, pmremTexture, mix, smoothstep, select, step, max, min, abs, fract, floor, sin, cos, exp, atan, normalize, dot, pow, reflect, cameraViewMatrix, positionWorld, mrt, length, dFdx, dFdy, Discard, instanceIndex } from 'three/tsl';
+import { Fn, If, vec2, vec3, vec4, float, int, attribute, storage, texture, varying, property, pmremTexture, mix, smoothstep, select, step, max, min, abs, fract, floor, sin, cos, exp, atan, normalize, dot, pow, reflect, cameraViewMatrix, positionWorld, mrt, length, dFdx, dFdy, Discard, instanceIndex } from 'three/tsl';
 export const MAXV = 640, REC = 10, data = new Float32Array(MAXV * REC * 4), M = new Map();
 const buf = new THREE.StorageBufferAttribute(data, 4), rec = storage(buf, 'vec4', MAXV * REC).toReadOnly();
 export const VP = { cur: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()) };   // unjittered view-projection, for motion vectors
@@ -27,7 +28,7 @@ export async function loadModel(name) {
     const P = new Float32Array(nv * 3), A = new Uint8Array(nv * 4), N = new Int8Array(nv * 4), Cc = new Uint8Array(nv * 4), T = new Uint16Array(nv * 2), d2 = new DataView(b, o);
     for (let i = 0; i < nv; i++) { const q = i * 20; for (let k = 0; k < 3; k++) { P[i * 3 + k] = d2.getInt16(q + k * 2, true) * h.s; N[i * 4 + k] = d2.getInt8(q + 8 + k); Cc[i * 4 + k] = src[q + 12 + k]; } A[i * 4] = src[q + 6]; A[i * 4 + 1] = src[q + 7]; A[i * 4 + 2] = src[q + 11]; A[i * 4 + 3] = src[q + 15]; T[i * 2] = d2.getUint16(q + 16, true); T[i * 2 + 1] = d2.getUint16(q + 18, true); }
     const at = { position: new THREE.BufferAttribute(P, 3), normal: new THREE.BufferAttribute(N, 4, true), vA: new THREE.BufferAttribute(A, 4), vC: new THREE.BufferAttribute(Cc, 4, true), vT: new THREE.BufferAttribute(T, 2, true) }, ix = new THREE.BufferAttribute(idx, 1);
-    let tex = null; if (h.tex) { tex = new THREE.Texture(await createImageBitmap(await (await fetch(`cars/${name}.webp`)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true; }
+    let tex = null; if (h.tex) { tex = free_(new THREE.Texture(await bitmap(`cars/${name}.webp`))); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true; }
     const m = { name, h, lods: [], sh: [], tex, mats: mkMats(h, tex) }, list = () => { const ids = new THREE.InstancedBufferAttribute(new Uint32Array(96), 1); ids.gpuType = THREE.IntType; ids.setUsage(THREE.DynamicDrawUsage); return { ids, n: 0, mesh: [] }; }, add = (L, [a, c], mat) => { const g = new THREE.InstancedBufferGeometry(); for (const q in at) g.setAttribute(q, at[q]); g.setIndex(ix); g.setAttribute('cid', L.ids); g.setDrawRange(a, c); g.instanceCount = 0; const o = new THREE.Mesh(g, mat); o.frustumCulled = false; o.visible = false; o.castShadow = false; o.matrixAutoUpdate = false; scene.add(o); L.mesh.push(o); return o; };
     for (const seg of h.lods) { const L = list(); seg.forEach((r, k) => { if (r[1]) { const o = add(L, r, m.mats[k]); o.receiveShadow = k !== 1; o.renderOrder = k === 1 ? 5 : 0; } }); m.lods.push(L); }
     // shadows come from the lighter meshes: the second level for the two near maps, the third for the far ones (layers as in trees.js)
@@ -133,7 +134,7 @@ export function drawCars(cam) {
     for (let r = 0; r < 3; r++) { data[o + r * 4] = e[r]; data[o + r * 4 + 1] = e[4 + r]; data[o + r * 4 + 2] = e[8 + r]; data[o + r * 4 + 3] = e[12 + r]; } if (b.fresh) { for (let i = 0; i < 12; i++) data[o + 12 + i] = data[o + i]; b.fresh = false; }
     data[o + 24] = b.color.r; data[o + 25] = b.color.g; data[o + 26] = b.color.b; data[o + 27] = b.lit; data[o + 28] = b.spin; data[o + 29] = b.steer; data[o + 30] = ps; data[o + 31] = b.prop; for (let i = 0; i < 4; i++) data[o + 32 + i] = b.sus[i]; data[o + 36] = b.dirt; data[o + 37] = b.cockpit ? 2 : b.driver ? 1 : 0; data[o + 38] = b.rps; data[o + 39] = b.flake;
     if (d > 60) { sp.center.copy(b.pos); sp.radius = Math.max(H.hi[2], -H.lo[2]) + 7; if (!fr.intersectsSphere(sp)) continue; }
-    const l = b.lod ?? (d * z < 24 ? 0 : d * z < 100 ? 1 : 2); put(b.model.lods[l], b.id); if (d < 75) put(b.model.sh[0], b.id); if (d < 130) put(b.model.sh[1], b.id);
+    const l = b.lod ?? (d * z < (PHONE ? 7 : b.lot ? 11 : 24) ? 0 : d * z < (PHONE ? 26 : b.lot ? 36 : 100) ? 1 : 2); put(b.model.lods[l], b.id); if (d < 75) put(b.model.sh[0], b.id); if (d < 130) put(b.model.sh[1], b.id);
   }
   buf.clearUpdateRanges(); buf.addUpdateRange(0, used * REC * 4); buf.needsUpdate = true; for (const m of M.values()) if (m.lods) for (const l of [...m.lods, ...m.sh]) { if (l.n) l.ids.needsUpdate = true; for (const o of l.mesh) { o.visible = l.n > 0; o.geometry.instanceCount = l.n; } }
 }
