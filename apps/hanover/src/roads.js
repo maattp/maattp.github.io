@@ -2,7 +2,7 @@
 // Pavement outlines come from data/surf.bin (tools/hanover/build_surfaces.py). pave(x, z) is the one height of the driven surface: meshes and physics both use it.
 import { THREE, gz, HALF, rng, clamp, drop, resize } from './core.js';
 import { height, pavedAt, coarse, klass } from './ground.js';
-import { buildingsNear, inW } from './city.js';
+import { C as TOWN, buildingsNear, inW } from './city.js';
 import { waterY } from './water.js';
 import { AIR, buildAirport } from './airport.js';
 import { SF, RG, loadSurf, setRings, setLots, field } from './field.js';
@@ -109,11 +109,12 @@ export function buildRoads(scene, buildings) {
   for (const n of R.nodes) if (n.sig) for (const e of n.E) { if (e.g) continue; const A = R.nodes[e.a] === n, s = (A ? e.sa : e.sb) - 3.2, p = spot(e, A ? s : e.L - s); cw.push([n, e, A, s]); for (const o of [-1, 1]) for (let d = e.w / 2 - .6; d < e.w / 2 + 12; d += .3) { const x = p.x + p.nx * o * d, z = p.z + p.nz * o * d, f = field(x, z); if (!f || f.d > 0) { ramps.push([x, z]); break; } } }
   const downtown = (x, z) => { const r = roadAt(x, z, e => e.c < 4, 3); return !!r?.e.pk; };
   setRings((x, z) => pave(x, z)?.y ?? height(x, z), (x, z, nx, nz, f) => {        // 1 where a kerb is lowered: lane mouths, driveways, paved frontage, crossings
+    const roll = TOWN.kerb?.(x, z); if (roll !== undefined) return roll;
     for (const r of ramps) if (Math.abs(r[0] - x) < 3 && Math.abs(r[1] - z) < 3) { const d = Math.hypot(r[0] - x, r[1] - z); if (d < 2.4) return 1 - ss(1.2, 2.2, d); }
     const q = field(x + nx * 1.6, z + nz * 1.6), a = q ? 1 - ss(-.25, .55, q.ld) : 0; if (a > .99 || downtown(x, z)) return a; const c1 = pavedAt(x + nx * 2, z + nz * 2), c2 = pavedAt(x + nx * 4.6, z + nz * 4.6), c3 = pavedAt(x + nx * 7.5, z + nz * 7.5); return Math.max(a, ss(-.1, .7, Math.min(c1, c2, c3 + .3)));
   });
   // ---- pavement
-  for (const e of R.edges) { if (e.c > 3 || e.br) { if (e.br) bridge(e); continue; } if (e.ja >= e.L - .5) continue; const s0 = e.ja, s1 = e.L - e.jb, f = sections(e, s0, s1, e.L > 60 ? 6 : 4), kind = e.g ? 1 : 0, lf = (e.own ? 1 : Math.min(e.l, 7)) | (e.u ? 8 : 0) | (e.o ? 16 : 0) | (!e.pk && !e.own && (e.c <= 2 || !e.g && !e.u && e.c === 3) ? 32 : 0) | (e.pk ? 64 : 0); let prev = null;
+  for (const e of R.edges) { if (e.c > 3 || e.br) { if (e.br) bridge(e); continue; } if (e.ja >= e.L - .5) continue; const s0 = e.ja, s1 = e.L - e.jb, f = sections(e, s0, s1, e.L > 60 ? 6 : 4), kind = e.g ? 1 : 0, lf = (e.own ? 1 : Math.min(e.l, 7)) | (e.u ? 8 : 0) | (e.o ? 16 : 0) | (!e.pk && !e.own && (e.c <= 2 || !e.g && !e.u && e.c === 3) ? 32 : 0) | (e.pk ? 64 : 0) | (TOWN.fresh?.(e) ? 128 : 0); let prev = null;
     const fine = [f[0]]; for (let i = 1; i < f.length; i++) { const a = f[i - 1], b = f[i]; if (b.s - a.s > 2.6 && (a.s < s0 + 14 || b.s > s1 - 14 || a.s < 16 || b.s > e.L - 16)) { const m = Math.ceil((b.s - a.s) / 2); for (let k = 1; k < m; k++) { const p = spot(e, a.s + (b.s - a.s) * k / m); p.w = halfW(e, p.s); fine.push(p); } } fine.push(b); }
     for (const p of fine) { const c = at(0, p.x, p.z), nd = p.s < 26 || p.s > e.L - 26 || p.s < s0 + 16 || p.s > s1 - 16, jd = Math.min(e.ja > 0 ? p.s - (e.sa || e.ja) : 99, e.jb > 0 ? e.L - p.s - (e.sb || e.jb) : 99), row = []; const c0 = prev?.c || c;
       const make = c => [-p.w, 0, p.w].map(u => { const x = p.x + p.nx * u, z = p.z + p.nz * u, y = nd ? pave(x, z).y : p.y + crown(e, u), sl = -(e.g ? .032 : .02) * Math.sign(u); return c.v(x, y, z, -p.g * p.nz - sl * p.nx, 1, p.g * p.nx - sl * p.nz, u, p.s, kind, 0, e.tone, jd, lf, p.w); });
@@ -133,7 +134,7 @@ export function buildRoads(scene, buildings) {
       const wide = Math.max(...p.map(a => a.w)) > 1.05, col = wide ? [-1, -.6, -.2, .2, .6, 1] : [-1, 1], nc = col.length;
       for (let i = 0; i < p.length; i++) { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, g = p[i]; g.nx = -dz / l; g.nz = dx / l; g.y = col.map(o => height(g.x + g.nx * g.w * o, g.z + g.nz * g.w * o) + .024); }
       const keep = []; p.forEach((a, i) => { const b = p[i - 1], c = p[i + 1]; if (b && c && !b.gone && !wide && a.y.every((y, k) => Math.abs(y - (b.y[k] + c.y[k]) / 2) < .006) && Math.abs(b.nx * c.nz - b.nz * c.nx) < .004) { a.gone = true; return; } keep.push(a); });
-      for (let i = 0; i < keep.length - 1; i++) { const a = keep[i], b = keep[i + 1], c = at(4, a.x, a.z), v = (g, m, dy, nx, ny) => c.v(g.x + g.nx * g.w * col[m], g.y[m] + dy, g.z + g.nz * g.w * col[m], g.nx * nx, ny, g.nz * nx, col[m] * g.w, g.s, 2, 0, .6, 99, 0, g.w), A = col.map((_, m) => v(a, m, 0, 0, 1)), B = col.map((_, m) => v(b, m, 0, 0, 1)); for (let m = 0; m < nc - 1; m++) c.t(A[m], A[m + 1], B[m], A[m + 1], B[m + 1], B[m]);
+      for (let i = 0; i < keep.length - 1; i++) { const a = keep[i], b = keep[i + 1]; if (TOWN.noWalk?.((a.x + b.x) / 2, (a.z + b.z) / 2)) continue; const c = at(4, a.x, a.z), v = (g, m, dy, nx, ny) => c.v(g.x + g.nx * g.w * col[m], g.y[m] + dy, g.z + g.nz * g.w * col[m], g.nx * nx, ny, g.nz * nx, col[m] * g.w, g.s, 2, 0, .6, 99, 0, g.w), A = col.map((_, m) => v(a, m, 0, 0, 1)), B = col.map((_, m) => v(b, m, 0, 0, 1)); for (let m = 0; m < nc - 1; m++) c.t(A[m], A[m + 1], B[m], A[m + 1], B[m + 1], B[m]);
         for (const [m, o] of [[0, -1], [nc - 1, 1]]) { const k = [v(a, m, 0, o * .5, 1), v(a, m, -.12, o, .8), v(b, m, 0, o * .5, 1), v(b, m, -.12, o, .8)]; c.t(k[0], k[1], k[2], k[1], k[3], k[2]); } } } }
   // ---- paint and ironwork
   const Y = (x, z) => (pave(x, z)?.y ?? height(x, z)) + .006, quad = (P, paint, x, z, tone) => { const c = at(2, x, z), k = P.map(p => c.v(p[0], Y(p[0], p[1]), p[1], 0, 1, 0, 0, 0, 0, paint, tone, 99, 8, 99)); for (let i = 1; i < k.length - 1; i++) c.t(k[0], k[i], k[i + 1]); };

@@ -33,9 +33,9 @@ Ground: roads (geometry from surveyed outlines, markings, gates, culverts) · ro
 ## Checking (from `tools/hanover/`)
 `node corner.mjs` steady cornering · `node hill.mjs` undriven cars on a slope · `node pan.mjs` frame time while turning the view · `node flash.mjs dir x,z,yaw,speed` then `flash.py dir` finds things that blink · `node quick.mjs` frame time (`JSFLAGS=--jitless` for a Chrome without its compiler)
 
-`node shot.mjs out "x,z,up,yaw,pitch,tod"` headless pictures · `node hview.mjs out era n` houses from the street · `node play.mjs out foot drive fly climb night` the game itself · `node park.mjs out model...` vehicles · `node drive.mjs` physics, flight and traffic numbers · `node prof.mjs` frame cost.
+`node shot.mjs out "x,z,up,yaw,pitch,tod"` headless pictures · `node hview.mjs out era n` houses from the street · `node play.mjs out foot drive fly climb night` the game itself · `node park.mjs out model...` vehicles · `node drive.mjs` physics, flight and traffic numbers · `node quad.mjs` quads: places, fields, ditches · `node revlamp.mjs` reverse and brake lamps while driving · `node prof.mjs` frame cost.
 `node touch.mjs out [title touch pad shell keys]` plays by real touch events, a pretend controller and the keyboard, and asserts (`LOOK=1` adds night and dusk)
 Look at the pictures. Run one Chrome per task; timings are only valid with nothing else on the GPU.
 
 ## Data (`tools/hanover/`)
-Order: fetch_*.py, build_buildings.py, build_ground.py (also airport), build_trees.py, pack_city.py, build_surfaces.py (after pack_city), build_land.py, build_flow.py, build_groundtex.py, build_noise.py; plants: fetch_plants.py, build_foliage.py, build_herbs.py, grow_trees.py, build_fields.py; vehicles with build_cars.py. Raw data is gitignored in `data/`.
+Order: fetch_*.py, build_buildings.py, build_ground.py (also airport), build_trees.py, pack_city.py, build_surfaces.py (after pack_city), build_land.py, build_flow.py, build_groundtex.py, build_noise.py; plants: fetch_plants.py, build_foliage.py, build_herbs.py, grow_trees.py, build_fields.py; vehicles with build_cars.py, then floor_pans.py, then lamps.py (working lamps from a table of outlines read off ortho.py; `lampcheck.py` fails when a side or level of detail lacks one), quads with build_atv.py (parts 105 bars, 110..118 rider, 130..134 suspension). Raw data is gitignored in `data/`.
