@@ -1,5 +1,5 @@
 // Buildings from surveyed footprints and lidar-fitted roofs. Geometry carries metres in uv; the shader draws the material.
-import { THREE, gz, U, S, HALF, rng, clamp, resize } from './core.js';
+import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze } from './core.js';
 import { height, cover } from './ground.js';
 import { R as RD, roadAt } from './roads.js';
 import { scan, scanN } from './terrain.js';
@@ -164,7 +164,7 @@ export function makeDriveways() { if (drivesDone) return; drivesDone = true;    
 export class SignAtlas { constructor() { this.n = 0; this.names = new Map(); this.c = new OffscreenCanvas(2048, 2048); this.g = this.c.getContext('2d'); }  // 4 x 24 cells of 512 x 85
   add(t) { if (this.names.has(t)) return this.names.get(t); if (this.n >= 96) return null; const i = this.n++, x = (i & 3) * 512, y = (i >> 2) * 85, g = this.g, h = [...t].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7) >>> 0, B = { 'Tim Hortons': ['#b5121b', '#fff'], "McDonald's": ['#c8102e', '#ffc72c'], Walmart: ['#0053e2', '#fff'], 'Canadian Tire': ['#fff', '#d3000d'], Subway: ['#00704a', '#ffc20e'], "Harvey's": ['#e4650e', '#fff'], KFC: ['#c8102e', '#fff'], 'Food Basics': ['#1e6b34', '#ffd400'], Dollarama: ['#0a7a3d', '#ffe600'], 'Giant Tiger': ['#ffd400', '#d3000d'], RBC: ['#0051a5', '#ffd200'], CIBC: ['#8b1d2c', '#fff'], BMO: ['#0075be', '#fff'], Scotiabank: ['#ec111a', '#fff'], 'Shoppers Drug Mart': ['#e4002b', '#fff'], 'A&W': ['#f26b21', '#fff'], 'Pizza Hut': ['#c8102e', '#fff'], 'Home Hardware': ['#c8102e', '#ffd400'], "Mark's": ['#101820', '#fff'], LCBO: ['#2d5a47', '#fff'], 'Pet Valu': ['#00573d', '#fff'], Esso: ['#fff', '#d3000d'], Shell: ['#ffd500', '#d3000d'], 'Petro-Canada': ['#d3000d', '#fff'] }[t] || [['#1d3a2b', '#f3ead2'], ['#f4f1e8', '#22303a'], ['#5a1a1a', '#f6ecd9'], ['#17263c', '#f5f5f0'], ['#ece4d0', '#5a2a1a'], ['#23231f', '#e9c46a']][h % 6];
     g.fillStyle = B[0]; g.fillRect(x, y, 512, 85); g.fillStyle = B[1]; let s = 58; const f = ['700', '600'][h & 1], fam = ['Helvetica Neue', 'Georgia', 'Avenir Next', 'Futura'][h >> 3 & 3]; do { g.font = `${f} ${s}px "${fam}", sans-serif`; s -= 2; } while (g.measureText(t).width > 484 && s > 14); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + 256, y + 44); this.names.set(t, i); return i; }
-  texture() { const t = this.t || (this.t = new THREE.CanvasTexture(this.c)); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; t.needsUpdate = true; return t; } }
+  texture() { const t = this.t || (this.t = squeeze(this.c, { srgb: true, aniso: 8 }) || new THREE.CanvasTexture(this.c)); if (t.isExternalTexture) return t; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; t.needsUpdate = true; return t; } }
 // ---- the one building material: every surface kind is drawn here from metres, with its own relief, filtered by distance
 const h11 = Fn(([x]) => fract(sin(x.mul(91.345)).mul(4753.545))), h21 = Fn(([p]) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(4375.5453)));
 // share of a pixel (width w, in periods) covered by the band [a, b] of a unit-period pattern
