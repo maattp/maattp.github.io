@@ -77,7 +77,7 @@ function gather(dt, now) {                   // one frame of every device
 export function stepPlay(dt, cam) {
   if (!P.on) return; gather(dt, performance.now()); const car = P.car; P.idle += dt; if (car) { let i; if (car.plane) { P.thr = T.lever ?? clamp(P.thr + dt * .55 * I.power, 0, 1); i = { thr: P.thr, brk: I.wheel * .8 + (P.thr < .02 && car.on > 1 ? I.idle * .6 : 0), pitch: I.pitch, roll: I.roll, yaw: I.yaw, flap: P.flap }; i.steer = clamp(i.yaw + (car.on > 1 ? i.roll : 0), -1, 1); }
     else i = { thr: I.thr, brk: I.brk, steer: I.steer, hb: I.hb };
-    if (P.auto) i = { ...i, ...P.auto(car) }; P.in = i; car.step(dt, i); let l = P.lights || U.night.value > .3 ? LIT.head : 0; if (!car.plane) { if (i.brk > .05 && !car.rev || i.hb) l |= LIT.brake; if (car.rev && i.brk) l |= LIT.reverse; } car.b.lit = l; P.pos.copy(car.b.pos); P.v.copy(car.v); P.honk = I.honk; if (car.hit > 2) P.shake = Math.min(1, P.shake + car.hit * .04); } else walk(dt);
+    if (P.auto) i = { ...i, ...P.auto(car) }; P.in = i; car.step(dt, i); let l = P.lights || U.night.value > .3 ? LIT.head : 0; if (!car.plane) { car.back = car.rev && i.brk > .05 || car.fwd < -.3 ? true : i.thr > .05 || car.fwd > .5 ? false : car.back; if (i.brk > .05 && !car.rev || i.hb || i.thr > .05 && car.fwd < -.8) l |= LIT.brake; if (car.back) l |= LIT.reverse; } car.b.lit = l; P.pos.copy(car.b.pos); P.v.copy(car.v); P.honk = I.honk; if (car.hit > 2) P.shake = Math.min(1, P.shake + car.hit * .04); } else walk(dt);
   P.shake *= Math.exp(-dt * 5); if (PHONE) showTouch(dt, touchState());
 }
 const q1 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ'), t1 = v3(), t2 = v3();
