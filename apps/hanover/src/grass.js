@@ -1,13 +1,13 @@
 // Ground cover near the camera: grass blades, wild flowers, ferns, saplings, litter. World-anchored grids are tested on the GPU every frame, what survives
 // goes into indirect draws. Density falls with distance blade by blade, so no ring shows. crops.js uses the same scatter engine.
 import { THREE, U, HALF, SIZE, bitmap, PHONE, squeeze, Grow, attr, indexOf } from './core.js';
-import { covT } from './land.js';
+import { covT, NORR } from './land.js';
 import { heightAt, klassAt, macroTex } from './terrain.js';
 import { LeafMaterial, gust, motion, PL } from './trees.js';
 import { cloudShadow } from './clouds.js';
 import { R } from './roads.js';
 import { C } from './city.js';
-import { Fn, vec2, vec3, vec4, float, int, uint, uvec3, ivec2, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, fract, floor, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Return, mrt, clamp, pow, positionWorld, uv, mx_noise_float, positionLocal } from 'three/tsl';
+import { Fn, step, vec2, vec3, vec4, float, int, uint, uvec3, ivec2, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, fract, floor, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Return, mrt, clamp, pow, positionWorld, uv, mx_noise_float, positionLocal } from 'three/tsl';
 import { uniform, uniformArray, gpuOnly, send } from './fast.js';
 const A = {};
 export async function loadGrass() { [A.herb, A.row] = await Promise.all([bitmap('tex/herb.webp'), bitmap('tex/croprow.webp')]); }
@@ -39,7 +39,7 @@ function makeMask(renderer, scene) {
   const rm = flip(mk(vec4(clamp(varying(attribute('lt', 'float')), 0, 1), 0, 0, 1))); for (const c of chunks.values()) { const g = new THREE.BufferGeometry(); g.setIndex(indexOf(c.i, c.l.length)); g.setAttribute('position', attr(c.p, 3)); g.setAttribute('lt', attr(c.l, 1)); send(g); const o = new THREE.Mesh(g, rm); o.frustumCulled = false; o.userData.s = { center: { x: c.x, z: c.z }, radius: 260 }; sc.add(o); }
   const box = new Grow(), bi = new Grow(Uint32Array); for (const b of C.list) for (const w of b.W) { const n = box.length / 3, hw = w.w / 2 + .12, hd = w.d / 2 + .12; for (const [u, v] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) box.push(w.x + u * w.c - v * w.s, 0, w.z + u * w.s + v * w.c); bi.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   const bg = new THREE.BufferGeometry(); bg.setIndex(indexOf(bi, box.length / 3)); bg.setAttribute('position', attr(box, 3)); send(bg); const bm = new THREE.Mesh(bg, solid); bm.frustumCulled = false; sc.add(bm);
-  const qg = new THREE.PlaneGeometry(2, 2), w = varying(vec2(positionGeometry.x, positionGeometry.y.negate()).mul(MW / 2).add(mo)), inside = max(abs(w.x), abs(w.y)).lessThan(2558), qm = mk(vec4(0, select(inside, smoothstep(.485, .515, texture(covT, w.add(2560).div(5120)).level(0).x), 0), 0, 1)); qm.vertexNode = vec4(positionGeometry.xy, .5, 1); const quad = new THREE.Mesh(qg, qm); quad.frustumCulled = false; quad.renderOrder = -1; sc.add(quad);
+  const qg = new THREE.PlaneGeometry(2, 2), w = varying(vec2(positionGeometry.x, positionGeometry.y.negate()).mul(MW / 2).add(mo)), inside = max(abs(w.x), abs(w.y)).lessThan(2558), tc = texture(covT, w.add(2560).div(5120)).level(0), qm = mk(vec4(0, select(inside, max(smoothstep(.485, .515, tc.x), smoothstep(.45, .75, tc.y).mul(.555).mul(step(NORR.x0, w.x)).mul(step(w.x, NORR.x1)).mul(step(NORR.z0, w.y)).mul(step(w.y, NORR.z1))), 0), 0, 1)); qm.vertexNode = vec4(positionGeometry.xy, .5, 1); const quad = new THREE.Mesh(qg, qm); quad.frustumCulled = false; quad.renderOrder = -1; sc.add(quad);
   let lx = 1e9, lz = 1e9; const col = new THREE.Color();
   return cam3 => { const x = Math.round(cam3.position.x / 12) * 12, z = Math.round(cam3.position.z / 12) * 12; if (x === lx && z === lz) return; lx = x; lz = z; mo.value.set(x, z); for (const o of sc.children) { const s = o.userData.s; if (s) o.visible = Math.abs(s.center.x - x) < s.radius + MW / 2 && Math.abs(s.center.z - z) < s.radius + MW / 2; }
     const m = renderer.getMRT(), rt = renderer.getRenderTarget(), a = renderer.getClearAlpha(); renderer.getClearColor(col); renderer.setMRT(null); renderer.setClearColor(0, 0); renderer.setRenderTarget(maskRT); renderer.render(sc, cam); renderer.setRenderTarget(rt); renderer.setMRT(m); renderer.setClearColor(col, a); };
