@@ -12,8 +12,9 @@ import * as Tr from './traffic.js';
 import { startAudio, muted, audible } from './audio.js';
 import * as Pad from './pad.js';
 import { T, initTouch, showTouch, release, relayout } from './touch.js';
+document.body.classList.toggle('phone', PHONE);
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = s => document.querySelector(s), keys = new Set(), PIO = Math.PI;
-export const P = { pos: v3(), v: v3(), yaw: 0, pitch: 0, car: null, view: 0, ox: 0, oy: 0, idle: 9, lights: false, flap: 0, thr: 0, on: false, cy: 0, cp: v3(), shake: 0, bob: 0, mode: PHONE ? 'touch' : 'key', paused: false, wake: 0, go: null };
+export const P = { pos: v3(), v: v3(), yaw: 0, pitch: 0, car: null, view: 0, ox: 0, oy: 0, idle: 9, lights: false, flap: 0, thr: 0, on: false, cy: 0, cp: v3(), shake: 0, bob: 0, step: 0, mode: PHONE ? 'touch' : 'key', paused: false, wake: 0, go: null };
 // Keyboard, controller and touch all fill this one state; walking, driving and flying read nothing else.
 export const I = { steer: 0, thr: 0, brk: 0, hb: false, mx: 0, my: 0, run: false, pitch: 0, roll: 0, yaw: 0, power: 0, wheel: 0, idle: 0, honk: false, back: false };
 const KEYS = { KeyE: 'use', KeyC: 'view', KeyL: 'lights', KeyY: 'weather', KeyT: 'time', KeyF: 'flaps', KeyR: 'reset', Space: 'jump', Escape: 'pause' }; let jump = false, lastCam = null, padRun = false, padLook = 0, turned = false;
@@ -27,7 +28,7 @@ export function act(a) {
 const setMode = m => { if (P.mode === m) return false; P.mode = m; document.body.dataset.mode = m; if (m !== 'touch') release(); prompt = '-'; return true; };
 function look(dx, dy) { P.idle = 0; padLook = 0; if (P.car) { P.ox -= dx; P.oy = clamp(P.oy - dy, -.5, 1.1); } else { P.yaw -= dx; P.pitch = clamp(P.pitch - dy, -1.5, 1.5); } }
 export async function initPlay(renderer) {
-  addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey && e.code !== 'ControlLeft') return; setMode('key'); if (P.paused) { const L = items(), m = (e.code === 'ArrowDown') - (e.code === 'ArrowUp'); if (e.code === 'Escape' && !e.repeat) pause(false); else if (m) { e.preventDefault(); L[(L.indexOf(document.activeElement) + m + L.length) % L.length]?.focus(); } return; } if (!e.repeat && KEYS[e.code] && (P.on || e.code !== 'Escape')) act(KEYS[e.code]); keys.add(e.code); if (P.on && /^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault(); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+  addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey && e.code !== 'ControlLeft') return; setMode('key'); if (P.paused) { const m = (e.code === 'ArrowDown') - (e.code === 'ArrowUp'); if (e.repeat) return; if (e.code === 'Escape') back(); else if (m) pickItem(m); else if (/^(Enter|NumpadEnter|Space)$/.test(e.code)) sel?.click(); else return; e.preventDefault(); return; } if (!e.repeat && KEYS[e.code] && (P.on || e.code !== 'Escape')) act(KEYS[e.code]); keys.add(e.code); if (P.on && /^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault(); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
   const el = renderer.domElement; el.addEventListener('click', () => { if (P.on && !PHONE) el.requestPointerLock?.()?.catch?.(() => {}); }); addEventListener('mousemove', e => { if (document.pointerLockElement !== el) return; setMode('key'); if (!P.paused) look(e.movementX * .0021, e.movementY * .0021); });
   initShell(el);
   addEventListener('wheel', e => { P.zoom = clamp((P.zoom || 1) * (1 + e.deltaY * .001), .6, 2.6); }, { passive: true });
@@ -66,7 +67,7 @@ function gather(dt, now) {                   // one frame of every device
   if (T.look) P.idle = 0;
 }
 export function stepPlay(dt, cam) {
-  gather(dt, performance.now()); const car = P.car; P.idle += dt; if (car) { let i; if (car.plane) { P.thr = T.lever ?? clamp(P.thr + dt * .55 * I.power, 0, 1); i = { thr: P.thr, brk: I.wheel * .8 + (P.thr < .02 && car.on > 1 ? I.idle * .6 : 0), pitch: I.pitch, roll: I.roll, yaw: I.yaw, flap: P.flap }; i.steer = clamp(i.yaw + (car.on > 1 ? i.roll : 0), -1, 1); }
+  if (!P.on) return; gather(dt, performance.now()); const car = P.car; P.idle += dt; if (car) { let i; if (car.plane) { P.thr = T.lever ?? clamp(P.thr + dt * .55 * I.power, 0, 1); i = { thr: P.thr, brk: I.wheel * .8 + (P.thr < .02 && car.on > 1 ? I.idle * .6 : 0), pitch: I.pitch, roll: I.roll, yaw: I.yaw, flap: P.flap }; i.steer = clamp(i.yaw + (car.on > 1 ? i.roll : 0), -1, 1); }
     else i = { thr: I.thr, brk: I.brk, steer: I.steer, hb: I.hb };
     if (P.auto) i = { ...i, ...P.auto(car) }; P.in = i; car.step(dt, i); let l = P.lights || U.night.value > .3 ? LIT.head : 0; if (!car.plane) { if (i.brk > .05 && !car.rev || i.hb) l |= LIT.brake; if (car.rev && i.brk) l |= LIT.reverse; } car.b.lit = l; P.pos.copy(car.b.pos); P.v.copy(car.v); P.honk = I.honk; if (car.hit > 2) P.shake = Math.min(1, P.shake + car.hit * .04); } else walk(dt);
   P.shake *= Math.exp(-dt * 5); if (PHONE) showTouch(dt, touchState());
@@ -98,17 +99,17 @@ const alone = navigator.standalone === true || matchMedia('(display-mode: standa
 export function viewSize() {
   if (!PHONE) return [innerWidth, innerHeight]; const a = Math.max(screen.width, screen.height), b = Math.min(screen.width, screen.height), w = alone ? [a, b] : upr() ? kept || [a, b] : kept = [innerWidth, innerHeight], r = document.documentElement.style; r.setProperty('--vw', w[0] + 'px'); r.setProperty('--vh', w[1] + 'px'); return w;
 }
-const menu = () => $('#pause'), items = () => [...menu().querySelectorAll('button')].filter(b => b.offsetParent), clock = () => { const h = Math.floor(S.tod), m = Math.floor(S.tod % 1 * 60); return `${(h + 11) % 12 + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
-function label() { const t = (a, v) => { const e = menu().querySelector(`[data-a=${a}] i`); if (e) e.textContent = v; }; t('view', ['Behind', 'Inside', 'Front'][P.view]); t('time', clock()); t('weather', { fair: 'Fair', clear: 'Clear', broken: 'Broken cloud', overcast: 'Overcast', rain: 'Rain' }[W.now]); t('lights', P.lights ? 'On' : 'Auto'); t('invert', inv < 0 ? 'Inverted' : 'Normal'); for (const a of ['view', 'lights', 'reset']) menu().querySelector(`[data-a=${a}]`).hidden = !P.car || a === 'reset' && P.car.plane; }
+let sel = null; const menu = () => $('#pause'), select = b => { sel?.classList.remove('sel'); sel = b; b?.classList.add('sel'); }, pickItem = m => { const L = items(); select(L[(L.indexOf(sel) + m + L.length) % L.length]); }, back = () => menu().classList.contains('help') ? choose('help') : pause(false), items = () => [...menu().querySelectorAll('button')].filter(b => b.offsetParent), clock = () => { const h = Math.floor(S.tod), m = Math.floor(S.tod % 1 * 60); return `${(h + 11) % 12 + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+function label() { const t = (a, v) => { const e = menu().querySelector(`[data-a=${a}] i`); if (e) e.textContent = v; }; t('view', ['Behind', 'Inside', 'Front'][P.view]); t('time', clock()); t('weather', { fair: 'Fair', clear: 'Clear', broken: 'Broken cloud', overcast: 'Overcast', rain: 'Rain' }[W.now]); t('lights', P.lights ? 'On' : 'Auto'); t('invert', inv < 0 ? 'Up climbs' : 'Down climbs'); for (const a of ['view', 'lights', 'reset']) menu().querySelector(`[data-a=${a}]`).hidden = !P.car || a === 'reset' && P.car.plane; menu().querySelector('[data-a=invert]').hidden = !PHONE && !Pad.G.on; }
 export function pause(v) {
-  if (!P.on || v === P.paused) return; P.paused = v; keys.clear(); release(); Pad.G.down.clear(); I.honk = false; document.body.classList.toggle('paused', v); menu().classList.remove('help'); muted(v); if (v) { label(); P.wake = 2; items()[0]?.focus({ preventScroll: true }); document.exitPointerLock?.(); } else { document.activeElement?.blur?.(); startAudio(); }
+  if (!P.on || v === P.paused) return; P.paused = v; keys.clear(); release(); Pad.G.down.clear(); I.honk = false; document.body.classList.toggle('paused', v); menu().classList.remove('help'); muted(v); if (v) { label(); P.wake = 2; select(items()[0]); document.exitPointerLock?.(); } else startAudio();
 }
 function choose(a) {
   if (a === 'resume') { pause(false); if (P.mode === 'key' && !PHONE && !Q.has('test')) document.querySelector('#view canvas').requestPointerLock?.()?.catch?.(() => {}); return; }
-  if (a === 'help') return menu().classList.toggle('help'); if (a === 'invert') invert.on = inv > 0; else act(a); label(); if (lastCam) { P.fresh = true; camera(1, lastCam); hud(1, lastCam); } P.wake = 40;
+  if (a === 'help') { menu().classList.toggle('help'); return select(menu().classList.contains('help') ? items()[0] : menu().querySelector('nav [data-a=help]')); } if (a === 'invert') invert.on = inv > 0; else act(a); label(); if (lastCam) { P.fresh = true; camera(1, lastCam); hud(1, lastCam); } P.wake = 40;
 }
 function initShell(el) {
-  document.body.classList.toggle('phone', PHONE); document.body.dataset.mode = P.mode; for (const b of menu().querySelectorAll('button')) b.addEventListener('click', () => choose(b.dataset.a)); $('#helpbox').innerHTML = (PHONE ? '' : '<div>' + $('#keys').outerHTML.replace('id="keys"', 'class="k"') + '</div>') + [...document.querySelectorAll(PHONE ? '#pkeys>div' : '#pkeys>.pad')].map(e => e.outerHTML).join('');
+  document.body.dataset.mode = P.mode; for (const b of menu().querySelectorAll('button')) b.addEventListener('click', () => { select(b); choose(b.dataset.a); }); $('#helpbox').innerHTML = (PHONE ? '' : '<div>' + $('#keys').outerHTML.replace('id="keys"', 'class="k"') + '</div>') + [...document.querySelectorAll(PHONE ? '#pkeys>div' : '#pkeys>.pad')].map(e => e.outerHTML).join('');
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && P.on && !P.paused && document.hasFocus()) pause(true); });      // Escape is swallowed by the browser while the mouse is captured
   if (!PHONE) return; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
   initTouch({ playing: () => P.on && !P.paused, act, used: () => setMode('touch'), power: () => P.thr, look: (x, y) => { const k = P.car ? .0062 : .0052; look(x * k, y * k * .8); } });
@@ -122,6 +123,6 @@ export function resting(n) {
   const now = performance.now(), used = Pad.poll(now), d = Pad.down; if (used === 'lost') { if (P.mode === 'pad') { setMode(PHONE ? 'touch' : 'key'); pause(true); } } else if (used && setMode('pad') && !P.on) $('#msg').textContent = 'Press A to start';
   if (!P.on) { if (P.go && (d('A') || d('MENU'))) { P.go(); Pad.G.down.clear(); if (PHONE) setTimeout(() => { if (P.on && !audible()) say('Touch the screen once for sound'); }, 900); return false; } return PHONE && !!P.go && n > 240 && P.wake-- <= 0; }
   if (!P.paused) { if (d('MENU')) pause(true); return false; }
-  const L = items(), at = L.indexOf(document.activeElement), y = Math.abs(Pad.G.ly) > .5 ? Math.sign(Pad.G.ly) : 0, mv = (d('DOWN') ? 1 : 0) - (d('UP') ? 1 : 0) + (stickHeld ? 0 : y); stickHeld = !!y; if (mv && L.length) L[(at + mv + L.length) % L.length].focus({ preventScroll: true }); if (d('A')) L[Math.max(0, at)]?.click(); else if (d('B') && menu().classList.contains('help')) choose('help'); else if (d('B') || d('MENU')) pause(false);
+  const y = Math.abs(Pad.G.ly) > .5 ? Math.sign(Pad.G.ly) : 0, mv = (d('DOWN') ? 1 : 0) - (d('UP') ? 1 : 0) + (stickHeld ? 0 : y); stickHeld = !!y; if (mv) pickItem(mv); if (d('A')) sel?.click(); else if (d('B')) back(); else if (d('MENU')) pause(false);
   Pad.G.down.clear(); if (!P.paused) return false; return P.wake-- <= 0;
 }

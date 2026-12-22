@@ -15,6 +15,7 @@ const B = [   // name, sets it belongs to (f on foot, c car, p plane), class, co
 ];
 export const T = { steer: 0, thr: 0, brk: 0, hb: 0, horn: 0, wbrk: 0, mx: 0, my: 0, run: false, look: false, yaw: 0, lever: null };
 const F = new Map(), el = {}, last = {}; let root, base, knob, cb, set = '', gas = 0, brk = 0, runLock = false;
+const HOLD = new Set(['hb', 'horn', 'wbrk']), LIFT = new Set(['use', 'exit', 'reset', 'view', 'lights', 'pause']);      // held down; done when the finger lifts, and a drag that starts there only looks around
 const RX = { f: 58, c: 80, p: 66 };
 export function initTouch(callbacks) {
   cb = callbacks; root = document.createElement('div'); root.id = 'touch'; root.innerHTML = '<div id="base"><i></i></div>' + B.map(([n, s, c, h]) => `<div class="tb ${c}" id="t-${n}" data-b="${n}">${h}</div>`).join(''); $('#hud').after(root); base = $('#base'); knob = base.firstChild; for (const [n] of B) el[n] = $('#t-' + n);
@@ -26,18 +27,18 @@ const mark = (n, v) => el[n].classList.toggle('dn', v), rest = () => { base.styl
 function pick(x, y) { let b = null, bd = 13; for (const [n, s] of B) { if (!s.includes(set) || el[n].hidden) continue; const r = el[n].getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); if (d < bd) { bd = d; b = n; } } return b; }
 function on(type, e) {
   if (e.target.closest?.('.ui')) return;                          // menus and the title are ordinary buttons
-  if (e.cancelable) e.preventDefault(); const live = new Set([...e.touches].map(t => t.identifier)); for (const id of F.keys()) if (!live.has(id)) up(id);
-  if (type === 'touchend' || type === 'touchcancel') { for (const t of e.changedTouches) up(t.identifier); return; }
+  if (e.cancelable) e.preventDefault(); const live = new Set([...e.touches].map(t => t.identifier)); for (const id of [...F.keys()]) if (!live.has(id)) up(id, type === 'touchend'); if (type === 'touchend' || type === 'touchcancel') return;
+  
   if (!cb.playing()) return; for (const t of e.changedTouches) type === 'touchstart' ? press(t) : drag(t);
 }
 function press(t) {
   const x = t.clientX, y = t.clientY, fresh = cb.used(), b = fresh ? null : pick(x, y), f = { x, y, x0: x, y0: y, k: 'look', b }; F.set(t.identifier, f);      // the touch that brings the controls back presses nothing it could not see
-  if (b) { f.k = b === 'gas' || b === 'brk' ? 'pedal' : b === 'lever' || b === 'rud' ? b : 'btn'; if (b === 'lever') f.v = cb.power(); mark(b, true); if (f.k === 'btn') { if (b === 'run') runLock = !runLock; else if (!['hb', 'horn', 'wbrk'].includes(b)) cb.act(b); } }
+  if (b) { f.k = b === 'gas' || b === 'brk' ? 'pedal' : b === 'lever' || b === 'rud' ? b : 'btn'; if (b === 'lever') f.v = cb.power(); mark(b, true); if (f.k === 'btn') { if (b === 'run') runLock = !runLock; else if (!HOLD.has(b) && !LIFT.has(b)) cb.act(b); } }
   else if (x < innerWidth * .45 && ![...F.values()].some(q => q.k === 'stick')) { f.k = 'stick'; base.classList.add('dn'); }
   sum();
 }
-function drag(t) { const f = F.get(t.identifier); if (!f) return; const x = t.clientX, y = t.clientY; if (f.k === 'look') cb.look(x - f.x, y - f.y); f.x = x; f.y = y; if (f.k === 'pedal') { const a = el.gas.getBoundingClientRect(), b = el.brk.getBoundingClientRect(), n = x > (a.left + b.right) / 2 ? 'gas' : 'brk'; if (n !== f.b) { mark(f.b, false); mark(n, true); f.b = n; f.y0 = y; } } sum(); }
-function up(id) { const f = F.get(id); if (!f) return; F.delete(id); if (f.b && ![...F.values()].some(q => q.b === f.b)) mark(f.b, false); if (f.k === 'stick') { rest(); if (set === 'f') runLock = false; } sum(); }
+function drag(t) { const f = F.get(t.identifier); if (!f) return; const x = t.clientX, y = t.clientY; if (LIFT.has(f.b) && Math.hypot(x - f.x0, y - f.y0) > 14) { mark(f.b, false); f.k = 'look'; f.b = null; } if (f.k === 'look') cb.look(x - f.x, y - f.y); f.x = x; f.y = y; if (f.k === 'pedal') { const a = el.gas.getBoundingClientRect(), b = el.brk.getBoundingClientRect(), n = x > (a.left + b.right) / 2 ? 'gas' : 'brk'; if (n !== f.b) { mark(f.b, false); mark(n, true); f.b = n; f.y0 = y; } } sum(); }
+function up(id, tap) { const f = F.get(id); if (!f) return; F.delete(id); if (f.b && ![...F.values()].some(q => q.b === f.b)) mark(f.b, false); if (f.k === 'stick') { rest(); if (set === 'f') runLock = false; } sum(); if (tap && LIFT.has(f.b)) cb.act(f.b); }
 // fingers to analog values
 function sum() {
   let sx = 0, sy = 0, st = null; T.hb = T.horn = T.wbrk = T.yaw = gas = brk = 0; T.look = false; T.lever = null;
