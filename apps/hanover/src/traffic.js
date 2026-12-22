@@ -25,10 +25,11 @@ export function initTraffic() {
     e.vk = new Float32Array(e.n).fill(99); for (let k = 1; k < e.n - 1; k++) { const P = e.P, a = Math.atan2(P[k * 3 + 2] - P[k * 3 - 1], P[k * 3] - P[k * 3 - 3]), b = Math.atan2(P[k * 3 + 5] - P[k * 3 + 2], P[k * 3 + 3] - P[k * 3]), d = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))), l = (e.S[k + 1] - e.S[k - 1]) / 2; e.vk[k] = Math.sqrt(2.3 * Math.max(l, 6) / Math.max(d, .002)); } }
   prepLanes(laneOff);
   signals = R.nodes.filter(n => n.sig); for (const n of signals) { const a = away(n, n.E[0]); n.ax = a; n.off = (n.x * .37 + n.z * .11) % 60; }
-  // a phone gets a dozen kinds, one at a time once the game is running: all of them at once at the end of loading is what closed it
+  // a phone gets a dozen kinds, one at a time (warm.js): all of them at once is what closed it
   if (PHONE) { const keep = new Set(['f150', 'pickup90', 'civic', 'minivan', 'suvgen', 'tucson', 'cruze', 'hatch', 'sprinter', 'cascadia', 'schoolbus']); for (const L of [MIX, WORK]) L.splice(0, L.length, ...L.filter(([n]) => keep.has(n))); }
   else fetchKinds();
 }
+export const kinds = () => [...new Set([...MIX, ...WORK].map(([n]) => n))];
 export async function fetchKinds() { for (const [n] of [...MIX, ...WORK]) { const p = loadModel(n); if (PHONE) { await p; await new Promise(r => setTimeout(r, 250)); } }
 }
 const away = (n, e) => { const s = R.nodes[e.a] === n ? 0 : e.n - 1, t = s ? e.n - 2 : 1, dx = e.P[t * 3] - e.P[s * 3], dz = e.P[t * 3 + 2] - e.P[s * 3 + 2], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };

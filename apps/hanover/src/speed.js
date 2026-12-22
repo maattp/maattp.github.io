@@ -15,7 +15,7 @@ export async function speedTest(h, say, spots) {
   const shadows = () => { const L = h.csm.lights; L.forEach(l => Object.defineProperty(l.shadow, 'needsUpdate', { configurable: true, get: () => false, set() {} })); return () => L.forEach(l => { delete l.shadow.needsUpdate; l.shadow.needsUpdate = true; }); };
   const compute = () => { const c = renderer.compute; renderer.compute = () => {}; return () => renderer.compute = c; }, all = sc.children.filter(c => c.visible && !c.isLight && !c.isCamera);
   const T = { all: () => () => {}, 'half size': size(.5), world: hide(all), trees: hide(by('trees')), ground: hide(by('terrain')), 'roads, poles': hide(by('land')), 'grass, crops': hide(by('grass', 'crops')), buildings: hide(by('city', 'homes', 'shops')), 'cars, rest': hide(all.filter(c => !c.name)), shadows, compute, 'hidden trees drawn': () => { Occ.on = false; return () => { Occ.on = true; }; }, 'contact shade': qd('ao'), clouds: qd('clouds', 'cloudFill'), air: qd('combine'), upscale: qd('upscale'), blur: qd('blur'), 'glow, finish': qd('bloomDown', 'bloomUp', 'final') };
-  if (last()) lines.push('picture: ' + last());
+  if (last()) lines.push('picture: ' + last()); lines.push(`canvas put back ${h.Layer.n} times, shaders ${h.Warm.made} of ${h.Warm.asked}, ${h.Warm.late} late, start ${(h.Warm.ms / 1000).toFixed(1)} s`);
   try {
     const i = renderer.info; lines.push(`Hanover ${document.getElementById('ver')?.textContent} ${QL.want}/${QL.level} ${po.u.res.value.x}x${po.u.res.value.y} of ${po.u.out.value.x}x${po.u.out.value.y}, screen ${innerWidth}x${innerHeight}@${devicePixelRatio}${PHONE ? ' phone' : ''}`);
     for (const [name, p] of spots) {
