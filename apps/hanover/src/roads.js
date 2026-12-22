@@ -2,7 +2,7 @@
 // Pavement outlines come from data/surf.bin (tools/hanover/build_surfaces.py). pave(x, z) is the one height of the driven surface: meshes and physics both use it.
 import { THREE, gz, HALF, rng, clamp, drop, resize } from './core.js';
 import { height, pavedAt, coarse, klass } from './ground.js';
-import { buildingsNear, inW } from './city.js';
+import { C as TOWN, buildingsNear, inW } from './city.js';
 import { waterY } from './water.js';
 import { AIR, buildAirport } from './airport.js';
 import { SF, RG, loadSurf, setRings, setLots, field } from './field.js';
@@ -131,7 +131,7 @@ export function buildRoads(scene, buildings) {
       const wide = Math.max(...p.map(a => a.w)) > 1.05, col = wide ? [-1, -.6, -.2, .2, .6, 1] : [-1, 1], nc = col.length;
       for (let i = 0; i < p.length; i++) { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, g = p[i]; g.nx = -dz / l; g.nz = dx / l; g.y = col.map(o => height(g.x + g.nx * g.w * o, g.z + g.nz * g.w * o) + .024); }
       const keep = []; p.forEach((a, i) => { const b = p[i - 1], c = p[i + 1]; if (b && c && !b.gone && !wide && a.y.every((y, k) => Math.abs(y - (b.y[k] + c.y[k]) / 2) < .006) && Math.abs(b.nx * c.nz - b.nz * c.nx) < .004) { a.gone = true; return; } keep.push(a); });
-      for (let i = 0; i < keep.length - 1; i++) { const a = keep[i], b = keep[i + 1], c = at(4, a.x, a.z), v = (g, m, dy, nx, ny) => c.v(g.x + g.nx * g.w * col[m], g.y[m] + dy, g.z + g.nz * g.w * col[m], g.nx * nx, ny, g.nz * nx, col[m] * g.w, g.s, 2, 0, .6, 99, 0, g.w), A = col.map((_, m) => v(a, m, 0, 0, 1)), B = col.map((_, m) => v(b, m, 0, 0, 1)); for (let m = 0; m < nc - 1; m++) c.t(A[m], A[m + 1], B[m], A[m + 1], B[m + 1], B[m]);
+      for (let i = 0; i < keep.length - 1; i++) { const a = keep[i], b = keep[i + 1]; if (TOWN.noWalk?.((a.x + b.x) / 2, (a.z + b.z) / 2)) continue; const c = at(4, a.x, a.z), v = (g, m, dy, nx, ny) => c.v(g.x + g.nx * g.w * col[m], g.y[m] + dy, g.z + g.nz * g.w * col[m], g.nx * nx, ny, g.nz * nx, col[m] * g.w, g.s, 2, 0, .6, 99, 0, g.w), A = col.map((_, m) => v(a, m, 0, 0, 1)), B = col.map((_, m) => v(b, m, 0, 0, 1)); for (let m = 0; m < nc - 1; m++) c.t(A[m], A[m + 1], B[m], A[m + 1], B[m + 1], B[m]);
         for (const [m, o] of [[0, -1], [nc - 1, 1]]) { const k = [v(a, m, 0, o * .5, 1), v(a, m, -.12, o, .8), v(b, m, 0, o * .5, 1), v(b, m, -.12, o, .8)]; c.t(k[0], k[1], k[2], k[1], k[3], k[2]); } } } }
   // ---- paint and ironwork
   const Y = (x, z) => (pave(x, z)?.y ?? height(x, z)) + .006, quad = (P, paint, x, z, tone) => { const c = at(2, x, z), k = P.map(p => c.v(p[0], Y(p[0], p[1]), p[1], 0, 1, 0, 0, 0, 0, paint, tone, 99, 8, 99)); for (let i = 1; i < k.length - 1; i++) c.t(k[0], k[i], k[i + 1]); };
