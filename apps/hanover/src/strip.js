@@ -34,7 +34,6 @@ export function stalls(f, s0, v0, s1, v1, dep, o = {}) {
 const col2 = (f, s, v0, v1, o = {}) => { stalls(f, s, v0, s, v1, 5.4, { spine: 0, ...o }); stalls(f, s, v0, s, v1, -5.4, { ...o }); if (o.c !== 0) line(f, s, v0, s, v1, .1, o.c || YEL); };   // back to back about a line at s
 // ---- furniture. Every piece is drawn in a small frame: t along the street, y up, o outward
 const POST = C.lotPosts = [], LAMP = C.lotLamps = [], TREES = [], BEDS = [], lit3 = [1, .97, .9];
-light const solid = const solid =  0;
 const solid = (F, t, o, r) => { const p = F.p(t, 0, o); POST.push([p[0], p[2], r]); }, glow = (F, t, y, o, r, v = 200) => { const p = F.p(t, y, o); LAMP.push([p[0], p[2], r, v]); };
 const it = (s, v, face, fn) => item(s, v, face, fn, 'E'), ew = (s, v, face, fn) => item(v, -s, face === 'W' ? 'N' : 'S', fn, 'Q');          // face N, S, W, E: W means it looks west
 const panelQ = (F, m, a, b, y0, y1, n, q, l = 0) => m.quad(F.p(a[0], y0, a[1]), F.p(b[0], y0, b[1]), F.p(b[0], y1, b[1]), F.p(a[0], y1, a[1]), n, [1, 1, 1], l, [q[0], q[3], q[2], q[3], q[2], q[1], q[0], q[1]]);
