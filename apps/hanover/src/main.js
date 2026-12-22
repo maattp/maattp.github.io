@@ -15,6 +15,7 @@ import { rows, landDone } from './land.js';
 import { updateField } from './field.js';
 import { makeFarms, farmParking, loadFarms } from './farms.js';
 import { loadWater, buildWater } from './water.js';
+import { loadBlock, applyBlock } from './block.js'; import { claimFarm, farmLanes } from './farmblock.js';
 import { positionWorld } from 'three/tsl';
 import { groundY } from './physics.js';
 import { AIR, loadAirport } from './airport.js';
@@ -47,7 +48,7 @@ async function boot() {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; $('#view').append(renderer.domElement); renderer.autoClear = true;
   const scene = H.scene = new THREE.Scene(), camera = H.camera = new THREE.PerspectiveCamera(60, 1, .12, 60000);
   say('Lidar terrain', .1); // one at a time keeps the peak down on a phone
-  const parts = [() => G.loadGround(), loadScans, loadRoads, () => loadCity(c => { claimDowntown(c); claimHomes(c); }), loadTrees, loadGrass, loadCrops, loadClouds, loadWater, loadAirport, loadFarms]; if (PHONE) for (const f of parts) await f(); else await Promise.all(parts.map(f => f())); say('Ground', .4); mergeCrops(); shapeGround(); clearTrees(T); clearStreet(T); clearHomes(T); H.R = R; H.C = C;
+  const parts = [loadBlock, () => G.loadGround(), loadScans, loadRoads, () => loadCity(c => { claimDowntown(c); claimHomes(c); claimFarm(c); }), loadTrees, loadGrass, loadCrops, loadClouds, loadWater, loadAirport, loadFarms]; if (PHONE) for (const f of parts) await f(); else await Promise.all(parts.map(f => f())); say('Ground', .4); applyBlock(T, G.H16); farmLanes(); mergeCrops(); shapeGround(); clearTrees(T); clearStreet(T); clearHomes(T); H.R = R; H.C = C;
   const terrain = await makeTerrain(scene); H.water = buildWater(scene); await tick(); say('Buildings', .5); const atlas = new SignAtlas(), city = buildCity(scene, atlas, (f, n) => { buildDowntown(scene, f, n, C); }); H.homes = homes(scene, city.children[0].material); for (const [f, u, v, h, r] of BEDS) C.shrubs.push([...at(f, u, v), h, r, 3]); await tick(); say('Roads', .7); makeDriveways(); farmParking(); H.roads = buildRoads(scene, C); atlas.texture(); await tick(); say('Trees', .85); const trees = await makeTrees(renderer, scene, C.shrubs, C.driveways); H.trees = trees; fenceWalls(); H.T = T;
   Cars.initCars(scene); initCockpit(scene); H.Cars = Cars;
   sunLight.castShadow = true; sunLight.shadow.mapSize.set(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048); sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 3000; sunLight.shadow.bias = -.0002; sunLight.shadow.normalBias = .06; scene.add(sunLight, sunLight.target);

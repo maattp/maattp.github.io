@@ -26,5 +26,6 @@ export function coarse(x, z) {
   return 200 + .01 * ((H16[k] * (1 - a) + H16[k + 1] * a) * (1 - b) + (H16[k + HN] * (1 - a) + H16[k + HN + 1] * a) * b);
 }
 export function normal(x, z, out) { const e = 2, a = height(x - e, z) - height(x + e, z), b = height(x, z - e) - height(x, z + e); return out.set(a, 2 * e, b).normalize(); }
-const land = (x, z) => LC.at(clamp((x + HALF) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, HN - 1));
+let cell = null; export const setCell = f => { cell = f; };      // a finer grid over part of the map (block.js): -1 outside it
+const land = (x, z) => { const v = cell ? cell(x, z) : -1; return v < 0 ? LC.at(clamp((x + HALF) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, HN - 1)) : v; };
 export const klass = (x, z) => land(x, z) & 15, crop = (x, z) => land(x, z) >> 4, cropIJ = (i, j) => LC.at(i, j) >> 4;

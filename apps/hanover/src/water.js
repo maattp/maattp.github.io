@@ -2,11 +2,12 @@
 // waterY(x, z) is what floats and splashes ask.
 import { THREE, U, gz, drop, Blocks, Grow, HALF, HN, CELL, clamp, rng } from './core.js';
 import { chunked } from './chunks.js';
+import { loadBlock, blockWater } from './block.js';
 import { heightAt } from './terrain.js';
 import { gMean, gC, nz, raw } from './gtex.js';
 import { Fn, vec2, vec3, vec4, float, positionWorld, mix, smoothstep, cameraViewMatrix, normalize, length, attribute, varying, texture, fract, abs, exp, dFdx, dFdy, max, min, property, dot, refract, floor, If } from 'three/tsl';
 // level (cm above 200 m, 0 = dry) and the three planes of the current, as blocks of 64 x 64 cells: whole grids would be 160 MB, nearly all of it dry land
-let WL, FL; export async function loadWater() { const n = HN * HN, w = new Uint8Array(await gz('data/water.bin')); WL = new Blocks(Uint16Array, HN, 6, w, w.subarray(n)); drop(w); const f = new Uint8Array(await gz('data/flow.bin')); FL = [0, 1, 2].map(i => new Blocks(Uint8Array, HN, 6, f.subarray(i * n))); drop(f); }
+let WL, FL; export async function loadWater() { const n = HN * HN, w = new Uint8Array(await gz('data/water.bin')); await loadBlock(); blockWater((i, j, v) => { const k = j * HN + i; w[k] = v & 255; w[k + n] = v >> 8; }); WL = new Blocks(Uint16Array, HN, 6, w, w.subarray(n)); drop(w); const f = new Uint8Array(await gz('data/flow.bin')); FL = [0, 1, 2].map(i => new Blocks(Uint8Array, HN, 6, f.subarray(i * n))); drop(f); }
 const level = (x, z) => WL.at(clamp((x + HALF) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, HN - 1));
 export const waterY = (x, z) => { const v = level(x, z); return v ? 200 + v * .01 : -1e9; };
 // tiling ripples: slope in RG, height in B, fine froth in A

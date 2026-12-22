@@ -22,6 +22,7 @@ for i, e in enumerate(E):
         if e['n'] == '10th Street' and -330 < m[0] < 345 and abs(m[1]) < 260: w, pk = 13.2, 2.3       # downtown: a parking lane on each side
         elif e['c'] <= 2 and e['l'] == 3: w = 11.4
     if e['c'] == 5: w = max(w, 2.6)
+    if e['c'] == 3 and e['l'] == 1 and not e['u'] and not e['br'] and w < 4: w = 6.2       # a one-lane tag out here is a gravel road two cars can pass on; measured on the photo
     if i in FIXW: w, pk = FIXW[i]
     e['w'] = w; W0.append(w); PK.append(pk)
 # ---------------------------------------------------------------- slide the town's centrelines onto the road in the aerial photo
