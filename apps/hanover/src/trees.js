@@ -1,5 +1,6 @@
 // 1.9 million surveyed trees. Models grown offline (tools/hanover/grow_trees.py) are thinned continuously with distance, then handed over to
 // octahedral impostors baked at boot from the same models. One compute pass sorts every tree into indirect draws for the view and for each shadow cascade.
+import { watch } from './counts.js';
 import { hidden } from './occ.js';
 import { QL } from './quality.js';
 import { Q, THREE, gz, U, HALF, clamp, bitmap, PHONE, LEAN, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
@@ -159,7 +160,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   const bC = gpuOnly(instancedArray(N, 'float')), list = gpuOnly(instancedArray(base[NB - 1] + caps[NB - 1], 'uint')), cnt = instancedArray(NB, 'uint').toAtomic(), quadG = () => { const g = new THREE.PlaneGeometry(2, 2); g.boundingSphere = leaf.boundingSphere; return g; };
   const draws = [], grp = f => { const o = []; f((ic, fi, b) => { o.push(draws.length * 20); draws.push([ic, fi, b]); }); return o; }, share = [1, K1, K2, K1 * .62, K2];
   const LV = [0, 1, 2, 3, 4].map(l => ({ leaf: grp(p => head.forEach((h, m) => p(Math.ceil(h.n * share[l]) * 6, h.first * 6, l * NM + m))), wood: grp(p => head.forEach((h, m) => p(h.wood[[0, 1, 2, 1, 2][l]][1], h.wood[[0, 1, 2, 1, 2][l]][0], l * NM + m))) })), IM = [0, 1, 2].map(q => grp(p => p(6, 0, NM * 5 + q)));
-  const args = new Uint32Array(draws.length * 5); draws.forEach(([ic, fi, b], i) => args.set([ic, 0, fi, 0, base[b]], i * 5)); const ind = new THREE.IndirectStorageBufferAttribute(args, 5), aInd = storage(ind, 'uint', args.length), dB = instancedArray(new Uint32Array(draws.map(d => d[2])), 'uint'), capB = instancedArray(new Uint32Array(caps), 'uint'), baseB = instancedArray(new Uint32Array(base), 'uint');
+  const args = new Uint32Array(draws.length * 5); draws.forEach(([ic, fi, b], i) => args.set([ic, 0, fi, 0, base[b]], i * 5)); const ind = new THREE.IndirectStorageBufferAttribute(args, 5); watch(ind, draws.map(d => caps[d[2]])); const aInd = storage(ind, 'uint', args.length), dB = instancedArray(new Uint32Array(draws.map(d => d[2])), 'uint'), capB = instancedArray(new Uint32Array(caps), 'uint'), baseB = instancedArray(new Uint32Array(base), 'uint');
   const pl = PL.planes = uniformArray([...Array(6)].map(() => new THREE.Vector4()), 'vec4'), cs = uniformArray([...Array(4)].map(() => new THREE.Vector4()), 'vec4'), sun = uniform(new THREE.Vector3(0, 1, 0)), zoom = uniform(1);
   const reset = Fn(() => { atomicStore(cnt.element(instanceIndex), uint(0)); })().compute(NB), finish = Fn(() => { const b = dB.element(instanceIndex); aInd.element(instanceIndex.mul(5).add(1)).assign(min(atomicLoad(cnt.element(b)), capB.element(b))); })().compute(draws.length);
   const put = (b, v) => { const n = atomicAdd(cnt.element(b), uint(1)); If(n.lessThan(capB.element(b)), () => { list.element(baseB.element(b).add(n)).assign(v); }); };

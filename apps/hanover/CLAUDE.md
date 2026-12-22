@@ -142,3 +142,14 @@ Raw data is gitignored in `data/`.
 - Its cabin is style 'tesla' in cockpit.js: no dials, a wood strip and one screen (kind 8, `drawScreen`), a canvas with speed, gear, signals and the
   small map, redrawn 10 times a second (5 on phones) and only from its driver's seat.
 - `taa` holds flicker steady only on things that stand still in the world: changing digits looked like flicker and blurred together.
+
+## Plain draw counts in Safari (v42)
+
+- **Safari's own check round `drawIndexedIndirect` could hang the graphics chip** after a jump (one picture of 3.1 to 3.3 s, then device lost). Shown by
+  elimination: terrain or crops alone never, trees alone every time, the same trees with plain numbers never.
+- `counts.js`: every indirect buffer is given to `watch()`. In Safari the counts are read back and `drawIndexedIndirect` becomes `drawIndexed`. Chrome is
+  untouched. `?plain=1|0` forces it either way. Anything new that draws indirectly must call `watch()`.
+- Counts are two or three pictures old, so each draw asks for more than was counted; the extra places hold plants of an earlier picture. `?short` counts
+  the times it was not enough (`short` in counts.js). Flat cards get a wide margin because they cost almost nothing.
+- It is faster too: about 1 ms of 7 in the country at High on phone settings.
+- `tools/hanover/jump.js` is the test: 30 jumps in the Safari engine, run it several times after any change to how plants are drawn.

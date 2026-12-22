@@ -26,7 +26,7 @@ import { buildProps, LM } from './props.js';
 import { startAudio, stepAudio } from './audio.js';
 import { initWeather, stepWeather, W as Weather } from './weather.js';
 import * as Cars from './cars.js';
-import { initCockpit } from './cockpit.js';
+import { readCounts } from './counts.js'; import { initCockpit } from './cockpit.js';
 import { makeMeter } from './meter.js';
 import { makeGuard } from './guard.js';
 import { makeHelpers, Helpers } from './helpers.js';
@@ -74,7 +74,7 @@ async function boot() {
     const dt = Math.min((now - last) / 1000, .1); last = now; U.time.value += dt; U.dt.value = dt; CU.wind.value.set(-U.time.value * 7, -U.time.value * 2.5); stepWeather(dt); if (!H.pause && !P.paused) { S.tod = (S.tod + dt / 180) % 24; if (!H.free) { Play.stepPlay(dt, camera); } Tr.stepTraffic(dt, camera, H.free ? null : P, QL.cars); if (!H.free) { Play.camera(dt, camera); Play.hud(dt, camera); stepAudio(dt, P, Tr, camera); } } stepTrot(H.pause || P.paused ? 0 : dt, camera, H.free ? null : P); stepFilm(H.pause || P.paused ? 0 : dt); Folk.stepFolk(H.pause || P.paused ? 0 : dt, camera, H.free ? null : P); post.begin(); updateSky(renderer, scene, now / 1000, n === 0);
     sunLight.position.copy(camera.position).addScaledVector(lightDir, 500); sunLight.target.position.copy(camera.position); sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld();
     const y = U.sunDir.value.y; post.u.expo.value = y > 0 ? lerp(1.5, .52, clamp(Math.pow(y, .45) * 1.05, 0, 1)) : lerp(.62, 5, clamp(-y / .15, 0, 1));
-    updateGrids(camera.position); updateField(renderer, camera.position); terrain.userData.update(camera); land.userData.update(camera); H.farms.userData.update(camera); H.water.userData.update(camera); city.userData.update(camera); H.homes.userData.update(camera); H.shops.userData.update(camera); trees.userData.update(camera); grass.userData.update(camera); crops.userData.update(camera); trample(P.car); props.update(); contacts.userData.update(camera); post.lights(Tr, P, camera); settle(scene); layerStep(renderer.domElement); post.render(() => { Cars.drawCars(camera); Folk.drawFolk(camera); Warm.before?.(); }); meter(now, performance.now() - begun, H.lag); H.ft.push(performance.now() - begun); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
+    updateGrids(camera.position); updateField(renderer, camera.position); terrain.userData.update(camera); land.userData.update(camera); H.farms.userData.update(camera); H.water.userData.update(camera); city.userData.update(camera); H.homes.userData.update(camera); H.shops.userData.update(camera); trees.userData.update(camera); grass.userData.update(camera); crops.userData.update(camera); trample(P.car); readCounts(renderer); props.update(); contacts.userData.update(camera); post.lights(Tr, P, camera); settle(scene); layerStep(renderer.domElement); post.render(() => { Cars.drawCars(camera); Folk.drawFolk(camera); Warm.before?.(); }); meter(now, performance.now() - begun, H.lag); H.ft.push(performance.now() - begun); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
   };
   // pictures waiting for the graphics chip are delay between the hand and the screen: the delay goes to the readout.
   // ?ahead=N sets a ceiling. Off by default: Chrome reports a finished picture late, so a low one cuts the frame rate or makes it uneven (turn.mjs)

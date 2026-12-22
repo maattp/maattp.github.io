@@ -1,5 +1,6 @@
 // Ground cover near the camera: grass blades, wild flowers, ferns, saplings, litter. World-anchored grids are tested on the GPU every frame, what survives
 // goes into indirect draws. Density falls with distance blade by blade, so no ring shows. crops.js uses the same scatter engine.
+import { watch } from './counts.js';
 import { THREE, U, HALF, SIZE, bitmap, PHONE, squeeze, Grow, attr, indexOf } from './core.js';
 import { covT, NORR } from './land.js';
 import { laneFine } from './field.js';
@@ -21,7 +22,7 @@ export const rand4 = Fn(([c, s]) => {        // four numbers from a grid cell
 // ------------------------------------------------------------ scatter engine: buckets of instances, three vec4 each, feeding indirect draws
 export function scatter(renderer, caps, draws) { // caps: instances per bucket; draws: [index count, first index, bucket]
   const NB = caps.length, base = []; caps.reduce((a, c) => (base.push(a), a + c), 0); const total = base[NB - 1] + caps[NB - 1], D = gpuOnly(instancedArray(total * 3, 'vec4')), cnt = instancedArray(NB, 'uint').toAtomic(), args = new Uint32Array(draws.length * 5);
-  draws.forEach(([ic, fi, b], i) => args.set([ic, 0, fi, 0, base[b]], i * 5)); const ind = new THREE.IndirectStorageBufferAttribute(args, 5), aI = storage(ind, 'uint', args.length), dB = uniformArray(draws.map(d => d[2]), 'uint'), cB = uniformArray(caps, 'uint'), bB = uniformArray(base, 'uint');
+  draws.forEach(([ic, fi, b], i) => args.set([ic, 0, fi, 0, base[b]], i * 5)); const ind = new THREE.IndirectStorageBufferAttribute(args, 5); watch(ind, draws.map(d => caps[d[2]])); const aI = storage(ind, 'uint', args.length), dB = uniformArray(draws.map(d => d[2]), 'uint'), cB = uniformArray(caps, 'uint'), bB = uniformArray(base, 'uint');
   const reset = Fn(() => { atomicStore(cnt.element(instanceIndex), uint(0)); })().compute(NB), finish = Fn(() => { const b = dB.element(instanceIndex); aI.element(instanceIndex.mul(5).add(1)).assign(min(atomicLoad(cnt.element(b)), cB.element(b))); })().compute(draws.length);
   return { ind, cnt, off: i => i * 20, reset, finish, get: () => { const i = instanceIndex.mul(3); return [D.element(i), D.element(i.add(1)), D.element(i.add(2))]; },
     put: (b, a, c, d) => { const n = atomicAdd(cnt.element(b), uint(1)); If(n.lessThan(cB.element(b)), () => { const i = bB.element(b).add(n).mul(3); D.element(i).assign(a); D.element(i.add(1)).assign(c); D.element(i.add(2)).assign(d); }); },
