@@ -6,6 +6,7 @@ import { height, klass } from './ground.js';
 import { waterY } from './water.js';
 import { T, trunks } from './trees.js';
 import { cropAt } from './crops.js';
+import { laneAt, LN, GRAVEL } from './lanes.js';
 import { flatten } from './grass.js';
 import { AIR } from './airport.js';
 import { Body, loadModel, LIT, M, CAMO } from './cars.js';

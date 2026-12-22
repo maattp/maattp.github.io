@@ -42,6 +42,9 @@ export class Farm extends House {
     if (h.x) for (const [a, b] of h.two ? [[h.s0, (h.s0 + h.s1) / 2], [(h.s0 + h.s1) / 2, h.s1]] : [[h.s0, h.s1]]) { S([a, h.y0 + .1], [b, h.y1 - .1], .1); S([b, h.y0 + .1], [a, h.y1 - .1], .1); }
     if (h.man) { const s = h.man, y = h.y0; for (const [a, b] of [[[s - .5, y + .1], [s - .5, y + 2.1]], [[s + .5, y + .1], [s + .5, y + 2.1]], [[s - .56, y + 2.1], [s + .56, y + 2.1]]]) S(a, b, .12, .11); }
     if (h.rail !== 0) { const w = h.s1 - h.s0, a = h.s0 - (h.rail ?? w * .9) * (h.dir === 1 ? 0 : 1), b = h.s1 + (h.rail ?? w * .9) * (h.dir === -1 ? 0 : 1); this.strip(W, [a, h.y1 + .06], [b, h.y1 + .06], .13, 0, .13, K.steel, h.rc || GALV, 3); } }
+  // windows take shutters (sh: colour) and a meeting rail (sash)
+  win(W, h) { if (h.sash) h.bar = (h.y0 + h.y1) / 2; super.win(W, h); if (h.sh) for (const s of [h.s0 - .3, h.s1 + .3]) this.strip(W, [s, h.y0 - .02], [s, h.y1 + .02], .38, 0, .035, K.trim, h.sh, 3); }
+  fan(W, h) { const m = (h.s0 + h.s1) / 2, r = (h.s1 - h.s0) / 2, P = [W.P(h.s1, h.y0, .03)]; for (let i = 0; i <= 10; i++) P.push(W.P(m + Math.cos(i * .31416) * r, h.y0 + .15 + Math.sin(i * .31416) * r, .03)); P.push(W.P(h.s0, h.y0, .03)); this.f(P, P.flatMap((p, i) => [i, 0]), K.trim, h.col || WHITE); }
   vent(W, h) { this.strip(W, [h.s0, (h.y0 + h.y1) / 2], [h.s1, (h.y0 + h.y1) / 2], h.y1 - h.y0, 0, .05, K.louvre, h.col, 3); }
   // porch along a wall: from x0 to x1, d deep, floor and roof heights
   porch(x0, x1, d, fl, top, o = {}) { const c = o.c || WHITE, p = o.p ?? .28, g = Math.min(this.gy(x0, d), this.gy(x1, d)), deck = o.deck || V(150, 146, 138); this.box(x0, x1, fl - .14, fl - .02, 0, d, K.deck, deck, 63); this.box(x0 + .05, x1 - .05, g - .3, fl - .14, d - .1, d - .04, K.lattice, o.sk || dim(c, .85), 63); for (const s of [0, 1]) this.box(s ? x1 - .1 : x0 + .04, s ? x1 - .04 : x0 + .1, g - .3, fl - .14, 0, d, K.lattice, o.sk || dim(c, .85), 63);

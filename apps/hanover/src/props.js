@@ -3,6 +3,7 @@ import { THREE, U, HALF, SIZE, clamp, rng, PHONE, squeeze, free, Grow, attr, ind
 import { height } from './ground.js';
 import { R, roadAt, frame, surface } from './roads.js';
 import { field } from './field.js';
+import { laneAt } from './lanes.js';
 import { C, inW, buildingsNear } from './city.js';
 import { AIR } from './airport.js';
 import { buildSignal, stepSignals, GLOW } from './signals.js';
@@ -27,7 +28,7 @@ let DG = null; function onDrive(x, z) {
   if (!DG || DG.n !== C.driveways.length) { DG = new Map(); DG.n = C.driveways.length; for (const d of C.driveways) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0) || 1, r = d.w / 2 + .5, o = [d.x0, d.z0, (d.x1 - d.x0) / L, (d.z1 - d.z0) / L, L, r]; for (let i = Math.floor((Math.min(d.x0, d.x1) - r) / 32); i <= Math.floor((Math.max(d.x0, d.x1) + r) / 32); i++) for (let j = Math.floor((Math.min(d.z0, d.z1) - r) / 32); j <= Math.floor((Math.max(d.z0, d.z1) + r) / 32); j++) { const q = i * 4096 + j, l = DG.get(q); if (l) l.push(o); else DG.set(q, [o]); } } }
   const l = DG.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (l) for (const o of l) { const a = x - o[0], b = z - o[1], t = a * o[2] + b * o[3]; if (t > 0 && t < o[4] && Math.abs(a * o[3] - b * o[2]) < o[5]) return true; } return false;
 }
-const clear = (x, z, e, m = .7) => { if ((field(x, z)?.d ?? 9) < .45 || C.noPost?.(x, z)) return false; const h = roadAt(x, z, q => q !== e && q.c < 6, m); return !h && !buildingsNear(x, z).some(b => b.W.some(w => inW(w, x, z, -.5))) && !onDrive(x, z); };
+const clear = (x, z, e, m = .7) => { if ((field(x, z)?.d ?? 9) < .45 || C.noPost?.(x, z) || laneAt(x, z, .9)) return false; const h = roadAt(x, z, q => q !== e && q.c < 6, m); return !h && !buildingsNear(x, z).some(b => b.W.some(w => inW(w, x, z, -.5))) && !onDrive(x, z); };
 function atlas() {                           // 8 x 8 cells of 256: 0 stop, 1 max 50, 2 max 80, 3 max 40, 4 yield, 5 max 60
   const S = 2048, k2 = PHONE ? 2 : 1, c = new OffscreenCanvas(S / k2, S / k2), g = c.getContext('2d'), cell = (i, f) => { g.save(); g.translate(i % 8 * 256, (i / 8 | 0) * 256); g.beginPath(); g.rect(0, 0, 256, 256); g.clip(); f(); g.restore(); }; g.textAlign = 'center'; g.textBaseline = 'middle'; if (g.canvas === c) g.scale(1 / k2, 1 / k2);
   cell(0, () => { const o = (r, col) => { g.fillStyle = col; g.beginPath(); for (let k = 0; k < 8; k++) g.lineTo(128 + r * Math.cos(k * .7854 + .3927), 128 + r * Math.sin(k * .7854 + .3927)); g.fill(); }; o(136, '#f4f4f0'); o(126, '#b3121b'); g.fillStyle = '#f6f6f2'; g.font = '700 84px "Helvetica Neue",Arial'; g.scale(.92, 1.15); g.fillText('STOP', 139, 114); });
@@ -60,7 +61,7 @@ export function buildProps(scene) {
       if (n.sig) return;
       const x = p.x + RX * o, z = p.z + RZ * o; if (st) { const y = height(x, z), c = at(G, x, z, Buf); c.box(x - ax * .03, y + 1.15, z - az * .03, 1, 0, .03, 1.5, .03, [.3, .31, .3], 1); c.sign(x, y + 2.3, z, ax, az, .75, .75, 0); const oth = n.E.find(v => v.name !== e.name && v.name >= 0), own = R.names[e.name]; if (oth && R.names[oth.name]) bladeSign(c, x, y + 2.82, z, ax, az, R.names[oth.name]); if (own) bladeSign(c, x, y + 3.02, z, RX, RZ, own); }
     }); }
-  states = uniformArray(S.length > 1 ? S : [0, 0], 'float'); for (const p of C.lotPosts || []) post(...p); for (const p of C.lotLamps || []) lamp(...p); lampTex();
+  states = uniformArray(S.length > 1 ? S : [0, 0], 'float'); C.lotWires?.(wire); for (const p of C.lotPosts || []) post(...p); for (const p of C.lotLamps || []) lamp(...p); lampTex();
   const tx = squeeze(A.c, { srgb: true, aniso: 8 }) || free(new THREE.CanvasTexture(A.c)); tx.colorSpace = THREE.SRGBColorSpace; tx.flipY = false; tx.anisotropy = 8; const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), a = attribute('pc', 'vec4'), b = attribute('pu', 'vec2'), k = a.w.add(.5).toInt(), is = v => k.equal(v), sg = is(5).or(is(6)); m.colorNode = vec4(select(is(3), texture(tx, b).rgb, select(sg, select(is(5), a.rgb.mul(.05).add(.012), vec3(.014)), a.rgb.mul(select(is(0), mx_noise_float(positionWorld.mul(vec3(5, .7, 5))).mul(.25).add(1), float(1))))), 1); m.roughnessNode = select(is(5), float(.12), select(is(1), float(.45), select(is(3), float(.4), float(.9)))); m.metalnessNode = select(is(1), float(.35), float(0)); m.opacityNode = float(1);
   // vehicle lamps are fields of LEDs; the pedestrian signal shows the man, or the hand (flashing) with the seconds left
   const stv = states.element(varying(b.x).add(.5).toInt()), w = varying(b.y), lit = select(w.lessThan(.5), step(1.5, stv), select(w.lessThan(1.5), step(.5, stv).mul(step(stv, 1.5)), step(stv, .5))), far = smoothstep(5, 16, length(positionWorld.sub(U.cam))), led = (q => mix(smoothstep(.5, .22, length(fract(q).sub(.5))).mul(1.9).add(.15), float(1), far))(vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).mul(48));

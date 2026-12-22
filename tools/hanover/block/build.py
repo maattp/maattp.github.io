@@ -59,6 +59,14 @@ cand = green & tree & rim & (h > 2.2) & (gap > 1.9) & (cv2.dilate(rd, np.ones((3
 for i in o:
     if occ[max(0, zz[i] - 2):zz[i] + 3, max(0, xx[i] - 2):xx[i] + 3].min(): occ[zz[i], xx[i]] = 0; fx.append(xx[i]); fz.append(zz[i])
 fx, fz = np.array(fx), np.array(fz); print('trees', len(x), 'hedge infill', len(fx)); x, z = np.r_[x, fx], np.r_[z, fz]; HH = np.r_[HH, np.maximum(cv2.dilate(h, np.ones((3, 3), 'u1'))[fz, fx] * rng.uniform(.86, 1, len(fx)), 2.2)]; RR = np.r_[RR, np.full(len(fx), 1.3)]
+# in the bush a closed canopy hides the smaller trees: put one wherever the crowns found so far leave the canopy open
+cvr = np.zeros((H, W), 'u1')
+for a_, b_, r_ in zip(x, z, RR): cv2.circle(cvr, (int(a_), int(b_)), max(1, int(round(r_ * .85))), 1, -1)
+occ = np.ones((H, W), 'u1'); occ[z, x] = 0; cand = tree & (h > 3.2) & (cvr == 0) & (cv2.dilate(rd, np.ones((3, 3), 'u1')) == 0) & (cv2.dilate(ln, np.ones((3, 3), 'u1')) == 0) & (yd == 0) & (wat == 0); zz, xx = np.nonzero(cand); fx, fz = [], []; print('open canopy', len(zz) / 1e4, 'ha of', (tree & (h > 3.2)).sum() / 1e4)
+for i in rng.permutation(len(zz)):
+    q = 3 if green[zz[i], xx[i]] else 4
+    if occ[max(0, zz[i] - q):zz[i] + q + 1, max(0, xx[i] - q):xx[i] + q + 1].min(): occ[zz[i], xx[i]] = 0; fx.append(xx[i]); fz.append(zz[i])
+fx, fz = np.array(fx), np.array(fz); print('bush infill', len(fx)); x, z = np.r_[x, fx], np.r_[z, fz]; HH = np.r_[HH, np.maximum(cv2.dilate(h, np.ones((3, 3), 'u1'))[fz, fx] * rng.uniform(.8, .97, len(fx)), 2.4)]; RR = np.r_[RR, np.where(green[fz, fx], 2., 2.7)]
 i = (z * 2 + 1, x * 2 + 1); con = GR[i] > -.032; lum = LL[i]; dens = D[z, x]; hou = near[z, x] > 0; spr = np.zeros((H, W), 'u1')
 for p in SPRUCE: poly(p, out=spr)
 u = rng.random(len(x)); patch = gaussian_filter(rng.normal(size=(H // 8 + 1, W // 8 + 1)), 5); patch = (patch / patch.std())[z // 8, x // 8]; wet = cv2.dilate(((land == 3) | (wat > 0)).astype('u1'), np.ones((31, 31), 'u1'))[z, x] > 0

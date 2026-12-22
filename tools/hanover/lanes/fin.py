@@ -37,8 +37,9 @@ def finish(R,T,E):
                 mk=raster(r['x0'],r['z0'],r['w'],r['h'],[np.array(g.exterior.coords)]); ph=photo(r['x0'],r['z0'],r['w'],r['h']).astype('f4')[mk]; Lm=ph.mean(1); wm=np.median((ph[:,2]-ph[:,0])/(Lm+8))*100; lm=np.median(Lm); Y.append((1 if lm<150 and wm<14.5 else 2 if lm>205 and wm<11 else 0,np.array(g.exterior.coords)[:-1]))
     return O,Y
 def pack(O,Y,out):
+    RT=STRtree([ls for i,e,ls in RL if not e[10]]); at=lambda p:bool(len(RT.query(Point(p),predicate='dwithin',distance=9)) and any(RT.geometries[k].distance(Point(p))<RL2[k]+2.6 for k in RT.query(Point(p),predicate='dwithin',distance=9))); RL2=[e[4]/200 for i,e,ls in RL if not e[10]]      # does this end meet a public road
     dl=lambda S:(lambda q:[*map(int,q[0]),*map(int,np.diff(q,axis=0).ravel())])(np.round(S*10).astype(int))
-    j=dict(v=1,lanes=[[l['t'],l['m'],round(l['w']*10),int(l['g']),*dl(l['S'])] for l in O],yards=[[m,*dl(p)] for m,p in Y]); b=gzip.compress(json.dumps(j,separators=(',',':')).encode(),9,mtime=0); open(out,'wb').write(b); print(len(O),'lanes',round(sum(LS(l['S']).length for l in O)/1000,1),'km',len(Y),'yards',len(b)//1024,'KB','materials',np.bincount([l['m'] for l in O]),'guessed',sum(l['g'] for l in O))
+    j=dict(v=1,lanes=[[l['t'],l['m'],round(l['w']*10),int(l['g'])|at(l['S'][0])<<1|at(l['S'][-1])<<2,*dl(l['S'])] for l in O],yards=[[m,*dl(p)] for m,p in Y]); b=gzip.compress(json.dumps(j,separators=(',',':')).encode(),9,mtime=0); open(out,'wb').write(b); print(len(O),'lanes',round(sum(LS(l['S']).length for l in O)/1000,1),'km',len(Y),'yards',len(b)//1024,'KB','materials',np.bincount([l['m'] for l in O]),'guessed',sum(l['g'] for l in O))
 def view2(x0,z0,w,h,k,O,Y,out):
     im=cv2.convertScaleAbs(photo(x0,z0,w,h),alpha=1.1,beta=8); im=cv2.resize(im,None,fx=k,fy=k,interpolation=cv2.INTER_CUBIC); F=lambda P:np.round((np.asarray(P)-[x0,z0])*k*16).astype('i4')
     for m,p in Y: cv2.polylines(im,[F(p)],True,(255,255,0),1,cv2.LINE_AA,4)
