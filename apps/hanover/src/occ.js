@@ -19,9 +19,9 @@ export const hidden = Fn(([p, r]) => {
 });
 export function makeOcc(renderer, depth, res, nearU) {
   const quad = f => { const m = new THREE.NodeMaterial(); m.fragmentNode = f; m.depthTest = m.depthWrite = false; m.toneMapped = false; return new THREE.QuadMesh(m); };
-  const q0 = quad(Fn(() => { // every pixel of the cell, one row more on each side
+  const q0 = quad(Fn(() => { // every pixel of the cell and at least one row more on each side, four to a lookup
     const g = vec2(...G[0]), c = floor(uv().mul(g)), a = ivec2(floor(c.div(g).mul(res))).toVar(), b = ivec2(floor(c.add(1).div(g).mul(res))).min(ivec2(res).sub(1)).toVar(), m = float(1).toVar();
-    Loop({ start: a.y, end: b.y, name: 'y', type: 'int', condition: '<=' }, ({ y }) => Loop({ start: a.x, end: b.x, name: 'x', type: 'int', condition: '<=' }, ({ x }) => { m.assign(min(m, textureLoad(depth, ivec2(x, y)).x)); })); return vec4(m, 0, 0, 1); })());
+    Loop({ start: a.y, end: b.y, name: 'y', type: 'int', condition: '<=', update: 2 }, ({ y }) => Loop({ start: a.x, end: b.x, name: 'x', type: 'int', condition: '<=', update: 2 }, ({ x }) => { const v = texture(depth, vec2(ivec2(x, y)).add(1).div(res)).gather().toVar(); m.assign(min(m, min(min(v.x, v.y), min(v.z, v.w)))); })); return vec4(m, 0, 0, 1); })());
   const q1 = quad(Fn(() => { const a = ivec2(floor(uv().mul(vec2(...G[1])))).mul(4), m = float(1).toVar(); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) m.assign(min(m, textureLoad(rts[0].texture, a.add(ivec2(x, y))).x)); return vec4(m, 0, 0, 1); })());
   return (VP, P) => { near.value = nearU.value; foc.value.set(P.elements[0], P.elements[5]); vp.value.copy(VP); on.value = Occ.on ? 1 : 0; if (!Occ.on) return; renderer.setRenderTarget(rts[0]); q0.render(renderer); renderer.setRenderTarget(rts[1]); q1.render(renderer); };
 }

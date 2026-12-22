@@ -1,6 +1,6 @@
 // Textures and shader helpers shared by the ground and the roads: extra scans, the crack map, a tiling noise and sampling that does not show its tiles.
 import { THREE, PHONE, free, bitmap, squeeze, texC, texN } from './core.js';
-import { Fn, vec2, vec3, vec4, float, int, texture, floor, fract, sin, mix, smoothstep, dot, select } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, texture, floor, fract, sin, mix, smoothstep, dot, select, step, If } from 'three/tsl';
 export let gC, gN, crackT, noiseT, gMean;
 const G = 8, S = PHONE ? 512 : 1024;
 export async function loadGroundTex() {
@@ -26,6 +26,7 @@ export const raw = (t, l, uv, dx, dy) => texture(t, uv).depth(int(l)).grad(dx, d
 export const crack = (uv, dx, dy) => texture(crackT, uv).grad(dx, dy);
 export const hash1 = p => fract(sin(p.mul(127.1).add(11.7)).mul(43758.5453)), hash2 = p => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
 // one scan laid twice with offsets that change every few metres: no visible repeat. k01: a slow noise. Returns colour; the offsets are reused for the normal
-export const loose = (t, l, uv, dx, dy, k01) => { const k = k01.mul(9).toVar(), i = floor(k).toVar(), f = smoothstep(.25, .75, fract(k)).toVar(), o = q => sin(vec2(3, 7).mul(q)).mul(.5); return mix(raw(t, l, uv.add(o(i)), dx, dy), raw(t, l, uv.add(o(i.add(1))), dx, dy), f); };
+// between the changes one of the two has no weight and is not looked up at all: that is half the ground, and these are most of the lookups on the screen
+export const loose = (t, l, uv, dx, dy, k01) => { const k = k01.mul(9).toVar(), i = floor(k).toVar(), f = smoothstep(.25, .75, fract(k)).toVar(), o = q => sin(vec2(3, 7).mul(q)).mul(.5), p = step(.5, f).toVar(), r = raw(t, l, uv.add(o(i.add(p))), dx, dy).toVar(), g = mix(f, f.oneMinus(), p).toVar(); If(g.greaterThan(.002), () => { r.assign(mix(r, raw(t, l, uv.add(o(i.add(p.oneMinus()))), dx, dy), g)); }); return r; };
 export const sc = (l, uv, dx, dy, k) => loose(texC, l, uv, dx, dy, k), sn = (l, uv, dx, dy, k) => loose(texN, l, uv, dx, dy, k);
 export const gc = (l, uv, dx, dy, k) => loose(gC, l, uv, dx, dy, k), gn = (l, uv, dx, dy, k) => loose(gN, l, uv, dx, dy, k);

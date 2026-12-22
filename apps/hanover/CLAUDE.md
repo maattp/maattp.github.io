@@ -72,6 +72,7 @@ Raw data is gitignored in `data/`.
 - Sound: engines from `build_engines.py`, everything else from `build_sounds.py` (`sound/world.bin`, 54 sounds, `/opt/homebrew/bin/python3.13`). Never play plain noise: on a phone it is a scratch. `node groundsound.mjs dir` records every kind of ground, walking and standing outside; `groundsound.py dir` prints the balance (hiss above 3 kHz should stay under about 5 % when driving). What is under the car: `soft()` in audio.js.
 - Vehicle models share shaders: put a model's measurements into uniforms in `mkMats`, never as numbers into the shader text.
 - First start after an update: `COLD=1 node phonecost.mjs` (about 25 s; must reach `boot` without errors). `KEEP=1 JSF=shaders.js` times each shader.
+- Graphics chip: `passes.mjs` times every pass (`PHONE=0 W=1728 H=1000 DPR=2` for a computer), `objects.mjs` what each object of the scene pass costs.
 - Timing: `phonecost.mjs` runs Safari's engine with phone settings (`APP=` another copy, `JSF=` your own script, `QS=`). After `setAnimationLoop(null)` call `renderer._nodes.nodeFrame.update()` before each frame, or shadows are never redrawn and the numbers are too low. At most 4 frames may wait for the graphics chip. Alternate old and new at least twice; differences under 0.3 ms are noise.
 - `slot.mjs` lets two test browsers run at a time; `quiet.mjs 170 <command>` takes both. `touch.mjs` in full is 115 checks.
 - The corner map opens from the lifted finger in `touch.js`: browsers send no click while another finger is down.
@@ -113,3 +114,10 @@ Raw data is gitignored in `data/`.
 - smallchurches.js: Salvation Army, New Apostolic, Hanover Missionary, Hope Community. Plans, eaves and ridges are measured; the fronts are guesses (no street view at the time) and want checking.
 - `TOWERS` in city.js lists the generic churches that have a tower in the lidar; the others get none. Add a line there, not a rule.
 - A hand-made lot needs its `ZONES` box to cover the gravel round it as well, or farms.js parks wagons on it.
+
+## Cedars, cheaper passes (v39)
+
+- The evergreen of this country is the eastern white cedar: `PK` in trees.js (map) and `block/build.py` (farm block) give it nearly all wild evergreens; spruce only in plantations, yards and `PLANTED`. block.bin still holds the older mix and `choose` corrects it, because any change to block.bin makes town.bin out of date (15 MB).
+- `python build_foliage.py cedar` redraws only the cedar cell of the leaf atlas. A spray must not touch the edge of its cell, or every card shows as a square leaf.
+- Contact shade is worked out at half size everywhere; computers enlarge it by depth (`aoUp` in post.js). The depth grid of occ.js reads four pixels a lookup and must never come out nearer than the true farthest depth.
+- `loose` in gtex.js looks up its second scan only where it has weight; paving is found before the ground materials in land.js, so what lies under it is skipped.

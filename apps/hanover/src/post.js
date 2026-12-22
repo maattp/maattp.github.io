@@ -45,7 +45,11 @@ export function makePost(renderer, scene, camera) {
       }); r.assign(clamp(float(1).sub(sum.div(PHONE ? 4 : 6).mul(1.35)), 0, 1));
     }); return vec4(r, r, r, 1);
   })());
-  const aoT = texture(aoRT.texture);
+  // worked out at half size (at full size it was a sixth of the frame on a computer). Phones blur it up; computers weigh the points round a pixel by how near their depth is, so that no shade leaks over an edge
+  const aoT = texture(aoRT.texture), aoSize = uniform(new THREE.Vector2(1, 1)), aoUp = (p, d) => {
+    const z0 = u.near.div(max(d, 1e-7)).toVar(), q = p.mul(aoSize).sub(.5).toVar(), b = floor(q).toVar(), f = q.sub(b).toVar(), sum = float(0).toVar(), ws = float(0).toVar();
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const c = clamp(b.add(vec2(x, y)), vec2(0), aoSize.sub(1)).toVar(), z = u.near.div(max(D(ivec2(floor(c.add(.5).div(aoSize).mul(u.res)))), 1e-7)), w = (x ? f.x : f.x.oneMinus()).mul(y ? f.y : f.y.oneMinus()).add(.08).div(abs(z.sub(z0)).div(z0).mul(60).add(.02)).toVar(); sum.addAssign(textureLoad(aoRT.texture, ivec2(c)).x.mul(w)); ws.addAssign(w); }
+    return sum.div(ws); };
   // --- clouds at half the internal resolution, resolved by the temporal pass
   const cloudQ = quad(Fn(() => { const p = uv(), d = D(ivec2(floor(p.mul(u.res)))), w = worldAt(p, max(d, 1e-7)), ray = w.sub(U.cam), under = U.cam.y.lessThan(CU.base); const o = vec4(0, 0, 0, 1).toVar(); If(d.lessThan(1e-7).or(under.not()), () => { o.assign(march(U.cam, normalize(ray), select(d.lessThan(1e-7), float(1e6), length(ray)), interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mul(5.588238))))); }); return o; })()), cloudT = texture(cloudRT[0].texture), cloudH = texture(cloudRT[1].texture), cSize = uniform(new THREE.Vector2()), cOff = uniform(new THREE.Vector2());
   // From below, a quarter of them is marched each frame and the rest comes from the frames before, turned with the camera (they are too far away for anything else to matter).
@@ -72,7 +76,7 @@ export function makePost(renderer, scene, camera) {
       });
       c.assign(mix(c, textureLoad(main.textures[0], px).rgb, textureLoad(main.textures[0], px).a));
     }).Else(() => {
-      const a1 = aoT.sample(p).x, q = vec2(1).div(u.res).mul(1.5), a = a1.mul(2).add(aoT.sample(p.add(q)).x).add(aoT.sample(p.sub(q)).x).add(aoT.sample(p.add(vec2(q.x, q.y.negate()))).x).add(aoT.sample(p.add(vec2(q.x.negate(), q.y))).x).div(6); c.mulAssign(mix(vec3(a), vec3(1), c.mul(.06).min(.35)));
+      const a = PHONE ? (() => { const a1 = aoT.sample(p).x, q = vec2(1).div(u.res).mul(1.5); return a1.mul(2).add(aoT.sample(p.add(q)).x).add(aoT.sample(p.sub(q)).x).add(aoT.sample(p.add(vec2(q.x, q.y.negate()))).x).add(aoT.sample(p.add(vec2(q.x.negate(), q.y))).x).div(6); })() : aoUp(p, d); c.mulAssign(mix(vec3(a), vec3(1), c.mul(.06).min(.35)));
       If(U.night.greaterThan(.04), () => {
         const n = textureLoad(main.textures[1], px).xyz.mul(2).sub(1), wn = u.view.transpose().mul(vec4(n, 0)).xyz, gy = LAMPY(w.xz), E = vec3(1, .80, .52).mul(texture(LM.tex, w.xz.add(HALF).div(SIZE)).level(0).x.mul(5.2)).mul(smoothstep(9.5, 5.5, w.y.sub(gy))).mul(wn.y.mul(.55).add(.45).max(.20)).toVar(), tag = textureLoad(main.textures[1], px).a, room = select(U.cabin.greaterThan(.5).and(abs(tag.sub(.9)).lessThan(.02)).and(length(ray).lessThan(3)), float(.05), float(1));
         // traffic signals wash the wet road, poles and walls before them with their colour
@@ -139,7 +143,7 @@ export function makePost(renderer, scene, camera) {
     resize(w, h, force) {
       const key = [w, h, this.scale, this.maxOut, devicePixelRatio] + ''; if (key === this.key && !force) return false; this.key = key;      // phones send the same size several times, and every setSize empties the canvas
       const pr = Math.min(devicePixelRatio, Math.sqrt(this.maxOut / (w * h))); renderer.setPixelRatio(pr); renderer.setSize(w, h); renderer.getDrawingBufferSize(size); const o = size, r = [Math.round(o.x * this.scale), Math.round(o.y * this.scale)];
-      main.setSize(...r); comp.setSize(...r); aoRT.setSize(...r.map(v => PHONE ? Math.ceil(v / 2) : v)); { const h = r.map(v => Math.ceil(v / 2)); cloudRT.forEach(t => t.setSize(...h)); cloudLo.setSize(...h.map(v => Math.ceil(v / 2))); cSize.value.set(...h); } hist.forEach(t => t.setSize(o.x, o.y)); mbRT.setSize(o.x, o.y); bl.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1))); up.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1)));
+      main.setSize(...r); comp.setSize(...r); aoRT.setSize(...r.map(v => Math.ceil(v / 2))); aoSize.value.set(aoRT.width, aoRT.height); { const h = r.map(v => Math.ceil(v / 2)); cloudRT.forEach(t => t.setSize(...h)); cloudLo.setSize(...h.map(v => Math.ceil(v / 2))); cSize.value.set(...h); } hist.forEach(t => t.setSize(o.x, o.y)); mbRT.setSize(o.x, o.y); bl.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1))); up.forEach((t, k) => t.setSize(Math.max(2, o.x >> k + 1), Math.max(2, o.y >> k + 1)));
       u.res.value.set(...r); u.out.value.copy(o); u.reset.value = 1; first = true; camera.aspect = w / h; camera.updateProjectionMatrix(); return true;
     },
     lights(Tr, P, cam) {

@@ -81,18 +81,23 @@ def cat(cells, name):
     q = lambda v: (np.clip(v, 0, 1) * 255 + .5).astype('u1'); Image.fromarray(q(c)).save(f'{OUT}/{name}c.webp', quality=88, method=6, exact=True); Image.fromarray(q(n)).save(f'{OUT}/{name}n.webp', quality=88, method=6); print(name, os.path.getsize(f'{OUT}/{name}c.webp') // 1024, os.path.getsize(f'{OUT}/{name}n.webp') // 1024, 'KB', [round(float((k[1] > .5).mean()), 2) for k in cells])
 def ribbon(name, d, a, i, col, **k): c, al, *_ = pieces(name, d, a)[i]; return leafmap(*upright(c, al), col, **k)
 def cedar():
-    k = Cell(); r = rng; N = C * SS; fr = np.zeros((N, N), 'f4'); col = np.zeros((N, N, 3), 'f4')
-    def tw(p, an, l, d, w):
-        q = [p]; n = max(3, int(l / .018))
-        for i in range(n):
-            if not (.03 + .02 * r.random() < q[-1][0] < .95 + .02 * r.random() and q[-1][1] > .03 + .03 * r.random()): break
-            an += r.normal(0, .05); q.append(q[-1] + l / n * np.array([np.sin(an), -np.cos(an)]))
-        if d < 3:
-            s = r.choice([-1, 1])
-            for i in range(1, len(q) - 1): f = i / n; s = -s; tw(q[i], an + s * r.uniform(.42, .78), l * (.52 - .30 * f) * r.uniform(.8, 1.15), d + 1, w * .8)
-        g = np.array([(.27, .19, .12), (.24, .31, .13), (.265, .36, .145), (.30, .40, .16)][d]) * r.uniform(.78, 1.2); W = max(1, int(w * SS)); pts = [np.int32(np.array(q) * N * 16)]; cv2.polylines(col, pts, False, tuple(g.tolist()), W, cv2.LINE_AA, 4); cv2.polylines(fr, pts, False, 1., W, cv2.LINE_AA, 4)
-    for i in range(5): tw(np.array([.5 + r.normal(0, .015), .985]), (i - 2) * .30 + r.normal(0, .06), r.uniform(.60, .84), 0 if i % 2 else 1, 5.0)
-    k.c = col * (1 + gaussian_filter(r.normal(size=fr.shape), 3) * .5)[..., None]; k.a = fr; gy, gx = np.gradient(gaussian_filter(fr, 3) * 5); k.n = np.dstack([-gx, gy]) * 1.4 * fr[..., None]; k.t = fr * .5; return k.done()
+    """Eastern white cedar: flat fans of scaly fronds, each a feather of its own with air between, tips hanging a little. Nothing may reach the edge of the cell: a cut edge shows as a square leaf on every tree."""
+    k = Cell(); r = rng; N = C * SS; fr = np.zeros((N, N), 'f4'); col = np.zeros((N, N, 3), 'f4'); V2 = lambda a: np.array([np.sin(a), -np.cos(a)]); GR = np.array([(.27, .19, .12), (.235, .30, .125), (.265, .36, .145), (.31, .41, .165)])
+    def line(P, w, g): P = [np.int32(np.array(P) * N * 16)]; cv2.polylines(col, P, False, tuple(map(float, g)), max(1, int(w * SS)), cv2.LINE_AA, 4); cv2.polylines(fr, P, False, 1., max(1, int(w * SS)), cv2.LINE_AA, 4)
+    def path(p, a, l, bend, n): P = [np.array(p)]; A = [a]; [(A.append(A[-1] + bend / n + r.normal(0, .03)), P.append(P[-1] + l / n * V2(A[-1]))) for _ in range(n)]; return P, A
+    def frond(p, a, l, bend, v):                                      # one feather: side shoots longest a third of the way up, each with scale-like twiglets
+        n = max(8, int(l / .017)); P, A = path(p, a, l, bend, n)
+        for i in range(1, n):
+            f = i / n; L = l * .38 * min(1, .35 + f * 2.4) * (1 - f) ** .75 + .012; s = (-1) ** i; m = max(3, int(L / .014)); Q, B = path(P[i], A[i] + s * r.uniform(.62, .86), L, -s * .35, m); g = GR[2] * v * r.uniform(.86, 1.12)
+            for q in range(1, m): t = q / m; e = (-1) ** q; line([Q[q], Q[q] + V2(B[q] + e * .62) * (.025 * (1 - t) + .011)], 4.6, GR[3] * v * r.uniform(.84, 1.14))
+            line(Q, 4.2, g)
+        line(P, 3.0, GR[1] * v)
+    stem, SA = path((.5, .985), r.normal(0, .04), .66, .10, 12); F = []
+    for i in range(1, 23): s = (-1) ** i; j = i / 2; q = int(j); F.append((stem[q] + (stem[q + 1] - stem[q]) * (j - q), SA[q] + s * r.uniform(.40, 1.12), (.47 - .021 * j) * r.uniform(.82, 1.06), -s * r.uniform(-.25, .30)))
+    F.append((stem[12], SA[12], .24, .1)); o = r.permutation(len(F))
+    for z, i in enumerate(o): frond(*F[i], .86 + .40 * z / len(F))
+    line(stem[:9], 4.5, GR[0]); k.c = col * (1 + gaussian_filter(r.normal(size=fr.shape), 3) * .5)[..., None]; k.a = fr; gy, gx = np.gradient(gaussian_filter(fr, 3) * 5); k.n = np.dstack([-gx, gy]) * 1.4 * fr[..., None]; k.t = fr * .5
+    z, x = np.nonzero(fr > .5); assert min(x.min(), z.min(), N - 1 - x.max()) > .012 * N, 'the cedar is cut off'; return k.done()
 def needles(P, n, size, col, spread=.75, tone=1.0):
     """Conifer spray: scanned twigs set along a limb and its side shoots."""
     k = Cell(); r = rng; Q = [leafmap(*upright(c, a), col, vein=.6, keep=1.1) for c, a, *_ in P]; T = [(.5, .985 - .118 * i, r.normal(0, .06), .30) for i in range(7)]
@@ -134,7 +139,11 @@ def barks():
             m = gaussian_filter(m, .8); c = a * g[..., None] * (1 - m[..., None] * .80); gy, gx = np.gradient(gaussian_filter(-m + w((3, 20)) * .15, 1.2)); n = np.dstack([.5 - gx * 1.6, .5 + gy * 1.6, np.ones((S, S))]); ro = .72 + m * .2
         W.append(np.clip(c, 0, 1)); N.append(np.dstack([n[..., 0], n[..., 1], ro]))
     q = lambda v: Image.fromarray((np.clip(np.concatenate(v), 0, 1) * 255 + .5).astype('u1')); q(W).save(f'{OUT}/barkc.webp', quality=84, method=6); q(N).save(f'{OUT}/barkn.webp', quality=84, method=6); print('bark', os.path.getsize(f'{OUT}/barkc.webp') // 1024, os.path.getsize(f'{OUT}/barkn.webp') // 1024)
-if __name__ == '__main__':
+if __name__ == '__main__' and sys.argv[1:] == ['cedar']:                # only that cell, into the finished atlas (the scans are not needed for it)
+    rng = np.random.default_rng(4); rgb, a, nn, t = cedar(); s = np.s_[2 * C:3 * C, 2 * C:3 * C]
+    for f, v, k in (('leafc', np.dstack([rgb, a]), dict(exact=True)), ('leafn', np.dstack([nn.clip(-.95, .95) * .5 + .5, t]), {})): q = np.asarray(Image.open(f'{OUT}/{f}.webp')).copy(); q[s] = (np.clip(v, 0, 1) * 255 + .5).astype('u1'); Image.fromarray(q).save(f'{OUT}/{f}.webp', quality=90, method=6, **k)
+    print('cedar cover', round(float((a > .5).mean()), 2))
+elif __name__ == '__main__':
     G = dict(maple=(.225, .345, .105), silver=(.27, .37, .16), ash=(.21, .33, .115), bass=(.245, .37, .12), beech=(.23, .355, .11), aspen=(.29, .40, .175), willow=(.32, .42, .19), apple=(.24, .34, .14), sumac=(.20, .335, .095))
     mp = [maple(G['maple'], .42, 1., s) for s in range(3)]; ma = [maple(G['silver'], .60, 1.05, s + 9) for s in range(3)]; s1 = [ribbon('shrub_01', 'Diffuse', 'Alpha', i, G['beech']) for i in (1, 2, 3)]; s3 = [ribbon('shrub_03', 'Diffuse', 'Alpha', i, G['bass']) for i in (0, 1)]; asp = [(c * np.array(G['aspen']) / np.array(G['bass']), a, n) for c, a, n in s3]
     wl = [ribbon('shrub_02', 'Diffuse', 'Alpha', i, G['willow']) for i in range(1, 4)]; ap = [ribbon('island_tree_01', 'leaves_diff', 'leaves_alpha', i, G['apple']) for i in range(5)]; M = np.array([[.62, 0, 48.6], [0, 1, 0]], 'f4'); tight = [(cv2.warpAffine(c, M, (256, 256), borderMode=cv2.BORDER_REPLICATE), cv2.warpAffine(a, M, (256, 256)), n) for c, a, n in ap]
