@@ -1,0 +1,4 @@
+#!/bin/zsh
+# round.sh NAME: the same close-ups every time, at 1.5, 3 and 5 m, noon and under a street lamp, put together as shots-people/NAME_1.jpg (close), _2 (rows), _3 (night)
+cd ${0:h}/..; W=1500 H=950 WAIT=1300 MAX=230000 JS="$(cat people/close.js)" timeout 240 node shot.mjs shots-people/$1 "js:cast(20,-31.3,0)" "js:cu(1.5,0,12)" "js:cu(1.5,1,12)" "js:cu(1.5,2,12)" "js:cu(1.5,3,12)" "js:cu(1.5,4,12)" "js:cu(1.5,5,12)" "js:cu(3,3,12,{h:1.1})" "js:cu(5,3,12,{h:1})" "js:cu(1.5,0,23)" "js:cu(1.5,3,23)" "js:cu(3,3,23,{h:1.1})" "js:cu(5,3,23,{h:1})" | grep -v fps
+P=.venv/bin/python; $P people/strip.py shots-people/$1_1.jpg shots-people/$1 1 7 450 1050 200 900 3; $P people/sheet.py shots-people/$1_2.jpg shots-people/$1 7 8 11 12; $P people/strip.py shots-people/$1_3.jpg shots-people/$1 9 11 350 1150 150 950 2
