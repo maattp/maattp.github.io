@@ -1,6 +1,7 @@
 // A hand-made street: 26th Avenue. Every house has its own description below, measured from the road, the aerial photo and the lidar
 // (tools/hanover/homes_notes.md). homes(scene, material) returns a group that builds a house when the camera comes near and drops it when it leaves; nothing else is kept.
 import { THREE, PHONE } from './core.js';
+import { QL } from './quality.js';
 import { K, Buf } from './city.js';
 import { height, COVER } from './ground.js';
 import { RG } from './field.js';
@@ -723,7 +724,7 @@ export function homes(scene, mat) {
   const g = new THREE.Group(); g.name = 'homes'; const NEAR = PHONE ? 45 : 110, FAR = PHONE ? 450 : 1000, H = HOMES.map(o => ({ o, L: o.L, far: null, near: null }));
   const put = (h, k) => { const B = new Buf(k === 'near' ? 24000 : 6000); k === 'near' ? h.o.draw(null, B) : h.o.draw(B, null); h['n' + k] = B.ni / 3; const m = B.ni ? new THREE.Mesh(B.geometry(true), mat) : new THREE.Object3D(); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.userData.cast = 1; m.userData.bounce = .085; g.add(m); h[k] = m; }, off = (h, k) => { g.remove(h[k]); h[k].geometry?.dispose(); h[k] = null; };
   g.userData.houses = H; g.userData.frame = L => { const F = frame(L); F.y = slabY(F); return F; }; let last = null;
-  g.userData.update = cam => { const p = cam.position, jump = !last || last.distanceTo(p) > 40, Q = []; last = (last || p.clone()).copy(p); const t0 = performance.now(); for (const h of H) { const d = Math.hypot(h.o.x - p.x, h.o.z - p.z, Math.max(0, p.y - 240) * .7) - h.o.r; for (const [k, R] of [['far', FAR], ['near', NEAR]]) { if (h[k] && d > R * 1.12) off(h, k); else if (!h[k] && d < R) Q.push([d + (k === 'near' ? 30 : 0), h, k]); } }
+  g.userData.update = cam => { const p = cam.position, jump = !last || last.distanceTo(p) > 40, Q = []; last = (last || p.clone()).copy(p); const t0 = performance.now(); for (const h of H) { const d = Math.hypot(h.o.x - p.x, h.o.z - p.z, Math.max(0, p.y - 240) * .7) - h.o.r; for (const [k, R] of [['far', FAR * QL.home], ['near', NEAR * QL.home]]) { if (h[k] && d > R * 1.12) off(h, k); else if (!h[k] && d < R) Q.push([d + (k === 'near' ? 30 : 0), h, k]); } }
     if (Q.length) { Q.sort((a, b) => a[0] - b[0]); for (const [, h, k] of Q) { put(h, k); if (performance.now() - t0 > (jump ? 900 : .1)) break; } } };
   scene.add(g); return g;
 }
