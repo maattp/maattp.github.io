@@ -1,6 +1,6 @@
 // What the open ground looks like: grass, soil, litter, gravel, mud and straw blended by height along natural borders, worked fields, and the paved yards of the town.
 // groundColour(w) is the plain colour of the land at a point (no fine grain), for grass and anything else that has to match it.
-import { THREE, U, HALF, SIZE, HN, CELL, texMean, gz } from './core.js';
+import { THREE, U, HALF, SIZE, HN, CELL, texMean, gz, free } from './core.js';
 import { COVER } from './ground.js';
 import { texC, texN } from './core.js';
 import { gMean, gC, gN, nz, raw, crack, sc, sn, gc, gn, hash1, hash2 } from './gtex.js';
@@ -13,7 +13,7 @@ let covT, fldT, FLD; const FN = HN / 2;
 export const NORR = { x0: 1500, x1: 2400, z0: -1400, z1: -700 };       // a new subdivision, sodded since the photo
 export async function loadLand() {
   const a = new Uint8Array(await gz('data/field.bin')), n = FN * FN, d = new Uint8Array(n * 4); for (let c = 0, i = 0; c < 4; c++) for (let z = 0; z < FN; z++) { let v = 0; for (let x = 0; x < FN; x++, i++) d[(z * FN + x) * 4 + c] = v = v + a[i] & 255; }
-  const mk = (d, n, f, lin) => { const t = new THREE.DataTexture(d, n, n, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = lin ? THREE.LinearFilter : THREE.NearestFilter; if (lin) { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; } t.needsUpdate = true; return t; };
+  const mk = (d, n, f, lin) => { const t = new THREE.DataTexture(d, n, n, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = lin ? THREE.LinearFilter : THREE.NearestFilter; if (lin) { free(t); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; } t.needsUpdate = true; return t; };
   FLD = d; fldT = mk(d, FN, THREE.RGBAFormat, false); const m = COVER.n * COVER.n, c = new Uint8Array(m * 2); for (let i = 0; i < m; i++) { c[i * 2] = COVER.data[i]; c[i * 2 + 1] = COVER.data[i + m]; } covT = mk(c, COVER.n, THREE.RGFormat, true);
 }
 // how a field is worked at a point: [row direction in radians from +x towards +z, metres to its edge, field number]

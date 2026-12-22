@@ -1,0 +1,7 @@
+// Where script-side array memory sits: node arrays.mjs [extra query]
+import { execFileSync } from 'node:child_process';
+const js = `(async()=>{await new Promise(r=>setTimeout(r,4000));const h=__h,seen=new Set(),G={},T=[];const by=a=>{const b=a?.buffer;if(!b||seen.has(b))return 0;seen.add(b);return b.byteLength};
+const top=m=>{let q=m;while(q.parent&&q.parent!==h.scene)q=q.parent;return q.name||q.type};h.scene.traverse(m=>{const g=m.geometry;if(!g)return;const k=top(m);for(const [n,a] of [...Object.entries(g.attributes),['index',g.index]]){if(!a)continue;const z=by((a.data||a).array);if(z){G[k+'.'+n]=(G[k+'.'+n]||0)+z}}});
+for(const t of h.renderer.info?.memoryMap?.keys?.()||[]){if(!t.isTexture)continue;const im=t.image||t.source?.data;if(!im)continue;const z=im.data?by(im.data):(im.width*im.height*4||0);if(z>2e6)T.push([z,(im.data?'data ':'bitmap ')+im.width+'x'+im.height+'x'+(im.depth||1)])}
+const o=Object.entries(G).sort((a,b)=>b[1]-a[1]);return ['geometry '+(o.reduce((a,b)=>a+b[1],0)/1e6|0),...o.slice(0,24).map(x=>(x[1]/1e6).toFixed(1)+' '+x[0]),'textures '+(T.reduce((a,b)=>a+b[0],0)/1e6|0),...T.sort((a,b)=>b[0]-a[0]).slice(0,24).map(x=>(x[0]/1e6).toFixed(1)+' '+x[1])].join('~')})()`;
+console.log(execFileSync('node', ['shot.mjs', '-'], { encoding: 'utf8', env: { W: 874, H: 402, DPR: 3, MAX: 60000, ...process.env, QS: 'play=1' + (process.argv[2] || ''), JS: js } }).replace(/~/g, '\n'));

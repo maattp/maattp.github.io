@@ -1,5 +1,5 @@
 // Street furniture: hydro poles and their wires, cobra and downtown lamps, signals, stop and speed signs. Also the lamp-light map.
-import { THREE, U, HALF, SIZE, clamp, rng } from './core.js';
+import { THREE, U, HALF, SIZE, clamp, rng, PHONE } from './core.js';
 import { height } from './ground.js';
 import { R, roadAt, frame, surface } from './roads.js';
 import { field } from './field.js';
@@ -24,7 +24,7 @@ const post = (x, z, r) => { const k = Math.floor(x / 32) * 4096 + Math.floor(z /
 function lamp(x, z, r, v) { const c = SIZE / LM.n, X = (x + HALF) / c, Z = (z + HALF) / c, q = r / c; for (let j = Math.floor(Z - q); j <= Z + q; j++) for (let i = Math.floor(X - q); i <= X + q; i++) { if (i < 0 || j < 0 || i >= LM.n || j >= LM.n) continue; const d = Math.hypot(i + .5 - X, j + .5 - Z) / q, k = j * LM.n + i; if (d < 1) lm[k] = Math.min(255, lm[k] + v * (1 - d * d) ** 2); } }
 const clear = (x, z, e, m = .7) => { if ((field(x, z)?.d ?? 9) < .45) return false; const h = roadAt(x, z, q => q !== e && q.c < 6, m); return !h && !buildingsNear(x, z).some(b => b.W.some(w => inW(w, x, z, -.5))) && !C.driveways.some(d => { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0) || 1, ux = (d.x1 - d.x0) / L, uz = (d.z1 - d.z0) / L, a = x - d.x0, b = z - d.z0, t = a * ux + b * uz; return t > 0 && t < L && Math.abs(a * uz - b * ux) < d.w / 2 + .5; }); };
 function atlas() {                           // 8 x 8 cells of 256: 0 stop, 1 max 50, 2 max 80, 3 max 40, 4 yield, 5 max 60
-  const S = 2048, c = new OffscreenCanvas(S, S), g = c.getContext('2d'), cell = (i, f) => { g.save(); g.translate(i % 8 * 256, (i / 8 | 0) * 256); g.beginPath(); g.rect(0, 0, 256, 256); g.clip(); f(); g.restore(); }; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const S = 2048, k2 = PHONE ? 2 : 1, c = new OffscreenCanvas(S / k2, S / k2), g = c.getContext('2d'), cell = (i, f) => { g.save(); g.translate(i % 8 * 256, (i / 8 | 0) * 256); g.beginPath(); g.rect(0, 0, 256, 256); g.clip(); f(); g.restore(); }; g.textAlign = 'center'; g.textBaseline = 'middle'; if (g.canvas === c) g.scale(1 / k2, 1 / k2);
   cell(0, () => { const o = (r, col) => { g.fillStyle = col; g.beginPath(); for (let k = 0; k < 8; k++) g.lineTo(128 + r * Math.cos(k * .7854 + .3927), 128 + r * Math.sin(k * .7854 + .3927)); g.fill(); }; o(136, '#f4f4f0'); o(126, '#b3121b'); g.fillStyle = '#f6f6f2'; g.font = '700 84px "Helvetica Neue",Arial'; g.scale(.92, 1.15); g.fillText('STOP', 139, 114); });
   for (const [i, v] of [[1, 50], [2, 80], [3, 40], [5, 60]]) cell(i, () => { g.fillStyle = '#f3f3ef'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#111'; g.lineWidth = 7; g.strokeRect(9, 9, 238, 238); g.fillStyle = '#111'; g.font = '700 42px "Helvetica Neue",Arial'; g.fillText('MAXIMUM', 128, 54); g.font = '700 150px "Helvetica Neue",Arial'; g.fillText(v, 128, 158); });
   cell(4, () => { g.fillStyle = '#b3121b'; g.beginPath(); g.moveTo(6, 16); g.lineTo(250, 16); g.lineTo(128, 236); g.fill(); g.fillStyle = '#f4f4f0'; g.beginPath(); g.moveTo(50, 42); g.lineTo(206, 42); g.lineTo(128, 184); g.fill(); });
