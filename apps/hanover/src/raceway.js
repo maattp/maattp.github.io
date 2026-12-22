@@ -4,6 +4,7 @@ import { K } from './city.js';
 import { COVER, height } from './ground.js';
 import { Fr, lin, txt, bg, paint } from './facade.js';
 import { FRM, SIGN, at, put, T, poster, bench, BLK, DK, WH, CON, ALU, TPO, GRV, HN, AV, GE, SN } from './downtown.js';
+import './dealers.js';
 import { within, ZONES, RAIL, it, ew, line, sym, arrow, stalls, solid, glow, lens, light, island, tree, fence, two, dumps, cont, gone, trees, worn, WHT, YEL } from './strip.js';
 import { ribs, glaze, slider, wbin, downs, vent, pack, unit, stack } from './bigstores.js';
 // M: the plaza's frame (plaza.js). RW: s along the home stretch towards the east, v away from the grandstand, 0 at the outer rail; RN the same turned a quarter

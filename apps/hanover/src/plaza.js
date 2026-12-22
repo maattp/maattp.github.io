@@ -7,7 +7,7 @@ import { Mart, MARTS } from './mart.js';
 import { within, ZONES, CART, it, ew, line, sym, arrow, zebra, hatch, stalls, solid, glow, lens, bollard, light, island, tree, fence, carts, cartR, corral, two, faces, plants, dumps, trailer, cont, leaf, yel, org, YEL, WHT, F_dock, pyl, worn, pave, lawn, trees, menu, speaker, clear, bays } from './strip.js';
 import { ribs, glaze, slider, wbin, downs, vent, pack, propane, ice, bags, skids, unit, stack, hood, BG, LEVEL } from './bigstores.js';
 // M: s metres east, v metres south, square to the mall; N the same ground turned a quarter
-const UX = Math.cos(-.1676), UZ = Math.sin(-.1676); FRM.M = [-200, 735, -200 + 100 * UX, 735 + 100 * UZ]; FRM.N = [-200, 735, -200 - 100 * UZ, 735 + 100 * UX]; SIGN.M = SIGN.N = { ppm: 64, dim: .4 };
+const UX = Math.cos(-.1676), UZ = Math.sin(-.1676); FRM.M = [-200, 735, -200 + 100 * UX, 735 + 100 * UZ]; FRM.N = [-200, 735, -200 - 100 * UZ, 735 + 100 * UX]; SIGN.M = SIGN.N = { ppm: 60, dim: .4 };
 LEVEL.push([-7.4, 57.4, -5.6, 44, 277.3, 'M']);
 ZONES.push(['M', -60, 150, -84, 112]);
 const east = (s0, s1, v0, v1, h, k, c, fn, o) => put('M', 'N', s0, s1, v0, v1, h, k, c, fn, { pts: [[s1, v1], [s1, v0], [s0, v0], [s0, v1]], ...o });      // front looks at 7th Avenue: t runs north from v1

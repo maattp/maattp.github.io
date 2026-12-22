@@ -95,3 +95,15 @@ Invented: walls, windows, doors and signs of the snack bar and projection booth,
 
 ## Walk-in stores (Independent, Food Basics, Walmart)
 Rooms in mart.js, plans in `independent`, `walmart` (bigstores.js) and `basics` (plaza.js). Departments, order and goods are invented; no real packaging is drawn. Ground that shows through a floor is cured with a `LEVEL` box a little larger than the building.
+
+## Dealers and the Shell (`dealers.js`)
+- Hallman Chevrolet (M s 82-134, v 66-100, south lot v 123-170), Hanover Honda (M s 73-117, v 204-230, service annex behind), Shell with the corner store at Lake Rosalind (frames SH/SV store, SC/SD canopy, which stands at another angle).
+- Invented: prices, posters, exact rows of stock. The store's name is from Street View of June 2024 and may have changed since.
+- Ordinary buildings replaced: 124 (Honda), 207 and 4761 (Hallman), 1491 (Shell store), 2508 (Shell canopy, a false house).
+- A dealer's stock stands day and night (`h: [-1, 25]`) and uses two models on phones: each model adds draw calls of its own.
+
+## Things that went wrong once
+- Farm lanes and gravel yards (lanes.json.gz) were traced over the store lots too. Anything mostly inside `ZONES` is left out while loading (`OFF` in farmlanes.js). A new hand-made lot needs a ZONES box for this.
+- The sign sheet (facade.js) is 4096 x 8192 and about 92 % full. "sign sheet full" means wrong art on a wall: lower `ppm` in SIGN or on the sign, and share one drawing function between equal signs.
+- `uniform` must come from fast.js; from three/tsl a changed value never reaches the shaders (the store interiors were washed out at night).
+- Roads without a kerb get a ditch. `pavedAt` keeps it out of entrances that only the photo shows. `node entries.mjs` lists the kinks along 10th Street.

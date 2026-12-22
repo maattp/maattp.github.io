@@ -2,7 +2,7 @@
 // The 4 m heightfield cannot hold these, so they are worked out from the pavement outlines (data/surf.bin): exactly for any point on the CPU,
 // and as 1 m tiles around the camera, which the terrain shader and the physics both read, so what is drawn is what is driven.
 import { THREE, gz, HALF, clamp } from './core.js';
-import { coarse, setFine, COVER } from './ground.js';
+import { coarse, setFine, COVER, pavedAt } from './ground.js';
 import { hasLane, laneIn, lift, Z } from './farmlanes.js';
 import { Fn, vec2, vec4, ivec2, float, int, textureLoad, floor, select, If, mix, max, min } from 'three/tsl';
 export const SF = {};                      // decoded surf.bin arrays
@@ -52,14 +52,14 @@ function near(t, x, z) {                    // signed distance to the pavement a
   return bi >= 0;
 }
 const shape = (on, x, z) => { const b = coarse(x, z), h = on ? profile(x, z, b) : b; return Z.e < 0 && !(on && Q.d < 0) ? h + lift(Z) * (on ? ss(0, 1.6, Q.d) : 1) : h; };
-// cross-section of the land beside the pavement. d metres out from its edge, ye the edge height, b the natural ground
+// cross-section of the land beside the pavement. d metres out from its edge, ye the edge height, b the natural ground. No ditch across a lot, a driveway, or paving that only the aerial photo shows
 function profile(x, z, b) {
   const { d, ye, k, ld, drop } = Q; if (d > REACH) return b; const kerb = k & 1, top = ye + (kerb ? .118 - .098 * drop * ss(1.9, .1, d) : -.015);
   if (d < 0) return top - (kerb ? .5 : .35) * ss(-.7, -1.5, d);
   if (kerb) { const y = top + Math.min(d, 3.4) * .02; return y + (b - y) * ss(3.6, REACH - .5, d); }
   const sw = k & 4 ? .7 : k & 16 ? 1.3 : 1.9, v = .5 + .5 * Math.sin(x * .023 + 1.7 * Math.sin(z * .017)), D = (k & 4 ? .42 : .6) * (.65 + .5 * v), y = top - (k & 4 ? .05 : .045) * Math.min(d, sw); if (d <= sw) return y;
   const fore = y - (d - sw) * .34, w = D / .34, back = y - D + Math.max(0, d - sw - w - .7) * .34; let g = Math.max(fore, Math.min(b, Math.max(y - D, back))); g += (b - g) * ss(REACH - 3.5, REACH - .5, d);
-  const fill = y + (b - y) * ss(sw, REACH - 2, d), c = ss(3.2, .4, ld); return g + (fill - g) * c;
+  const fill = y + (b - y) * ss(sw, REACH - 2, d), c = Math.max(ss(3.2, .4, ld), ss(-.1, .9, pavedAt(x, z))); return g + (fill - g) * c;
 }
 const tileOf = (x, z) => { const i = (x + HALF) / TS | 0, j = (z + HALF) / TS | 0; return i < 0 || j < 0 || i >= NT || j >= NT ? -1 : j * NT + i; };
 const some = t => t >= 0 && start && (start[t + 1] > start[t] || lstart && lstart[t + 1] > lstart[t] || hasLane(t));

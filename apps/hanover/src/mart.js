@@ -1,12 +1,14 @@
 // Inside the big stores: aisles, produce, tills, freezers and hanging signs over the whole floor, seen through the front glass.
 // Store coordinates: t metres left to right as seen from the lot, d metres in from the front wall, y up from the floor.
-import { THREE, U, rng, PHONE, free } from './core.js';
+import { THREE, U, rng, PHONE, free, HALF, SIZE } from './core.js';
 import { squeeze } from './bc.js';
+import { LM } from './props.js';
 import { skyLookup } from './sky.js';
 import { txt, bg } from './facade.js';
-import { uniform, attribute, texture, uv, vec2, vec3, vec4, float, mix, dot, max, min, abs, floor, fract, sin, smoothstep, step, normalize, positionWorld, mx_noise_float, select } from 'three/tsl';
+import { attribute, texture, uv, vec2, vec3, vec4, float, mix, dot, max, min, abs, floor, fract, sin, smoothstep, step, normalize, normalWorld, positionWorld, Fn, mx_noise_float, select } from 'three/tsl'; import { uniform } from './fast.js';
 // ---- one sheet of drawings: 32 shelf rows (1.28 x .4 m), heaps, doors, racks, signs
 const N = 2048, M = 3072, AS = PHONE ? 2 : 1, AV = 'Avenir Next', R = {}, hsl = (h, s, l) => `hsl(${h},${s}%,${l}%)`;
+const NIGHT_OUT = 3;
 const KIND = ['cereal', 'cereal2', 'cans', 'cans2', 'jars', 'chips', 'chips2', 'pop', 'bottles', 'water', 'soap', 'spray', 'towel', 'tissue', 'bread', 'cookie', 'pasta', 'spice', 'coffee', 'baby', 'pet', 'shampoo', 'pills', 'toys', 'toys2', 'books', 'linen', 'fold', 'boxes', 'tools', 'paint', 'bins'];
 // kind: shape, width range, height range (share of the row), hues, saturation, lightness
 const SPEC = { cereal: ['box', 58, 74, .86, .98], cereal2: ['box', 50, 66, .8, .95], cans: ['can', 28, 32, .36, .42], cans2: ['can', 30, 38, .42, .56], jars: ['jar', 28, 36, .5, .66], chips: ['bag', 62, 78, .84, .98], chips2: ['bag', 48, 60, .7, .9], pop: ['bot', 26, 30, .7, .8], bottles: ['bot', 36, 42, .86, .98], water: ['pack', 96, 120, .7, .86], soap: ['jug', 58, 76, .74, .94], spray: ['bot', 34, 40, .8, .95], towel: ['pack', 84, 110, .86, .98], tissue: ['pack', 100, 124, .74, .94], bread: ['bag', 56, 66, .5, .62], cookie: ['bag', 54, 70, .5, .62], pasta: ['box', 34, 44, .7, .84], spice: ['jar', 16, 20, .32, .4], coffee: ['can', 42, 50, .56, .7], baby: ['pack', 96, 126, .8, .95], pet: ['bag', 84, 108, .86, .99], shampoo: ['bot', 26, 32, .6, .78], pills: ['box', 24, 34, .3, .5], toys: ['box', 60, 104, .7, .98], toys2: ['box', 44, 90, .6, .95], books: ['box', 40, 50, .66, .74], boxes: ['box', 70, 120, .5, .9], paint: ['can', 50, 56, .5, .54], bins: ['pack', 96, 128, .6, .9] };
@@ -118,15 +120,16 @@ Mart.prototype.front = function (R) { const h = this.o.h, w = this.o.wall || [.7
 export const MARTS = [];
 export function finishMarts(g, done) {
   if (!MARTS.length) return; const cv = sheet(), X = squeeze(cv, { srgb: true, aniso: 8 }) || free(new THREE.CanvasTexture(cv)); X.colorSpace = THREE.SRGBColorSpace; X.flipY = false; X.anisotropy = 8; X.generateMipmaps = true; X.minFilter = THREE.LinearMipmapLinearFilter;
-  const C = attribute('mc', 'vec4'), amb = dot(skyLookup(vec3(0, 1, 0)), vec3(.33)).mul(.10), lit = vec3(1, .955, .88).mul(U.night.mul(-.68).add(1.08)).mul(U.indoor).add(amb), t = texture(X, uv()).rgb, M = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), glow = C.a;
-  const sg = smoothstep(.42, .46, glow).mul(smoothstep(.58, .54, glow)); M.colorNode = vec4(mix(t.mul(C.rgb).mul(lit).mul(float(1).add(min(glow, .4).mul(2.2))), mix(C.rgb, vec3(1), t.g).mul(lit).mul(1.1), sg), 1);
+  const C = attribute('mc', 'vec4'), amb = dot(skyLookup(vec3(0, 1, 0)), vec3(.33)).mul(.10), // post.js lights everything near a lamp, rooms too: that share is taken out again here, and at night the rooms shine out at whoever stands outside
+    unlamp = Fn(() => vec3(1).div(vec3(1.45, .8, .322).mul(texture(LM.tex, positionWorld.xz.add(HALF).div(SIZE)).level(0).x.mul(5.2)).mul(normalWorld.y.mul(.55).add(.45).max(.20)).mul(U.night).mul(4.6).add(1)))(), lit = vec3(1, .955, .88).mul(U.night.mul(-.68).add(1.08)).mul(U.indoor).mul(U.night.mul(smoothstep(.62, .95, U.indoor)).mul(NIGHT_OUT).add(1)).add(amb), t = texture(X, uv()).rgb, M = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), glow = C.a;
+  const sg = smoothstep(.42, .46, glow).mul(smoothstep(.58, .54, glow)); M.colorNode = vec4(mix(t.mul(C.rgb).mul(lit).mul(float(1).add(min(glow, .4).mul(2.2))), mix(C.rgb, vec3(1), t.g).mul(lit).mul(1.1), sg).mul(unlamp), 1);
   // floor (a = 0) and ceiling (a = 1): uv are store metres; the polished floor carries the rows of tubes
   const FL = {}, flat = G => FL[G.r.map(v => v.toFixed(2))] ||= (() => {
   const K2 = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), r = G.r, n = G.n, st = uv(), V = normalize(positionWorld.sub(U.cam)), h = float(4.2), rx = V.x.mul(r[0]).add(V.z.mul(r[1])), rd = V.x.mul(n[0]).add(V.z.mul(n[1])).negate(), k = h.div(max(V.y.negate(), .03));
   const tubes = (p, s) => { const x = abs(fract(p.x.div(3)).sub(.5)).mul(3), y = abs(fract(p.y.div(2.44)).sub(.5)).mul(2.44); return smoothstep(float(.17).add(s), float(.15).sub(s.mul(.6)), x).mul(smoothstep(float(1.16).add(s), float(1.12).sub(s), y)); };
   const far = min(positionWorld.sub(U.cam).length().mul(.0016), .2), tl = st.div(.61), ln = abs(fract(tl).sub(.5)), jt = smoothstep(float(.485).sub(far), float(.5), max(ln.x, ln.y)).mul(.10), id = floor(tl), spk = fract(sin(dot(id, vec2(12.99, 78.23))).mul(4375.5)).sub(.5).mul(.05), dirt = mx_noise_float(vec2(st.x.mul(.35), st.y.mul(.35))).mul(.07);
   const refl = tubes(st.add(vec2(rx, rd).mul(k)), float(.22)).mul(float(1).sub(V.y.negate()).pow(3).mul(.6).add(.10)), fl = C.rgb.mul(float(.94).sub(jt).add(spk).add(dirt)).mul(lit).mul(.8).add(lit.mul(refl).mul(.62));
-  const tb = tubes(st, far.mul(.5)), ce = mix(C.rgb.mul(float(.86).sub(jt.mul(2.4)).add(spk)).mul(lit).mul(.78), vec3(1.7, 1.66, 1.55).mul(U.night.mul(-.45).add(1)).mul(U.indoor), tb); K2.colorNode = vec4(select(C.a.greaterThan(.5), ce, fl), 1); return K2; })();
+  const tb = tubes(st, far.mul(.5)), ce = mix(C.rgb.mul(float(.86).sub(jt.mul(2.4)).add(spk)).mul(lit).mul(.78), vec3(1.7, 1.66, 1.55).mul(U.night.mul(-.45).add(1)).mul(U.indoor), tb); K2.colorNode = vec4(select(C.a.greaterThan(.5), ce, fl).mul(unlamp), 1); return K2; })();
   for (const m of MARTS) for (const lite of [0, 1]) { m.A = new Mesh(); m.S = new Mesh(); m.lite = lite; m.r = rng(m.o.seed || 3); m.o.fn(m); for (const [q, mt, near, d] of [[m.A, M, lite ? 150 : 0, lite ? 800 : 150], ...(lite ? [] : [[m.S, flat(m.F), 0, 800]])]) { const o = q.mesh(mt); o.userData.d = d; o.userData.n = near; o.renderOrder = 0; o.name = 'mart'; g.add(o); } if (!lite && m.o.walk) done(m); }
   MARTS.length = 0;
 }

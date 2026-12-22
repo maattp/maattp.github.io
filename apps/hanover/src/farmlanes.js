@@ -6,9 +6,11 @@ import { Fn, vec2, vec3, float, int, ivec2, textureLoad, floor, mix, If, select 
 export const GRAVEL = 0, ASPHALT = 1, CONCRETE = 2, TWOTRACK = 3, LN = { list: [], yards: [] };
 const TS = 32, NT = 704, REACH = 5; let S, ls, ll, YX, YN, YR, YM, ys, yl;
 export const addLane = l => { l.i = LN.list.length; LN.list.push(l); return l; }, addYard = (p, m = GRAVEL) => { p = p.flatMap((b, i) => { const a = p.at(i - 1), c = p[(i + 1) % p.length], u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]], l = Math.hypot(...u), k = Math.hypot(...v); return l > 1 && k > 1 && u[0] * v[0] + u[1] * v[1] > -.05 * l * k ? [[b[0] + u[0] / l * .4, b[1] + u[1] / l * .4], [b[0] + v[0] / k * .4, b[1] + v[1] / k * .4]] : [b]; });      /* a corner sharper than square has no inside at its tip: cut it, or paving spills out behind it */ let A = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; }); const y = { p: A < 0 ? p.slice().reverse() : p, m, i: LN.yards.length }; LN.yards.push(y); return y; };
+// ground made by hand (store lots, raceway, drive-in): traced lanes and yards that lie mostly in there are left out. Tests (x, z) => bool, pushed before loading
+export const OFF = [];
 export async function loadLanes() {
-  const j = JSON.parse(new TextDecoder().decode(await gz('data/lanes.json.gz'))), un = (a, k) => { const p = []; let x = 0, z = 0; for (; k < a.length; k += 2) p.push([(x += a[k]) / 10, (z += a[k + 1]) / 10]); return p; };
-  for (const a of j.lanes) addLane({ t: a[0], m: a[1], w: a[2] / 10, g: a[3] & 1, r0: a[3] >> 1 & 1, r1: a[3] >> 2 & 1, p: un(a, 4) }); for (const a of j.yards) addYard(un(a, 1), a[0]);
+  const j = JSON.parse(new TextDecoder().decode(await gz('data/lanes.json.gz'))), un = (a, k) => { const p = []; let x = 0, z = 0; for (; k < a.length; k += 2) p.push([(x += a[k]) / 10, (z += a[k + 1]) / 10]); return p; }, out = p => { let n = 0; for (const q of p) if (OFF.some(f => f(q[0], q[1]))) n++; return n * 2 >= p.length; };
+  for (const a of j.lanes) if (!out(un(a, 4))) addLane({ t: a[0], m: a[1], w: a[2] / 10, g: a[3] & 1, r0: a[3] >> 1 & 1, r1: a[3] >> 2 & 1, p: un(a, 4) }); for (const a of j.yards) if (!out(un(a, 1))) addYard(un(a, 1), a[0]);
 }
 function bin(n, seg) {                       // which pieces matter to each 32 m tile
   const c = new Uint32Array(NT * NT + 1), g = v => clamp((v + HALF) / TS | 0, 0, NT - 1), each = f => { for (let i = 0; i < n; i++) { const [ax, az, bx, bz, r] = seg(i), z1 = g(Math.max(az, bz) + r), x0 = g(Math.min(ax, bx) - r), x1 = g(Math.max(ax, bx) + r); for (let z = g(Math.min(az, bz) - r); z <= z1; z++) for (let x = x0; x <= x1; x++) f(z * NT + x, i); } };

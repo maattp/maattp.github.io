@@ -6,7 +6,7 @@ import { within, ZONES, RAIL, STALLS, it, solid, glow, lens, island, tree, trees
 import { ribs, glaze, wbin, pack, vent, unit } from './bigstores.js';
 import { COVER, height } from './ground.js';
 import { paintGround } from './raceway.js';
-import { Fn, uv, vec2, vec3, vec4, float, texture, floor, fract, smoothstep, mix, sin, uniform, mrt, cameraViewMatrix, normalWorld } from 'three/tsl';
+import { Fn, uv, vec2, vec3, vec4, float, texture, floor, fract, smoothstep, mix, sin, mrt, cameraViewMatrix, normalWorld } from 'three/tsl'; import { uniform } from './fast.js';
 // DW: world metres. DI: s along the screen tower from its south-west end, v towards the cars; DN the same turned a quarter
 const A0 = -.759, C0 = Math.cos(A0), S0 = Math.sin(A0), O = [1953.9, 50.5], Y0 = 291.7, L0 = 14.8, D0 = 4.5; FRM.DW = [0, 0, 100, 0]; FRM.DE = [0, 0, 0, 100]; FRM.DI = [...O, O[0] + 100 * C0, O[1] + 100 * S0]; FRM.DN = [...O, O[0] - 100 * S0, O[1] + 100 * C0]; SIGN.DI = SIGN.DN = SIGN.DW = { ppm: 64, dim: .4 };
 const BANDS = [46.5, 59.6, 72.8, 85, 97, 109, 121], MID = [1955, 40], WHB = [.60, .585, .52], SHI = [.105, .062, .048], TAN = [.52, .44, .31], TRB = [.05, .036, .03];
