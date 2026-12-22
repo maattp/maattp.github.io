@@ -15,11 +15,16 @@ S = np.stack([cv2.warpAffine(np.clip(b, 0, 7000), M, (G, G), flags=cv2.INTER_CUB
 cr = rasterio.open(f'{RAW}/crops.tif').read(1); lut = np.zeros(256, 'u1')
 for a, b in {147: 4, 158: 5, 145: 6, 146: 6, 133: 6, 136: 6, 137: 6, 138: 6, 139: 6, 134: 6, 122: 7, 110: 8, 50: 14, 80: 3, 210: 1, 220: 1, 230: 1, 34: 9, 20: 2, 30: 10}.items(): lut[a] = b
 crop = cv2.resize(cv2.medianBlur(lut[cr], 5), (G, G), interpolation=cv2.INTER_NEAREST)
+# mown yards round houses that are not there (clear_phantoms.py) go back to what the crop map says
+GN = set(json.load(open(f'{HERE}/lanes/gone.json'))); MB = json.load(open(f'{MID}/buildings.json')); yard = [np.zeros((G, G), 'u1') for _ in 'ab']
+for i, b in enumerate(MB):
+    if b['k'] in ('house', 'shop', 'church', 'school', 'apartment'): cv2.fillPoly(yard[i in GN], [np.round((np.array(Polygon(b['p']).buffer(24 if b['k'] == 'house' else 12).exterior.coords) + HALF) / 4 * 16 - 8).astype('i4')], 1, shift=4)
+m = (yard[1] > 0) & (yard[0] == 0) & (old == 9); old = old.copy(); old[m] = np.where(np.isin(crop[m], (9, 2)), 0, crop[m]); print('phantom yards cleared', int(m.sum()) * 16 / 1e4, 'ha')
 # ---- what separates fields: canopy, roads, streams, yards, water
 canopy = gaussian_filter((nd > 1.6).astype('f4'), 1.6); bar = np.zeros((G, G), 'u1')
-for e in json.load(open(f'{MID}/roads.json'))['edges']:
-    p = np.array(e['p'])[:, [0, 2]]
-    if e['c'] < 5: cv2.polylines(bar, [np.round((p + HALF) / 4 * 16 - 8).astype('i4')], 0, 1, max(1, int((e['w'] + 5) / 4)), shift=4)
+for e in json.loads(gzip.open(f'{OUT}/roads.json.gz').read())['edges']:             # where the roads lie now (after build_surfaces.py)
+    p = np.array(e[12]).reshape(-1, 3).cumsum(0)[:, [0, 2]] / 100
+    if e[2] < 5: cv2.polylines(bar, [np.round((p + HALF) / 4 * 16 - 8).astype('i4')], 0, 1, max(1, int((e[4] / 100 + 5) / 4)), shift=4)
 hard = (bar > 0) | (canopy > .42) | np.isin(old, (2, 9, 11, 12, 13, 10))
 farm = np.isin(crop, (4, 5, 6, 7, 8, 14, 0)) & ~hard; core = cv2.erode(farm.astype('u1'), np.ones((3, 3), 'u1'))
 # markers: middles of same-crop areas; flood them over the image gradient

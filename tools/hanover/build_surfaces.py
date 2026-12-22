@@ -49,6 +49,10 @@ DL = sl.lsqr(sp.csr_matrix((vl, (rw, cl)), (m, 2 * len(N))), np.array(rh))[0].re
 for e in E:
     t = (e['S'] / max(e['L'], .01))[:, None]; e['X'] = np.round(e['X'] + DL[e['a']] * (1 - t) + DL[e['b']] * t, 2); road10.bend(e) if e.get('main') else 0; e['P'][:, [0, 2]] = e['X']; e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]
 for n, d in zip(N, DL): n[0] = round(n[0] + d[0], 2); n[2] = round(n[2] + d[1], 2)
+# country roads as measured on the photo by lanes/align_roads.py: absolute positions
+FIX = json.loads(gzip.open(f'{HERE}/roadfix.json.gz').read())
+for n, p in FIX['nodes'].items(): N[int(n)][:3] = p
+for i, p in FIX['edges'].items(): e = E[int(i)]; e['P'] = np.array(p); e['X'] = e['P'][:, [0, 2]].copy(); e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]
 names = sorted({e['n'] for e in E}); ix = {n: i for i, n in enumerate(names)}; cm = lambda v: int(round(float(v) * 100)); EO = []      # same layout as pack_city.py, which must run first
 for e in E: q = [[cm(v) for v in p] for p in e['P']]; EO.append([e['a'], e['b'], e['c'], ix[e['n']], cm(e['w']), e['l'], e['g'], e['u'], e['v'], e['o'], e['br'], e['s'], q[0] + [b - a for p, s in zip(q, q[1:]) for a, b in zip(p, s)]])
 open(f'{OUT}/roads.json.gz', 'wb').write(gzip.compress(json.dumps(dict(names=names, nodes=[[cm(n[0]), cm(n[1]), cm(n[2]), {'traffic_signals': 1, 'stop': 2}.get(n[3], 0)] for n in N], edges=EO), separators=(',', ':')).encode(), 9, mtime=0))
@@ -124,7 +128,7 @@ for i in A:
 JA = JA.round(2); JB = JB.round(2)
 pads = PV.difference(unary_union(trimmed).buffer(.002)); pads = [p for p in getattr(pads, 'geoms', [pads]) if p.area > .3]; print('pads', len(pads), round(sum(p.area for p in pads)), 'm2', flush=True)
 # ---------------------------------------------------------------- lots: service lanes, tracks, parking
-B4 = [i for i, e in enumerate(E) if e['c'] in (4, 5) and not e['br']]; S4 = {i: strip(i) for i in B4}; bu = unary_union([b.buffer(.15) for b in bl]); lots = {}
+B4 = [i for i, e in enumerate(E) if e['c'] in (4, 5) and not e['br'] and (e['u'] or np.abs(e['X']).max() < 2540)]        # country lanes come from lanes/build_lanes.py; S4 = {i: strip(i) for i in B4}; bu = unary_union([b.buffer(.15) for b in bl]); lots = {}
 park = [(Polygon([XZ[k] for k in w['nodes'] if k in XZ]).buffer(0), w['tags'].get('surface', '') in ('gravel', 'unpaved', 'fine_gravel', 'dirt', 'compacted')) for w in osm if w['type'] == 'way' and w.get('tags', {}).get('amenity') == 'parking' and w['tags'].get('parking', 'surface') == 'surface' and len(w['nodes']) > 3]
 inc4 = defaultdict(list)
 for i in B4: inc4[E[i]['a']].append(i); inc4[E[i]['b']].append(i)
