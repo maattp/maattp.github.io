@@ -8,7 +8,7 @@ export function cover(x, z) { const n = 5120, i = Math.floor(x + 2560), j = Math
 // the first of the two alone, without making an array: this is asked millions of times while loading
 export function pavedAt(x, z) { const i = Math.floor(x + 2560), j = Math.floor(z + 2560); if (i < 0 || j < 0 || i >= 5120 || j >= 5120) return -8; return ((PV ? PV.at(i, j) : COVER.data[j * 5120 + i]) - 128) / 16; }
 export function packCover() { const n = 5120, d = COVER.data; PV = new Blocks(Uint8Array, n, 4, d); SO = new Blocks(Uint8Array, n, 4, d.subarray(n * n)); drop(d); COVER.data = null; }
-export function packLand(crop) { for (let i = 0; i < KL.length; i++) KL[i] |= crop[i] << 4; LC = new Blocks(Uint8Array, HN, 3, KL); }
+export function packLand(crop) { COVER.crops?.(KL, crop); for (let i = 0; i < KL.length; i++) KL[i] |= crop[i] << 4; LC = new Blocks(Uint8Array, HN, 3, KL); }
 export const dropLand = () => { KL = null; };
 export async function loadGround(step) {
   const [h, k, c] = await Promise.all([gz('data/height.bin'), gz('data/klass.bin'), gz('data/cover.bin.gz')]); COVER.data = new Uint8Array(c); COVER.fix?.(COVER.data); step?.();
