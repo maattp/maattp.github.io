@@ -1,11 +1,11 @@
 // 1.9 million surveyed trees. Models grown offline (tools/hanover/grow_trees.py) are thinned continuously with distance, then handed over to
 // octahedral impostors baked at boot from the same models. One compute pass sorts every tree into indirect draws for the view and for each shadow cascade.
-import { THREE, gz, U, HALF, clamp, bitmap, PHONE, free, squeeze } from './core.js';
+import { THREE, gz, U, HALF, clamp, bitmap, PHONE, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
 import { height, klass, cover } from './ground.js';
 import { VP } from './cars.js';
 import { cloudShadow } from './clouds.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, ivec2, varying, mix, smoothstep, abs, fract, floor, step, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Discard, mrt, interleavedGradientNoise, screenCoordinate, clamp as tcl, pow, exp, normalView, diffuseColor, positionViewDirection, positionWorld, uv, output, outputStruct, property } from 'three/tsl';
-import { uniform, uniformArray } from './fast.js';
+import { uniform, uniformArray, gpuOnly, once } from './fast.js';
 export const T = { cells: null, X: null, Z: null, H: null, R: null, ty: null, sd: null, n: 0, CN: 88, extra: null, pos: null };
 export async function loadTrees() {
   const [b, p, lc, ln, bc, bn] = await Promise.all([gz('data/trees.bin'), gz('data/plants.bin'), ...['leafc', 'leafn', 'barkc', 'barkn'].map(n => bitmap(`tex/${n}.webp`))]), c = T.CN * T.CN, cnt = new Uint32Array(b, 0, c); let n = 0; T.cells = new Uint32Array(c + 1);
@@ -16,8 +16,8 @@ const A = {};                                // assets between load and build
 // trees whose trunk is within reach of a point, for collisions: calls f(x, z, trunkRadius)
 export function trunks(x, z, reach, f) {
   if (T.extra) for (let i = Math.floor((x - reach) / 32); i <= Math.floor((x + reach) / 32); i++) for (let j = Math.floor((z - reach) / 32); j <= Math.floor((z + reach) / 32); j++) for (const p of T.extra.get(i * 4096 + j) || []) if (Math.abs(p[0] - x) < reach && Math.abs(p[1] - z) < reach) f(p[0], p[1], p[2]);
-  const P = T.pos, q = reach + 4; if (!P) return;      // a trunk may stand a little outside the cell that lists it
-  for (let cz = Math.floor((z - q + HALF) / 256); cz <= Math.floor((z + q + HALF) / 256); cz++) for (let cx = Math.floor((x - q + HALF) / 256); cx <= Math.floor((x + q + HALF) / 256); cx++) { if (cx < 0 || cz < 0 || cx >= T.CN || cz >= T.CN) continue; const c = cz * T.CN + cx; for (let i = T.cells[c]; i < T.cells[c + 1]; i++) { const dx = P[i * 4] - x; if (dx > reach || dx < -reach) continue; const dz = P[i * 4 + 2] - z; if (dz > reach || dz < -reach || T.H[i] < 18) continue; f(dx + x, dz + z, clamp(T.H[i] * .2 * .0135, .06, .42)); } }
+  const P = T.pos, q = reach + 4, u = 272 / 65535; if (!P) return;      // a trunk may stand a little outside the cell that lists it
+  for (let cz = Math.floor((z - q + HALF) / 256); cz <= Math.floor((z + q + HALF) / 256); cz++) for (let cx = Math.floor((x - q + HALF) / 256); cx <= Math.floor((x + q + HALF) / 256); cx++) { if (cx < 0 || cz < 0 || cx >= T.CN || cz >= T.CN) continue; const c = cz * T.CN + cx, x0 = cx * 256 - HALF - 8 - x, z0 = cz * 256 - HALF - 8 - z; for (let i = T.cells[c]; i < T.cells[c + 1]; i++) { const dx = P[i * 2] * u + x0; if (dx > reach || dx < -reach) continue; const dz = P[i * 2 + 1] * u + z0; if (dz > reach || dz < -reach || T.H[i] < 18) continue; f(dx + x, dz + z, clamp(T.H[i] * .2 * .0135, .06, .42)); } }
 }
 // ------------------------------------------------------------ which model stands where
 const MAPLE = [0, 1, 22], TINTS = [[1, 1, 1], [.62, .13, .62], [.86, 1.02, 1.5], [1.18, 1.10, .92], [1.16, 1.12, .62], [.84, .92, .86], [1.06, .98, .80], [1, 1, 1]];
@@ -61,7 +61,7 @@ export const motion = (m, now, was) => { const a = varying(VP.cur.mul(vec4(now, 
 // ------------------------------------------------------------ models from the grower
 function readModels() {
   const n = new DataView(A.raw).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(A.raw, 4, n))), o0 = 4 + n; let nc = 0; for (const h of head) nc += h.n;
-  const L = { p: new Float32Array(nc * 12), o: new Float32Array(nc * 12), cn: new Int8Array(nc * 16), n: new Int8Array(nc * 16), e: new Int8Array(nc * 16), uv: new Uint16Array(nc * 8), i: new Uint32Array(nc * 6) }, W = { p: [], o: [], n: [], uv: [], m: [], i: [] }; let c = 0;
+  const L = { p: new Float32Array(nc * 12), o: new Float32Array(nc * 12), cn: new Int8Array(nc * 16), n: new Int8Array(nc * 16), e: new Int8Array(nc * 16), uv: new Uint16Array(nc * 8), i: new Uint32Array(nc * 6) }, W = { p: new Grow(Float32Array, 3e5), o: new Grow(Float32Array, 3e5), n: new Grow(Int8Array, 4e5), uv: new Grow(Float32Array, 2e5), m: new Grow(Float32Array, 2e5), i: new Grow(Uint32Array, 6e5) }; let c = 0;
   head.forEach((h, k) => {
     let q = o0 + h.at; const N = h.n, i16 = m => { const a = new Int16Array(A.raw, q, m); q += m * 2; return a; }, i8 = m => { const a = new Int8Array(A.raw, q, m); q += m; return a; }, u8 = m => { const a = new Uint8Array(A.raw, q, m); q += m; return a; }, b = i16(N * 3), e = i8(N * 3), nn = i8(N * 3), cn = i8(N * 3); if (q & 1) { q--; q++; }
     const sb = new DataView(A.raw, q, N * 2); q += N * 2; const cell = u8(N), a0 = u8(N), a1 = u8(N); q += (q - (o0 + h.at)) & 1; h.first = c;
@@ -87,8 +87,8 @@ function readModels() {
   });
   const g = new THREE.BufferGeometry(), w = new THREE.BufferGeometry(), B = (a, k, z) => new THREE.BufferAttribute(a, k, z);
   g.setAttribute('position', B(L.p, 3)); g.setAttribute('tO', B(L.o, 3)); g.setAttribute('tC', B(L.cn, 4, true)); g.setAttribute('tN', B(L.n, 4, true)); g.setAttribute('tE', B(L.e, 4, true)); g.setAttribute('uv', B(L.uv, 2, true)); g.setIndex(B(L.i, 1));
-  w.setAttribute('position', B(new Float32Array(W.p), 3)); w.setAttribute('tO', B(new Float32Array(W.o), 3)); w.setAttribute('tC', B(new Int8Array(W.n), 4, true)); w.setAttribute('uv', B(new Float32Array(W.uv), 2)); w.setAttribute('tM', B(new Float32Array(W.m), 2)); w.setIndex(B(new Uint32Array(W.i), 1));
-  for (const q of [g, w]) q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); A.raw = null; return { head, leaf: g, wood: w };
+  w.setIndex(attr(W.i, 1)); w.setAttribute('position', attr(W.p, 3)); w.setAttribute('tO', attr(W.o, 3)); w.setAttribute('tC', attr(W.n, 4, true)); w.setAttribute('uv', attr(W.uv, 2)); w.setAttribute('tM', attr(W.m, 2)); for (const q of [g, w]) for (const a of [...Object.values(q.attributes), q.index]) { a.own = true; once(a); }
+  for (const q of [g, w]) q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); drop(A.raw); A.raw = null; return { head, leaf: g, wood: w };
 }
 const AOC = a => pow(a, .7).mul(.85).add(.40).min(1.1);      // light that has bounced through green leaves fills the crown
 const K1 = .42, K2 = .13, D0 = PHONE ? 17 : 26, D1 = PHONE ? 40 : 62, D2 = PHONE ? 78 : 118, F = 8, FP = PHONE ? 48 : 96, SSB = 4, GX = 6, EXT = 1.3;
@@ -127,7 +127,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   }
   const gt = t => renderer.backend.get(t).texture, view0 = squeeze(gt(atlas.textures[0]), { aniso: 2 }) || atlas.textures[0], view1 = view0 === atlas.textures[0] ? atlas.textures[1] : squeeze(gt(atlas.textures[1]), { aniso: 2 }); if (view0 !== atlas.textures[0]) atlas.dispose();
   // ---------- instances
-  const N = T.n + shrubs.length, pos = T.pos = new Float32Array(N * 4), meta = new Uint32Array(N);
+  const N = T.n + shrubs.length, pos = new Float32Array(N * 4), meta = new Uint32Array(N);
   for (let q = 0; q < T.CN * T.CN; q++) { const x0 = (q % T.CN) * 256 - HALF, z0 = (q / T.CN | 0) * 256 - HALF; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) {
     const s = T.sd[i]; let x = x0 + T.X[i] + (s & 15) / 16, z = z0 + T.Z[i] + (s >> 4) / 16; const H = T.H[i] * .2, c = cover(x, z)[0];
     if (c > -.5) { const gx = cover(x + 1.5, z)[0] - cover(x - 1.5, z)[0], gz2 = cover(x, z + 1.5)[0] - cover(x, z - 1.5)[0], l = Math.hypot(gx, gz2); if (l > .1) { const m = Math.min(3, c + .9); x -= gx / l * m; z -= gz2 / l * m; } }      // the crown's peak hangs over the pavement, the trunk stands beside it
@@ -136,9 +136,11 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0) || 1, ux = (d.x1 - d.x0) / L, uz = (d.z1 - d.z0) / L, mx = (d.x0 + d.x1) / 2, mz = (d.z0 + d.z1) / 2, R = L / 2 + 4;     // nothing grows on a driveway or against its house
     for (let cz = Math.floor((mz - R + HALF) / 256); cz <= Math.floor((mz + R + HALF) / 256); cz++) for (let cx = Math.floor((mx - R + HALF) / 256); cx <= Math.floor((mx + R + HALF) / 256); cx++) for (let q = cz * T.CN + cx, i = T.cells[q]; i < T.cells[q + 1]; i++) { const a = pos[i * 4] - d.x0, b = pos[i * 4 + 2] - d.z0, u = a * ux + b * uz, v = Math.abs(a * uz - b * ux), rr = T.R[i] * .05; if (u > -2 && u < L && v < d.w / 2 + (T.H[i] < 35 ? Math.min(rr, 2) * .8 : .7)) { pos[i * 4 + 1] = -500; T.H[i] = 0; } } }
   shrubs.forEach(([x, z, h, r, sp], k) => { const i = T.n + k, q = h1(x, z), m = sp === 4 ? 14 : sp === 5 ? 21 : q < .62 ? 12 : 21; pos.set([x, height(x, z) - .04, z, h], i * 4); meta[i] = clamp(r * 1.15 / .05 | 0, 1, 255) | (q * 255 | 0) << 8 | m << 16 | (sp !== 4 && q > .5 && q < .57 ? 1 : 0) << 22; });
+  // what collisions need: where in its 256 m cell each trunk stands (4 mm steps) and its height
+  { const p = T.pos = new Uint16Array(T.n * 2); for (let q = 0; q < T.CN * T.CN; q++) { const x0 = (q % T.CN) * 256 - HALF - 8, z0 = (q / T.CN | 0) * 256 - HALF - 8; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { p[i * 2] = clamp((pos[i * 4] - x0) / 272 * 65535 + .5, 0, 65535); p[i * 2 + 1] = clamp((pos[i * 4 + 2] - z0) / 272 * 65535 + .5, 0, 65535); } } const b = T.X.buffer; T.H = T.H.slice(); T.X = T.Z = T.R = T.ty = T.sd = null; drop(b); }
   // ---------- buckets: model x 3 detail levels, model x 2 near shadow cascades, then impostors for the view and the 2 far cascades
-  const bP = instancedArray(pos, 'vec4'), bM = instancedArray(meta, 'uint'), caps = []; for (const c of [420, 1500, 3400, 700, 1500]) for (let m = 0; m < NM; m++) caps.push(c); caps.push(1000000, 40000, 90000); const NB = caps.length, base = []; caps.reduce((a, c) => (base.push(a), a + c), 0);
-  const bC = instancedArray(N, 'float'), list = instancedArray(base[NB - 1] + caps[NB - 1], 'uint'), cnt = instancedArray(NB, 'uint').toAtomic(), quadG = () => { const g = new THREE.PlaneGeometry(2, 2); g.boundingSphere = leaf.boundingSphere; return g; };
+  const bP = gpuOnly(instancedArray(pos, 'vec4')), bM = gpuOnly(instancedArray(meta, 'uint')), caps = []; for (const c of [420, 1500, 3400, 700, 1500]) for (let m = 0; m < NM; m++) caps.push(c); caps.push(1000000, 40000, 90000); const NB = caps.length, base = []; caps.reduce((a, c) => (base.push(a), a + c), 0);
+  const bC = gpuOnly(instancedArray(N, 'float')), list = gpuOnly(instancedArray(base[NB - 1] + caps[NB - 1], 'uint')), cnt = instancedArray(NB, 'uint').toAtomic(), quadG = () => { const g = new THREE.PlaneGeometry(2, 2); g.boundingSphere = leaf.boundingSphere; return g; };
   const draws = [], grp = f => { const o = []; f((ic, fi, b) => { o.push(draws.length * 20); draws.push([ic, fi, b]); }); return o; }, share = [1, K1, K2, K1 * .62, K2];
   const LV = [0, 1, 2, 3, 4].map(l => ({ leaf: grp(p => head.forEach((h, m) => p(Math.ceil(h.n * share[l]) * 6, h.first * 6, l * NM + m))), wood: grp(p => head.forEach((h, m) => p(h.wood[[0, 1, 2, 1, 2][l]][1], h.wood[[0, 1, 2, 1, 2][l]][0], l * NM + m))) })), IM = [0, 1, 2].map(q => grp(p => p(6, 0, NM * 5 + q)));
   const args = new Uint32Array(draws.length * 5); draws.forEach(([ic, fi, b], i) => args.set([ic, 0, fi, 0, base[b]], i * 5)); const ind = new THREE.IndirectStorageBufferAttribute(args, 5), aInd = storage(ind, 'uint', args.length), dB = instancedArray(new Uint32Array(draws.map(d => d[2])), 'uint'), capB = instancedArray(new Uint32Array(caps), 'uint'), baseB = instancedArray(new Uint32Array(base), 'uint');

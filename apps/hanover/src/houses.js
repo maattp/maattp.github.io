@@ -4,6 +4,7 @@
 import { THREE, rng, clamp } from './core.js';
 import { K, C, Buf, inW } from './city.js';
 import { height, cover } from './ground.js';
+import { R3 } from './fast.js';
 import { yard, chainMaterial } from './yards.js';
 const pal = (r, a) => { const c = a[r() * a.length | 0], v = .92 + r() * .16; return c.map(x => x * v); };
 const BUFF = [[.47, .385, .245], [.50, .42, .28], [.43, .35, .235], [.52, .44, .31]], RED = [[.27, .115, .075], [.31, .14, .09], [.24, .10, .07]], TAN = [[.40, .32, .235], [.45, .38, .30], [.37, .29, .22], [.42, .36, .30]], ORG = [[.36, .17, .105], [.32, .155, .105], [.39, .21, .14]], BRN = [[.25, .16, .115], [.29, .20, .15]];
@@ -326,10 +327,18 @@ export function house(b, B, D, fine = false) {
 // ---- close-up houses: within about 80 m the coarse version in the shared buffers is swapped for one with every part modelled.
 // 48 m cells are built a house at a time, nearest first, so no frame carries more than a few milliseconds of it.
 const CS = 48;
+// Take one house out of a shared index buffer, or put it back: [store, first index, count, what stood there]. Once the buffer is on the GPU there is no copy here, so the GPU keeps the piece.
+export function hideRange(e, hide) {
+  const [B, i, n, kept] = e, ix = B.mesh.geometry.index; if (!n || !hide === !kept) return;
+  if (ix.array.length) { if (hide) { e[3] = ix.array.slice(i, i + n); ix.array.fill(0, i, i + n); } else { ix.array.set(kept, i); e[3] = null; } return; }
+  const be = R3.r.backend, d = be.device, g = be.get(ix).buffer, z = ix.array.BYTES_PER_ELEMENT, at = i * z, len = n * z;
+  if (!hide && !(kept instanceof GPUBuffer)) { d.queue.writeBuffer(g, at, kept); e[3] = null; return; }
+  const c = d.createCommandEncoder(), k = kept || d.createBuffer({ size: len, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }); if (hide) { c.copyBufferToBuffer(g, at, k, 0, len); c.clearBuffer(g, at, len); e[3] = k; } else { c.copyBufferToBuffer(k, 0, g, at, len); e[3] = null; } d.queue.submit([c.finish()]); if (!hide) k.destroy();
+}
 export function streamHouses(group, mat) {
   const cells = new Map(), key = (i, j) => i * 4096 + j; for (const b of C.list) if (b.k === 'house' && b.front) { const i = Math.floor(b.x / CS), j = Math.floor(b.z / CS), k = key(i, j); let c = cells.get(k); if (!c) cells.set(k, c = { i, j, h: [], n: 0, on: false, buf: null, x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, y: 0 }); c.h.push(b); c.x0 = Math.min(c.x0, b.x - 9); c.x1 = Math.max(c.x1, b.x + 9); c.z0 = Math.min(c.z0, b.z - 9); c.z1 = Math.max(c.z1, b.z + 9); c.y = b.y; }
   const live = new Set(), cm = chainMaterial(), pool = []; let last = null;
-  const swap = (c, hide) => { for (const b of c.h) for (const [B, i, n] of b.at) { if (!n || !B.mesh) continue; const ix = B.mesh.geometry.index; if (hide) { (b.keepIx ||= new Map()).set(i + (B.id ||= swap.id = (swap.id || 0) + 1) * 1e9, ix.array.slice(i, i + n)); ix.array.fill(ix.array[i], i, i + n); } else ix.array.set(b.keepIx.get(i + B.id * 1e9), i); ix.addUpdateRange(i, n); ix.needsUpdate = true; B.mesh.userData.dirty = 4; } if (!hide) for (const b of c.h) b.keepIx = null; };
+  const swap = (c, hide) => { for (const b of c.h) { b.off = hide; for (const e of b.at) if (e[0].mesh) hideRange(e, hide); } };
   const drop = c => { if (c.on) { swap(c, false); for (const m of c.mesh) { group.remove(m); m.geometry.dispose(); } c.mesh = null; c.on = false; } if (c.buf) pool.push(c.buf); c.buf = null; c.n = 0; live.delete(c); };
   const finish = c => { const [D, M] = c.buf; c.mesh = []; for (const [b, m] of [[D, mat], [M, cm]]) if (b.ni) { const o = new THREE.Mesh(b.geometry(), m); o.matrixAutoUpdate = false; o.castShadow = m === mat; o.receiveShadow = true; group.add(o); c.mesh.push(o); } D.nv = D.ni = M.nv = M.ni = 0; pool.push(c.buf); c.buf = null; swap(c, true); c.on = true; };
   const S = streamHouses.stats = { live, cells, R: 100, worst: 0 };

@@ -1,5 +1,5 @@
 // Buildings from surveyed footprints and lidar-fitted roofs. Geometry carries metres in uv; the shader draws the material.
-import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze } from './core.js';
+import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze, drop, PHONE } from './core.js';
 import { height, cover } from './ground.js';
 import { R as RD, roadAt } from './roads.js';
 import { scan, scanN } from './terrain.js';
@@ -9,7 +9,7 @@ export const C = { pools: [], list: [], driveways: [], signs: [], shrubs: [], so
 // material kinds
 export const K = { shingle: 0, metalRoof: 1, membrane: 2, redBrick: 3, yellowBrick: 4, siding: 5, metal: 6, board: 7, block: 8, trim: 9, glass: 10, garage: 11, door: 12, concrete: 13, sign: 14, shopGlass: 15, stone: 16, stucco: 17, shake: 18, board2: 19, shut: 20,
   rubble: 21, soffit: 22, deck: 23, lattice: 24, lamp: 25, louvre: 26, fabric: 27, pool: 28, mulch: 29, leaf: 30, steel: 31, plastic: 32, log: 33, digit: 34 };
-import { classify, house as houseOne, streamHouses } from './houses.js';
+import { classify, house as houseOne, streamHouses, hideRange } from './houses.js';
 import { planYards, yard } from './yards.js';
 export async function loadCity(claim) {
   const j = JSON.parse(new TextDecoder().decode(await gz('data/buildings.json.gz')));
@@ -35,6 +35,7 @@ export class Buf {
     if (this.ni + i > this.I.length) this.I = g(this.I, Math.max(this.ni + i, this.I.length * 1.7 | 0));
   }
   v(p, n, u, v, k, x, c) { const o = this.nv++, a = o * 3, b = o * 4; this.P[a] = p[0]; this.P[a + 1] = p[1]; this.P[a + 2] = p[2]; this.N[a] = n[0] * 127; this.N[a + 1] = n[1] * 127; this.N[a + 2] = n[2] * 127; this.U[b] = u; this.U[b + 1] = v; this.U[b + 2] = k; this.U[b + 3] = x; this.C[b] = c[0]; this.C[b + 1] = c[1]; this.C[b + 2] = c[2]; this.C[b + 3] = c[3] || 0; return o; }
+  even() { if (this.ni & 1) { this.room(0, 3); this.t(0, 0, 0); } }      // pieces taken out on the GPU must start and end on four bytes
   t(a, b, c) { const i = this.ni; this.I[i] = a; this.I[i + 1] = b; this.I[i + 2] = c; this.ni = i + 3; }
   // quad from 4 corners (counter-clockwise seen from outside) with uv in metres
   quad(a, b, c, d, n, uv, k, col, x = 0) { this.room(4, 6); const o = this.v(a, n, uv[0], uv[1], k, x, col); this.v(b, n, uv[2], uv[1], k, x, col); this.v(c, n, uv[2], uv[3], k, x, col); this.v(d, n, uv[0], uv[3], k, x, col); this.t(o, o + 1, o + 2); this.t(o, o + 2, o + 3); }
@@ -54,19 +55,29 @@ export class Buf {
     for (const e of [0, 1]) if (caps >> e & 1) { const p = e ? b : a, r = e ? r1 : r0, n = e ? d : d.map(v => -v), c = this.nv; for (let i = 0; i < seg; i++) this.v([p[0] + ring[i][0] * r, p[1] + ring[i][1] * r, p[2] + ring[i][2] * r], n, ring[i][0] * r, ring[i][2] * r, k, ex, col); for (let i = 2; i < seg; i++) e ? this.t(c, c + i, c + i - 1) : this.t(c, c + i - 1, c + i); }
   }
   // take: hand the arrays over instead of copying them; this store is finished afterwards
-  geometry(take) { const q = new THREE.BufferGeometry(), n = this.nv, cut = (a, m) => take ? resize(a, m) : a.slice(0, m), A = (a, w, z) => { const t = new THREE.BufferAttribute(cut(a, n * w), w, z); t.own = !!take; return t; }; q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); q.setIndex(new THREE.BufferAttribute(cut(this.I, this.ni), 1)); q.computeBoundingSphere(); if (take) this.P = this.N = this.U = this.C = this.I = null; return q; }
+  geometry(take) { const q = new THREE.BufferGeometry(), n = this.nv, cut = (a, m) => take ? resize(a, m) : a.slice(0, m), A = (a, w, z) => { const t = new THREE.BufferAttribute(cut(a, n * w), w, z); t.own = !!take; return t; }; q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); { const i = cut(this.I, this.ni), s = new THREE.BufferAttribute(take && n < 65535 ? new Uint16Array(i) : i, 1); if (s.array !== i) drop(i); s.own = !!take; q.setIndex(s); } q.computeBoundingSphere(); if (take) this.P = this.N = this.U = this.C = this.I = null; return q; }
 }
+// takes everything and keeps nothing
+class Sink { constructor() { this.nv = this.ni = 0; } room() {} v() { return 0; } t() {} quad() {} tri() {} poly() {} box() {} bar() {} even() {} }
 const ROOFS = [[.085, .082, .08], [.13, .12, .11], [.10, .085, .072], [.15, .145, .14], [.075, .078, .085], [.14, .10, .075], [.17, .16, .15]], SIDE = [[.62, .61, .57], [.50, .47, .40], [.42, .45, .46], [.58, .53, .42], [.35, .39, .43], [.68, .67, .64], [.30, .33, .30], [.46, .40, .33], [.40, .36, .34]], TRIM = [.72, .72, .69], NEWS = [[.36, .35, .33], [.29, .28, .27], [.44, .41, .36], [.55, .53, .49]];
 const BARNS = [[.33, .335, .33], [.40, .40, .385], [.27, .045, .03], [.22, .19, .16], [.10, .20, .13], [.55, .55, .52]];
 export function buildCity(scene, atlas, extra) {
   const near = new Map(), far = new Map(), get = (m, x, z, ch) => { const k = clamp((x + HALF) / ch | 0, 0, 99) + 100 * clamp((z + HALF) / ch | 0, 0, 99); let c = m.get(k); if (!c) m.set(k, c = new Buf()); return c; };
   // where each house sits in the shared index buffers, so its close-up version can take its place
-  const put = (b, f) => { const B = get(far, b.x, b.z, 1408), D = get(near, b.x, b.z, CH), i = B.ni, j = D.ni; f(B, D); if (b.k === 'house') (b.at ||= []).push([B, i, B.ni - i], [D, j, D.ni - j]); };
+  // A phone models the details of the houses (windows, trim, fences: three quarters of the town's size) only for the 512 m squares it can see them in, and lets go of those it leaves.
+  const tiles = new Map(), sink = new Sink(), job = (b, f) => { const x = (b.x + HALF) / CH | 0, z = (b.z + HALF) / CH | 0, k = x + 100 * z; let t = tiles.get(k); if (!t) tiles.set(k, t = { x: (x + .5) * CH - HALF, z: (z + .5) * CH - HALF, jobs: [], n: 0, buf: null, at: [], mesh: null }); t.jobs.push([b, f]); };
+  const put = (b, f) => { const B = get(far, b.x, b.z, 1408), D = PHONE ? sink : get(near, b.x, b.z, CH); B.even(); D.even(); const i = B.ni, j = D.ni; f(B, D); if (PHONE) job(b, f); B.even(); D.even(); if (b.k === 'house') { const q = b.at ||= []; if (B.ni > i) q.push([B, i, B.ni - i]); if (D.ni > j) q.push([D, j, D.ni - j]); } };
   for (const b of C.list) if (b.k !== 'dt') put(b, (B, D) => one(b, B, D, atlas));
   extra?.((x, z) => get(far, x, z, 1408), (x, z) => get(near, x, z, CH)); makeDriveways(); planYards(); for (const b of C.list) if (b.k === 'house') put(b, (B, D) => yard(b, D, false));
   const g = new THREE.Group(); g.name = 'city'; const m = cityMaterial(atlas), mk = (map, dist) => { for (const c of map.values()) { if (!c.ni) continue; const o = c.mesh = new THREE.Mesh(c.geometry(true), m); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.d = dist; o.userData.c = o.geometry.boundingSphere.center; g.add(o); c.P = c.N = c.U = c.C = c.I = null; } };
+  const stream = cam => {
+    const p = cam.position, L = []; for (const t of tiles.values()) { const d = Math.hypot(Math.max(0, Math.abs(p.x - t.x) - CH / 2), Math.max(0, Math.abs(p.z - t.z) - CH / 2), Math.max(0, p.y - 400)); if (t.mesh) { if (d > 1100) { for (const [b, e] of t.at) b.at.splice(b.at.indexOf(e), 1); g.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh = null; t.at = []; t.n = 0; } else t.mesh.visible = t.mesh.castShadow = d < 900; } else if (d < 950) L.push([d, t]); }
+    if (!L.length) return; L.sort((a, b) => a[0] - b[0]); const t0 = performance.now(), cap = !stream.p || stream.p.distanceTo(p) > 200 ? 4000 : 1.5; stream.p = (stream.p || p.clone()).copy(p);
+    for (const [, t] of L) { const D = t.buf ||= new Buf(8192); while (t.n < t.jobs.length) { const [b, f] = t.jobs[t.n++], j = D.ni; b.st = 0; f(sink, D); D.even(); if (b.k === 'house' && D.ni > j) t.at.push([b, [D, j, D.ni - j]]); if (performance.now() - t0 > cap) return; }
+      t.buf = null; if (!D.ni) { t.jobs = []; tiles.forEach((v, k) => v === t && tiles.delete(k)); continue; } const o = t.mesh = D.mesh = new THREE.Mesh(D.geometry(true), m); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); for (const [b, e] of t.at) { b.at.push(e); if (b.off) hideRange(e, true); } }
+  };
   mk(far, 1e9); mk(near, 900); const big = [...g.children], st = streamHouses(g, m); scene.add(g);
-  g.userData.update = cam => { for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.castShadow = d < 900; if (o.userData.d < 1e8) o.visible = d < o.userData.d; } st(cam); }; return g;
+  g.userData.update = cam => { for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.castShadow = d < 900; if (o.userData.d < 1e8) o.visible = d < o.userData.d; } if (PHONE) stream(cam); st(cam); }; return g;
 }
 function one(b, B, D, atlas) {
   if (b.k === 'house') return houseOne(b, B, D);
