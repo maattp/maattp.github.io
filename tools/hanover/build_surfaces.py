@@ -54,6 +54,27 @@ for n, d in zip(N, DL): n[0] = round(n[0] + d[0], 2); n[2] = round(n[2] + d[1], 
 FIX = json.loads(gzip.open(f'{HERE}/roadfix.json.gz').read())
 for n, p in FIX['nodes'].items(): N[int(n)][:3] = p
 for i, p in FIX['edges'].items(): e = E[int(i)]; e['P'] = np.array(p); e['X'] = e['P'][:, [0, 2]].copy(); e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]
+# a road tagged as a bridge for hundreds of metres, while the bare ground of the lidar lies above the deck: only a culvert there, so it is a road on the ground
+import rasterio; from scipy.ndimage import gaussian_filter1d as _g1; _dt = rasterio.open(f'{RAW}/dtm.tif').read(1).astype('f4') / 100
+for i, e in enumerate(E):
+    if not e['br'] or e['L'] < 60: continue
+    q = np.r_[np.arange(0, e['L'] - 2, 4.), e['L']]; Z = np.c_[[np.interp(q, e['S'], e['P'][:, k]) for k in range(3)]].T; g = map_coordinates(_dt, [(Z[:, 2] + HALF) / 2 - .5, (Z[:, 0] + HALF) / 2 - .5], order=1, mode='nearest')
+    if (g - Z[:, 1]).max() < 1.5: continue
+    y = _g1(g, 3, mode='nearest'); t = q / e['L']; f = lambda d: np.clip(1 - d / 40, 0, 1) ** 2; y += (Z[0, 1] - y[0]) * f(q) + (Z[-1, 1] - y[-1]) * f(e['L'] - q); Z[:, 1] = y; e['P'] = Z; e['X'] = Z[:, [0, 2]].copy(); e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]; e['br'] = 0; print('not a bridge', i, e['n'], round(e['L']))
+# the lidar has the bridges cut out, which leaves a dip or a hump up to a metre deep in the first metres of road beyond each end: draw those smoothly from the deck to the sound road
+bent = 0
+for i, e in enumerate(E):
+    if e['br'] or e['c'] > 5: continue
+    for end in (0, 1):
+        nd = e['b'] if end else e['a']; br = [b for b in E if b['br'] and b['c'] < 6 and nd in (b['a'], b['b'])]
+        if not br: continue
+        P = e['P'][::-1] if end else e['P']; s = np.r_[0, np.cumsum(np.hypot(*np.diff(P[:, [0, 2]], axis=0).T))]; L = s[-1]; other = e['a'] if end else e['b']
+        if any(b['br'] and other in (b['a'], b['b']) for b in E) and L < 60: R = L
+        else: R = L if L < 40 else 28.
+        b = br[0]; Q = b['P'] if b['a'] == nd else b['P'][::-1]; q = np.r_[0, np.cumsum(np.hypot(*np.diff(Q[:, [0, 2]], axis=0).T))]; g0 = -(np.interp(min(12, q[-1]), q, Q[:, 1]) - Q[0, 1]) / min(12, max(q[-1], .1)); y1 = np.interp(R, s, P[:, 1]); g1 = (np.interp(min(L, R + 10), s, P[:, 1]) - y1) / 10 if L > R + 10 else (y1 - P[0, 1]) / R
+        g0 = np.clip(g0, -.08, .08); g1 = np.clip(g1, -.1, .1); t = np.unique(np.r_[s, np.arange(0, R, 4.)]); t = t[(t <= L)]; Z = np.c_[[np.interp(t, s, P[:, k]) for k in range(3)]].T; u = np.clip(t / R, 0, 1); H1 = (2 * u ** 3 - 3 * u ** 2 + 1) * N[nd][1] + (u ** 3 - 2 * u ** 2 + u) * R * g0 + (3 * u ** 2 - 2 * u ** 3) * y1 + (u ** 3 - u ** 2) * R * g1
+        d = np.where(t < R, H1 - Z[:, 1], 0); bent += np.abs(d).max() > .1; Z[:, 1] += d; Z = Z[::-1] if end else Z; e['P'] = Z; e['X'] = Z[:, [0, 2]].copy(); e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]
+print('bridge approaches smoothed', bent, flush=True)
 names = sorted({e['n'] for e in E}); ix = {n: i for i, n in enumerate(names)}; cm = lambda v: int(round(float(v) * 100)); EO = []      # same layout as pack_city.py, which must run first
 for e in E: q = [[cm(v) for v in p] for p in e['P']]; EO.append([e['a'], e['b'], e['c'], ix[e['n']], cm(e['w']), e['l'], e['g'], e['u'], e['v'], e['o'], e['br'], e['s'], q[0] + [b - a for p, s in zip(q, q[1:]) for a, b in zip(p, s)]])
 open(f'{OUT}/roads.json.gz', 'wb').write(gzip.compress(json.dumps(dict(names=names, nodes=[[cm(n[0]), cm(n[1]), cm(n[2]), {'traffic_signals': 1, 'stop': 2}.get(n[3], 0)] for n in N], edges=EO), separators=(',', ':')).encode(), 9, mtime=0))
@@ -293,4 +314,4 @@ for q in ring_xy:
             for dx in (-9, 0, 9):
                 for dz in (-9, 0, 9): C.add((int((x + dx) // 16), int((z + dz) // 16)))
 print('fine tiles', len(C))
-import pickle; pickle.dump(dict(PV=PV, pads=pads, LOT=LOT, W=wk_xy, R=ring_xy, F=ring_f), open('shots-ground/surf.pkl', 'wb'))
+import pickle; pickle.dump(dict(PV=PV, pads=pads, LOT=LOT, W=wk_xy, R=ring_xy, F=ring_f), open(f'{HERE}/data/mid/surf.pkl', 'wb'))

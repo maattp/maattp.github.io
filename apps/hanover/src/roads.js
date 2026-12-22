@@ -31,8 +31,8 @@ export async function loadRoads() {
 }
 export const shapeGround = () => { binLanes(); farLanes(); setRings((x, z) => pave(x, z)?.y ?? height(x, z)); setLots(); };      // once roads and heights are both in
 // lidar trees that would stand in the road, so close that a car would clip them, or in the river
-const DRIVEN = e => e.c < 6;
-export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CN; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < 1.3 || ROUND.some(q => Math.hypot(q[0] - x, q[1] - z) < 24) || laneAt(x, z, 1.15) || roadAt(x, z, DRIVEN, 1.3) || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
+const DRIVEN = e => e.c < 6, OVERHEAD = e => e.br && e.c < 6;      // no crown reaches through a bridge railing
+export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CN; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < 1.3 || ROUND.some(q => Math.hypot(q[0] - x, q[1] - z) < 24) || laneAt(x, z, 1.15) || roadAt(x, z, DRIVEN, 1.3) || roadAt(x, z, OVERHEAD, 1.3 + Math.min(4, T.R[i] * .9)) || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
 // straight frames along 10th Street downtown, the same as downtown.js: s metres along, v metres to the right
 const fr2 = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L; return { x0, z0, ux, uz, at: (s, v) => [x0 + ux * s - uz * v, z0 + uz * s + ux * v] }; };
 export const DT = { A: fr2(-150, 6, 300, -92.6), W: fr2(-330, 17.4, -190, 14.2) };
@@ -54,9 +54,11 @@ export function pave(x, z, deck = false) {
     if (bd > 1e8) continue; const d = Math.sqrt(bd), y = by + crown(e, d), o = d - e.w / 2; if (o < nd) { nd = o; ny = y; ne = e; } if (o < 6) { const a = o > 0 ? 1 - o / 6 : 1, w = a * a; W += w; Y += w * y; T += w * e.tone; G += w * e.g; } }
   if (!ne) return null; if (W > 1e-4) { PV.y = Y / W; PV.tone = T / W; PV.g = G / W; } else { PV.y = ny; PV.tone = ne.tone; PV.g = ne.g; } PV.d = nd; return PV;
 }
+// beyond the square end of a deck, where the road takes over
+const past = (b, x, z) => { const e = b.e, P = e.P, A = b.s <= 0, k = b.k * 3; if (!A && b.s < e.L - 1e-3) return false; const dx = P[k + 3] - P[k], dz = P[k + 5] - P[k + 2]; return A ? (x - P[k]) * dx + (z - P[k + 2]) * dz < 0 : (x - P[k + 3]) * dx + (z - P[k + 5]) * dz > 0; };
 // height you drive or stand on: deck of a bridge, pavement with its kerb, else ground
 export function surface(x, z, y = 1e9) {
-  const b = roadAt(x, z, e => e.br && e.c < 7, 1.2); if (b && b.y < y + 2.5) return b.y + crown(b.e, b.d) + (Math.abs(b.d) > b.e.w / 2 ? .16 : 0);
+  const b = roadAt(x, z, e => e.br && e.c < 7, 6); if (b && past(b, x, z)) { const p = pave(x, z); if (p && p.d < 0) return p.y; } else if (b && Math.abs(b.d) - b.e.w / 2 < 1.2 && b.y < y + 2.5) return b.y + crown(b.e, b.d) + (Math.abs(b.d) > b.e.w / 2 ? .16 : 0);
   const f = field(x, z); if (!f || f.d > .3) return f ? f.h : height(x, z); const h = f.h, d = f.d, p = pave(x, z); if (!p) return h; const k = ss(-.02, .22, d); return p.y * (1 - k) + h * k;
 }
 // ---- meshes. Per vertex: rA = across, along, distance to the junction, half width; rB = kind, paint, lanes and flags, tone (bytes)
