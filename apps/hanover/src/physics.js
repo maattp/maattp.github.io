@@ -1,6 +1,6 @@
 // Rigid bodies on ray-cast suspension with a friction-circle tyre, and aircraft with real stability derivatives. Nose is -z.
 import { slabY } from './slabs.js';
-import { THREE, clamp, lerp } from './core.js';
+import { THREE, U, clamp, lerp } from './core.js';
 import { height, klass } from './ground.js';
 import { surface, roadAt } from './roads.js';
 import { buildingsNear } from './city.js';
@@ -28,7 +28,7 @@ export class Car {
   force(f, at) { this.F.add(f); this.Tq.add(a3.subVectors(at, this.p).cross(f)); }
   impulse(j, at) { this.v.addScaledVector(j, 1 / this.s.m); const t = a3.subVectors(at, this.p).cross(j).applyQuaternion(qi.copy(this.q).invert()); t.set(t.x / this.I.x, t.y / this.I.y, t.z / this.I.z).applyQuaternion(this.q); this.w.add(t); }
   vel(at, o) { return o.subVectors(at, this.p).cross(this.w).negate().add(this.v); }
-  step(dt, c) { const n = Math.min(12, Math.ceil(dt / (1 / 200))), h = dt / n; this.hit *= .8; this.scrape = 0; const bx = this.p.x, bz = this.p.z, k = klass(bx, bz), r = roadAt(bx, bz, e => e.c < 6, .6), paved = !!r && !r.e.g || airSurface(bx, bz) != null; this.mu = paved ? 1.02 : r ? .68 : .56; this.rough = paved ? 0 : r ? .35 : k === 1 ? 1.2 : 1; this.surf = paved ? 0 : r ? 1 : 2; for (let i = 0; i < n; i++) this.sub(h, c); this.solid(); this.sync(); }
+  step(dt, c) { const n = Math.min(12, Math.ceil(dt / (1 / 200))), h = dt / n; this.hit *= .8; this.scrape = 0; const bx = this.p.x, bz = this.p.z, k = klass(bx, bz), r = roadAt(bx, bz, e => e.c < 6, .6), paved = !!r && !r.e.g || airSurface(bx, bz) != null; this.mu = paved ? 1.02 : r ? .68 : .56; this.rough = paved ? 0 : r ? .35 : k === 1 ? 1.2 : 1; this.surf = paved ? 0 : r ? 1 : 2; for (let i = 0; i < n; i++) this.sub(h, c); this.solid(); this.sync(); const b = this.b, m = Math.abs(this.fwd) * dt; if (this.plane) { const r = c.park == null ? this.rpm / 60 : 0; b.prop = (b.prop + r * dt * 6.2832) % 6.2832; b.rps = r / 20; } b.dirt = clamp((b.dirt || 0) + (this.surf ? m * (U.wet.value > .3 ? 4e-4 : 1.4e-4) * (this.surf === 2 ? 2 : 1) : -m * 6e-6) - U.rain.value * dt * .0025, .04, 1); }   // dust and mud gather off the pavement; rain washes
   sub(dt, c) {
     const s = this.s, sp = this.v.dot(this.f), av = Math.abs(sp); this.F.set(0, -s.m * G, 0); this.Tq.set(0, 0, 0); this.f.set(0, 0, -1).applyQuaternion(this.q); this.u.set(0, 1, 0).applyQuaternion(this.q); this.r.set(1, 0, 0).applyQuaternion(this.q);
     let thr = c.thr, brk = c.brk; if (!this.plane) { if (c.brk > .05 && sp < .8 && c.thr < .05 && c.park == null) {   /* only a driver can ask for reverse: a loose car (park is set) must brake, or it backs away downhill */ thr = -c.brk; brk = 0; } else if (c.thr > .05 && sp < -.8) { brk = c.thr; thr = 0; } } this.rev = thr < 0;

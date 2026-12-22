@@ -23,6 +23,7 @@ import { buildProps, LM } from './props.js';
 import { startAudio, stepAudio } from './audio.js';
 import { initWeather, stepWeather, W as Weather } from './weather.js';
 import * as Cars from './cars.js';
+import { initCockpit } from './cockpit.js';
 import { makeMeter } from './meter.js';
 import { makeContacts } from './contact.js';
 import { startSqueeze } from './bc.js';
@@ -44,9 +45,10 @@ async function boot() {
   await renderer.init(); if (PHONE) startSqueeze(renderer); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; $('#view').append(renderer.domElement); renderer.autoClear = true;
   const scene = H.scene = new THREE.Scene(), camera = H.camera = new THREE.PerspectiveCamera(60, 1, .12, 60000);
-  say('Lidar terrain', .1); await Promise.all([G.loadGround(), loadScans(), loadRoads(), loadCity(claimDowntown), loadTrees(), loadGrass(), loadCrops(), loadClouds(), loadWater(), loadAirport()]); say('Ground', .4); shapeGround(); clearTrees(T); clearStreet(T); H.R = R; H.C = C;
+  say('Lidar terrain', .1); // one at a time keeps the peak down on a phone
+  const parts = [() => G.loadGround(), loadScans, loadRoads, () => loadCity(claimDowntown), loadTrees, loadGrass, loadCrops, loadClouds, loadWater, loadAirport]; if (PHONE) for (const f of parts) await f(); else await Promise.all(parts.map(f => f())); say('Ground', .4); shapeGround(); clearTrees(T); clearStreet(T); H.R = R; H.C = C;
   const terrain = await makeTerrain(scene); H.water = buildWater(scene); await tick(); say('Buildings', .5); const atlas = new SignAtlas(), city = buildCity(scene, atlas, (f, n) => { buildDowntown(scene, f, n, C); }); for (const [f, u, v, h, r] of BEDS) C.shrubs.push([...at(f, u, v), h, r, 3]); await tick(); say('Roads', .7); makeDriveways(); H.roads = buildRoads(scene, C); atlas.texture(); await tick(); say('Trees', .85); const trees = await makeTrees(renderer, scene, C.shrubs, C.driveways); H.trees = trees; H.T = T;
-  Cars.initCars(scene); H.Cars = Cars;
+  Cars.initCars(scene); initCockpit(scene); H.Cars = Cars;
   sunLight.castShadow = true; sunLight.shadow.mapSize.set(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048); sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 3000; sunLight.shadow.bias = -.0002; sunLight.shadow.normalBias = .06; scene.add(sunLight, sunLight.target);
   const csm = new Cascades(sunLight, { cascades: 4, maxFar: 900, mode: 'custom', lightMargin: 400, customSplitsCallback: (n, a, f, o) => o.push(14 / 900, 60 / 900, 240 / 900, 1) }); csm.fade = !PHONE; sunLight.shadow.shadowNode = csm.mul(cloudShadow(positionWorld)); H.csm = csm; trees.userData.csm = csm; trees.userData.light = lightDir;
   Tr.initTraffic(); const props = buildProps(scene); H.shops = finishDowntown(scene, C.posts); const grass = makeGrass(renderer, scene, fieldAt), crops = makeCrops(renderer, scene, rows);
@@ -63,6 +65,6 @@ async function boot() {
     const y = U.sunDir.value.y; post.u.expo.value = y > 0 ? lerp(1.5, .52, clamp(Math.pow(y, .45) * 1.05, 0, 1)) : lerp(.62, 5, clamp(-y / .15, 0, 1));
     updateField(renderer, camera.position); terrain.userData.update(camera); H.roads.userData.update(camera); H.water.userData.update(camera); city.userData.update(camera); H.shops.userData.update(camera); trees.userData.update(camera); grass.userData.update(camera); crops.userData.update(camera); trample(P.car); props.userData.update(camera); contacts.userData.update(camera); post.lights(Tr, P, camera); settle(scene); post.render(() => Cars.drawCars(camera)); meter(now, performance.now() - begun); H.ft.push(performance.now() - begun); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
   };
-  renderer.setAnimationLoop(frame); say(PHONE ? 'Tap to start' : 'Click to start', 1); const go = P.go = () => { if (P.on) return; P.on = true; if (PHONE) { trail('Playing'); setInterval(() => { if (document.visibilityState === 'visible') trail('Playing'); }, 5000); } startAudio(); $('#load').classList.add('gone'); $('#hud').classList.add('on'); if (!Q.has('test') && !PHONE && P.mode !== 'pad') renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }; if (Q.has('test')) go(); else { $('#load').addEventListener('click', go, { once: true }); $('#keys').classList.add('on'); } H.ready = true;
+  renderer.setAnimationLoop(frame); say(PHONE ? 'Tap to start' : 'Click to start', 1); const go = P.go = () => { if (P.on) return; P.on = true; if (PHONE) { trail('Playing'); setInterval(() => { if (document.visibilityState === 'visible') trail('Playing'); }, 5000); } startAudio(); $('#load').classList.add('gone'); $('#hud').classList.add('on'); if (!Q.has('test') && !PHONE && P.mode !== 'pad') renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }; if (Q.has('test')) go(); else { $('#load').addEventListener('click', go, { once: true }); $('#keys').classList.add('on'); } H.ready = true; if (PHONE) Tr.fetchKinds();
 }
 boot().catch(e => { H.errors.push(String(e.stack || e)); say(e.message, 0); console.error(e); });

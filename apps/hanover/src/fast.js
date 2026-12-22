@@ -10,6 +10,8 @@ const I4 = T.mat4(T.vec4(1, 0, 0, 0), T.vec4(0, 1, 0, 0), T.vec4(0, 0, 1, 0), T.
 // material context for the scene and its shadow passes: every model matrix is the identity
 export const still = T.overrideNodes([[T.modelWorldMatrix, () => I4], [T.modelNormalMatrix, () => I3]]);
 // Once a buffer is on the GPU the script's copy is dead weight: drop it. Meshes whose index is edited later (house swaps) keep theirs.
+// drop the script's copy of a buffer that never changes once it is on the GPU
+export const shed = a => { a.own = true; a.onUploadCallback = function () { drop(this.array); this.array = new this.array.constructor(0); }; return a; };
 const lean = o => { const g = o.geometry; if (!g || g.lean) return; g.lean = true; if (!g.boundingSphere) g.computeBoundingSphere(); for (const a of [...Object.values(g.attributes), o.parent.name === 'city' ? null : g.index]) if (a) { const b = a.data || a; if (b.usage === THREE.StaticDrawUsage) b.onUploadCallback = function () { if (this.own) drop(this.array); this.array = new this.array.constructor(0); }; } };
 let hold = 0; export const refresh = (n = 3) => { hold = n; };      // after a resize or a new environment map: rebind everything for a few frames
 export function settle(scene) {                                     // call once per frame before drawing

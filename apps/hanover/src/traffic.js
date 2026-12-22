@@ -17,8 +17,13 @@ export function initTraffic() {
   if (!R.nodes[0].E) controls();             // signals, stop signs and stop lines are set where the paint is (roads.js)
   for (const e of R.edges) { if (!drivable(e)) continue; e.ta = Math.min(R.nodes[e.a].E.length > 2 ? (e.sa ?? 5) + .5 : .4, e.L * .42); e.tb = Math.min(R.nodes[e.b].E.length > 2 ? (e.sb ?? 5) + .5 : .4, e.L * .42);
     e.vk = new Float32Array(e.n).fill(99); for (let k = 1; k < e.n - 1; k++) { const P = e.P, a = Math.atan2(P[k * 3 + 2] - P[k * 3 - 1], P[k * 3] - P[k * 3 - 3]), b = Math.atan2(P[k * 3 + 5] - P[k * 3 + 2], P[k * 3 + 3] - P[k * 3]), d = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))), l = (e.S[k + 1] - e.S[k - 1]) / 2; e.vk[k] = Math.sqrt(2.3 * Math.max(l, 6) / Math.max(d, .002)); } }
-  prepLanes(laneOff); signals = R.nodes.filter(n => n.sig); for (const n of signals) { const a = away(n, n.E[0]); n.ax = a; n.off = (n.x * .37 + n.z * .11) % 60; }
-  for (const [n] of [...MIX, ...WORK]) loadModel(n);
+  prepLanes(laneOff);
+  signals = R.nodes.filter(n => n.sig); for (const n of signals) { const a = away(n, n.E[0]); n.ax = a; n.off = (n.x * .37 + n.z * .11) % 60; }
+  // a phone gets a dozen kinds, one at a time once the game is running: all of them at once at the end of loading is what closed it
+  if (PHONE) { const keep = new Set(['f150', 'pickup90', 'civic', 'minivan', 'suvgen', 'tucson', 'cruze', 'hatch', 'sprinter', 'cascadia', 'schoolbus']); for (const L of [MIX, WORK]) L.splice(0, L.length, ...L.filter(([n]) => keep.has(n))); }
+  else fetchKinds();
+}
+export async function fetchKinds() { for (const [n] of [...MIX, ...WORK]) { const p = loadModel(n); if (PHONE) { await p; await new Promise(r => setTimeout(r, 250)); } }
 }
 const away = (n, e) => { const s = R.nodes[e.a] === n ? 0 : e.n - 1, t = s ? e.n - 2 : 1, dx = e.P[t * 3] - e.P[s * 3], dz = e.P[t * 3 + 2] - e.P[s * 3 + 2], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
 export const sigState = (n, e) => { const a = away(n, e), main = Math.abs(a[0] * n.ax[0] + a[1] * n.ax[1]) > .7, t = (((U.time.value + n.off) % 56) + 56) % 56, q = main ? t : (t + 28) % 56; return q < 22 ? 0 : q < 25.5 ? 1 : 2; };   // 0 green 1 amber 2 red
@@ -38,7 +43,7 @@ function choose(seg) {
   if (!best) return null; const [e, dir, c, cr] = best; return edgeSeg(e, dir, e.o ? e.l > 1 ? seg.lane || 0 : 0 : nextLane(seg, e, c, cr));
 }
 export class Driver {
-  constructor(seg, u, name) { this.name = name; this.path = [seg]; this.i = 0; this.u = u; this.v = 0; this.b = new Body(name, FIX[name] ?? paint(rnd())); this.s = SPEC[name]; this.f = .93 + rnd() * .17; this.T = 1.05 + rnd() * .7; this.wait = 0; this.stopped = 0; this.big = this.s.m > 5000; this.acc = this.big ? .95 : 1.7 + rnd() * .5; this.a = 0; this.extend(); this.v = this.target() * .85; this.len = 5; this.pose(0); }
+  constructor(seg, u, name) { this.name = name; this.path = [seg]; this.i = 0; this.u = u; this.v = 0; this.b = new Body(name, FIX[name] ?? paint(rnd())); this.b.driver = true; this.s = SPEC[name]; this.f = .93 + rnd() * .17; this.T = 1.05 + rnd() * .7; this.wait = 0; this.stopped = 0; this.big = this.s.m > 5000; this.acc = this.big ? .95 : 1.7 + rnd() * .5; this.a = 0; this.extend(); this.v = this.target() * .85; this.len = 5; this.pose(0); }
   extend() { while (this.path.length - this.i < 4) { const l = this.path[this.path.length - 1], n = choose(l); if (!n) { this.end = true; break; } this.path.push(turnSeg(l, n), n); } while (this.i > 2) { this.path.shift(); this.i--; } }
   target() { const s = this.path[this.i], e = s.e || s.b.e; return Math.min(e.v / 3.6 * this.f, this.big ? 24 : 99, s.turn ? s.vmax : 99); }
   ahead(d) { let i = this.i, u = this.u + d; while (u > this.path[i].len && i < this.path.length - 1) { u -= this.path[i].len; i++; } while (u < 0 && i > 0) { i--; u += this.path[i].len; } return this.path[i].at(u); }

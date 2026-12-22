@@ -2,7 +2,7 @@
 // and without it a car looks as if it hovers.
 import { THREE, PHONE } from './core.js';
 import { groundY } from './physics.js';
-import { Fn, vec2, vec4, float, attribute, positionGeometry, varying, abs, max, min, length, smoothstep, mrt, exp } from 'three/tsl';
+import { Fn, vec2, vec4, float, attribute, positionGeometry, varying, abs, max, min, length, smoothstep, mrt, exp, cameraViewMatrix } from 'three/tsl';
 const N = PHONE ? 16 : 36, V = 4;
 export function makeContacts(scene, bodies) {
   const g = new THREE.BufferGeometry(), P = new Float32Array(N * V * 3), L = new Float32Array(N * V * 4), W = new Float32Array(N * V * 4), I = new Uint16Array(N * 6); for (let i = 0; i < N; i++) I.set([0, 1, 2, 0, 2, 3].map(k => k + i * 4), i * 6);
@@ -11,7 +11,7 @@ export function makeContacts(scene, bodies) {
   m.colorNode = vec4(.006, .006, .008, 1).rgb; m.opacityNode = Fn(() => {
     const q = abs(l.xy).sub(vec2(l.z, l.w).sub(.42)), d = length(max(q, 0)).add(min(max(q.x, q.y), 0)), under = smoothstep(.62, -.25, d).mul(.62);
     const tyre = z => { const e = vec2(abs(l.x).sub(w.x), l.y.sub(z)); return exp(e.x.mul(e.x).mul(-38).sub(e.y.mul(e.y).mul(17))); };
-    return float(1).sub(float(1).sub(under).mul(float(1).sub(max(tyre(w.y), tyre(w.z)).mul(.75)))).mul(w.w); })(); m.mrtNode = mrt({ velocity: vec4(0, 0, 0, 0) });
+    return float(1).sub(float(1).sub(under).mul(float(1).sub(max(tyre(w.y), tyre(w.z)).mul(.75)))).mul(w.w); })(); m.mrtNode = mrt({ velocity: vec4(0, 0, 0, 0), normal: vec4(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.mul(.5).add(.5), .95) });
   const mesh = new THREE.Mesh(g, m); mesh.name = 'contacts'; mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.castShadow = false; scene.add(mesh);
   const f = new THREE.Vector3(), r = new THREE.Vector3(), near = [];
   mesh.userData.update = cam => {
