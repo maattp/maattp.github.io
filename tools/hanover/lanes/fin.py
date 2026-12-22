@@ -2,8 +2,111 @@ from ent import *
 from mat import col
 # hand edits after looking at the picture: ('del',x,z) the lane passing nearest; ('cut',x,z,r) the points within r; ('add',points,width,material,guessed)
 EDITS=json.load(open(f'{LANES}/edits.json')) if os.path.exists(f'{LANES}/edits.json') else []
+# rows of wrapped silage look like the brightest lanes of all, but stand a metre high; rows of straw in a field look like tracks
+def white(P):
+    lo=np.floor(P.min(0)).astype(int)-4; w,h=map(int,np.ceil(P.max(0)).astype(int)+5-lo); a=ndsm(int(lo[0]),int(lo[1]),w,h); im=photo(int(lo[0]),int(lo[1]),w,h).astype('f4'); mn=cv2.dilate(im.min(2),np.ones((3,3))); q=np.floor(P-lo).astype(int); hh=cv2.blur(a,(3,3))[q[:,1],q[:,0]]; return (hh>.5)&(hh<3)&(mn[q[:,1],q[:,0]]>195)
+def runs(k): a=np.flatnonzero(np.diff(np.r_[0,k.astype(int),0])); return list(zip(a[::2],a[1::2]))
+def clean(R,T):
+    f=np.frombuffer(gzip.decompress(open(f'{OUT}/field.bin','rb').read()),'u1').reshape(4,2816,2816); D=np.cumsum(f[1],axis=1,dtype='u1'); KL=np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(),'u1').reshape(5632,5632); n=dict(white=0,rows=0,guess=0)
+    def inside(P): i=((P+HALF)//8).astype(int).clip(0,2815); j=((P+HALF)//4).astype(int).clip(0,5631); return float(((D[i[:,1],i[:,0]]>13)&np.isin(KL[j[:,1],j[:,0]],(4,5,6,7))).mean())
+    def cutw(l):
+        P=resample(np.asarray(l['P'],float),2.)[0]
+        if len(P)<3: return [l]
+        k=white(P); k=cv2.dilate(cv2.erode(k.astype('u1')[:,None],np.ones((3,1),'u1')),np.ones((9,1),'u1'))[:,0]>0
+        if not k.any(): return [l]
+        n['white']+=1; o=[]
+        if l['b']>=-1:                         # a lane that runs beside the bales: slide it off them
+            nn=dirs(gaussian_filter1d(P,3,axis=0,mode='nearest')); lo=np.floor(P.min(0)).astype(int)-14; w,h=map(int,np.ceil(P.max(0)).astype(int)+15-lo); a=ndsm(int(lo[0]),int(lo[1]),w,h); pr=np.maximum(*probs(int(lo[0]),int(lo[1]),w,h)); best=(0,0)
+            for d in (-9,-8,-7,-6,-5,-4,-3,3,4,5,6,7,8,9):
+                q=np.floor(P[k]+nn[k]*d-lo).astype(int); v=float((pr*(a<.5))[q[:,1],q[:,0]].mean()); best=max(best,(v-.01*abs(d),d))
+            if best[0]>.3: m=dict(l); m['P']=P+nn*(gaussian_filter1d(k.astype(float),4,mode='nearest')*best[1])[:,None]; n['slid']=n.get('slid',0)+1; return [m]
+        if k.mean()>.6: return o
+        for a,b in runs(~k):
+            if (b-a)*2>=16: m=dict(l); m['P']=P[a:b]; m['L']=(b-a)*2.; o.append(m)
+        return o
+    for r in R:
+        r['lanes']=[m for l in r['lanes'] for m in cutw(l)]; sure=any(l['root'] and l['f']>=.55 for l in r['lanes']); H=any(BL[i][0]=='house' for i in r['g']); big=max(Polygon(BP[i]).area for i in r['g'])>120; keep=[]
+        for l in r['lanes']:
+            if l['f']<.55 and l['L']>(18 if sure else 45) and (sure or not(H or big) or l['L']>(260 if l['f']>.42 else 130)): n['guess']+=1; continue
+            keep.append(l)
+        r['lanes']=keep
+    # a guess is only for a farm nothing traced reaches, and starts at a road
+    RT=STRtree([ls for i,e,ls in RL if not e[10]]); RW=[e[4]/200 for i,e,ls in RL if not e[10]]; A=[LS(l['P']) for r in R for l in r['lanes'] if l['f']>=.55]; at=STRtree(A); HB=[BL[i][0]=='house' or Polygon(BP[i]).area>90 for i in range(len(BL))]; n['spare']=0
+    for r in R:
+        ok=[]
+        for l in r['lanes']:
+            if l['f']<.55 and l['b']>=-1:
+                q=LS(l['P']); road=min(RT.geometries[RT.nearest(p)].distance(p) for p in (Point(l['P'][0]),Point(l['P'][-1])))<12; C=[Point(BC[i]) for i in r['g'] if HB[i]]; served=bool(C) and all(len(at.query(c,predicate='dwithin',distance=38)) for c in C)
+                if served or not road and q.length>28: n['spare']+=1; continue
+            ok.append(l)
+        r['lanes']=ok
+    # no lane goes through a building
+    BT=STRtree([Polygon(p).buffer(0).buffer(-1.2) for b,p in zip(BL,BP) if not(len(b)>8 and b[8] and b[8].get('gone'))]); n['wall']=0
+    def out(l):
+        q=LS(l['P']); k=[BT.geometries[j] for j in BT.query(q,predicate='intersects') if not BT.geometries[j].is_empty]
+        if not k: return [l]
+        n['wall']+=1; g=q.difference(unary_union(k).buffer(1.6)); o=[]
+        for p in getattr(g,'geoms',[g]):
+            if p.geom_type=='LineString' and p.length>=12: m=dict(l); m['P']=np.asarray(p.coords); m['L']=p.length; o.append(m)
+        return o
+    for r in R: r['lanes']=[m for l in r['lanes'] for m in out(l)]
+    T=[m for l in T for m in out(l)]
+    T=[m for l in T for m in cutw(l)]; deep=[inside(resample(np.asarray(l['P'],float),4.)[0]) for l in T]; Q=[LS(l['P']) for l in T]; tq=STRtree(Q); o=[]
+    for l,d,q in zip(T,deep,Q):
+        if d>.45:
+            c=q.interpolate(.5,normalized=True); par=sum(1 for j in tq.query(c,predicate='dwithin',distance=45) if deep[j]>.45)-1
+            if par or l['f']<.9 or l['L']<100: n['rows']+=1; continue
+        o.append(l)
+    # water with no bridge is the end of a lane; a car's width is kept from every wall
+    live=[Polygon(p).buffer(0) for b,p in zip(BL,BP) if not(len(b)>8 and b[8] and b[8].get('gone'))]; WT=STRtree([g.buffer(1.7,join_style=2) for g in live]); n.update(water=0,moved=0,spur=0)
+    def dry(l):
+        P=resample(np.asarray(l['P'],float),2.)[0]; j=((P+HALF)//4).astype(int).clip(0,5631); k=np.isin(KL[j[:,1],j[:,0]],(2,12)); wet=np.zeros(len(k),bool)
+        for a,b in runs(k):
+            if (b-a)*2>=8: wet[a:b]=True
+        if not wet.any(): return [l]
+        n['water']+=1; o=[]
+        for a,b in runs(~wet):
+            if (b-a)*2>=20: m=dict(l); m['P']=P[a:b]; m['L']=(b-a)*2.; o.append(m)
+        return o
+    def clear(l):
+        g=LS(l['P']); J=WT.query(g,predicate='intersects')
+        if not len(J): return l
+        P=resample(np.asarray(l['P'],float),1.5)[0]; P0=P.copy()
+        for it in range(3):
+            for i,p in enumerate(P):
+                q=Point(p)
+                for j in J:
+                    z=WT.geometries[j]
+                    if z.contains(q): t=z.exterior.interpolate(z.exterior.project(q)); P[i]=(t.x,t.y); q=t
+            if len(P)>6: D=P-P0; D=np.c_[gaussian_filter1d(D[:,0],1.2,mode='nearest'),gaussian_filter1d(D[:,1],1.2,mode='nearest')]; P=P0+D
+        if np.hypot(*(P-P0).T).max()<4.5: l['P']=P; n['moved']+=1
+        return l
+    for r in R: r['lanes']=[clear(m) for l in r['lanes'] for m in dry(l)]
+    o=[clear(m) for l in o for m in dry(l)]
+    # a weak line that leaves a lane and ends nowhere is not a lane
+    L=[l for r in R for l in r['lanes']]+o; Q=[LS(l['P']) for l in L]; q=STRtree(Q); LT=STRtree(live); bad=set()
+    for i,l in enumerate(L):
+        if l['f']>=.8 or l['f']<.55: continue
+        for e in (0,-1):
+            p=Point(l['P'][e]); k=RT.nearest(p)
+            if RT.geometries[k].distance(p)<RW[k]+14 or any(j!=i for j in q.query(p,predicate='dwithin',distance=7)) or len(LT.query(p,predicate='dwithin',distance=16)): continue
+            bad.add(id(l)); n['spur']+=1; break
+    for r in R: r['lanes']=[l for l in r['lanes'] if id(l) not in bad]
+    o=[l for l in o if id(l) not in bad]
+    # an end that stops just short of a road or of another lane, and points at it, goes on to it
+    L=[l for r in R for l in r['lanes']]+o; Q=[LS(l['P']) for l in L]; q=STRtree(Q); n['joined']=0
+    for i,l in enumerate(L):
+        P=np.asarray(l['P'],float)
+        for e in (0,1):
+            X=P[::-1] if e else P; p=Point(X[0]); k=min(len(X)-1,4); d=X[0]-X[k]; d=d/(np.hypot(*d)+1e-9); k=RT.nearest(p); g=RT.geometries[k]; hw=RW[k]; c=[(g.distance(p)-hw,g,hw)]+[(Q[j].distance(p),Q[j],0) for j in q.query(p,predicate='dwithin',distance=16) if j!=i]; D,g,hw=min(c,key=lambda v:v[0])
+            if not 3.2<D<16: continue
+            t=g.interpolate(g.project(p)); v=np.array([t.x,t.y])-X[0]; v=v*(D/(D+hw))
+            if v@d<.6*D or len(BT.query(LS([X[0],X[0]+v]),predicate='intersects')): continue
+            m=int(D//2)+1; X=np.r_[X[0]+v*np.linspace(1,0,m,endpoint=False)[:,None],X]; P=X[::-1] if e else X; n['joined']+=1
+        l['P']=P
+    print('taken out',n); return R,o
 def finish(R,T,E):
-    L=[l for r in R for l in r['lanes']]+T+E
+    R,T=clean(R,T); L=[l for r in R for l in r['lanes']]+T+E
     for l in L: l['g']=bool(l['f']<.55 and l['b']>-3)
     for q in EDITS:
         if q[0]=='del':
@@ -25,7 +128,7 @@ def finish(R,T,E):
         if 'm' not in l:
             c=[float(np.median(v)) for v in col(l['P'])]; l['c']=c; e='g' in l and l['g']
             l['m']=1 if c[0]<150 and c[1]<14.5 and c[2]<9.5 and l['b']!=-2 else 2 if c[0]>198 and c[1]<12 else 3 if l['b']==-2 and (c[0]<140 or l['w']<3) or l['b']>=-1 and not e and c[0]<125 and c[1]>18 and l.get('L',0)>60 or l['b']==-3 and c[0]<150 else 0
-        S=np.asarray(LS(l['P']).simplify(.15).coords); l['S']=S; l['t']=0 if l['b']>=-1 or l['b']==-4 else 1 if l['b']==-2 else 2; O.append(l)
+        S=np.asarray(LS(l['P']).simplify(.2).coords); l['S']=S; l['t']=0 if l['b']>=-1 or l['b']==-4 else 1 if l['b']==-2 else 2; O.append(l)
     Y=[]
     for r in R:
         if r.get('yard') is None or not r['yard'].any(): continue

@@ -14,34 +14,47 @@ import { seatAt, stepCockpit, pose } from './cockpit.js'; export const stepCock 
 import { startAudio, muted, audible } from './audio.js';
 import * as Pad from './pad.js';
 import { T, initTouch, showTouch, release, relayout } from './touch.js';
+import { next as nextQuality, title as quality } from './quality.js'; import * as Map2 from './bigmap.js'; export const Big = Map2.Big;
 document.body.classList.toggle('phone', PHONE);
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = s => document.querySelector(s), keys = new Set(), PIO = Math.PI;
 export const P = { pos: v3(), v: v3(), yaw: 0, pitch: 0, car: null, view: 0, ox: 0, oy: 0, idle: 9, lights: false, flap: 0, thr: 0, on: false, cy: 0, cp: v3(), shake: 0, bob: 0, step: 0, mode: PHONE ? 'touch' : 'key', paused: false, wake: 0, go: null };
 // Keyboard, controller and touch all fill this one state; walking, driving and flying read nothing else.
 export const I = { steer: 0, thr: 0, brk: 0, hb: false, mx: 0, my: 0, run: false, pitch: 0, roll: 0, yaw: 0, power: 0, wheel: 0, idle: 0, honk: false, back: false };
-const KEYS = { KeyE: 'use', KeyC: 'view', KeyL: 'lights', KeyY: 'weather', KeyT: 'time', KeyF: 'flaps', KeyR: 'reset', Space: 'jump', Escape: 'pause' }; let jump = false, lastCam = null, padRun = false, padLook = 0, turned = false;
+const KEYS = { KeyE: 'use', KeyC: 'view', KeyL: 'lights', KeyY: 'weather', KeyT: 'time', KeyF: 'flaps', KeyR: 'reset', KeyM: 'map', Space: 'jump', Escape: 'pause' }; let jump = false, lastCam = null, padRun = false, padLook = 0, turned = false;
 const upright = c => { const p = c.b.pos; c.place(p.x, p.z, Math.atan2(-c.f.x, -c.f.z)); c.p.y += .3; };
 // Back to the right-hand lane of the nearest road, facing the way the car was pointing, in a spot nobody is using
 const taken = (x, z) => [...Tr.cars, ...Tr.loose, ...Tr.parked.values()].some(o => o && o !== P.car && o.b !== P.car?.b && Math.hypot(o.b.pos.x - x, o.b.pos.z - z) < 8);
-export function rescue(c) {
-  const p = c.b.pos, L = []; for (const e of R.edges) { if (e.c > 3 || e.br || e.L < 12) continue; for (let k = 0; k < e.n - 1; k++) { const x = (e.P[k * 3] + e.P[k * 3 + 3]) / 2, z = (e.P[k * 3 + 2] + e.P[k * 3 + 5]) / 2, d = Math.hypot(x - p.x, z - p.z); if (d < 3000) L.push([d, e, k, x, z]); } }
-  L.sort((a, b) => a[0] - b[0]); for (const [, e, k, x, z] of L.slice(0, 40)) { let dx = e.P[k * 3 + 3] - e.P[k * 3], dz = e.P[k * 3 + 5] - e.P[k * 3 + 2]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const s = e.o || dx * c.f.x + dz * c.f.z > 0 ? 1 : -1; dx *= s; dz *= s; const o = e.o ? 0 : e.w / 4, X = x - dz * o, Z = z + dx * o; if (taken(X, Z)) continue; c.place(X, Z, Math.atan2(-dx, -dz)); c.jam = 0; P.sunk = 0; P.fresh = true; return true; }
-  upright(c); return false;
+function lane(p, f, far = 3000) {
+  const L = []; for (const e of R.edges) { if (e.c > 3 || e.br || e.L < 12) continue; for (let k = 0; k < e.n - 1; k++) { const x = (e.P[k * 3] + e.P[k * 3 + 3]) / 2, z = (e.P[k * 3 + 2] + e.P[k * 3 + 5]) / 2, d = Math.hypot(x - p.x, z - p.z); if (d < far) L.push([d, e, k, x, z]); } }
+  L.sort((a, b) => a[0] - b[0]); for (const [d, e, k, x, z] of L.slice(0, 40)) { let dx = e.P[k * 3 + 3] - e.P[k * 3], dz = e.P[k * 3 + 5] - e.P[k * 3 + 2]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const s = e.o || dx * f.x + dz * f.z > 0 ? 1 : -1; dx *= s; dz *= s; const o = e.o ? 0 : e.w / 4, X = x - dz * o, Z = z + dx * o; if (!taken(X, Z)) return { x: X, z: Z, yaw: Math.atan2(-dx, -dz), d, e, fx: dx, fz: dz }; }
+  return null;
+}
+const settleIn = (c, x, z, yaw) => { c.place(x, z, yaw); c.jam = 0; P.sunk = 0; P.fresh = true; };
+export function rescue(c) { const a = lane(c.b.pos, c.f); if (a) settleIn(c, a.x, a.z, a.yaw); else upright(c); return !!a; }
+// Go to a point picked on the map. On foot: the nearest free ground, with your pickup beside the road if there is one close by. In a car: the road if the point is near one, else the open ground there. A plane arrives in the air.
+const clearing = (x, z, r) => { if (waterY(x, z) > height(x, z) + .3) return false; for (const b of buildingsNear(x, z)) for (const w of b.W) { const a = x - w.x, c = z - w.z; if (Math.abs(a * w.c + c * w.s) < w.w / 2 + r && Math.abs(-a * w.s + c * w.c) < w.d / 2 + r) return false; } let ok = true; trunks(x, z, r + 1, (a, c, q) => { if (Math.hypot(a - x, c - z) < q + r) ok = false; }); return ok && !taken(x, z); };
+const open = (x, z, r) => { for (let i = 0; i < 900; i++) { const d = 1.5 * Math.sqrt(i), a = i * 2.39996, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (clearing(X, Z, r)) return [X, Z]; } return null; };
+export function goTo(x, z) {
+  const c = P.car; P.indoor = false; P.v.set(0, 0, 0); jump = false; P.shake = 0; let ok = true;
+  if (c?.plane) { const y = Math.max(height(x, z), height(x - c.f.x * 900, z - c.f.z * 900), height(x + c.f.x * 900, z + c.f.z * 900)) + 260, yaw = Math.atan2(-c.f.x, -c.f.z); settleIn(c, x, z, yaw); c.q.setFromAxisAngle(t1.set(0, 1, 0), yaw); c.p.y = y; c.v.set(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(52); P.thr = .75; P.flap = 0; }
+  else if (c) { const a = lane({ x, z }, c.f, 45), q = a ? null : open(x, z, 2.8), b = a || (q ? null : lane({ x, z }, c.f)); if (q) settleIn(c, q[0], q[1], Math.atan2(-c.f.x, -c.f.z)); else if (b) settleIn(c, b.x, b.z, b.yaw); else ok = false; }
+  else { const q = open(x, z, .6) || (a => a && [a.x, a.z])(lane({ x, z }, { x: 0, z: -1 })); if (q) { P.pos.set(q[0], groundY(q[0], q[1]), q[1]); P.pitch = 0; P.swim = false; const o = P.home, a = o && Tr.loose.includes(o) && Math.hypot(o.b.pos.x - q[0], o.b.pos.z - q[1]) > 250 && lane({ x: q[0], z: q[1] }, { x: 0, z: -1 }, 140); if (a) { const e = a.e.w / 4 - 1; o.place(a.x - a.fz * e, a.z + a.fx * e, a.yaw); o.jam = 0; o.rest = 0; } } else ok = false; }
+  if (c) P.pos.copy(c.b.pos.copy(c.p)); P.moved = true; if (!ok) say('No open ground there'); return ok;
 }
 const helpless = c => c.jam > 2 || c.wet;
 export const invert = { get on() { try { return localStorage.getItem('hanover-invert') === '1'; } catch { return false; } }, set on(v) { try { localStorage.setItem('hanover-invert', v ? '1' : '0'); } catch { /* private mode */ } inv = v ? -1 : 1; } }; let inv = invert.on ? -1 : 1;
 export function act(a) {
-  const c = P.car; if (a === 'pause') return pause(!P.paused); if (P.paused && !['view', 'time', 'weather', 'lights', 'reset'].includes(a)) return;
+  const c = P.car; if (a === 'pause') return pause(!P.paused); if (P.paused && !['view', 'time', 'weather', 'lights', 'reset', 'map'].includes(a)) return; if (a === 'map') { if (!P.on) return; pause(true); return Map2.open(); }
   if (a === 'use' || a === 'exit') { if (c) { if (c.v.length() < 6 || !c.plane) exit(); } else { const n = near(); if (n) enter(n); } } else if (a === 'view') { P.view = (P.view + 1) % 4; if (P.view === 1 && c && !c.h.eye) P.view = 2; } else if (a === 'lights') P.lights = !P.lights; else if (a === 'weather') say(W.next()); else if (a === 'time') S.tod = (S.tod + 1) % 24;
   else if (a === 'flaps') { if (c?.plane) P.flap = P.flap >= 1 ? 0 : P.flap + .5; } else if (a === 'reset') { if (c && !c.plane) { if (c.wet || c.jam > .8 || c.u.y > .55 && !roadAt(c.p.x, c.p.z, e => e.c < 4, .5)) rescue(c); else upright(c); } } else if (a === 'jump') { if (!c) jump = true; }
 }
 const setMode = m => { if (P.mode === m) return false; P.mode = m; document.body.dataset.mode = m; if (m !== 'touch') release(); prompt = '-'; return true; };
 function look(dx, dy) { P.idle = 0; padLook = 0; if (P.car) { P.ox -= dx; P.oy = clamp(P.oy - dy, -.5, 1.1); } else { P.yaw -= dx; P.pitch = clamp(P.pitch - dy, -1.5, 1.5); } }
 export async function initPlay(renderer) {
-  addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey && e.code !== 'ControlLeft') return; setMode('key'); if (P.paused) { const m = (e.code === 'ArrowDown') - (e.code === 'ArrowUp'); if (e.repeat) return; if (e.code === 'Escape') back(); else if (m) pickItem(m); else if (/^(Enter|NumpadEnter|Space)$/.test(e.code)) sel?.click(); else return; e.preventDefault(); return; } if (!e.repeat && KEYS[e.code] && (P.on || e.code !== 'Escape')) act(KEYS[e.code]); keys.add(e.code); if (P.on && /^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault(); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+  addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey && e.code !== 'ControlLeft') return; setMode('key'); if (Big.open) return Map2.key(e); if (P.paused) { const m = (e.code === 'ArrowDown') - (e.code === 'ArrowUp'); if (e.repeat) return; if (e.code === 'Escape') back(); else if (m) pickItem(m); else if (/^(Enter|NumpadEnter|Space)$/.test(e.code)) sel?.click(); else return; e.preventDefault(); return; } if (!e.repeat && KEYS[e.code] && (P.on || e.code !== 'Escape')) act(KEYS[e.code]); keys.add(e.code); if (P.on && /^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault(); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
   const el = renderer.domElement; el.addEventListener('click', () => { if (P.on && !PHONE) el.requestPointerLock?.()?.catch?.(() => {}); }); addEventListener('mousemove', e => { if (document.pointerLockElement !== el) return; setMode('key'); if (!P.paused) look(e.movementX * .0021, e.movementY * .0021); });
-  initShell(el);
-  addEventListener('wheel', e => { P.zoom = clamp((P.zoom || 1) * (1 + e.deltaY * .001), .6, 2.6); }, { passive: true });
+  initShell(el); Map2.initBig({ size: viewSize, mode: () => P.mode, me: () => ({ x: P.pos.x, z: P.pos.z, yaw: P.car ? Math.atan2(-P.car.f.x, -P.car.f.z) : P.yaw, home: P.home && P.home !== P.car ? [P.home.b.pos.x, P.home.b.pos.z] : null }), closed: () => choose('resume'), go: goTo }); $('#map').addEventListener('click', () => act('map'));
+  addEventListener('wheel', e => { if (!P.paused) P.zoom = clamp((P.zoom || 1) * (1 + e.deltaY * .001), .6, 2.6); }, { passive: true });
   // your pickup, by the kerb on 10th Street
   if (PHONE) for (const n of ['ram', 'cessna', 'piper']) await loadModel(n); else await Promise.all(['ram', 'cessna', 'piper'].map(loadModel)); const [sx, sz] = (Q.get('spawn') || '40,-14').split(',').map(Number), h = roadAt(sx, sz, e => e.c < 4, 60) || roadAt(0, 0, e => e.c < 4, 60), e = h.e, k = h.k, ax = e.P[k * 3], az = e.P[k * 3 + 2], dx = e.P[k * 3 + 3] - ax, dz = e.P[k * 3 + 5] - az, L = Math.hypot(dx, dz), px = ax + dx * h.t, pz = az + dz * h.t, o = e.w / 2 - 1.25, yaw = Math.atan2(-dx, -dz);
   const own = add('ram', px - dz / L * o, pz + dx / L * o, yaw, 0x14305c); own.keep = true; P.pos.set(px - dz / L * (o + 3.4), 0, pz + dx / L * (o + 3.4)); P.pos.y = groundY(P.pos.x, P.pos.z); P.yaw = yaw + .5; P.home = own;
@@ -122,13 +135,13 @@ export function viewSize() {
   if (!PHONE) return [innerWidth, innerHeight]; const a = Math.max(screen.width, screen.height), b = Math.min(screen.width, screen.height), w = alone ? [a, b] : upr() ? kept || [a, b] : kept = [innerWidth, innerHeight], r = document.documentElement.style; r.setProperty('--vw', w[0] + 'px'); r.setProperty('--vh', w[1] + 'px'); return w;
 }
 let sel = null; const menu = () => $('#pause'), select = b => { sel?.classList.remove('sel'); sel = b; b?.classList.add('sel'); }, pickItem = m => { const L = items(); select(L[(L.indexOf(sel) + m + L.length) % L.length]); }, back = () => menu().classList.contains('help') ? choose('help') : pause(false), items = () => [...menu().querySelectorAll('button')].filter(b => b.offsetParent), clock = () => { const h = Math.floor(S.tod), m = Math.floor(S.tod % 1 * 60); return `${(h + 11) % 12 + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
-function label() { const t = (a, v) => { const e = menu().querySelector(`[data-a=${a}] i`); if (e) e.textContent = v; }; t('view', ['Behind', 'Inside', 'Bonnet', 'Front'][P.view]); t('time', clock()); t('weather', { fair: 'Fair', clear: 'Clear', broken: 'Broken cloud', overcast: 'Overcast', rain: 'Rain' }[W.now]); t('lights', P.lights ? 'On' : 'Auto'); t('invert', inv < 0 ? 'Up climbs' : 'Down climbs'); for (const a of ['view', 'lights', 'reset']) menu().querySelector(`[data-a=${a}]`).hidden = !P.car || a === 'reset' && P.car.plane; menu().querySelector('[data-a=invert]').hidden = !PHONE && !Pad.G.on; }
+function label() { const t = (a, v) => { const e = menu().querySelector(`[data-a=${a}] i`); if (e) e.textContent = v; }; t('quality', quality()); t('view', ['Behind', 'Inside', 'Bonnet', 'Front'][P.view]); t('time', clock()); t('weather', { fair: 'Fair', clear: 'Clear', broken: 'Broken cloud', overcast: 'Overcast', rain: 'Rain' }[W.now]); t('lights', P.lights ? 'On' : 'Auto'); t('invert', inv < 0 ? 'Up climbs' : 'Down climbs'); for (const a of ['view', 'lights', 'reset']) menu().querySelector(`[data-a=${a}]`).hidden = !P.car || a === 'reset' && P.car.plane; menu().querySelector('[data-a=invert]').hidden = !PHONE && !Pad.G.on; }
 export function pause(v) {
   if (!P.on || v === P.paused) return; P.paused = v; keys.clear(); release(); Pad.G.down.clear(); I.honk = false; document.body.classList.toggle('paused', v); menu().classList.remove('help'); muted(v); if (v) { label(); P.wake = 2; select(items()[0]); document.exitPointerLock?.(); } else startAudio();
 }
 function choose(a) {
   if (a === 'resume') { pause(false); if (P.mode === 'key' && !PHONE && !Q.has('test')) document.querySelector('#view canvas').requestPointerLock?.()?.catch?.(() => {}); return; }
-  if (a === 'help') { menu().classList.toggle('help'); return select(menu().classList.contains('help') ? items()[0] : menu().querySelector('nav [data-a=help]')); } if (a === 'invert') invert.on = inv > 0; else act(a); label(); if (lastCam) { P.fresh = true; camera(1, lastCam); hud(1, lastCam); } P.wake = 40;
+  if (a === 'help') { menu().classList.toggle('help'); return select(menu().classList.contains('help') ? items()[0] : menu().querySelector('nav [data-a=help]')); } if (a === 'invert') invert.on = inv > 0; else if (a === 'quality') nextQuality(); else act(a); label(); if (lastCam) { P.fresh = true; camera(1, lastCam); hud(1, lastCam); } P.wake = 40;
 }
 function initShell(el) {
   document.body.dataset.mode = P.mode; for (const b of menu().querySelectorAll('button')) b.addEventListener('click', () => { select(b); choose(b.dataset.a); }); $('#helpbox').innerHTML = (PHONE ? '' : '<div>' + $('#keys').outerHTML.replace('id="keys"', 'class="k"') + '</div>') + [...document.querySelectorAll(PHONE ? '#pkeys>div' : '#pkeys>.pad')].map(e => e.outerHTML).join('');
@@ -144,6 +157,7 @@ let stickHeld = false;
 export function resting(n) {
   const now = performance.now(), used = Pad.poll(now), d = Pad.down; if (used === 'lost') { if (P.mode === 'pad') { setMode(PHONE ? 'touch' : 'key'); pause(true); } } else if (used && setMode('pad') && !P.on) $('#msg').textContent = 'Press A to start';
   if (!P.on) { if (P.go && (d('A') || d('MENU'))) { P.go(); Pad.G.down.clear(); if (PHONE) setTimeout(() => { if (P.on && !audible()) say('Touch the screen once for sound'); }, 900); return false; } return PHONE && !!P.go && n > 240 && P.wake-- <= 0; }
+  if (Big.open) { Map2.pad(Pad.G, d); Pad.G.down.clear(); if (Big.open) return true; }
   if (!P.paused) { if (d('MENU')) pause(true); return false; }
   const y = Math.abs(Pad.G.ly) > .5 ? Math.sign(Pad.G.ly) : 0, mv = (d('DOWN') ? 1 : 0) - (d('UP') ? 1 : 0) + (stickHeld ? 0 : y); stickHeld = !!y; if (mv) pickItem(mv); if (d('A')) sel?.click(); else if (d('B')) back(); else if (d('MENU')) pause(false);
   Pad.G.down.clear(); if (!P.paused) return false; return P.wake-- <= 0;

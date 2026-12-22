@@ -37,6 +37,13 @@ for k in (4, 5, 6, 7, 8, 14):
     m = cv2.erode(((crop == k) & (core > 0)).astype('u1'), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))); q, lb, st, _ = cv2.connectedComponentsWithStats(m, connectivity=4); ok = np.nonzero(st[1:, 4] > 60)[0] + 1; rm = np.zeros(q, 'i4'); rm[ok] = np.arange(len(ok)) + n + 1; mk = np.where(lb > 0, rm[lb], mk); n += len(ok)
 mk[hard] = 1; im = np.stack([gaussian_filter(np.clip(S[b] / d * 255, 0, 255), .8) for b, d in ((0, 2200), (1, 2000), (3, 6500))], -1).astype('u1'); lab = cv2.watershed(im, mk.copy()); lab[lab < 0] = 0; print('fields', n, flush=True)
 lab = np.where(lab == 0, cv2.dilate(np.maximum(lab, 0).astype('f4'), np.ones((3, 3), 'u1')).astype('i4'), lab)
+# straight field edges: the satellite's 10 m pixels leave steps, so each outline is simplified to two cells and filled again; hedges, roads and streams still cut it
+from scipy.ndimage import find_objects as _fo, distance_transform_edt
+was = lab > 1; new = np.zeros((G, G), 'i4'); wild = ~was
+for i, sl in sorted(((i, sl) for i, sl in enumerate(_fo(lab)) if sl is not None and i), key=lambda v: -(v[1][0].stop - v[1][0].start) * (v[1][1].stop - v[1][1].start)):
+    z0, x0 = max(0, sl[0].start - 2), max(0, sl[1].start - 2); z1, x1 = sl[0].stop + 2, sl[1].stop + 2; m = (lab[z0:z1, x0:x1] == i + 1).astype('u1'); c = [cv2.approxPolyDP(q, 2., True) for q in cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)[0]]; c = [q for q in c if len(q) > 2]; f = np.zeros_like(m); cv2.fillPoly(f, c, 1) if c else None
+    w = new[z0:z1, x0:x1]; w[(f > 0) & ~hard[z0:z1, x0:x1] & ((w == 0) | (m > 0))] = i + 1
+gap = was & (new == 0) & (cv2.dilate((wild & ~hard).astype('u1'), np.ones((5, 5), 'u1')) == 0); ix = distance_transform_edt(new == 0, return_distances=False, return_indices=True); new[gap] = new[ix[0][gap], ix[1][gap]]; print('field edges straightened,', int((new != lab)[was | (new > 0)].sum()) * 16 / 1e4, 'ha changed hands'); lab = new
 # class of a field = its commonest crop; smooth the outlines by letting neighbours vote
 ids = lab.ravel(); on = ids > 1; cnt = np.zeros((n + 2, 16)); np.add.at(cnt, (ids[on], crop.ravel()[on]), 1); cnt[:, [0, 1, 2, 3, 9]] *= .02; fc = cnt.argmax(1).astype('u1')
 ndvi = (S[3] - S[0]) / (S[3] + S[0] + 1); hm = np.bincount(ids[on], minlength=n + 2); mean = lambda a: np.bincount(ids[on], a.ravel()[on], minlength=n + 2) / np.maximum(hm, 1); fv = mean(ndvi); print('class ndvi', {k: round(float(fv[2:][fc[2:] == k].mean()), 2) for k in (4, 5, 6, 7, 8) if (fc[2:] == k).any()})
