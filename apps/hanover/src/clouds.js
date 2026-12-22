@@ -1,5 +1,5 @@
 // Fair-weather cumulus: one density field shared by the ray-marched view and the shadows it throws on the land.
-import { THREE, U, gz } from './core.js';
+import { PHONE, THREE, U, gz } from './core.js';
 import { skyLookup, overcast } from './sky.js';
 import { Fn, vec2, vec3, vec4, float, texture3D, mix, smoothstep, clamp, max, min, exp, pow, dot, Loop, If, Break, length, abs, select } from 'three/tsl';
 import { uniform } from './fast.js';
@@ -20,12 +20,12 @@ export const cloudShadow = Fn(([w]) => { const s = max(U.sunDir.y, .12), p = w.a
 export const march = Fn(([o, dir, tMax, ns]) => {
   const col = vec3(0).toVar(), T = float(1).toVar(), y0 = CU.base.sub(o.y), y1 = y0.add(CU.thick), dy = select(abs(dir.y).lessThan(.0005), float(.0005), dir.y), a = y0.div(dy), b = y1.div(dy), t0 = max(min(a, b), 0).toVar(), t1 = min(min(max(a, b), tMax), 42000).toVar(), dep = float(0).toVar();
   If(t1.greaterThan(t0), () => {
-    const N = 56, st = min(t1.sub(t0).div(N), 420).toVar(), mu = dot(dir, U.sunDir), hg = g => float((1 - g * g) / (4 * Math.PI)).div(pow(float(1 + g * g).sub(mu.mul(2 * g)), 1.5)), ph = hg(.72).mul(.55).add(hg(-.18).mul(.6)), zen = skyLookup(vec3(0, 1, 0)), hor = skyLookup(vec3(U.sunDir.z, .12, U.sunDir.x.negate()).normalize()), t = t0.add(st.mul(ns)).toVar();
+    const N = PHONE ? 28 : 56, st = min(t1.sub(t0).div(N), PHONE ? 640 : 420).toVar(), mu = dot(dir, U.sunDir), hg = g => float((1 - g * g) / (4 * Math.PI)).div(pow(float(1 + g * g).sub(mu.mul(2 * g)), 1.5)), ph = hg(.72).mul(.55).add(hg(-.18).mul(.6)), zen = skyLookup(vec3(0, 1, 0)), hor = skyLookup(vec3(U.sunDir.z, .12, U.sunDir.x.negate()).normalize()), t = t0.add(st.mul(ns)).toVar();
     Loop(N, () => {
       If(T.lessThan(.015).or(t.greaterThan(t1)), () => { Break(); });
       const p = o.add(dir.mul(t)), d = dens(p, float(1)).toVar();
       If(d.greaterThan(.004), () => {
-        const od = float(0).toVar(); Loop({ start: 0, end: 5, name: 'q', type: 'int' }, ({ q }) => { const l = float(q).add(.6).pow(1.6).mul(38); od.addAssign(dens(p.add(U.sunDir.mul(l)), float(0)).mul(float(q).add(1).mul(24))); });
+        const od = float(0).toVar(); Loop({ start: 0, end: PHONE ? 3 : 5, name: 'q', type: 'int' }, ({ q }) => { const l = float(q).add(.6).pow(PHONE ? 2.1 : 1.6).mul(38); od.addAssign(dens(p.add(U.sunDir.mul(l)), float(0)).mul(float(q).add(1).mul(PHONE ? 52 : 24))); });
         const h = clamp(p.y.sub(CU.base).div(CU.thick), 0, 1), k = .034, S = od.mul(k), L = exp(S.negate()).mul(ph).add(exp(S.mul(-.22)).mul(.075)).add(exp(S.mul(-.06)).mul(.022)), amb = mix(hor.mul(.55), zen.mul(.8).add(hor.mul(.55)), h.mul(1.6).min(1)).mul(.42), src = U.sunCol.mul(L).mul(2.1).mul(overcast().mul(.8).oneMinus()).add(amb), dT = exp(d.mul(st).mul(-k));
         col.addAssign(src.mul(T).mul(dT.oneMinus())); dep.addAssign(t.mul(T).mul(dT.oneMinus())); T.mulAssign(dT);
       }); t.addAssign(st);

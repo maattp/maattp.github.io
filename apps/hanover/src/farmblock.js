@@ -81,7 +81,7 @@ farm('county', 6203, 1015, 72, [
   mast(h, 6194.4, 1060.4, 13); h.box(6188.6, 6189.6, h.gy(6189, 1046), h.gy(6189, 1046) + .7, 1045.6, 1046.4, K.board, RUST); h.stones(6206.8, 959.4, 1.2, 14);
   implement(h, 6196.4, 988.6, 1.4, 1, V(140, 74, 52)); h.logs(6191.6, 1046.6, 0, 1, 3, 1);
 });
-wires([[6204.6, 962.2], [6165, 969.4]], [.3, .7, 1.1]); car(4238.4, 1248.8, -1, .02, 'schoolbus'); car(6197, 1051, 1, -.3, 'cruze'); car(6204.6, 980.6, 0, -1, 'pickup90'); lamp(6208.8, 1032, 18, 190); lamp(6205, 1063, 9, 90); car(6194, 1036, 1, .3, 'tractor');
+wires([[6204.6, 962.2], [6165, 969.4]], [.3, .7, 1.1]); car(4238.4, 1248.8, -1, .02, 'schoolbus'); car(6208, 1048.2, 1, -.18, 'cruze'); car(6204.6, 980.6, 0, -1, 'pickup90'); lamp(6208.8, 1032, 18, 190); lamp(6205, 1063, 9, 90); car(6194, 1036, 1, .3, 'tractor');
 line([6248.6, 1001], [6239.6, 1001], 9.6, 9.2, .2); line([6239.6, 1001], [6209.6, 1031.4], 9.1, 8, .8); line([6209.6, 1031.4], [6201, 1059], 7.8, 5.6, .5); line([6209.6, 1031.4], [6187, 1031], 7.8, 4.4, .4);
 function mast(h, x, z, H) { const g = h.gy(x, z), c = GALV; h.nr(() => { for (let i = 0; i < 3; i++) { const a = i * 2.094; h.bar([x + Math.cos(a) * .2, g, z + Math.sin(a) * .2], [x + Math.cos(a) * .12, g + H, z + Math.sin(a) * .12], .02, K.steel, c, 5); } for (let y = .4; y < H; y += .5) for (let i = 0; i < 3; i++) { const a = i * 2.094, b = a + 2.094, r = .2 - .08 * y / H; h.bar([x + Math.cos(a) * r, g + y, z + Math.sin(a) * r], [x + Math.cos(b) * r, g + y + .4, z + Math.sin(b) * r], .01, K.steel, c, 4); } h.bar([x - 1, g + H, z], [x + 1, g + H, z], .02, K.steel, c, 5); for (let i = -4; i < 5; i++) h.bar([x + i * .22, g + H, z - .5], [x + i * .22, g + H, z + .5], .008, K.steel, c, 4); }); if (h.B !== h.N) h.bar([x, g, z], [x, g + H, z], .06, K.steel, c, 4); }
 
@@ -352,10 +352,10 @@ export function claimFarm(C) {      // the surveyed boxes give way to these; peo
   const hit = b => b.k !== 'dt' && b.W.some(w => W0.some(q => { const dx = w.x - q.x, dz = w.z - q.z, u = Math.abs(dx * q.c + dz * q.s), v = Math.abs(dz * q.c - dx * q.s); return u < q.w / 2 && v < q.d / 2; })); C.list = C.list.filter(b => Math.abs(b.x - 5376) > 1400 || Math.abs(b.z - 1536) > 1100 || !hit(b));
   for (const w of W0) { const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [w.x + i * w.w / 2 * w.c - j * w.d / 2 * w.s, w.z + i * w.w / 2 * w.s + j * w.d / 2 * w.c]); C.list.push({ i: 1e6, k: 'dt', x: w.x, z: w.z, y: 0, lo: 0, top: w.r, u: 0, p: P, W: [w] }); }
   // the general farm things and the hydro line keep to what the pictures show here: the line stands on the south side of the concession, on the west side of the county road, and not on the two gravel roads
-  C.farmFree = (x, z) => BLOCK(x, z, 60) && L.some(f => Math.hypot(f.x - x, f.z - z) < f.r + 45) || BLOCK(x, z) && z > 2000 && Math.abs(x - 5930) < 40;
+  C.farmFree = (x, z) => Math.hypot(x - 4236, z - 1249) < 60 || BLOCK(x, z, 60) && L.some(f => Math.hypot(f.x - x, f.z - z) < f.r + 45) || BLOCK(x, z) && z > 2000 && Math.abs(x - 5930) < 40;
   C.poleSide = (m, n) => BLOCK(m.x, m.z, 90) ? /^Grey Road 3/.test(n) ? [-1, 0] : /^Concession 2/.test(n) ? [0, 1] : /Townline|10th Side/.test(n) ? 0 : undefined : undefined;
   C.truss = e => { const q = e.P; return Math.hypot(q[0] - SPAN.a[0], q[2] - SPAN.a[2]) < 3; };
-  C.lotLamps ||= []; C.lotLamps.push(...LIGHTS); for (const [x, z, dx, dz, m] of CARS) STALLS.push({ x, z, yaw: Math.atan2(-dx, -dz), m, i: STALLS.length });
+  C.lotLamps ||= []; C.lotLamps.push(...LIGHTS); for (const [x, z, dx, dz, m] of CARS) STALLS.push({ x, z, yaw: Math.atan2(-dx, -dz), m, h: [-1, 25], i: STALLS.length });
   // fence and service wires go into the hydro lines' own buffers (props.js)
   C.lotWires = wire => { for (const [P, H, step, h0, h1, sag] of WIRES) if (!H) { const [a, b] = P; wire([a[0], height(a[0], a[1]) + h0, a[1]], [b[0], height(b[0], b[1]) + h1, b[1]], sag, .014); } else for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / (step * 2))); for (let j = 0; j < n; j++) { const p = j / n, q = (j + 1) / n, A = [a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p], B = [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]; for (const y of H) wire([A[0], height(...A) + y, A[1]], [B[0], height(...B) + y, B[1]], .02, .0035); } } };
 }

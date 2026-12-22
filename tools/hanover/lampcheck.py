@@ -3,10 +3,11 @@ import sys, glob, os, numpy as np
 from PIL import Image
 from ortho import read, cast, C
 NEED = dict(tail=30, signal=8, reverse=10, head=30, front=8); ONE = dict(harley=('tail', 'head'), quad=('tail',), sportquad=('tail',))      # lamps these have only one of; they have no reverse lamps
-SMALL = dict(harley=dict(signal=2, front=0)); SKIP = {'harley': ('reverse',), 'quad': ('reverse', 'signal', 'front'), 'sportquad': ('reverse', 'signal', 'front'), 'sxs': ('reverse', 'signal', 'front')}; bad = 0; all_ = sorted(os.path.basename(p)[:-4] for p in glob.glob(C + '/*.bin'))
-for n in sys.argv[1:] or all_:
+SMALL = dict(harley=dict(signal=2, front=0)); SKIP = {'harley': ('reverse',), 'quad': ('reverse', 'signal', 'front'), 'sportquad': ('reverse', 'signal', 'front'), 'sxs': ('reverse', 'signal', 'front')}; all_ = sorted(os.path.basename(p)[:-4] for p in glob.glob(C + '/*.bin'))
+def check(n):
+    bad = 0
     h, R, I = read(n)
-    if h.get('prop'): continue
+    if h.get('prop'): return 0, ''
     row = []; tx = h['tex'] and np.asarray(Image.open(f'{C}/{n}.webp').convert('RGB'), 'f4') / 255
     for l in range(3):
         got = {}
@@ -18,5 +19,9 @@ for n in sys.argv[1:] or all_:
             if end < 0: L = cast(h, R, I, end, .006, l); m = L[1] >= 0; w = np.zeros(J.shape, bool); w[m] = R[L[3][L[1][m]][:, 0], 7] % 16 == 10; q['head'] = q['head'] | w[on]
             for t, s in q.items(): s = s if t in ('front', 'high') or t == 'signal' and n != 'harley' else s & there; got[t] = [round((s & (x < 0)).sum() * a), round((s & (x > 0)).sum() * a)] if t != 'high' and t not in ONE.get(n, ()) else [round(s.sum() * a)]
         f = [t for t, w in NEED.items() if t not in SKIP.get(n, ()) and min(got[t]) < SMALL.get(n, {}).get(t, w)]; bad += len(f); row.append(' '.join(f'{t} ' + '/'.join(map(str, v)) for t, v in got.items()) + (f'   MISSING {", ".join(f)}' if f else ''))
-    print(n); [print('  ', l, q) for l, q in enumerate(row)]
-print('lamps missing:', bad); sys.exit(bad > 0)
+    return bad, '\n'.join([n, *[f'   {l} {q}' for l, q in enumerate(row)]])
+if __name__ == '__main__':
+    from multiprocessing import Pool
+    L = sorted(sys.argv[1:] or all_, key=lambda n: -os.path.getsize(f'{C}/{n}.bin'))      # the slow ones first
+    with Pool(min(2, len(L))) as p: out = dict(zip(L, p.map(check, L, 1)))
+    bad = sum(b for b, _ in out.values()); print('\n'.join(t for n in sorted(out) if (t := out[n][1]))); print('lamps missing:', bad); sys.exit(bad > 0)

@@ -24,7 +24,7 @@ export function initTouch(callbacks) {
 }
 export function release() { F.clear(); gas = brk = 0; runLock = false; T.steer = T.thr = T.brk = T.hb = T.horn = T.wbrk = T.mx = T.my = T.yaw = 0; T.run = T.look = false; T.lever = null; if (root) { for (const [n] of B) mark(n, false); rest(); } }
 const mark = (n, v) => el[n].classList.toggle('dn', v), rest = () => { base.style.transform = ''; knob.style.transform = ''; base.classList.remove('dn'); };
-function pick(x, y) { let b = null, bd = 13; for (const [n, s] of B) { if (!s.includes(set) || el[n].hidden) continue; const r = el[n].getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); if (d < bd) { bd = d; b = n; } } return b; }
+function pick(x, y) { let b = null, bd = 20; for (const [n, s] of B) { if (!s.includes(set) || el[n].hidden) continue; const r = el[n].getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); if (d < bd) { bd = d; b = n; } } return b; }
 function on(type, e) {
   if (e.target.closest?.('.ui')) return;                          // menus and the title are ordinary buttons
   if (e.cancelable) e.preventDefault(); const live = new Set([...e.touches].map(t => t.identifier)); for (const id of [...F.keys()]) if (!live.has(id)) up(id, type === 'touchend'); if (type === 'touchend' || type === 'touchcancel') return;
@@ -50,7 +50,7 @@ function sum() {
     const R = RX[set] || 60, one = set === 'c'; let dx = st.x - st.x0, dy = one ? 0 : st.y - st.y0; const l = Math.hypot(dx, dy), far = l > R * 1.45; if (l > R * (set === 'f' ? 1.7 : 1.15)) { const k = 1 - R * (set === 'f' ? 1.7 : 1.15) / l; st.x0 += dx * k; st.y0 += dy * k; dx = st.x - st.x0; dy = one ? 0 : st.y - st.y0; }   // the centre follows a thumb that wanders off
     const m = Math.hypot(dx, dy), v = clamp((m - 5) / (R - 5), 0, 1); sx = m ? dx / m * v : 0; sy = m ? dy / m * v : 0; if (set === 'f' && far) T.run = true; const s = Math.min(1, R / (m || 1)); base.style.transform = `translate(${st.x0 - home[0]}px,${(one ? st.y0 : st.y0) - home[1]}px)`; knob.style.transform = `translate(${dx * s}px,${dy * s}px)`;
   }
-  T.mx = sx; T.my = sy; T.steer = Math.sign(sx) * (.3 * Math.abs(sx) + .7 * sx * sx); el.rud.firstChild.style.transform = `translateX(${T.yaw * 46}px)`;
+  T.mx = sx; T.my = sy; T.steer = Math.sign(sx) * (.3 * Math.abs(sx) + .7 * sx * sx); el.rud.firstChild.style.transform = `translateX(${T.yaw * 38}px)`;
 }
 let home = [0, 0]; const measure = () => { const t = base.style.transform; base.style.transform = 'none'; const r = base.getBoundingClientRect(); home = [r.left + r.width / 2, r.top + r.height / 2]; base.style.transform = t; };
 export function relayout() { if (root && set) { release(); measure(); } }

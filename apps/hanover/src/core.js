@@ -10,7 +10,7 @@ export const PHONE = Q.has('phone') ? Q.get('phone') !== '0' : /iPhone|iPad|Andr
 export const U = {
   time: uniform(0), dt: uniform(0.016), frame: uniform(0),
   sunDir: uniform(new THREE.Vector3(0.4, 0.7, 0.3).normalize()), sunCol: uniform(new THREE.Color(1, 1, 1)),
-  cam: uniform(new THREE.Vector3()), night: uniform(0), wet: uniform(0), wind: uniform(1), cloud: uniform(0.2), haze: uniform(1), plant: uniform(1), thick: uniform(1), wood: uniform(1),
+  cam: uniform(new THREE.Vector3()), night: uniform(0), wet: uniform(0), wind: uniform(1), cloud: uniform(0.2), haze: uniform(1), plant: uniform(1), thick: uniform(1), wood: uniform(1), cabin: uniform(0),
 };
 export const S = { tod: 15.2, player: null, vehicle: null, quality: 1 };   // time of day in hours, live game state
 export const resize = (a, n) => { const b = a.buffer, T = a.constructor; if (b.transfer && a.byteOffset === 0) return new T(b.transfer(n * T.BYTES_PER_ELEMENT)); const c = new T(n); c.set(n < a.length ? a.subarray(0, n) : a); return c; };
