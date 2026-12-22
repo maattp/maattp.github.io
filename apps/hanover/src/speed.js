@@ -4,9 +4,10 @@ import { THREE, PHONE, U } from './core.js';
 import { QL } from './quality.js';
 import { Occ } from './occ.js';
 import { last } from './guard.js';
+import { Past } from './meter.js';
 const med = a => a.sort((x, y) => x - y)[a.length >> 1], K = 8;
 export async function speedTest(h, say, spots) {
-  const { renderer, post: po, scene: sc, camera } = h, q = renderer.backend.device.queue, was = { pause: h.pause, free: h.free, p: camera.position.clone(), r: camera.quaternion.clone(), tod: h.S.tod }, lines = [], t0 = performance.now(); h.pause = true; h.free = true; renderer.setAnimationLoop(null);
+  const { renderer, post: po, scene: sc, camera } = h, q = renderer.backend.device.queue, was = { pause: h.pause, free: h.free, p: camera.position.clone(), r: camera.quaternion.clone(), tod: h.S.tod }, lines = [], t0 = performance.now(), past = Past.text(); Past.held = true; h.pause = true; h.free = true; renderer.setAnimationLoop(null);
   const nf = renderer._nodes.nodeFrame;      // without the animation loop three stops counting frames, and shadows would not be redrawn
   let js = 0; const one = async () => { const t = performance.now(); let c = 0; for (let i = 0; i < K; i++) { const u = performance.now(); nf.update(); h.frame(u); c += performance.now() - u; if (i % 4 === 3) await q.onSubmittedWorkDone(); } js = c / K; return (performance.now() - t) / K; };      // never more than 4 frames waiting: a long queue can trip the watchdog of the graphics chip
   const by = (...n) => sc.children.filter(c => n.includes(c.name)), hide = l => () => { const v = l.filter(c => c.visible); v.forEach(c => c.visible = false); return () => v.forEach(c => c.visible = true); }, qd = (...n) => () => { const o = n.map(k => po.quads[k]), r = o.map(x => x.render); o.forEach(x => x.render = () => {}); return () => o.forEach((x, i) => x.render = r[i]); };
@@ -23,5 +24,5 @@ export async function speedTest(h, say, spots) {
       const F = med(R.all); lines.push(`${name}: ${F.toFixed(1)} ms a picture (${Math.round(1000 / F)} fps), script ${med(J).toFixed(1)}, ${(tri / 1e6).toFixed(1)}M triangles, ${dc} draws`); lines.push('  saved without ' + keys.slice(1).map(k => `${k} ${(F - med(R[k])).toFixed(1)}`).join(', '));
     }
   } catch (e) { lines.push('stopped: ' + (e.message || e)); }
-  camera.position.copy(was.p); camera.quaternion.copy(was.r); h.S.tod = was.tod; h.pause = was.pause; h.free = was.free; po.u.reset.value = 1; renderer.setAnimationLoop(h.loop); lines.push(`${Math.round((performance.now() - t0) / 1000)} s`); return lines.join('\n');
+  camera.position.copy(was.p); camera.quaternion.copy(was.r); h.S.tod = was.tod; h.pause = was.pause; h.free = was.free; po.u.reset.value = 1; renderer.setAnimationLoop(h.loop); lines.push(`${Math.round((performance.now() - t0) / 1000)} s`); Past.held = false; if (past) lines.push('played, 20 s a row:', past); lines.push(navigator.userAgent); return lines.join('\n');
 }
