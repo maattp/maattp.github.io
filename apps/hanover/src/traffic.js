@@ -26,6 +26,8 @@ export function initTraffic() {
 export async function fetchKinds() { for (const [n] of [...MIX, ...WORK]) { const p = loadModel(n); if (PHONE) { await p; await new Promise(r => setTimeout(r, 250)); } }
 }
 const away = (n, e) => { const s = R.nodes[e.a] === n ? 0 : e.n - 1, t = s ? e.n - 2 : 1, dx = e.P[t * 3] - e.P[s * 3], dz = e.P[t * 3 + 2] - e.P[s * 3 + 2], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
+// seconds of green left on this road, or -1
+export const sigTime = (n, e) => { const a = away(n, e), main = Math.abs(a[0] * n.ax[0] + a[1] * n.ax[1]) > .7, t = (((U.time.value + n.off) % 56) + 56) % 56, q = main ? t : (t + 28) % 56; return q < 22 ? 22 - q : -1; };
 export const sigState = (n, e) => { const a = away(n, e), main = Math.abs(a[0] * n.ax[0] + a[1] * n.ax[1]) > .7, t = (((U.time.value + n.off) % 56) + 56) % 56, q = main ? t : (t + 28) % 56; return q < 22 ? 0 : q < 25.5 ? 1 : 2; };   // 0 green 1 amber 2 red
 const stopAt = (e, node) => R.nodes[e.a] === node ? e.stopA : e.stopB;
 const laneOff = (e, dir, lane) => e.pk ? dir * 2.3 : e.o ? (lane ? 1 : -1) * (e.l > 1 ? e.w / 4 : 0) : dir * (e.l === 3 ? e.w / 3 : e.l >= 4 ? e.w / 4 * (lane ? 1.5 : .5) : e.w / 4 + (e.w > 9 ? .3 : 0));
