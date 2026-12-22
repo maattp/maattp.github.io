@@ -14,7 +14,7 @@ city (buildings, material kinds `K`) · houses (period styles) · trees (GPU-cul
 Ground: roads (geometry from surveyed outlines, markings, gates, culverts) · roadmat (its shader, by `kind`) · land (terrain materials; `groundColour(w)` for plants to match) · field (fine ground near the camera, streamed) · gtex (scan and noise helpers) · chunks (one mesh drawn as ranges)
 
 ## Laws
-- Roads and water are a few big meshes. `chunked` picks the visible ranges each frame through an indirect buffer; do not go back to a mesh per chunk, the CPU pays per object.
+- Roads and water are a few big meshes. `chunked` picks the visible ranges each frame and draws them directly (indirect draws cost 2 ms of Chrome validation); do not go back to a mesh per chunk, the CPU pays per object.
 - 10th Street downtown (`e.pk`) has no automatic centre line: its paint is listed in roads.js, read off the aerial photo.
 - Rendering is reversed-Z, three MRT targets: colour, normal, velocity. A moving material must write `velocity`; alpha 0 means static and is reprojected from depth.
 - Internal resolution is .67 of output, resolved by the temporal pass. Thin things must fade below one pixel, not alias.
