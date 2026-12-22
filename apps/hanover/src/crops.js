@@ -1,6 +1,6 @@
 // July crops from tools/hanover/build_fields.py: rows run the way each field is worked. Whole plants near the camera, row cards to half a kilometre, tinted ground beyond.
 // flatten(x, z, r) from grass.js presses anything here down; crops cost nothing extra for it.
-import { THREE, U, HALF, HN, gz } from './core.js';
+import { THREE, U, HALF, HN, gz, drop } from './core.js';
 import { height, klass } from './ground.js';
 import { heightAt } from './terrain.js';
 import { LeafMaterial, gust, motion, T } from './trees.js';
@@ -10,8 +10,8 @@ import { Fn, vec2, vec3, vec4, float, int, uint, ivec2, attribute, instancedArra
 import { uniformArray } from './fast.js';
 const F = { crop: null, ah: null, bales: null }; let cropT, ahT; const H2 = HN / 2;
 export async function loadCrops() {
-  const b = await gz('data/fields.bin'), n = HN * HN, m = H2 * H2; F.crop = new Uint8Array(b, 0, n); const ah = F.ah = new Uint8Array(m * 2), a = new Uint8Array(b, n, m), h = new Uint8Array(b, n + m, m); for (let i = 0; i < m; i++) { ah[i * 2] = a[i]; ah[i * 2 + 1] = h[i]; }
-  const o = n + 2 * m, nb = new DataView(b).getUint32(o, true); F.bales = new Float32Array(b.slice(o + 4, o + 4 + nb * 12)); const mk = (d, s, f) => { const t = new THREE.DataTexture(d, s, s, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; }; cropT = mk(F.crop, HN, THREE.RedFormat); ahT = mk(ah, H2, THREE.RGFormat);
+  const b = await gz('data/fields.bin'), n = HN * HN, m = H2 * H2; F.crop = new Uint8Array(b.slice(0, n)); const ah = F.ah = new Uint8Array(m * 2), a = new Uint8Array(b, n, m), h = new Uint8Array(b, n + m, m); for (let i = 0; i < m; i++) { ah[i * 2] = a[i]; ah[i * 2 + 1] = h[i]; }
+  const o = n + 2 * m, nb = new DataView(b).getUint32(o, true); F.bales = new Float32Array(b.slice(o + 4, o + 4 + nb * 12)); drop(b); const mk = (d, s, f) => { const t = new THREE.DataTexture(d, s, s, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; }; cropT = mk(F.crop, HN, THREE.RedFormat); ahT = mk(ah, H2, THREE.RGFormat);
 }
 // 0 none, 1 corn, 2 soybeans, 3 ripe wheat, 4 stubble, 5 standing hay, 6 cut hay
 export const cropAt = (x, z) => F.crop[Math.min(HN - 1, Math.max(0, (z + HALF) / 4 | 0)) * HN + Math.min(HN - 1, Math.max(0, (x + HALF) / 4 | 0))];

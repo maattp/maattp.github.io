@@ -1,6 +1,6 @@
 // Road graph and everything built on it: pavement, junctions, kerbs, sidewalks, paint, ironwork, driveways and bridges.
 // Pavement outlines come from data/surf.bin (tools/hanover/build_surfaces.py). pave(x, z) is the one height of the driven surface: meshes and physics both use it.
-import { THREE, gz, HALF, rng, clamp } from './core.js';
+import { THREE, gz, HALF, rng, clamp, drop, resize } from './core.js';
 import { height, cover, coarse, klass } from './ground.js';
 import { buildingsNear, inW } from './city.js';
 import { waterY } from './water.js';
@@ -55,7 +55,7 @@ export function surface(x, z, y = 1e9) {
   const f = field(x, z); if (!f || f.d > .3) return f ? f.h : height(x, z); const h = f.h, d = f.d, p = pave(x, z); if (!p) return h; const k = ss(-.02, .22, d); return p.y * (1 - k) + h * k;
 }
 // ---- meshes. Per vertex: rA = across, along, distance to the junction, half width; rB = kind, paint, lanes and flags, tone (bytes)
-const grow = (a, n) => { if (a.length > n) return a; const b = new a.constructor(Math.max(1024, n * 1.7 | 0)); b.set(a); return b; };
+const grow = (a, n) => { return a.length > n ? a : resize(a, Math.max(1024, n * 1.7 | 0)); };
 class Buf {
   constructor() { this.n = 0; this.m = 0; this.p = new Float32Array(0); this.nr = new Int8Array(0); this.a = new Float32Array(0); this.b = new Uint8Array(0); this.i = new Uint32Array(0); }
   v(x, y, z, nx, ny, nz, u, s, kind, paint = 0, tone = .6, jd = 99, lf = 0, hw = 0) { const n = this.n++, q = n * 4; this.p = grow(this.p, n * 3 + 3); this.nr = grow(this.nr, q + 4); this.a = grow(this.a, q + 4); this.b = grow(this.b, q + 4); this.p[n * 3] = x; this.p[n * 3 + 1] = y; this.p[n * 3 + 2] = z; const l = 127 / (Math.hypot(nx, ny, nz) || 1); this.nr[q] = nx * l; this.nr[q + 1] = ny * l; this.nr[q + 2] = nz * l; this.a[q] = u; this.a[q + 1] = s; this.a[q + 2] = jd; this.a[q + 3] = hw; this.b[q] = kind; this.b[q + 1] = paint; this.b[q + 2] = lf; this.b[q + 3] = clamp(tone, 0, 1) * 255; return n; }
@@ -177,7 +177,7 @@ export function buildRoads(scene, buildings) {
   buildAirport({ strip, chunk, at });
   const m = roadMaterial(), g = new THREE.Group(), meshes = []; g.name = 'roads'; let nv = 0;
   sets.forEach((set, l) => { const C = [...set.entries()].sort((a, b) => a[0] - b[0]).map(e => e[1]).filter(c => c.m), n = C.reduce((a, c) => a + c.n, 0), mi = C.reduce((a, c) => a + c.m, 0); if (!mi) return; const p = new Float32Array(n * 3), nr = new Int8Array(n * 4), A = new Float32Array(n * 4), B = new Uint8Array(n * 4), I = new Uint32Array(mi), P = []; let v = 0, i = 0;
-    for (const c of C) { p.set(c.p.subarray(0, c.n * 3), v * 3); nr.set(c.nr.subarray(0, c.n * 4), v * 4); A.set(c.a.subarray(0, c.n * 4), v * 4); B.set(c.b.subarray(0, c.n * 4), v * 4); for (let k = 0; k < c.m; k++) I[i + k] = c.i[k] + v; const bx = new THREE.Box3().setFromArray(c.p.subarray(0, c.n * 3)); P.push([i, c.m, bx.getBoundingSphere(new THREE.Sphere()), LY[l][1]]); v += c.n; i += c.m; }
+    for (const c of C) { p.set(c.p.subarray(0, c.n * 3), v * 3); nr.set(c.nr.subarray(0, c.n * 4), v * 4); A.set(c.a.subarray(0, c.n * 4), v * 4); B.set(c.b.subarray(0, c.n * 4), v * 4); for (let k = 0; k < c.m; k++) I[i + k] = c.i[k] + v; const bx = new THREE.Box3().setFromArray(c.p.subarray(0, c.n * 3)); P.push([i, c.m, bx.getBoundingSphere(new THREE.Sphere()), LY[l][1]]); v += c.n; i += c.m; [c.p, c.nr, c.a, c.b, c.i].forEach(drop); }
     const o = chunked('roads' + l, { position: [p, 3], normal: [nr, 4, true], rA: [A, 4], rB: [B, 4, true] }, I, P, m); g.add(o); meshes.push(o); nv += n; set.clear(); });
   g.userData.update = cam => { for (const o of meshes) o.userData.update(cam); }; g.userData.verts = nv; g.userData.gates = gates.map(([e, s, o, w]) => { const p = spot(e, s); return [p.x, p.z, p.nx * o, p.nz * o, w]; }); scene.add(g); return g;
 }

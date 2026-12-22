@@ -3,12 +3,14 @@
 import * as THREE from 'three/webgpu';
 import * as T from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+// Give memory back now. Safari collects dropped arrays late, so loading garbage counts against a phone's limit; moving a buffer empties it at once.
+export const drop = a => { const b = a?.buffer || a; try { b?.transfer?.(0); } catch {} };
 export const uniform = (...a) => T.uniform(...a).setGroup(T.renderGroup), uniformArray = (...a) => T.uniformArray(...a).setGroup(T.renderGroup);
 const I4 = T.mat4(T.vec4(1, 0, 0, 0), T.vec4(0, 1, 0, 0), T.vec4(0, 0, 1, 0), T.vec4(0, 0, 0, 1)), I3 = T.mat3(T.vec3(1, 0, 0), T.vec3(0, 1, 0), T.vec3(0, 0, 1));
 // material context for the scene and its shadow passes: every model matrix is the identity
 export const still = T.overrideNodes([[T.modelWorldMatrix, () => I4], [T.modelNormalMatrix, () => I3]]);
 // Once a buffer is on the GPU the script's copy is dead weight: drop it. Meshes whose index is edited later (house swaps) keep theirs.
-const lean = o => { const g = o.geometry; if (!g || g.lean) return; g.lean = true; if (!g.boundingSphere) g.computeBoundingSphere(); for (const a of [...Object.values(g.attributes), o.parent.name === 'city' ? null : g.index]) if (a) { const b = a.data || a; if (b.usage === THREE.StaticDrawUsage) b.onUploadCallback = function () { this.array = new this.array.constructor(0); }; } };
+const lean = o => { const g = o.geometry; if (!g || g.lean) return; g.lean = true; if (!g.boundingSphere) g.computeBoundingSphere(); for (const a of [...Object.values(g.attributes), o.parent.name === 'city' ? null : g.index]) if (a) { const b = a.data || a; if (b.usage === THREE.StaticDrawUsage) b.onUploadCallback = function () { if (this.own) drop(this.array); this.array = new this.array.constructor(0); }; } };
 let hold = 0; export const refresh = (n = 3) => { hold = n; };      // after a resize or a new environment map: rebind everything for a few frames
 export function settle(scene) {                                     // call once per frame before drawing
   scene.matrixWorldAutoUpdate = false; const on = hold <= 0; if (hold > 0) hold--;

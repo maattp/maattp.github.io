@@ -1,5 +1,5 @@
 // Buildings from surveyed footprints and lidar-fitted roofs. Geometry carries metres in uv; the shader draws the material.
-import { THREE, gz, U, S, HALF, rng, clamp } from './core.js';
+import { THREE, gz, U, S, HALF, rng, clamp, resize } from './core.js';
 import { height, cover } from './ground.js';
 import { R as RD, roadAt } from './roads.js';
 import { scan, scanN } from './terrain.js';
@@ -30,7 +30,7 @@ export const inW = (w, x, z, m = 0) => { const dx = x - w.x, dz = z - w.z; retur
 export class Buf {
   constructor(n = 512) { this.nv = 0; this.ni = 0; this.P = new Float32Array(n * 3); this.N = new Int8Array(n * 3); this.U = new Float16Array(n * 4); this.C = new Float16Array(n * 4); this.I = new Uint32Array(n * 2); }
   room(v, i) {
-    const g = (a, n) => { const b = new a.constructor(n); b.set(a); return b; };
+    const g = resize;
     if ((this.nv + v) * 3 > this.P.length) { const n = Math.max(this.nv + v, this.P.length / 3 * 1.7 | 0); this.P = g(this.P, n * 3); this.N = g(this.N, n * 3); this.U = g(this.U, n * 4); this.C = g(this.C, n * 4); }
     if (this.ni + i > this.I.length) this.I = g(this.I, Math.max(this.ni + i, this.I.length * 1.7 | 0));
   }
@@ -53,7 +53,8 @@ export class Buf {
     for (let i = 0; i < seg; i++) { const q = o + i * 2; this.t(q, q + 1, q + 2); this.t(q + 1, q + 3, q + 2); }
     for (const e of [0, 1]) if (caps >> e & 1) { const p = e ? b : a, r = e ? r1 : r0, n = e ? d : d.map(v => -v), c = this.nv; for (let i = 0; i < seg; i++) this.v([p[0] + ring[i][0] * r, p[1] + ring[i][1] * r, p[2] + ring[i][2] * r], n, ring[i][0] * r, ring[i][2] * r, k, ex, col); for (let i = 2; i < seg; i++) e ? this.t(c, c + i, c + i - 1) : this.t(c, c + i - 1, c + i); }
   }
-  geometry() { const q = new THREE.BufferGeometry(), n = this.nv, A = (a, w, z) => new THREE.BufferAttribute(a.slice(0, n * w), w, z); q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); q.setIndex(new THREE.BufferAttribute(this.I.slice(0, this.ni), 1)); q.computeBoundingSphere(); return q; }
+  // take: hand the arrays over instead of copying them; this store is finished afterwards
+  geometry(take) { const q = new THREE.BufferGeometry(), n = this.nv, cut = (a, m) => take ? resize(a, m) : a.slice(0, m), A = (a, w, z) => { const t = new THREE.BufferAttribute(cut(a, n * w), w, z); t.own = !!take; return t; }; q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); q.setIndex(new THREE.BufferAttribute(cut(this.I, this.ni), 1)); q.computeBoundingSphere(); if (take) this.P = this.N = this.U = this.C = this.I = null; return q; }
 }
 const ROOFS = [[.085, .082, .08], [.13, .12, .11], [.10, .085, .072], [.15, .145, .14], [.075, .078, .085], [.14, .10, .075], [.17, .16, .15]], SIDE = [[.62, .61, .57], [.50, .47, .40], [.42, .45, .46], [.58, .53, .42], [.35, .39, .43], [.68, .67, .64], [.30, .33, .30], [.46, .40, .33], [.40, .36, .34]], TRIM = [.72, .72, .69], NEWS = [[.36, .35, .33], [.29, .28, .27], [.44, .41, .36], [.55, .53, .49]];
 const BARNS = [[.33, .335, .33], [.40, .40, .385], [.27, .045, .03], [.22, .19, .16], [.10, .20, .13], [.55, .55, .52]];
@@ -63,7 +64,7 @@ export function buildCity(scene, atlas, extra) {
   const put = (b, f) => { const B = get(far, b.x, b.z, 1408), D = get(near, b.x, b.z, CH), i = B.ni, j = D.ni; f(B, D); if (b.k === 'house') (b.at ||= []).push([B, i, B.ni - i], [D, j, D.ni - j]); };
   for (const b of C.list) if (b.k !== 'dt') put(b, (B, D) => one(b, B, D, atlas));
   extra?.((x, z) => get(far, x, z, 1408), (x, z) => get(near, x, z, CH)); makeDriveways(); planYards(); for (const b of C.list) if (b.k === 'house') put(b, (B, D) => yard(b, D, false));
-  const g = new THREE.Group(); g.name = 'city'; const m = cityMaterial(atlas), mk = (map, dist) => { for (const c of map.values()) { if (!c.ni) continue; const o = c.mesh = new THREE.Mesh(c.geometry(), m); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.d = dist; o.userData.c = o.geometry.boundingSphere.center; g.add(o); c.P = c.N = c.U = c.C = c.I = null; } };
+  const g = new THREE.Group(); g.name = 'city'; const m = cityMaterial(atlas), mk = (map, dist) => { for (const c of map.values()) { if (!c.ni) continue; const o = c.mesh = new THREE.Mesh(c.geometry(true), m); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.d = dist; o.userData.c = o.geometry.boundingSphere.center; g.add(o); c.P = c.N = c.U = c.C = c.I = null; } };
   mk(far, 1e9); mk(near, 900); const big = [...g.children], st = streamHouses(g, m); scene.add(g);
   g.userData.update = cam => { for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.castShadow = d < 900; if (o.userData.d < 1e8) o.visible = d < o.userData.d; } st(cam); }; return g;
 }
