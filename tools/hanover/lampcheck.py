@@ -23,5 +23,5 @@ def check(n):
 if __name__ == '__main__':
     from multiprocessing import Pool
     L = sorted(sys.argv[1:] or all_, key=lambda n: -os.path.getsize(f'{C}/{n}.bin'))      # the slow ones first
-    with Pool(min(4, len(L))) as p: out = dict(zip(L, p.map(check, L, 1)))
+    with Pool(min(2, len(L))) as p: out = dict(zip(L, p.map(check, L, 1)))
     bad = sum(b for b, _ in out.values()); print('\n'.join(t for n in sorted(out) if (t := out[n][1]))); print('lamps missing:', bad); sys.exit(bad > 0)
