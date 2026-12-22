@@ -47,7 +47,7 @@ export async function makeTerrain(scene) {
   })().toVar();
   m.colorNode = vec4(shade, 1); m.roughnessNode = bump.z.add(shade.x.mul(0));
   m.normalNode = Fn(() => { const z = shade.x.mul(0), e = clamp(dist.mul(.006), .7, 24), n = vec3(0, 1, 0).toVar(); If(bump.w.greaterThan(.5), () => { n.assign(groundNormal(wxz, e)); }).Else(() => { n.assign(coarseNormal(wxz, max(e, 1.5))); }); return cameraViewMatrix.mul(vec4(normalize(vec3(n.x.add(bump.x.mul(.75)).add(z), n.y, n.z.sub(bump.y.mul(.75)))), 0)).xyz.normalize(); })();
-  const mesh = new THREE.Mesh(ig, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.name = 'terrain'; scene.add(mesh);
+  const mesh = new THREE.Mesh(ig, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.name = 'terrain'; mesh.renderOrder = .5; scene.add(mesh);      // after what stands on it: hidden ground is not shaded
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), box = new THREE.Box3(); let lo = [], hi = [];
   for (let l = 0; l < LV; l++) {             // min/max height pyramid for culling
     const s = LEAF << l, n = Math.ceil(SIZE / s), a = lo[l] = new Float32Array(n * n).fill(1e9), b = hi[l] = new Float32Array(n * n).fill(-1e9), c = s / CELL;
