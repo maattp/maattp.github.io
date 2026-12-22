@@ -94,3 +94,9 @@ Raw data is gitignored in `data/`.
 - `node porchroad.mjs [km]` builds every house in full (porch, steps, eaves) and lists what reaches over a street or a sidewalk; `--fix` moves those straight back in `buildings.json.gz` (a shallow porch, `np`, where a neighbour is in the way). Run it after `clear_roads.py` or any change to roads or houses, then `bake.mjs`. In road data `u` means **urban**: a filter with `!e.u` skips the whole town, which is how these were missed.
 - Turning is tighter than life on purpose (`help` and `lim` in physics.js): up to 42 % more grip below 50 km/h, gone by 115, and 40 to 49 degrees of lock. `node radius.mjs` prints the turning circles.
 - Full screen on computers: G, or the pause menu. `navigator.keyboard.lock` keeps Escape for the game's menu. `node touch.mjs - full` checks it.
+
+## Chrome without its JavaScript compiler (v36)
+
+- Some work computers switch the compiler off; scripts then take 5 to 10 times as long and hold the game up while the graphics chip waits. `JSFLAGS=--jitless` plays that with shot.mjs, cpu.mjs (profile while playing) and bootprof.mjs (profile of the start; about 75 s there, spread over many loops).
+- Auto on computers decides two things (`judge`, `down` in quality.js): the rung says how much world there is, `QL.sharp` which level the picture comes from. When scripts are the limit only the world shrinks, the picture stays sharp. Phones have the rung only.
+- Loops that run every frame are written out flat (`inside` in chunks.js) and `fill` in field.js drops the segments that cannot be nearest before it looks at each point. Results are the same to the bit.

@@ -18,14 +18,26 @@ export const LADDER = PHONE ? [['high'], ['high', .6, 1], ['medium'], ['medium',
 let want = Q.get('quality'); if (!NAMES.includes(want)) try { want = localStorage.getItem(KEY); } catch { /* private mode */ } if (!NAMES.includes(want)) want = 'auto';
 export const QL = { ...T.high, want, rung: PHONE ? 0 : 1, changed: null };
 // cap: pictures a second. The last step for a phone that cannot hold 60 at Low: a steady 30 and a better picture
-export function apply(level, scale, out = 1, cap = 0) { const t = T[level]; Object.assign(QL, { glow: 1 }, t, { level, cap }); QL.scale = scale || t.scale; QL.out = t.out * out; U.plant.value = t.plant; U.thick.value = t.thick; U.wood.value = t.wood; QL.changed?.(); }
-export const rung = k => { QL.rung = k; apply(...LADDER[k]); };
-export function choose(w) { QL.want = w; try { localStorage.setItem(KEY, w); } catch { /* private mode */ } if (w === 'auto') { rung(QL.best ?? (PHONE ? 0 : 1)); QL.again?.(); } else apply(w); }
+export function apply(level, scale, out = 1, cap = 0, pic = null) { let t = T[level]; if (pic) { t = { ...t }; for (const p of PIC) t[p] = pic[p]; } QL.sharp = null; Object.assign(QL, { glow: 1 }, t, { level, cap }); QL.scale = scale || t.scale; QL.out = t.out * out; U.plant.value = t.plant; U.thick.value = t.thick; U.wood.value = t.wood; QL.changed?.(); }
+// sharp (computers, on Auto): where the scripts are what holds the game up (Chrome without its JavaScript compiler), a smaller picture gains nothing. Then the rung only says how much there is in the world, and the picture comes from this level
+const PIC = ['scale', 'out', 'shadow', 'ao', 'blur'], SHARP = ['low', 'medium', 'high', 'ultra'], WORLD = [1, 3, 5];
+export const rung = (k, sharp = null) => { QL.rung = k; const [l, s, o, c] = LADDER[k]; if (!sharp) { QL.sharp = null; return apply(l, s, o, c); } apply(l, 0, 1, 0, T[sharp]); QL.sharp = sharp; };
+// one step down: less world when the scripts are slow, a smaller picture when the graphics chip is. false: nothing left to take away
+export function down(script) {
+  if (PHONE) { if (QL.rung >= LADDER.length - 1) return false; rung(QL.rung + 1); return true; }
+  if (script) { const k = WORLD.find(k => k > QL.rung); if (k == null) return false; rung(k, QL.sharp || QL.level); return true; }
+  if (QL.sharp) { const i = SHARP.indexOf(QL.sharp); if (!i) return false; rung(QL.rung, SHARP[i - 1]); return true; }
+  if (QL.rung >= LADDER.length - 1) return false; rung(QL.rung + 1); return true;
+}
+export function choose(w) { QL.want = w; try { localStorage.setItem(KEY, w); } catch { /* private mode */ } if (w === 'auto') { rung(QL.best ?? (PHONE ? 0 : 1), QL.bestSharp); QL.again?.(); } else apply(w); }
 export const next = () => choose(NAMES[(NAMES.indexOf(QL.want) + 1) % NAMES.length]);
-export const title = () => QL.want === 'auto' ? `Auto (${T[QL.level].n}${QL.cap ? ', 30 a second' : ''})` : T[QL.want].n;
-export function first() { if (!PHONE && QL.want === 'auto') try { const k = +localStorage.getItem(KEY + '-found'); if (k > 0 && k < LADDER.length) QL.rung = k; } catch { /* private mode */ } if (QL.want === 'auto' || !T[QL.want]) { QL.want = 'auto'; rung(QL.rung); } else apply(QL.want); }
+export const title = () => QL.want === 'auto' ? `Auto (${T[QL.level].n}${QL.sharp ? ', sharp' : QL.cap ? ', 30 a second' : ''})` : T[QL.want].n;
+export function first() { if (!PHONE && QL.want === 'auto') try { const k = +localStorage.getItem(KEY + '-found'); if (k > 0 && k < LADDER.length) { QL.rung = k; const s = localStorage.getItem(KEY + '-sharp'); if (SHARP.includes(s)) QL.found = s; } } catch { /* private mode */ } if (QL.want === 'auto' || !T[QL.want]) { QL.want = 'auto'; rung(QL.rung, QL.found); } else apply(QL.want); }
 // Older phones, and Androids of every kind: try the levels behind the loading screen, best first, and keep the first that holds 60 pictures a second. frame() gives the time of one. An iPhone with more memory starts at High as ever
 export const TRIES = Q.has('tries') || (LEAN || ANDROID) && !Q.has('test') && !Q.has('fixed');
 export async function tryLevels(frame) { if (QL.want !== 'auto') return; const got = []; for (let k = FRAIL ? 4 : 0; k < LADDER.length; k++) { rung(k); const t = []; for (let i = 0; i < 10; i++) t.push(await frame()); t.splice(0, 3); const ms = t.sort((a, b) => a - b)[3]; got.push(ms); if (ms < (QL.cap ? 28 : 14.5)) break; } QL.best = QL.rung; return got; }
 // ms: time for one whole frame at High in the busiest view, waiting for the graphics chip; script: the part of it that is JavaScript
-export function judge(ms, script) { if (QL.want !== 'auto' || PHONE) return; const t = Math.max(ms, script * 1.35), k = t < 6.5 && devicePixelRatio * innerWidth > 1900 ? 0 : t < 15 ? 1 : t < 20 ? 2 : t < 28 ? 3 : t < 38 ? 4 : t < 55 ? 5 : t < 85 ? 6 : 7; QL.best = k; try { localStorage.setItem(KEY + '-found', k); } catch { /* private mode */ } rung(k); }
+export function judge(ms, script) { if (QL.want !== 'auto' || PHONE) return;
+  if (script * 1.35 > 15 && script > ms * .5) { const g = Math.max(0, ms - script), s = g < 9 ? 'ultra' : g < 17 ? 'high' : g < 25 ? 'medium' : 'low', k = script * 1.35 < 24 ? 3 : 5; QL.best = k; QL.bestSharp = s; keep(k, s); return rung(k, s); }
+  QL.bestSharp = null; const t = Math.max(ms, script * 1.35), k = t < 6.5 && devicePixelRatio * innerWidth > 1900 ? 0 : t < 15 ? 1 : t < 20 ? 2 : t < 28 ? 3 : t < 38 ? 4 : t < 55 ? 5 : t < 85 ? 6 : 7; QL.best = k; keep(k, ''); rung(k); }
+function keep(k, s) { try { localStorage.setItem(KEY + '-found', k); localStorage.setItem(KEY + '-sharp', s); } catch { /* private mode */ } }

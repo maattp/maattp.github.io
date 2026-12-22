@@ -42,10 +42,19 @@ function bin(n, seg, reach) {               // which outline pieces matter to ea
 }
 const ss = (a, b, v) => { let t = (v - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
 const Q = { h: 0, d: 0, ld: 0, k: 0, drop: 0, ye: 0 }, best = new Float32Array(4096), sgn = new Float32Array(4096);
-function near(t, x, z) {                    // signed distance to the pavement and to the lots; false when neither is near
-  let bd = 1e9, bi = -1, bt = 0, bs = 1; for (let e = start[t], E = start[t + 1]; e < E; e++) { const i = list[e], j = RG.next[i], ax = RG.x[i], az = RG.z[i], dx = RG.x[j] - ax, dz = RG.z[j] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz || 1e-9; let u = (px * dx + pz * dz) / L; u = u < 0 ? 0 : u > 1 ? 1 : u; const ox = px - dx * u, oz = pz - dz * u, d = ox * ox + oz * oz; if (d < bd - 1e-9) { bd = d; bi = i; bt = u; bs = dx * pz - dz * px; } }
+// fill() asks for a whole tile: for each 8 x 8 m of it only the segments that can be the nearest to some point there. Same answers, a fraction of the work, which counts where Chrome has no JavaScript compiler
+const CUT = { a: new Int32Array(4096), n: 0, b: new Int32Array(4096), m: 0 }, D2 = new Float64Array(4096);
+const toSeg = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, px = x - ax, pz = z - az; let u = (px * dx + pz * dz) / (dx * dx + dz * dz || 1e-9); u = u < 0 ? 0 : u > 1 ? 1 : u; return Math.sqrt((px - dx * u) ** 2 + (pz - dz * u) ** 2); };
+function cut(t, cx, cz, r) {
+  let lo = 1e9; const E = start[t + 1], s = start[t]; if (E - s > 4096 || lstart && lstart[t + 1] - lstart[t] > 4096) return false; CUT.n = CUT.m = 0;
+  for (let e = s; e < E; e++) { const i = list[e], j = RG.next[i], d = D2[e - s] = toSeg(cx, cz, RG.x[i], RG.z[i], RG.x[j], RG.z[j]); if (d < lo) lo = d; } lo += 2 * r + .01; for (let e = s; e < E; e++) if (D2[e - s] <= lo) CUT.a[CUT.n++] = list[e];
+  if (lstart) for (let e = lstart[t], L = lstart[t + 1]; e < L;) { const q = LR[llist[e]], e0 = e; let l = 1e9; for (; e < L && LR[llist[e]] === q; e++) { const i = llist[e], j = LN[i], d = D2[e - e0] = toSeg(cx, cz, LX[i * 2], LX[i * 2 + 1], LX[j * 2], LX[j * 2 + 1]); if (d < l) l = d; } l += 2 * r + .01; for (let k = e0; k < e; k++) if (D2[k - e0] <= l) CUT.b[CUT.m++] = llist[k]; }
+  return true;
+}
+function near(t, x, z, C = null) {          // signed distance to the pavement and to the lots; false when neither is near
+  let bd = 1e9, bi = -1, bt = 0, bs = 1; const li = C ? C.a : list, ll = C ? C.b : llist; for (let e = C ? 0 : start[t], E = C ? C.n : start[t + 1]; e < E; e++) { const i = li[e], j = RG.next[i], ax = RG.x[i], az = RG.z[i], dx = RG.x[j] - ax, dz = RG.z[j] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz || 1e-9; let u = (px * dx + pz * dz) / L; u = u < 0 ? 0 : u > 1 ? 1 : u; const ox = px - dx * u, oz = pz - dz * u, d = ox * ox + oz * oz; if (d < bd - 1e-9) { bd = d; bi = i; bt = u; bs = dx * pz - dz * px; } }
   if (bi >= 0) { const d = Math.sqrt(bd), j = RG.next[bi]; Q.d = bs > 0 ? -d : d; Q.ye = RG.y[bi] + (RG.y[j] - RG.y[bi]) * bt; Q.k = RG.f[bi]; Q.drop = RG.k[bi] + (RG.k[j] - RG.k[bi]) * bt; } else Q.d = 1e3;
-  Q.ld = 99; if (lstart) { const e0 = lstart[t], E = lstart[t + 1]; if (E > e0) { let r = -1, d0 = 1e9, s0 = 0; for (let e = e0; e <= E; e++) { const i = e < E ? llist[e] : -1, rr = i < 0 ? -2 : LR[i]; if (rr !== r) { if (r >= 0) { const d = s0 > 0 ? -Math.sqrt(d0) : Math.sqrt(d0); if (d < Q.ld) Q.ld = d; } r = rr; d0 = 1e9; if (i < 0) break; }
+  Q.ld = 99; if (lstart) { const e0 = C ? 0 : lstart[t], E = C ? C.m : lstart[t + 1]; if (E > e0) { let r = -1, d0 = 1e9, s0 = 0; for (let e = e0; e <= E; e++) { const i = e < E ? ll[e] : -1, rr = i < 0 ? -2 : LR[i]; if (rr !== r) { if (r >= 0) { const d = s0 > 0 ? -Math.sqrt(d0) : Math.sqrt(d0); if (d < Q.ld) Q.ld = d; } r = rr; d0 = 1e9; if (i < 0) break; }
       const j = LN[i], ax = LX[i * 2], az = LX[i * 2 + 1], dx = LX[j * 2] - ax, dz = LX[j * 2 + 1] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz || 1e-9; let u = (px * dx + pz * dz) / L; u = u < 0 ? 0 : u > 1 ? 1 : u; const ox = px - dx * u, oz = pz - dz * u, d = ox * ox + oz * oz; if (d < d0 - 1e-9) { d0 = d; s0 = dx * pz - dz * px; } } } }
   if (Q.ld < 1 && gbin.size) { const G = gbin.get(t); if (G) for (const [ox, oz, ux, uz, a, b, c, e] of G) { const p = x - ox, q = z - oz, s = p * ux + q * uz, v = q * ux - p * uz, i = Math.min(s - a, b - s, v - c, e - v); if (i > -.5 && i > Q.ld) Q.ld = i; } }
   Z.e = 99; Z.l = null; if (hasLane(t)) { laneIn(t, x, z); if (Z.e < Q.ld) Q.ld = Z.e; else Z.e = 99; }
@@ -69,10 +78,11 @@ const pageD = new Uint8Array(SL * SL * 4), mk = (d, n) => { const t = new THREE.
 export const pageT = mk(pageD, SL), tileT = free(mk(new Uint8Array(AT * AT * 4), AT), true), laneT = free(mk(new Uint8Array(AT * AT * 4), AT), true);
 export const fresh = () => { ids.fill(-1); RAW = true; };
 function fill(t, s) {
-  const tx = t % NT, tz = t / NT | 0, x0 = tx * TS - HALF, z0 = tz * TS - HALF; let o = s * W1 * W1 * 4, here = 0;
-  for (let j = 0; j < W1; j++) for (let i = 0; i < W1; i++, o += 4) { const x = x0 + i, z = z0 + j, on = near(t, x, z), h = clamp(Math.round((shape(on, x, z) - 200) * 200), 0, 65535);
+  const tx = t % NT, tz = t / NT | 0, x0 = tx * TS - HALF, z0 = tz * TS - HALF; let o = 0, here = 0;
+  for (let bj = 0; bj < W1; bj += 8) for (let bi = 0; bi < W1; bi += 8) { const ei = Math.min(bi + 8, W1), ej = Math.min(bj + 8, W1), C = cut(t, x0 + (bi + ei - 1) / 2, z0 + (bj + ej - 1) / 2, Math.hypot(ei - 1 - bi, ej - 1 - bj) / 2) ? CUT : null;
+  for (let j = bj; j < ej; j++) for (let i = bi; i < ei; i++) { o = (s * W1 * W1 + j * W1 + i) * 4; const x = x0 + i, z = z0 + j, on = near(t, x, z, C), h = clamp(Math.round((shape(on, x, z) - 200) * 200), 0, 65535);
     data[o] = h & 255; data[o + 1] = h >> 8; data[o + 2] = on ? clamp(Math.round((Q.d + 4) * 16), 0, 255) : 255; data[o + 3] = clamp(Math.round(Q.ld * 8 + 32), 0, 63) | (on ? Q.k & 1 ? 0 : Q.k & 4 ? 2 : Q.k & 16 ? 3 : 1 : 0) << 6;
-    const q = o - s * W1 * W1 * 4, m = Z.e < REACH; lane[q] = m ? clamp(Math.round(Z.a * 16 + 128), 0, 255) : 255; lane[q + 1] = m ? clamp(Math.round((Z.e + 4) * 28), 0, 255) : 255; lane[q + 2] = m ? Z.m + 1 | (Z.y || Z.l?.t !== 1 ? 0 : 8) : 0; lane[q + 3] = m && Z.l ? (Z.l.i * 37 & 248) | (Z.y ? 0 : Math.round(7 * clamp(Math.min(Z.n / 4, on ? (Q.d - 1.5) / 7 : 1), 0, 1))) : 128; if (m) for (let c = 0; c < 8; c++) if (i >= (c & 3) * 8 && i <= (c & 3) * 8 + 8 && j >= (c >> 2) * 16 && j <= (c >> 2) * 16 + 16) here |= 1 << c; }
+    const q = o - s * W1 * W1 * 4, m = Z.e < REACH; lane[q] = m ? clamp(Math.round(Z.a * 16 + 128), 0, 255) : 255; lane[q + 1] = m ? clamp(Math.round((Z.e + 4) * 28), 0, 255) : 255; lane[q + 2] = m ? Z.m + 1 | (Z.y || Z.l?.t !== 1 ? 0 : 8) : 0; lane[q + 3] = m && Z.l ? (Z.l.i * 37 & 248) | (Z.y ? 0 : Math.round(7 * clamp(Math.min(Z.n / 4, on ? (Q.d - 1.5) / 7 : 1), 0, 1))) : 128; if (m) for (let c = 0; c < 8; c++) if (i >= (c & 3) * 8 && i <= (c & 3) * 8 + 8 && j >= (c >> 2) * 16 && j <= (c >> 2) * 16 + 16) here |= 1 << c; } }
   ids[s] = t; const p = s * 4; pageD[p] = tx & 255; pageD[p + 1] = tz & 255; pageD[p + 2] = 128 | tx >> 8 | tz >> 8 << 2; pageD[p + 3] = here;      // which eighths of the tile (8 x 16 m) have a lane or yard near
  
 }

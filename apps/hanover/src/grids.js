@@ -6,7 +6,7 @@ import { THREE, HALF, HN, PHONE, Q, clamp, upload, free } from './core.js';
 import { H16, KL, land8, heightIJ } from './ground.js';
 import { uniform, R3 } from './fast.js';
 import { Fn, vec2, vec4, float, ivec2, int, textureLoad, floor, max, abs, clamp as cl, mix, smoothstep, If } from 'three/tsl';
-export const GR = { on: PHONE && !Q.has('raw') && !Q.has('bake') };
+export const GR = { on: (Q.has('grids') ? Q.get('grids') !== '0' : PHONE) && !Q.has('raw') && !Q.has('bake') };
 const TILE = 128, NT = 22, FN = HN / 2;
 class Window {      // size: cells across the window, y0: the row of the texture where it starts, snap: cells it moves at a time, read(i, j, w, h, out): values of a stretch of the map
   constructor(tex, size, y0, snap, cell, bytes, read) { Object.assign(this, { tex, size, y0, snap, cell, bytes, read, x: null, z: null, mid: uniform(new THREE.Vector2(1e7, 1e7)) }); this.out = new Uint8Array(size * snap * bytes); }
