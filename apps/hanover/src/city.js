@@ -4,7 +4,7 @@ import { height, pavedAt } from './ground.js';
 import { R as RD, roadAt } from './roads.js';
 import { scan, scanN } from './terrain.js';
 import { skyLookup } from './sky.js';
-import { Fn, vec2, vec3, vec4, float, int, attribute, positionWorld, normalWorld, mix, smoothstep, abs, fract, step, max, min, select, length, cameraViewMatrix, normalize, fwidth, mx_noise_float, If, dot, floor, sin, cross, texture, clamp as tcl, reflect, pow, atan, sign, dFdx, dFdy } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, int, attribute, positionWorld, normalWorld, mix, smoothstep, abs, fract, step, max, min, select, length, cameraViewMatrix, normalize, fwidth, mx_noise_float, If, dot, floor, sin, cross, texture, clamp as tcl, reflect, pow, atan, sign, dFdx, dFdy, uniform as own } from 'three/tsl';
 export const C = { pools: [], list: [], driveways: [], signs: [], shrubs: [], solids: new Map() }; const CH = 512, NC = 44;
 // material kinds
 export const K = { shingle: 0, metalRoof: 1, membrane: 2, redBrick: 3, yellowBrick: 4, siding: 5, metal: 6, board: 7, block: 8, trim: 9, glass: 10, garage: 11, door: 12, concrete: 13, sign: 14, shopGlass: 15, stone: 16, stucco: 17, shake: 18, board2: 19, shut: 20,
@@ -186,6 +186,7 @@ const B = (x, a, b, w) => band(x, float(a), float(b), w);
 // value noise, cheap and smooth, for stains and tone
 const vn = Fn(([p]) => { const i = floor(p), f = fract(p), u = f.mul(f).mul(f.mul(-2).add(3)); return mix(mix(h21(i), h21(i.add(vec2(1, 0))), u.x), mix(h21(i.add(vec2(0, 1))), h21(i.add(vec2(1, 1))), u.x), u.y); });
 let digits = null; function digitTex() { if (digits) return digits; const c = new OffscreenCanvas(640, 96), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 640, 96); g.fillStyle = '#fff'; g.font = '600 86px "Helvetica Neue",Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (let i = 0; i < 10; i++) g.fillText(i, i * 64 + 32, 52); digits = new THREE.CanvasTexture(c); digits.flipY = false; digits.anisotropy = 4; return digits; }
+const bounce = own(0).onObjectUpdate(({ object }) => object.userData.bounce || 0);
 function cityMaterial(atlas) {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide }), A = attribute('bU', 'vec4'), Cc = attribute('bC', 'vec4'), k = A.z.add(.5).toInt(), is = (...v) => v.slice(1).reduce((a, x) => a.or(k.equal(x)), k.equal(v[0])), uvm = A.xy, d = length(positionWorld.sub(U.cam)), V = normalize(positionWorld.sub(U.cam));
   const bump = vec2(0).toVar('wallBump'), o2 = vec4(.8, 0, 0, 1).toVar('surfB'), emi = vec3(0).toVar('surfE');   // roughness, metal, -, ambient occlusion
@@ -292,6 +293,7 @@ function cityMaterial(atlas) {
     em.addAssign(c.mul(vec3(1, .92, .80)).mul(U.night).mul(step(900, A.w)).mul(A.w.sub(900).mul(.0024)));      // surfaces under a lit canopy: A.w = 900 + strength
     const wet = U.wet.mul(smoothstep(-.2, .5, N.y).mul(.7).add(.3)); c.mulAssign(float(1).sub(wet.mul(.38).mul(smoothstep(.3, .7, o.x)))); o.x.assign(mix(o.x, o.x.mul(.45), wet.mul(smoothstep(.0, .6, N.y))));
     em.addAssign(c.mul(U.sunCol).mul(max(U.sunDir.y, 0).pow(1.6)).mul(vec3(.040, .043, .038)).mul(max(N.y.negate(), 0)));   // sunlit ground lights undersides
+    em.addAssign(c.mul(U.sunCol).mul(max(U.sunDir.y, 0)).mul(U.cloud.mul(.7).oneMinus()).mul(vec3(1.08, 1, .86)).mul(bounce).mul(float(1).sub(abs(N.y))).mul(o.w));      // light thrown back by pale drives and walls close by, for meshes that ask for it (userData.bounce)
     bump.assign(bp); o2.assign(o); emi.assign(em); return vec4(max(c, 0), 1);
   })();
   m.colorNode = col; m.roughnessNode = o2.x; m.metalnessNode = o2.y; m.aoNode = o2.w; m.emissiveNode = emi;
