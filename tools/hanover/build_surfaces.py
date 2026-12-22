@@ -128,7 +128,8 @@ for i in A:
 JA = JA.round(2); JB = JB.round(2)
 pads = PV.difference(unary_union(trimmed).buffer(.002)); pads = [p for p in getattr(pads, 'geoms', [pads]) if p.area > .3]; print('pads', len(pads), round(sum(p.area for p in pads)), 'm2', flush=True)
 # ---------------------------------------------------------------- lots: service lanes, tracks, parking
-B4 = [i for i, e in enumerate(E) if e['c'] in (4, 5) and not e['br'] and (e['u'] or np.abs(e['X']).max() < 2540)]        # country lanes come from lanes/build_lanes.py; S4 = {i: strip(i) for i in B4}; bu = unary_union([b.buffer(.15) for b in bl]); lots = {}
+# country lanes are not in here, they come from lanes/build_lanes.py
+B4 = [i for i, e in enumerate(E) if e['c'] in (4, 5) and not e['br'] and (e['u'] or np.abs(e['X']).max() < 2540)]; S4 = {i: strip(i) for i in B4}; bu = unary_union([b.buffer(.15) for b in bl]); lots = {}
 park = [(Polygon([XZ[k] for k in w['nodes'] if k in XZ]).buffer(0), w['tags'].get('surface', '') in ('gravel', 'unpaved', 'fine_gravel', 'dirt', 'compacted')) for w in osm if w['type'] == 'way' and w.get('tags', {}).get('amenity') == 'parking' and w['tags'].get('parking', 'surface') == 'surface' and len(w['nodes']) > 3]
 inc4 = defaultdict(list)
 for i in B4: inc4[E[i]['a']].append(i); inc4[E[i]['b']].append(i)

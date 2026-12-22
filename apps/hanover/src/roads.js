@@ -6,13 +6,14 @@ import { C as TOWN, buildingsNear, inW } from './city.js';
 import { waterY } from './water.js';
 import { AIR, buildAirport } from './airport.js';
 import { SF, RG, loadSurf, setRings, setLots, field } from './field.js';
+import { LN, loadLanes, binLanes, farLanes, laneAt } from './lanes.js';
 import { chunked } from './chunks.js'; import { lanePaint, OWN, ours } from './lanepaint.js';
 import { roadMaterial } from './roadmat.js';
 import { loadGroundTex } from './gtex.js';
 export const R = { nodes: [], edges: [], names: [] }; const CH = 704, NC = 32;
 const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export async function loadRoads() {
-  const [buf] = await Promise.all([gz('data/roads.json.gz'), loadSurf(), loadGroundTex()]), j = JSON.parse(new TextDecoder().decode(buf)); R.names = j.names;
+  const [buf] = await Promise.all([gz('data/roads.json.gz'), loadSurf(), loadGroundTex(), loadLanes()]), j = JSON.parse(new TextDecoder().decode(buf)); R.names = j.names;
   R.nodes = j.nodes.map((n, i) => ({ i, x: n[0] / 100, y: n[1] / 100, z: n[2] / 100, k: n[3], e: [], jt: SF.jt[i * 2] || SF.jt[i * 2 + 1] ? [SF.jt[i * 2] / 30000, SF.jt[i * 2 + 1] / 30000] : null }));
   R.edges = j.edges.map((e, i) => {
     const d = e[12], n = d.length / 3, P = new Float32Array(n * 3), S = new Float32Array(n); let a = 0, b = 0, c = 0;
@@ -26,10 +27,10 @@ export async function loadRoads() {
     for (let gx = Math.floor((Math.min(x0, x1) - r) / 32); gx <= Math.floor((Math.max(x0, x1) + r) / 32); gx++) for (let gz2 = Math.floor((Math.min(z0, z1) - r) / 32); gz2 <= Math.floor((Math.max(z0, z1) + r) / 32); gz2++) { const q = gx * 4096 + gz2; let h = hash.get(q); if (!h) hash.set(q, h = []); h.push(e.i, k); }
   }
 }
-export const shapeGround = () => { setRings((x, z) => pave(x, z)?.y ?? height(x, z)); setLots(); };      // once roads and heights are both in
+export const shapeGround = () => { binLanes(); farLanes(); setRings((x, z) => pave(x, z)?.y ?? height(x, z)); setLots(); };      // once roads and heights are both in
 // lidar trees that would stand in the road, so close that a car would clip them, or in the river
 const DRIVEN = e => e.c < 6;
-export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CN; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < 1.3 || roadAt(x, z, DRIVEN, 1.3) || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
+export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CN; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < 1.3 || laneAt(x, z, .75) || roadAt(x, z, DRIVEN, 1.3) || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
 // straight frames along 10th Street downtown, the same as downtown.js: s metres along, v metres to the right
 const fr2 = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L; return { x0, z0, ux, uz, at: (s, v) => [x0 + ux * s - uz * v, z0 + uz * s + ux * v] }; };
 export const DT = { A: fr2(-150, 6, 300, -92.6), W: fr2(-330, 17.4, -190, 14.2) };
@@ -102,8 +103,8 @@ export function buildRoads(scene, buildings) {
   controls(); const drives = buildings?.driveways || [], rect = [], ramps = [];
   // real paving from the aerial photo wins over a guessed driveway
   for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 1.5) continue; const dx = (d.x1 - d.x0) / L, dz = (d.z1 - d.z0) / L, h = d.w / 2; let on = 0; for (let k = 0; k < 12; k++) for (const o of [-.6, .6]) if (pavedAt(d.x0 + dx * L * (k + .5) / 12 - dz * h * o, d.z0 + dz * L * (k + .5) / 12 + dx * h * o) > 0) on++; d.real = d.real || on >= 15; if (d.real) continue; const c = (a, b) => [d.x0 + dx * a - dz * b, d.z0 + dz * a + dx * b]; rect.push([c(-.2, -h), c(L + 1, -h), c(L + 1, h), c(-.2, h)]); }
-  // a gate into each field now and then: a gravel lane over the ditch
-  const gates = []; for (const e of R.edges) { if (e.c > 3 || e.u || e.br || e.L < 90) continue; const r = rng(e.i * 71 + 5); for (const o of [-1, 1]) for (let s = 40 + r() * 160; s < e.L - 40; s += 190 + r() * 330) { const p = spot(e, s), h = e.w / 2, P = (d, a) => [p.x + p.nx * o * d - p.nz * a, p.z + p.nz * o * d + p.nx * a], [x, z] = P(h + 15, 0), k = klass(x, z); if (k < 4 || k > 8 || klass(...P(h + 30, 0)) !== k || roadAt(x, z, q => q !== e && q.c < 5, 12)) continue; const w = 2.3 + r() * .8, q = [P(h - .3, -w), P(h + 13, -w + .4), P(h + 13, w - .4), P(h - .3, w)]; rect.push(q); gates.push([e, s, o, w]); } }
+  // where a farm lane or a field entrance leaves a country road it crosses the ditch on a culvert
+  const gates = []; for (const l of LN.list) for (const [on, p, w] of [[l.r0, l.p[0], l.half(0) * 2], [l.r1, l.p[l.p.length - 1], l.half(l.L) * 2]]) { if (!on) continue; const h = roadAt(p[0], p[1], e => e.c < 4, 5); if (!h || h.e.u || h.e.br || h.s < 3 || h.s > h.e.L - 3) continue; const q = l.p[on === l.r1 && p !== l.p[0] ? Math.max(0, l.p.length - 3) : Math.min(2, l.p.length - 1)], c = spot(h.e, h.s); gates.push([h.e, h.s, Math.sign((q[0] - c.x) * c.nx + (q[1] - c.z) * c.nz) || 1, w / 2 - 1.6]); }
   for (const d of drives) { const h = roadAt(d.x1, d.z1, e => e.c < 4, 4); if (h && !h.e.u && !h.e.br) gates.push([h.e, h.s, Math.sign(h.d) || 1, d.w / 2]); }
   setLots(rect); const cw = [];
   for (const n of R.nodes) if (n.sig) for (const e of n.E) { if (e.g) continue; const A = R.nodes[e.a] === n, s = (A ? e.sa : e.sb) - 3.2, p = spot(e, A ? s : e.L - s); cw.push([n, e, A, s]); for (const o of [-1, 1]) for (let d = e.w / 2 - .6; d < e.w / 2 + 12; d += .3) { const x = p.x + p.nx * o * d, z = p.z + p.nz * o * d, f = field(x, z); if (!f || f.d > 0) { ramps.push([x, z]); break; } } }

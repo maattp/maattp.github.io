@@ -1,5 +1,5 @@
 """After align_roads.py and build_surfaces.py: the 4 m ground under roads that moved, and trees where a road or a phantom building used to stand. Everything else is left byte for byte.
-In: data/mid/height.npy (roads as first imported), lidar, roads.json.gz. Out: height.bin, trees.bin (trees are only added; a second run changes nothing)."""
+In: data/mid/height.npy (roads as first imported), lidar, roads.json.gz. Out: height.bin, trees.bin (trees are added, and tops of standing corn taken out; a second run changes nothing)."""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ent import *
 from scipy.spatial import cKDTree
@@ -19,7 +19,9 @@ C = np.c_[xi * 4 - HALF + 2, zi * 4 - HALF + 2]; dd, ii = cKDTree(Q[:, [0, 2]]).
 print('cells reshaped', len(C), 'changed by more than 10 cm', int((np.abs(new - h4) > .1).sum()), 'max', np.abs(new - h4).max().round(1))
 u = np.round((new - 200) * 100).astype('i4').astype('u2'); d = u.copy(); d[:, 1:] = u[:, 1:] - u[:, :-1]; d[0:, 0] = np.r_[u[0, 0], u[1:, 0] - u[:-1, 0]]; z = ((d.astype('i2') << 1) ^ (d.astype('i2') >> 15)).astype('u2'); open(f'{OUT}/height.bin', 'wb').write(gzip.compress(np.concatenate([(z & 255).astype('u1').ravel(), (z >> 8).astype('u1').ravel()]).tobytes(), 9, mtime=0))
 # ---- trees: the lidar shows them, the first import left them out under roads and buildings
-b = gzip.open(f'{OUT}/trees.bin').read(); n = SIZE // 256; cnt = np.frombuffer(b, 'u4', n * n); N = int(cnt.sum()); A = np.frombuffer(b, 'u1', N * 6, n * n * 4).reshape(6, N); cell = np.repeat(np.arange(n * n), cnt); TX = np.c_[A[0] + (cell % n) * 256, A[1] + (cell // n) * 256].astype('f8') - HALF; tr = cKDTree(TX); add = []; rng = np.random.default_rng(5)
+b = gzip.open(f'{OUT}/trees.bin').read(); n = SIZE // 256; cnt = np.frombuffer(b, 'u4', n * n); N = int(cnt.sum()); A = np.frombuffer(b, 'u1', N * 6, n * n * 4).reshape(6, N); cell = np.repeat(np.arange(n * n), cnt); TX = np.c_[A[0] + (cell % n) * 256, A[1] + (cell // n) * 256].astype('f8') - HALF
+corn = np.load(f'{os.path.dirname(LANES)}/shots-ground/corn.npy'); inC = lambda X: corn[tuple(np.clip((np.asarray(X)[..., ::-1] + HALF) / 4, 0, G - 1).astype(int).T)]; bad = inC(TX) & (A[2] < 23); print('trees that are tops of corn', int(bad.sum())); A = A[:, ~bad]; cell = cell[~bad]        # build_land.py: standing corn
+TX = np.c_[A[0] + (cell % n) * 256, A[1] + (cell // n) * 256].astype('f8') - HALF; tr = cKDTree(TX); add = []; rng = np.random.default_rng(5)
 roads = STRtree([LineString(e[-1][:, [0, 2]]) for e in RD['edges'] if e[2] < 6]); rw = [e[4] / 200 for e in RD['edges'] if e[2] < 6]; real = STRtree([Polygon(BP[i]).buffer(0) for i in range(len(BP)) if i not in PH])
 spots = [(BP[i].min(0) - 3, BP[i].max(0) + 3) for i in PH]; c = mvd[np.unique(np.floor(mvd / 24).astype(int), axis=0, return_index=True)[1]]; spots += [(p - 16, p + 16) for p in c]; seen = set()
 for lo, hi in spots:
@@ -29,10 +31,10 @@ for lo, hi in spots:
     for zz, xx in np.argwhere((s >= 3) & (s == maximum_filter(s, size=5)) & (a < 38))[:]:
         if not (6 <= xx < w - 6 and 6 <= zz < h - 6): continue
         x, z = lo[0] + xx + .5, lo[1] + zz + .5; t = (int(x) // 3, int(z) // 3)
-        if t in seen or tr.query([x, z])[0] < 2.6 or max(abs(x), abs(z)) > HALF - 5: continue
+        if t in seen or tr.query([x, z])[0] < 2.6 or max(abs(x), abs(z)) > HALF - 5 or inC([x, z]): continue
         p = Point(x, z); q = roads.query(p.buffer(9)); 
         if any(roads.geometries[j].distance(p) < rw[j] + 2 for j in q) or len(real.query(p, predicate='dwithin', distance=1.5)): continue
         seen.add(t); hh = float(a[zz - 1:zz + 2, xx - 1:xx + 2].max()); ph = photo(x - 1, z - 1, 3, 3).mean((0, 1)); g = (ph[1] - (ph[0] + ph[2]) / 2) / (ph.mean() + 8); con = g > .055 or ph.mean() < 60; add.append((x, z, hh, np.clip(hh * .2, 1, 3.5), int(con), rng.integers(0, 256)))
 print('trees put back', len(add))
-if add:
-    B = np.array(add); B[:, :2] += HALF; ce = (B[:, 1] // 256).astype(int) * n + (B[:, 0] // 256).astype(int); f = lambda v: np.clip(v, 0, 255).astype('u1'); V = np.c_[A, np.stack([f(B[:, 0] % 256), f(B[:, 1] % 256), f(B[:, 2] * 5), f(B[:, 3] * 20), f(B[:, 4]), f(B[:, 5])])]; ce = np.r_[cell, ce]; o = np.argsort(ce, kind='stable'); open(f'{OUT}/trees.bin', 'wb').write(gzip.compress(np.bincount(ce, minlength=n * n).astype('u4').tobytes() + V[:, o].tobytes(), 7, mtime=0))
+if add or bad.any():
+    B = np.array(add).reshape(-1, 6); B[:, :2] += HALF; ce = (B[:, 1] // 256).astype(int) * n + (B[:, 0] // 256).astype(int); f = lambda v: np.clip(v, 0, 255).astype('u1'); V = np.c_[A, np.stack([f(B[:, 0] % 256), f(B[:, 1] % 256), f(B[:, 2] * 5), f(B[:, 3] * 20), f(B[:, 4]), f(B[:, 5])])]; ce = np.r_[cell, ce]; o = np.argsort(ce, kind='stable'); open(f'{OUT}/trees.bin', 'wb').write(gzip.compress(np.bincount(ce, minlength=n * n).astype('u4').tobytes() + V[:, o].tobytes(), 7, mtime=0))

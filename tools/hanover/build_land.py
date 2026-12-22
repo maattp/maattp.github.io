@@ -9,6 +9,10 @@ from geo import *
 MID = f'{HERE}/data/mid'; G = SIZE // 4; osm = json.load(open(f'{RAW}/osm.json'))['elements']
 old = np.load(f'{MID}/klass.npy'); print('old', dict(zip(*[v.tolist() for v in np.unique(old, return_counts=True)])))
 nd = rasterio.open(f'{RAW}/ndsm.tif').read(1, out_shape=(G, G), resampling=rasterio.enums.Resampling.average).astype('f4'); nd = nd / 100 if nd.max() > 200 else nd
+# the lidar was flown over standing corn: an even sheet 1.5 to 3.2 m high with nothing taller in it is a field, not a wood (2640 ha of it were)
+from scipy.ndimage import uniform_filter, maximum_filter
+f = rasterio.open(f'{RAW}/ndsm.tif').read(1).astype('f4').reshape(G, 4, G, 4) / 100; a = uniform_filter(f.mean((1, 3)), 5); sd = np.sqrt(np.maximum(uniform_filter((f ** 2).mean((1, 3)), 5) - a * a, 0)); mx = maximum_filter(f.max((1, 3)), 5); del f
+corn = cv2.dilate(cv2.morphologyEx(((a > 1.5) & (a < 3.2) & (sd < .55) & (mx < 4.2)).astype('u1'), cv2.MORPH_OPEN, np.ones((7, 7), 'u1')), np.ones((5, 5), 'u1')) > 0; corn &= maximum_filter(nd, 3) < 3.6; nd[corn] = 0; np.save(f'{HERE}/shots-ground/corn.npy', corn); print('standing corn', int(corn.sum()) * 16 / 1e4, 'ha')
 tall = rasterio.open(f'{RAW}/ndsm.tif').read(1, out_shape=(G, G), resampling=rasterio.enums.Resampling.nearest)
 K = HALF // 10 + 1; s2 = rasterio.open(f'{RAW}/s2.tif').read(window=((4096 - K, 4096 + K), (4096 - K, 4096 + K))).astype('f4'); n0 = 2 * K; M = np.float32([[2.5, 0, (HALF - K * 10) / 4], [0, 2.5, (HALF - K * 10) / 4]])
 S = np.stack([cv2.warpAffine(np.clip(b, 0, 7000), M, (G, G), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE) for b in s2[[0, 1, 2, 3]]]); print('s2 bands', S.shape, flush=True)
