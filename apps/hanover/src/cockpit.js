@@ -76,7 +76,7 @@ function build(h) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(G.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(G.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(G.u, 2)); g.setAttribute('cA', new THREE.Float32BufferAttribute(G.a, 4)); g.setIndex(G.i); return { g, pv: G.pv };
 }
 let last = null, fresh = true; const m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
-export function initCockpit(sc) { atlas(); mat = material(); mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat); mesh.name = 'cockpit'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.castShadow = false; mesh.receiveShadow = true; sc.add(mesh); }
+export function initCockpit(sc) { atlas(); mat = material(); mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat); mesh.name = 'cars'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.castShadow = false; mesh.receiveShadow = true; sc.add(mesh); }
 const set = (i, a, d = 0) => { const v = ang.array[i]; v.y = fresh ? a : v.x; v.w = fresh ? d : v.z; v.x = a; v.z = d; };
 export function pose(b, s) {                 // s: kmh, rpm, steer, and for aircraft knots, alt (feet), vs, hdg, roll, pitch, yoke
   const h = b.model.h; let q = built.get(h.n); if (q === undefined) built.set(h.n, q = build(h)); if (!q) { mesh.visible = false; return false; } if (last !== h.n) { last = h.n; fresh = true; mesh.geometry = q.g; for (const k in q.pv) { piv.array[k].set(...q.pv[k][0], 0); axs.array[k].set(...q.pv[k][1], 0); } }

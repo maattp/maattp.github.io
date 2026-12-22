@@ -1,5 +1,5 @@
 // CPU side of the land: height, land class and water level lookups. Everything that stands on the map asks here.
-import { gz, HALF, HN, CELL, clamp } from './core.js';
+import { gz, drop, HALF, HN, CELL, clamp } from './core.js';
 export let H16, KL;                        // u16 cm above 200 m; land class
 // Town cover from the aerial photo, 5120 m square centred on the origin, 1 m cells, two planes: signed distance to paving (128 = edge, 16 per metre, more = paved), bare soil 0..255
 export const COVER = { n: 5120, data: null };
@@ -11,6 +11,7 @@ export async function loadGround(step) {
     let p = z ? o[(z - 1) * HN] : 0;
     for (let x = 0; x < HN; x++, i++) { const v = b[i] | b[i + n] << 8; p = p + ((v >> 1) ^ -(v & 1)) & 65535; o[i] = p; }
   }
+  drop(h);
 }
 let fine = null; export const setFine = f => { fine = f; };      // metre-scale shape beside roads (field.js)
 export const height = (x, z) => fine?.(x, z) ?? coarse(x, z);

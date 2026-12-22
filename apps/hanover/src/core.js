@@ -1,6 +1,7 @@
 // Shared state, loaders and small helpers.
 import * as THREE from 'three/webgpu';
-import { uniform } from './fast.js';
+import { uniform, drop } from './fast.js';
+export { drop };
 export { THREE };
 export const HALF = 11264, SIZE = 22528, HN = 5632, CELL = 4;
 export const Q = new URLSearchParams(location.search);
@@ -11,10 +12,11 @@ export const U = {
   cam: uniform(new THREE.Vector3()), night: uniform(0), wet: uniform(0), wind: uniform(1), cloud: uniform(0.2), haze: uniform(1),
 };
 export const S = { tod: 15.2, player: null, vehicle: null, quality: 1 };   // time of day in hours, live game state
+export const resize = (a, n) => { const b = a.buffer, T = a.constructor; if (b.transfer && a.byteOffset === 0) return new T(b.transfer(n * T.BYTES_PER_ELEMENT)); const c = new T(n); c.set(n < a.length ? a.subarray(0, n) : a); return c; };
 export async function gz(url) {
   const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
   let b = await r.arrayBuffer(); const h = new Uint8Array(b, 0, 2);
-  if (h[0] === 0x1f && h[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  if (h[0] === 0x1f && h[1] === 0x8b) { const c = b; b = await new Response(new Response(c).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); drop(c); }
   return b;
 }
 const RAW = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };

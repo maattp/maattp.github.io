@@ -39,17 +39,17 @@ C = {
  'f150': dict(L=5.89, wb=3.68, yaw=180, plate=(.62, .72), fix=ytyre(.60), m='beige_ford|ford_blue|Ford_Body_Color|^carpaint$=P;Color_M06=K;Color_002$=C;Color_002_1=C;Color_007$=K;Color_008$=K;Color_008_2|Color_009=U;material_47=S;material_25=k;0131_Silver=A;0135_DarkGray_1=D;0135_DarkGray_2=L;Red_Glass|DarkRed|0020_Red|material_42=T;Glass_Blue|rear_window=G;Metal_Steel=S;Color_M07|Color_007_1|Carpet|material_75|Wood|Formica|Color_L25=I;Color_M03|Color_M00=i;Fencing=X;chrome=C'),
  'ram': dict(L=5.82, wb=3.57, yaw=180, plate=(.62, .66), drop='^0-', m='^Base$=P;interior=I;pure_black=U;black_plastic=K;EVM_chrome=C;Tires=Y;^Glass$=G;hl_lamps=H;plexiglass=L;taillight=T;^mirror$=M;grey_plastic=S;hl_blink=B;chrome1=C'),
  'model3': dict(L=4.69, wb=2.875, yaw=0, plate=(.42, .86), m='^primary$=P;^glass=G;tembus_red=L;JUST_BLACK=U;wheels.6|wheels.4=A;wheels.3|wheels.2=Y;wheels|hub_=D;mirror_inside=M;black_lights|front_black=K;back_chrome|aluminium|movsteer_1.0.1=S;right_front_light|left_front_light|foglight=H;rear_light|breaklight|light_pant|pantulans=T;revlight=R;indicator=B;platnomor=X;satin_red=J;Seat|Putih=i;Carpet|Plastic|belt|dvor|movsteer|door|suspensi|hitam=I;light_night=S'),
- 'civic': dict(L=4.63, wb=2.70, yaw=90, plate=(.44, .80), fix=ytyre(.66), m='main_material=P;^black$|blackk|black_chrom|jaring=K;^kaca$=G;chrom_1$|Honda=A;^chrom$|texture=C;kaca_lampu=L;Lampu_belakang|emiter_Back|^material$=T;kuning=B;^emiter$=H;spion=M'),
+ 'civic': dict(L=4.63, wb=2.70, unsteer=-23, paint=34000, rim=.72, yaw=90, plate=(.44, .80), fix=ytyre(.66), m='main_material=P;^black$|blackk|black_chrom|jaring=K;^kaca$=G;chrom_1$|Honda=A;^chrom$|texture=C;kaca_lampu=L;Lampu_belakang|emiter_Back|^material$=T;kuning=B;^emiter$=H;spion=M'),
  'tucson': dict(L=4.48, wb=2.67, yaw=180, plate=(.52, .86), m='varnish=P;black_plastic=K;sits|panel=I;^interior$=i;^glass$=G;rubber=Y;^metal$=C;metal_dark=A;chrome=C;brakelights=T;^brakes$=J;mirror_=M;front_lamps=H;blink=B;rearlights=R'),
  'q7': dict(L=5.05, wb=2.994, yaw=180, plate=(.50, .92), m='varnish=P;black_plastic=K;sits|panel=I;^interior$=i;^glass$=G;rubber=Y;^metal$=C;metal_dark=A;chrome=C;brakelights=T;^brakes$=J;mirror_=M;front_lamps=H;blink=B;rearlights=R'),
  'bronco': dict(L=4.81, wb=2.95, yaw=180, plate=(.66, .75), old=0, fix=fix_bronco, m='Carbonized=P;Wildtrak_black=K;leather|seats|ceinture=I;generic_gl=G;vitres_ext=L;generic_ty=A;yellow=J;Color_M03|lights_red|red2|dinghy=T;Brake_disk=D;generic_sm|scarab=H;lights_orange|Signals=B;^material$=X;4door|fordlogo=S'),
  'suburban': dict(L=5.70, wb=3.302, yaw=90, plate=(.52, .98), m='^default$=P;blackplast1$=K;blackplast$=K;tyre=Y;^Chrome$=C;inter01|Material__73|Material__75|Material__95=I;stuf=K;sticker=N;Material__9570=X;frlight=H;logo=L;tree|Material__12|wire|6873|9457=X', fix=lambda c: fix_suburban(c), cab=1),
  'compass': dict(L=4.40, wb=2.636, yaw=180, plate=(.50, .92), fix=lambda c: fix_compass(c), m='mat_13_1$=P;mat_13$=K;mat_16$=I;mat_20=I;mat_18$=P;mat_17|mat_10$|mat_18_1=K;mat_4_2|mat_4_3=G;mat_4_1=L;mat_10_3=K;mat_11$=A;Nissan=Y;mat_19=D;mat_11_1=C;mat_11_2=M;mat_10_1=X;mat_0_1=K;mat_0$=N'),
  'passat': dict(L=4.77, wb=2.79, yaw=0, plate=(.48, .84), drop='Default_Mat|Platform|platforma', twin=1, fix=ytyre(.66), m='prim_env=P;FF0C0C0C=I;FF040404=U;FF060606=k;A0333D3C=G;FF0F0F0F=K;FF999999__env_19=C;FF999999__env_12=A;FF640000=T;8C333333=L;9B7C3333=T;FFCCCCCC=I;FFFFDFB9=H;vehiclelights=H'),
- 'camaro': dict(L=4.84, wb=2.852, yaw=180, plate=(.36, .62), drop='Asphalt', fix=fix_camaro, m='Yellow=P;Black=K;White=C;^Glass$=G;Grey=S;Chevrolet=N;Carbon=K'),
+ 'camaro': dict(rim=0.77, L=4.84, wb=2.852, yaw=180, plate=(.36, .62), drop='Asphalt', fix=fix_camaro, m='Yellow=P;Black=K;White=C;^Glass$=G;Grey=S;Chevrolet=N;Carbon=K'),
  'corvette': dict(L=4.63, wb=2.722, yaw=0, plate=(.30, .72), drop='Invisible|Engine', m='Body_Color=P;^Interior|Carpet|Seats|Gauges|Bolt|Trim|Grill_4|Mat_super=I;^Black$|Plastic|Painted_Black|Carbon|Grille=K;^Misc=U;^material$=a;Tire=Y;Brake_Disc=D;Other_Gl|Dark_Engine|Windshield=G;^Lights$=K;Aluminium=S;Chrome=C;Taillights|Brake_Lights=T;License=X;^Mirror$=M;Indicator=B;Reverse=R;Day_Lights|Headlights=H', fix=lambda c: fix_corvette(c)),
  'cruze': dict(L=4.60, wb=2.685, yaw=180, plate=(.36, .86), old=0, m='material_0$=P;material_14$|material_13$|material_28$|material_15$=I;material_3$|material_21$|material_18$=K;material_27$=Y;material_29$=G;material_26$=K;material_4$=D;material_17$|material_16$=A;material_7$=X;material_8$=T;material_1$|material_2$|material_19$=C;material_22$|material_24$|material_20$|material_5$=L;material_10$=J;material_11$|material_25$|material_9$|material_12$=X;material_6$=R;material_23$=B'),
- 'mustang': dict(L=4.79, wb=2.72, yaw=180, plate=(.36, .62), drop='engine', m='^Paint$=P;paint1=P;interior|Interior|_o$=I;^Base$=U;^Coloured$|Grille|Textured|Coloured=K;Wheel2A=Y;Wheel1A=a;wire_=K;GlassRed=T;Glass=G;^Lights$=H;Badge=S;Calliper=J', fix=lambda c: fix_mustang(c)),
+ 'mustang': dict(rim=0.74, L=4.79, wb=2.72, yaw=180, plate=(.36, .62), drop='engine', m='^Paint$=P;paint1=P;interior|Interior|_o$=I;^Base$=U;^Coloured$|Grille|Textured|Coloured=K;Wheel2A=Y;Wheel1A=a;wire_=K;GlassRed=T;Glass=G;^Lights$=H;Badge=S;Calliper=J', fix=lambda c: fix_mustang(c)),
  'sprinter': dict(L=5.91, wb=3.665, yaw=180, plate=(.52, 1.02), m='Carrosserie=Q;Interr=I;Chassis=N;Autre=N;^material$=N;Vitre=G;Phare=O;Porte=X', wt=1),
  'cascadia': dict(L=9.1, wb=0, yaw=180, plate=(.62, .72), m='Material=N', fix=fix_cascadia, cab=1, door=('GREY HIGHLANDS', 'TRANSPORT LTD')),
  'dump': dict(L=8.0, wb=0, yaw=180, pca=1, plate=(.62, .95), tint=[(.30, .45)], m='Material_0$=Q;Mat.2|Mat.1=X;Default_Material$=N;^material$=N', wt=1, dark=1),
@@ -90,9 +90,9 @@ def visible(P, T, glass, L, eyes, tol=.02):
         q = S - eye; ax = np.abs(q).argmax(1); m = np.take_along_axis(np.abs(q), ax[:, None], 1)[:, 0] + 1e-6; s = np.take_along_axis(q, ax[:, None], 1)[:, 0] > 0; o = np.array([[1, 2], [0, 2], [0, 1]])[ax]; uv = np.take_along_axis(q, o, 1) / m[:, None]; i = (ax * 2 + s) * 160000 + ((uv[:, 0] * .5 + .5) * 399).astype(int) * 400 + ((uv[:, 1] * .5 + .5) * 399).astype(int); put(i, -np.linalg.norm(q, axis=1), op, -q, seat, .04)
     e = fr + bk > 0; return ext, thr, seat, np.where(e, fr, f2), np.where(e, bk, b2)
 def comp_side(cp, fr, bk): f, b = np.bincount(cp, fr), np.bincount(cp, bk); return (b > 3 * f)[cp]      # the whole piece must be inside out, not one triangle of it
-def simp(V, T, n, err, at, lock=False):
+def simp(V, T, n, err, at, lock=False, keep=False):
     if len(T) <= n: return T
-    ix = T.astype('u4').ravel().copy(); d = np.empty_like(ix); k = mo.simplify_with_attributes(d, ix, V.astype('f4'), at.astype('f4'), np.full(at.shape[1], .35, 'f4'), target_index_count=n * 3, target_error=err, options=mo.SIMPLIFY_PRUNE | (mo.SIMPLIFY_LOCK_BORDER if lock else 0)); o = d[:k].reshape(-1, 3)
+    ix = T.astype('u4').ravel().copy(); d = np.empty_like(ix); k = mo.simplify_with_attributes(d, ix, V.astype('f4'), at.astype('f4'), np.full(at.shape[1], .35, 'f4'), target_index_count=n * 3, target_error=err, options=(mo.SIMPLIFY_LOCK_BORDER if lock else 0) | (0 if keep else mo.SIMPLIFY_PRUNE)); o = d[:k].reshape(-1, 3)
     if not lock and len(o) > n * 1.5 and err > .015: d = np.empty_like(ix); k = mo.simplify_sloppy(d, ix, V.astype('f4'), target_index_count=n * 3, target_error=err * 2.5); o = d[:k].reshape(-1, 3)
     return o.astype('i8')
 # ---------------------------------------------------------------- artwork
@@ -174,6 +174,12 @@ def one(name):
     if c.get('pca'): q = P[:, [0, 2]] - P[:, [0, 2]].mean(0); w, e = np.linalg.eigh(q.T @ q); a = math.atan2(e[0, 1], e[1, 1])
     rot = lambda a: np.array([[math.cos(a), 0, -math.sin(a)], [0, 1, 0], [math.sin(a), 0, math.cos(a)]]); R = rot(math.radians(c['yaw'])) @ rot(a); P, N = P @ R.T, N @ R.T; lo, hi = np.percentile(P, .05, 0), np.percentile(P, 99.95, 0); P -= [(lo[0] + hi[0]) / 2, P[:, 1].min(), (lo[2] + hi[2]) / 2]; P *= c['L'] / (hi[2] - lo[2])
     # ---- wheels: tyre-shaped components near the ground
+    if c.get('unsteer'):                               # the source was posed with its front wheels turned
+        cp = comps(P, T); lo, hi = boxes(P, T, cp); sz, ct = hi - lo, (lo + hi) / 2
+        for sd in (-1, 1):
+            q = (sz[:, 1] > .5) & (sz[:, 1] < .7) & (sz[:, 2] > .45) & (sz[:, 2] < .75) & (sz[:, 0] < .55) & (ct[:, 0] * sd > .55) & (ct[:, 0] * sd < 1) & (ct[:, 2] < 0); v = np.unique(T[q[cp]]); m0 = (P[v].min(0) + P[v].max(0)) / 2; R_ = (P[v, 1].max() - P[v, 1].min()) / 2
+            g_ = (np.abs(lo[:, 1:] - m0[1:]).max(1) < R_ * 1.08) & (np.abs(hi[:, 1:] - m0[1:]).max(1) < R_ * 1.08) & (np.abs(ct[:, 0] - m0[0]) < .30); g_ = g_[cp]; v = np.unique(T[g_]); an = math.radians(c['unsteer']); Rm = np.array([[math.cos(an), 0, math.sin(an)], [0, 1, 0], [-math.sin(an), 0, math.cos(an)]]); print(name, 'front wheel at', m0.round(3), 'radius', round(R_, 3), int(g_.sum()), 'triangles turned', flush=True)
+            P[v] = (P[v] - m0) @ Rm.T + m0; N[v] = N[v] @ Rm.T
     cp = comps(P, T); lo, hi = boxes(P, T, cp); sz, ct = hi - lo, (lo + hi) / 2; big = 2.1 if name == 'tractor' else 1.2; mr = .28 if not c.get('plane') else .25; ty = (abs(sz[:, 1] - sz[:, 2]) < .07 * sz[:, 1].clip(.3)) & (sz[:, 1] > mr * 1.6) & (sz[:, 1] < big) & (sz[:, 0] < (.75 if c['wb'] else 1.1) * sz[:, 1]) & (sz[:, 0] > .05) & (lo[:, 1] < .14); wh = []
     for i in sorted(np.where(ty)[0], key=lambda i: (-round(sz[i, 1], 1), -round(abs(ct[i, 0]), 2), -sz[i, 1])):
         if not any(abs(ct[i, 2] - w[2]) < .3 * sz[i, 1] and abs(ct[i, 0] - w[0]) < .45 for w in wh): wh.append([*ct[i], sz[i, 1] / 2, sz[i, 0]])
@@ -355,7 +361,30 @@ def one(name):
         else: flags[s] = False
     uvt = np.where(flags[:, None, None], uvt, np.where(isl[:, None, None], lu, 0))
     # ---- append the extras
-    lvl = np.zeros(n, int)
+    lvl = np.zeros(n, int); K[np.isin(K, [TAIL, HEAD, BLINK]) & (part > 0) & (part < 100)] = GEN      # a red caliper is not a lamp
+    for k, w in enumerate(wh):                         # heavy tyres are turned again on a lathe: rounder than a thinned-out tread, and far cheaper
+        t = (part == k + 1) & (K == TYRE) & ~flags
+        if t.sum() > 60 and not c.get('plane'):        # some models were posed with the wheels turned: put the axle straight
+            q = tp[t].reshape(-1, 3); m0 = (q.min(0) + q.max(0)) / 2; ax_ = np.linalg.eigh(np.cov((q - q.mean(0)).T))[1][:, 0]; ax_ = ax_ * np.sign(ax_[0]); ang = math.degrees(math.acos(min(1, abs(ax_[0]))))
+            if 1.5 < ang < 35:
+                v = np.cross(ax_, [1., 0, 0]); co = ax_[0]; X = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); Rm = np.eye(3) + X + X @ X / (1 + co); wd = np.ptp(q[:, 0]); wn = np.ptp((q - m0) @ Rm.T, axis=0)[0]
+            if 1.5 < ang < 35 and wn < wd * .96 and name != 'harley':
+                g_ = (part == k + 1) | (part == 121 + k); tp[g_] = (tp[g_] - m0) @ Rm.T + m0; tn[g_] = tn[g_] @ Rm.T; print(name, 'wheel', k, 'straightened', round(ang, 1), flush=True)
+                q = tp[t].reshape(-1, 3); m1 = (q.min(0) + q.max(0)) / 2; w[0], w[2] = float(m1[0]), float(m1[2]); d_ = w[1] - m1[1]; tp[g_, :, 1] += d_
+        if t.sum() < 600 or c.get('plane') or name == 'harley': continue
+        q = tp[t].reshape(-1, 3) - [w[0], w[1], w[2]]; R = np.hypot(q[:, 1], q[:, 2]); ro = min(np.percentile(R, 99.5), w[1]); x0, x1 = np.percentile(q[:, 0], [1, 99]); hw = (x1 - x0) / 2; xm = (x0 + x1) / 2; ri = max(np.percentile(R[np.abs(q[:, 0] - xm) > hw * .55], 2), ro * c.get('rim', .55)); h = ro - ri
+        if h < .02 or hw < .05: continue
+        for li, (ns, pr) in enumerate([(56, [(.80, 0), (.93, .10), (1, .42), (.985, .70), (.93, .88), (.84, .97), (.70, 1)]), (24, [(.82, 0), (1, .45), (.92, .90), (.72, 1)]), (12, [(.9, 0), (.95, .85), (.75, 1)])]):
+            P_ = np.array([(xm - a * hw, ri + b * h) for a, b in pr] + [(xm + a * hw, ri + b * h) for a, b in pr[::-1]]); m = len(P_); e = np.diff(P_, axis=0); en = np.c_[-e[:, 1], e[:, 0]]; en /= np.linalg.norm(en, axis=1, keepdims=True); vn = np.r_[en[:1], en[:-1] + en[1:], en[-1:]]; vn /= np.linalg.norm(vn, axis=1, keepdims=True); an = np.arange(ns + 1) * 2 * math.pi / ns; ca, sa = np.cos(an), np.sin(an)
+            Gp = lambda i, j: np.array([P_[i, 0], P_[i, 1] * ca[j], P_[i, 1] * sa[j]]) + [w[0], w[1], w[2]]; N_ = lambda i, j: np.array([vn[i, 0], vn[i, 1] * ca[j], vn[i, 1] * sa[j]])
+            A, B = [], []
+            for i in range(m - 1):
+                for j in range(ns):
+                    for tr in (((i, j), (i + 1, j), (i + 1, j + 1)), ((i, j), (i + 1, j + 1), (i, j + 1))): A.append([Gp(*v) for v in tr]); B.append([N_(*v) for v in tr])
+            A, B = np.array(A), np.array(B)
+            if (np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]) * B.sum(1)).sum() < 0: A, B = A[:, ::-1], B[:, ::-1]
+            EX.append((A, B, np.zeros((len(A), 3, 2)), TYRE, k + 1, rgb[t].mean(0), 0., .85, -1, 1 << li, False))
+        Rt = np.hypot(tp[..., 1] - w[1], tp[..., 2] - w[2]).min(1); lvl[t | (part == k + 1) & (Rt > ri + h * .12) & (lvl == 0) & (np.arange(len(part)) < n)[:len(part)]] = 8      # in no level
     for p, m, uv, k, pt, col, me, ro, sr, lv, ins in EX:
         if sr != -1 and sr not in rects: continue
         q = len(p); tp, tn = np.r_[tp, p], np.r_[tn, m]; uvt = np.r_[uvt, place(uv, sr) if sr != -1 else uv]; K = np.r_[K, np.full(q, k)]; part = np.r_[part, np.full(q, pt)]; rgb = np.r_[rgb, np.tile(col, (q, 1))]; met, rou = np.r_[met, np.full(q, me)], np.r_[rou, np.full(q, ro)]; flags = np.r_[flags, np.full(q, sr != -1)]; inside = np.r_[inside, np.full(q, bool(ins))]; lvl = np.r_[lvl, np.full(q, lv)]
@@ -363,18 +392,18 @@ def one(name):
     n = len(tp); rep = np.repeat(np.arange(n), 3); p, nn, uv = tp.reshape(-1, 3), tn.reshape(-1, 3), uvt.reshape(-1, 2); rgb8 = np.clip(l2s(np.clip(rgb, 0, 1)) * 255, 0, 255).round().astype('i8')[rep]; kk = (K + flags * 16 + inside * 32)[rep]; pt = part[rep]; mt, ru = met[rep], rou[rep]
     key = np.c_[np.round(p * 2000), np.round(nn * 2.2), np.round(uv * 2048), rgb8, np.round(ru * 50), pt, kk, lvl[rep]].astype('i8'); _, fi, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); q = np.zeros((len(fi), 3)); np.add.at(q, inv, nn); q /= np.linalg.norm(q, axis=1, keepdims=True) + 1e-9
     V = dict(p=p[fi], n=q, uv=uv[fi], rgb=rgb8[fi], met=mt[fi], rou=ru[fi], k=kk[fi], pt=pt[fi]); T2 = inv.reshape(-1, 3); good = (T2[:, 0] != T2[:, 1]) & (T2[:, 1] != T2[:, 2]) & (T2[:, 0] != T2[:, 2]); T2 = T2[good]; pt2 = part[good]; lv2 = lvl[good]; K2 = K[good]; in2 = inside[good]; sgm = np.zeros(n, int); sgm[np.isin(K, [GLASS, LENS]) | (lvl > 0) & np.isin(K, [SHADOW, PROPDISC])] = 1; sgm[(lvl > 0) & (K == PAINT) & (part == 0)] = 2; sgm[:len(code)][code == 'V'] = 2; gl = sgm[good]; ix, lods = [], []; at = np.c_[V['n'], V['rgb'] / 255 * .6]; pos = V['p']
-    for li, (tb, tw, err) in enumerate([(34000, 3800, .003), (7000, 480, .02), (1300, 60, .12)]):
+    for li, (tb, tw, err) in enumerate([(34000, 4600, .003), (7000, 560, .02), (1300, 60, .12)]):
         if c.get('plane'): tb = [80000, 16000, 2600][li]
         sg = []
         for G2 in (0, 1, 2):
             o = [T2[(lv2 > 0) & (lv2 >> li & 1 == 1) & (gl == G2)]]; o = [simp(pos, o[0], [2500, 700, 150][li], [.002, .006, .02][li], at)] if G2 == 2 and len(o[0]) else o; base = (gl == G2) & (lv2 == 0)
             for w in np.unique(pt2[base]):
                 a = base & (pt2 == w)
-                for s, share in ((a & (K2 == PAINT), .5), (a & (K2 != PAINT) & ~in2, .5), (a & in2, [.25, .12, 0][li])) if w in (0, 100) else ((a & (K2 == TYRE), .3), (a & (K2 != TYRE), .7)):      # paint is simplified on its own so it never bleeds into trim
+                for s_, (s, share) in enumerate(((a & (K2 == PAINT), .5), (a & (K2 != PAINT) & ~in2, .5), (a & in2, [.25, .12, 0][li])) if w in (0, 100) else ((a & (K2 == TYRE), .3), (a & (K2 != TYRE), .7))):      # paint is simplified on its own so it never bleeds into trim
                     t = T2[s]
                     if not len(t) or not share: continue
-                    n_, e_ = (tb * share if w in (0, 100) else tw * share * (1 if not 119 < w else .3)), err if w == 0 else err * 1.5; n_ = max(int(tb // 8 if G2 else n_), 12); lk = li == 0 and w == 0; t0 = t; t = simp(pos, t0, n_, e_, at, lk)      # panel edges stay put close up, or the shut lines tear open
-                    while li == 0 and len(t) > n_ * 1.35 and e_ < .03: e_ *= 2; t = simp(pos, t0, n_, e_, at, lk)
+                    n_, e_ = (tb * share if w in (0, 100) else tw * share * (1 if not 119 < w else .3)), (.0008 if li == 0 and s_ == 0 else err) if w == 0 else err * 1.5; n_ = c['paint'] if li == 0 and w == 0 and s_ == 0 and not G2 and c.get('paint') else n_; n_ = max(int(tb // 8 if G2 else n_), 12); lk = li == 0 and w == 0; t0 = t; t = simp(pos, t0, n_, e_, at, lk, lk and s_ == 0)      # panel edges stay put close up, or the shut lines tear open
+                    while li == 0 and len(t) > n_ * 1.35 and e_ < (.0016 if w == 0 and s_ == 0 else .03): e_ *= 2; t = simp(pos, t0, n_, e_, at, lk, lk and s_ == 0)
                     o.append(t)
             o = np.concatenate(o); sg.append((sum(len(a) for a in ix) * 3, len(o) * 3)); ix.append(o)
         lods.append(sg)
