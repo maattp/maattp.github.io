@@ -2,10 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hanover">
+<meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#0b0d0c">
 <title>Hanover</title>
 <link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
 :root{font:15px/1.4 "Avenir Next","Helvetica Neue",sans-serif;color:#eef0ea;background:#0b0d0c}
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden}
@@ -25,13 +32,49 @@
 #note{position:absolute;left:50%;top:7%;transform:translateX(-50%);font-size:18px;font-weight:600;opacity:0;transition:opacity .4s}#note.on{opacity:1}
 #keys{display:grid;grid-template-columns:repeat(3,max-content);gap:6px 5vw;margin:0 0 4vh;color:#c9cec4;opacity:0;transition:opacity .4s}#keys.on{opacity:1}#keys b{color:#fff;font-weight:600;display:inline-block;min-width:8.5em}
 #fps{position:fixed;top:14px;right:18px;font-size:12px;color:#fff;opacity:.75;text-shadow:0 1px 3px #000a;font-variant-numeric:tabular-nums}#fps.bad{color:#ffd27a;opacity:1}
+[hidden]{display:none!important}button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+kbd{font:inherit;display:inline-block;min-width:1.7em;text-align:center;margin-right:.55em;border-radius:1em;background:#eef0ea;color:#0b0d0c;text-shadow:none}
+/* pause */
+#pause{position:fixed;inset:0;z-index:8;display:none;align-items:stretch;background:linear-gradient(90deg,#0b0d0cf0,#0b0d0cb8 45%,#0b0d0c33)}.paused #pause{display:flex}.paused #hud{opacity:0}
+#pause nav{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 0 0 max(5vw,calc(env(safe-area-inset-left) + 14px));width:min(420px,46vw);flex:none}#pause h2{font-size:34px;letter-spacing:-.03em;line-height:1;margin:0 0 14px 14px}
+#pause button{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;font-size:17px;font-weight:600}#pause button i{font-style:normal;font-weight:500;color:#a9b0a6}#pause button:hover{background:#ffffff14}#pause button:focus{outline:none;background:#e9c46a;color:#0b0d0c}#pause button:focus i{color:#3d3a2c}
+#helpbox{display:none;align-self:center;padding:0 5vw;gap:4vw;color:#c9cec4}.help #helpbox{display:flex}#helpbox .k{display:grid;grid-template-columns:repeat(2,max-content);gap:4px 3vw}
+.k b,.how b{color:#fff;font-weight:600;display:inline-block;min-width:8.5em}.how h3{font-size:15px;margin:0 0 6px;color:#e9c46a;font-weight:600}.how b{min-width:7em}
+#pkeys,#turn{display:none}
+/* phone shell */
+body.phone{position:fixed;inset:0;height:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px)}
+.phone #view,.phone #view canvas{width:var(--vw,100%)!important;height:var(--vh,100%)!important;right:auto;bottom:auto}
+.phone #load{padding:14px calc(var(--r) + 14px) calc(var(--b) + 12px) calc(var(--l) + 14px)}.phone #load h1{font-size:72px;margin:0 0 12px}.phone #keys{display:none}.phone #pkeys{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:20px;margin:0 0 16px;color:#c9cec4;font-size:14px;line-height:1.55}.phone .how b{min-width:5.6em}.phone #msg{margin-top:8px;font-size:17px;color:#eef0ea}
+.phone #map{left:calc(var(--l) + 6px);top:12px;bottom:auto;width:112px;height:112px}.phone #where{left:calc(var(--l) + 128px);top:20px;bottom:auto;font-size:14px}.phone #road{font-size:16px}
+.phone #gauge{right:auto;left:calc(var(--l) + 128px);top:62px;bottom:auto;text-align:left;white-space:nowrap}.phone #kmh{font-size:44px}.phone #unit{font-size:14px}.phone #sub{margin-top:2px;font-size:14px;font-weight:600}
+.phone #note{top:auto;bottom:50%;white-space:nowrap}.phone #fps{right:50%;transform:translateX(50%);top:auto;bottom:6px;font-size:10px;white-space:nowrap}.phone #ask{bottom:34%}
+.phone #pause nav{gap:0;width:380px}.phone #pause h2{font-size:26px;margin-bottom:6px}.phone #pause button{min-height:41px;font-size:16px}.phone #helpbox{font-size:13px;gap:26px;padding:0 calc(var(--r) + 6px) 0 20px}
+@media (orientation:portrait){.phone #turn{position:fixed;inset:0;z-index:20;background:#0b0d0c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;font-size:20px;font-weight:600}#turn i{width:58px;height:108px;border:3px solid #e9c46a;border-radius:13px;animation:turn 2.6s ease-in-out infinite}}
+@keyframes turn{0%,25%{transform:none}60%,100%{transform:rotate(-90deg)}}
+/* touch controls */
+#touch{position:fixed;inset:0;z-index:5;opacity:0;pointer-events:none;transition:opacity .2s;--g:#0b0d0c6b;--e:#ffffff57}#hud.on+#touch{opacity:1}#touch,#touch *{-webkit-user-select:none;user-select:none}body:not([data-mode=touch]) #touch,.paused #touch{display:none}#hud.on+#touch .tb{pointer-events:auto}
+.tb{position:absolute;display:none;flex-direction:column;align-items:center;justify-content:center;width:72px;height:72px;border-radius:50%;background:var(--g);border:1.5px solid var(--e);font-size:12px;font-weight:600;line-height:1.1;text-shadow:0 1px 2px #000c;transition:background .12s}.tb.in{display:flex}
+.tb svg{width:32px;height:32px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px #000a)}.tb.on{border-color:#e9c46a;color:#ffe3a0}.tb.on svg{stroke:#ffe3a0}.tb.dn{background:#e9c46ae0;border-color:#e9c46a;color:#0b0d0c;text-shadow:none}.tb.dn svg{stroke:#0b0d0c;filter:none}
+.tb.sm{width:56px;height:56px}.tb.sm svg{width:27px;height:27px}
+#t-pause,#t-view,#t-lights,#t-exit{top:12px}#t-pause{right:calc(var(--r) + 4px)}#t-view{right:calc(var(--r) + 72px)}#t-lights{right:calc(var(--r) + 140px)}#t-exit{right:calc(var(--r) + 208px)}
+#t-jump{width:88px;height:88px;right:calc(var(--r) + 8px);bottom:calc(var(--b) + 8px)}#t-run{right:calc(var(--r) + 110px);bottom:calc(var(--b) + 8px)}
+.tb.pill{width:auto;height:62px;padding:0 24px;border-radius:31px;font-size:15px;white-space:nowrap}#t-use{right:calc(var(--r) + 8px);bottom:calc(var(--b) + 112px);background:#e9c46aeb;border-color:#e9c46a;color:#0b0d0c;text-shadow:none}#t-use span{font-size:12px}#t-use b{font-size:17px;font-weight:700}#t-use.dn{background:#fff}#t-reset{left:50%;top:40%;transform:translateX(-50%)}
+.pedal{border-radius:24px;overflow:hidden;font-size:16px}.pedal i{position:absolute;inset:0;background:#e9c46a;transform-origin:bottom;transform:scaleY(var(--p,0))}.pedal span{position:relative}.tb.pedal.dn{background:var(--g)}#t-gas{width:96px;height:128px;right:calc(var(--r) + 4px);bottom:calc(var(--b) + 6px)}#t-brk{width:92px;height:100px;right:calc(var(--r) + 112px);bottom:calc(var(--b) + 6px)}#t-brk i{background:#e2735c}
+#t-hb{right:calc(var(--r) + 122px);bottom:calc(var(--b) + 120px)}#t-horn{right:calc(var(--r) + 24px);bottom:calc(var(--b) + 148px)}
+.lever{border-radius:22px;width:80px;height:216px;right:calc(var(--r) + 4px);bottom:calc(var(--b) + 6px);justify-content:space-between;padding:8px 0;overflow:hidden}.lever i{position:absolute;left:6px;right:6px;bottom:28px;height:48px;border-radius:14px;background:#eef0ea;box-shadow:0 1px 5px #0008;transform:translateY(calc(var(--p,0) * -110px))}.lever span,.lever b{position:relative;font-size:13px}.tb.lever.dn{background:var(--g);color:#fff}.lever.dn i{background:#e9c46a}
+.rud{width:164px;height:64px;border-radius:32px;right:calc(var(--r) + 98px);bottom:calc(var(--b) + 6px)}.rud i{position:absolute;left:55px;top:5px;width:52px;height:52px;border-radius:50%;background:#eef0ea55;border:1.5px solid #fff}.rud span{position:relative}.tb.rud.dn{background:var(--g);color:#fff}.rud.dn i{background:#e9c46a}
+#t-flaps,#t-wbrk{width:76px;height:76px;bottom:calc(var(--b) + 84px);font-size:11px}#t-flaps svg,#t-wbrk svg{width:28px;height:28px}#t-flaps{right:calc(var(--r) + 98px)}#t-wbrk{right:calc(var(--r) + 186px)}
+#base{position:absolute;left:calc(var(--l) + 34px);bottom:calc(var(--b) + 22px);width:132px;height:132px;border-radius:50%;background:var(--g);border:1.5px solid var(--e);opacity:.65}#base i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:#eef0ea8c;border:1.5px solid #fff}#base.dn{opacity:1}#base.dn i{background:#e9c46ae0}
+#touch[data-set=c] #base{width:218px;height:68px;border-radius:34px;left:calc(var(--l) + 10px);bottom:calc(var(--b) + 42px)}#touch[data-set=c] #base:before,#touch[data-set=c] #base:after{content:"";position:absolute;top:26px;border:solid #fff;border-width:2px 0 0 2px;width:12px;height:12px;opacity:.8}#touch[data-set=c] #base:before{left:18px;transform:rotate(-45deg)}#touch[data-set=c] #base:after{right:18px;transform:rotate(135deg)}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js","three/webgpu":"./vendor/three.webgpu.js","three/tsl":"./vendor/three.tsl.js","three/addons/":"./vendor/jsm/"}}</script>
 </head>
 <body>
 <div id="view"></div>
 <div id="hud"><div id="fps"></div><canvas id="map"></canvas><div id="where"><div id="road"></div><div id="clock"></div></div><div id="gauge"><span id="kmh">0</span><span id="unit">km/h</span><div id="sub"></div></div><div id="ask"></div><div id="note"></div></div>
-<div id="load"><h1>Hanover <span id="ver">v2</span></h1><div id="keys"><div><b>W A S D</b>walk, drive</div><div><b>E</b>get in or out</div><div><b>Plane: W S</b>throttle</div><div><b>Mouse</b>look</div><div><b>Space</b>handbrake, jump</div><div><b>Arrow keys</b>pitch and roll</div><div><b>Shift</b>run</div><div><b>C</b>change view</div><div><b>A D</b>rudder</div><div><b>L</b>headlights</div><div><b>R</b>set car upright</div><div><b>F</b>flaps</div><div><b>T</b>one hour later</div><div><b>Y</b>next weather</div><div><b>H</b>horn</div></div><div class="t"><div id="bar"></div></div><div id="msg"></div></div>
+<div id="pause" class="ui"><nav><h2>Paused</h2><button data-a="resume">Resume</button><button data-a="view">View<i></i></button><button data-a="time">Time<i></i></button><button data-a="weather">Weather<i></i></button><button data-a="lights">Headlights<i></i></button><button data-a="reset">Set car upright</button><button data-a="invert">Flight stick up and down<i></i></button><button data-a="help">Controls</button></nav><div id="helpbox"></div></div>
+<div id="turn"><i></i>Turn your phone sideways</div>
+<div id="load" class="ui"><h1>Hanover <span id="ver">v3</span></h1><div id="keys"><div><b>W A S D</b>walk, drive</div><div><b>E</b>get in or out</div><div><b>Plane: W S</b>throttle</div><div><b>Mouse</b>look</div><div><b>Space</b>handbrake, jump</div><div><b>Arrow keys</b>pitch and roll</div><div><b>Shift</b>run</div><div><b>C</b>change view</div><div><b>A D</b>rudder</div><div><b>L</b>headlights</div><div><b>R</b>set car upright</div><div><b>F</b>flaps</div><div><b>T</b>one hour later</div><div><b>Y</b>next weather</div><div><b>H</b>horn</div></div><div id="pkeys"><div class="how"><h3>Touch</h3><b>Left thumb</b>walk, steer, fly<br><b>Free area</b>drag to look<br><b>Gas, Brake</b>keep braking to reverse<br><b>Power</b>slide for engine power</div><div class="how pad"><h3>Controller</h3><b>Left stick</b>walk, steer, fly<br><b>Right stick</b>look<br><b>RT, LT</b>gas, brake, plane power<br><b>Y</b>get in or out<br><b>A</b>jump, handbrake, flaps<br><b>X</b>horn, plane brakes</div><div class="how pad"><h3>&nbsp;</h3><b>LB, RB</b>plane rudder<br><b>L3, R3</b>run, look back<br><b>Hold B</b>set car upright<br><b>D-pad up</b>view, <b style="min-width:0">left</b> lights<br><b>D-pad right</b>time, <b style="min-width:0">down</b> weather<br><b>Menu</b>pause</div></div><div class="t"><div id="bar"></div></div><div id="msg"></div></div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

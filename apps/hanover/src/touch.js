@@ -1,0 +1,65 @@
+// On-screen controls for a phone held in landscape: a floating stick under the left thumb, buttons under the right, and the free area to look around. Three sets: on foot, driving, flying.
+// Every finger is tracked by its identifier, and each event is checked against the list of fingers really on the glass, so nothing can stay pressed.
+import { clamp } from './core.js';
+const $ = s => document.querySelector(s), svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
+const ICON = {
+  pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>', view: '<path d="M3.5 8h4l1.6-2.5h5.8L16.5 8h4v10.5h-17z"/><circle cx="12" cy="13" r="3.3"/>', lights: '<path d="M11 6c-5 0-7.5 2.5-7.5 6S6 18 11 18c1.5-3.5 1.5-8.5 0-12zM15 7.5l5.5-1M15.5 12H21M15 16.5l5.5 1"/>',
+  exit: '<path d="M13 4.5H5v15h8M10 12h10.5M17 8.5l3.5 3.5-3.5 3.5"/>', horn: '<path d="M4 10v4h3.5l7 4.5v-13L7.5 10zM17.5 9.5c1.2 1.5 1.2 3.5 0 5M20 7.5c2.2 2.7 2.2 6.3 0 9"/>', jump: '<path d="M12 19.5V5M6 11l6-6 6 6"/>', run: '<path d="M5 6l6 6-6 6M12.5 6l6 6-6 6"/>',
+  hb: '<circle cx="12" cy="12" r="6"/><path d="M4 5.5c-2.5 4-2.5 9 0 13M20 5.5c2.5 4 2.5 9 0 13M12 8.8v4M12 15v.2"/>', flap: '<path d="M3 11c4-3.5 9-3.5 12-1.5L3 11zM15.5 10.5l5.5 5"/>'
+};
+const B = [   // name, sets it belongs to (f on foot, c car, p plane), class, content
+  ['pause', 'fcp', 'sm', svg(ICON.pause)], ['view', 'cp', 'sm', svg(ICON.view)], ['lights', 'cp', 'sm', svg(ICON.lights)], ['exit', 'cp', 'sm', svg(ICON.exit)],
+  ['use', 'f', 'pill', '<span>Get in</span><b></b>'], ['jump', 'f', '', svg(ICON.jump)], ['run', 'f', '', svg(ICON.run)],
+  ['gas', 'c', 'pedal', '<i></i><span>Gas</span>'], ['brk', 'c', 'pedal', '<i></i><span>Brake</span>'], ['hb', 'c', '', svg(ICON.hb)], ['horn', 'c', 'sm', svg(ICON.horn)], ['reset', 'c', 'pill', '<span>Set upright</span>'],
+  ['lever', 'p', 'lever', '<i></i><span>Power</span><b></b>'], ['rud', 'p', 'rud', '<i></i><span>Rudder</span>'], ['flaps', 'p', '', svg(ICON.flap) + '<span>0°</span>'], ['wbrk', 'p', '', svg(ICON.hb) + '<span>Brakes</span>'],
+];
+export const T = { steer: 0, thr: 0, brk: 0, hb: 0, horn: 0, wbrk: 0, mx: 0, my: 0, run: false, look: false, yaw: 0, lever: null };
+const F = new Map(), el = {}, last = {}; let root, base, knob, cb, set = '', gas = 0, brk = 0, runLock = false;
+const RX = { f: 58, c: 80, p: 66 };
+export function initTouch(callbacks) {
+  cb = callbacks; root = document.createElement('div'); root.id = 'touch'; root.innerHTML = '<div id="base"><i></i></div>' + B.map(([n, s, c, h]) => `<div class="tb ${c}" id="t-${n}" data-b="${n}">${h}</div>`).join(''); $('#hud').after(root); base = $('#base'); knob = base.firstChild; for (const [n] of B) el[n] = $('#t-' + n);
+  const o = { passive: false, capture: true }; for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(t, e => on(t, e), o);
+  for (const t of ['gesturestart', 'gesturechange', 'contextmenu', 'selectstart', 'dblclick']) document.addEventListener(t, e => e.preventDefault(), { passive: false }); addEventListener('blur', release);
+}
+export function release() { F.clear(); gas = brk = 0; runLock = false; T.steer = T.thr = T.brk = T.hb = T.horn = T.wbrk = T.mx = T.my = T.yaw = 0; T.run = T.look = false; T.lever = null; if (root) { for (const [n] of B) mark(n, false); rest(); } }
+const mark = (n, v) => el[n].classList.toggle('dn', v), rest = () => { base.style.transform = ''; knob.style.transform = ''; base.classList.remove('dn'); };
+function pick(x, y) { let b = null, bd = 13; for (const [n, s] of B) { if (!s.includes(set) || el[n].hidden) continue; const r = el[n].getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); if (d < bd) { bd = d; b = n; } } return b; }
+function on(type, e) {
+  if (e.target.closest?.('.ui')) return;                          // menus and the title are ordinary buttons
+  if (e.cancelable) e.preventDefault(); const live = new Set([...e.touches].map(t => t.identifier)); for (const id of F.keys()) if (!live.has(id)) up(id);
+  if (type === 'touchend' || type === 'touchcancel') { for (const t of e.changedTouches) up(t.identifier); return; }
+  if (!cb.playing()) return; for (const t of e.changedTouches) type === 'touchstart' ? press(t) : drag(t);
+}
+function press(t) {
+  const x = t.clientX, y = t.clientY, fresh = cb.used(), b = fresh ? null : pick(x, y), f = { x, y, x0: x, y0: y, k: 'look', b }; F.set(t.identifier, f);      // the touch that brings the controls back presses nothing it could not see
+  if (b) { f.k = b === 'gas' || b === 'brk' ? 'pedal' : b === 'lever' || b === 'rud' ? b : 'btn'; if (b === 'lever') f.v = cb.power(); mark(b, true); if (f.k === 'btn') { if (b === 'run') runLock = !runLock; else if (!['hb', 'horn', 'wbrk'].includes(b)) cb.act(b); } }
+  else if (x < innerWidth * .45 && ![...F.values()].some(q => q.k === 'stick')) { f.k = 'stick'; base.classList.add('dn'); }
+  sum();
+}
+function drag(t) { const f = F.get(t.identifier); if (!f) return; const x = t.clientX, y = t.clientY; if (f.k === 'look') cb.look(x - f.x, y - f.y); f.x = x; f.y = y; if (f.k === 'pedal') { const a = el.gas.getBoundingClientRect(), b = el.brk.getBoundingClientRect(), n = x > (a.left + b.right) / 2 ? 'gas' : 'brk'; if (n !== f.b) { mark(f.b, false); mark(n, true); f.b = n; f.y0 = y; } } sum(); }
+function up(id) { const f = F.get(id); if (!f) return; F.delete(id); if (f.b && ![...F.values()].some(q => q.b === f.b)) mark(f.b, false); if (f.k === 'stick') { rest(); if (set === 'f') runLock = false; } sum(); }
+// fingers to analog values
+function sum() {
+  let sx = 0, sy = 0, st = null; T.hb = T.horn = T.wbrk = T.yaw = gas = brk = 0; T.look = false; T.lever = null;
+  for (const f of F.values()) {
+    if (f.k === 'look') T.look = true; else if (f.k === 'btn') { if (f.b in T && f.b !== 'run') T[f.b] = 1; } else if (f.k === 'pedal') { if (f.b === 'gas') gas = Math.max(gas, clamp(1 - (f.y - f.y0 - 12) / 80, .3, 1)); else brk = 1; }   // sliding down eases the gas
+    else if (f.k === 'lever') T.lever = clamp(f.v + (f.y0 - f.y) / (el.lever.clientHeight - 56), 0, 1); else if (f.k === 'rud') T.yaw = clamp((f.x - f.x0) / 55, -1, 1); else if (f.k === 'stick') st = f;
+  }
+  T.run = runLock; if (st) {
+    const R = RX[set] || 60, one = set === 'c'; let dx = st.x - st.x0, dy = one ? 0 : st.y - st.y0; const l = Math.hypot(dx, dy), far = l > R * 1.45; if (l > R * (set === 'f' ? 1.7 : 1.15)) { const k = 1 - R * (set === 'f' ? 1.7 : 1.15) / l; st.x0 += dx * k; st.y0 += dy * k; dx = st.x - st.x0; dy = one ? 0 : st.y - st.y0; }   // the centre follows a thumb that wanders off
+    const m = Math.hypot(dx, dy), v = clamp((m - 5) / (R - 5), 0, 1); sx = m ? dx / m * v : 0; sy = m ? dy / m * v : 0; if (set === 'f' && far) T.run = true; const s = Math.min(1, R / (m || 1)); base.style.transform = `translate(${st.x0 - home[0]}px,${(one ? st.y0 : st.y0) - home[1]}px)`; knob.style.transform = `translate(${dx * s}px,${dy * s}px)`;
+  }
+  T.mx = sx; T.my = sy; T.steer = Math.sign(sx) * (.3 * Math.abs(sx) + .7 * sx * sx); el.rud.firstChild.style.transform = `translateX(${T.yaw * 46}px)`;
+}
+let home = [0, 0]; const measure = () => { const t = base.style.transform; base.style.transform = 'none'; const r = base.getBoundingClientRect(); home = [r.left + r.width / 2, r.top + r.height / 2]; base.style.transform = t; };
+export function relayout() { if (root && set) { release(); measure(); } }
+const put = (n, k, v) => { const id = n + k; if (last[id] === v) return; last[id] = v; if (k === 'hidden') { el[n].hidden = v; if (v) for (const [i, f] of F) if (f.b === n) up(i); } else if (k === 'on') el[n].classList.toggle('on', v); else if (k === 'p') el[n].style.setProperty('--p', v); else el[n].querySelector(k).textContent = v; };
+// once a frame: which set, what applies now, and the pedals' travel
+export function showTouch(dt, s) {
+  if (!root) return; if (s.set !== set) { for (const [i, f] of [...F]) if (f.k !== 'stick') { if (f.b) mark(f.b, false); F.delete(i); } else { f.x0 = f.x; f.y0 = f.y; } runLock = false; set = s.set; root.dataset.set = set; for (const [n, q] of B) el[n].classList.toggle('in', q.includes(set)); measure(); sum(); }
+  T.thr += clamp(gas - T.thr, -dt * 9, dt * 5); T.brk += clamp(brk - T.brk, -dt * 10, dt * 5);
+  if (set === 'f') { put('use', 'hidden', !s.near); if (s.near) { put('use', 'span', s.near.fly ? 'Fly' : 'Drive'); put('use', 'b', s.near.name); } put('run', 'on', T.run); }
+  else { put('exit', 'hidden', !s.exit); put('lights', 'on', s.lights); }
+  if (set === 'c') { put('gas', 'p', T.thr.toFixed(2)); put('brk', 'p', T.brk.toFixed(2)); put('brk', 'span', s.rev ? 'Reverse' : 'Brake'); put('reset', 'hidden', !s.tipped); }
+  if (set === 'p') { put('lever', 'p', s.power.toFixed(3)); put('lever', 'b', Math.round(s.power * 100) + '%'); put('flaps', 'span', `Flaps ${s.flap * 40}°`); put('flaps', 'on', s.flap > 0); put('wbrk', 'hidden', !s.ground); }
+}
