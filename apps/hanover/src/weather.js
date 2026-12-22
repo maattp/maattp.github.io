@@ -14,5 +14,5 @@ export function initWeather(post) {
 }
 export function stepWeather(dt) {
   left -= dt; if (left < 0 && !S.holdWeather) W.set(Math.random() < .55 ? 'fair' : NAMES[1 + Math.random() * 4 | 0]); const k = KIND[W.now], e = (u, v, r) => { u.value += clamp(v - u.value, -dt * r, dt * r); }; const q = S.fastWeather ? 60 : 1;
-  e(U.cloud, k[0], .02 * q); e(U.haze, k[1], .05 * q); e(U.wind, k[3], .05 * q); e(U.rain, U.cloud.value > .6 ? k[2] : 0, .05 * q); e(U.wet, U.rain.value > .3 ? 1 : 0, (U.rain.value > .3 ? .03 : .006) * q); mesh.visible = U.rain.value > .01;
+  e(U.cloud, k[0], .02 * q); e(U.haze, k[1], .05 * q); e(U.wind, k[3], .05 * q); e(U.rain, U.cloud.value > .6 ? k[2] : 0, .05 * q); e(U.wet, U.rain.value > .3 ? 1 : 0, (U.rain.value > .3 ? .03 : .006) * q); mesh.visible = U.rain.value > .01 && !W.roof;
 }
