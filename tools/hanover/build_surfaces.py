@@ -14,14 +14,15 @@ r = json.load(open(f'{HERE}/data/mid/roads.json')); N = r['nodes']; E = r['edges
 XZ = {e['id']: ll2w(e['lon'], e['lat']) for e in osm if e['type'] == 'node' and 'lat' in e}
 h32 = lambda s: zlib.crc32(s.encode())
 # ---------------------------------------------------------------- widths
-W0, PK = [], []
-for e in E:
+import road10; FIXW = road10.prep(N, E); W0, PK = [], []            # 10th Street east of downtown, surveyed
+for i, e in enumerate(E):
     w, pk = e['w'], 0; P = e['P'] = np.round(np.array(e['p']), 2); e['X'] = P[:, [0, 2]]; e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]; m = e['X'][len(P) // 2]
     if e['u'] and not e['g'] and not e['br']:
         if e['c'] <= 2 and e['l'] == 2: w = 9.6
         if e['n'] == '10th Street' and -330 < m[0] < 345 and abs(m[1]) < 260: w, pk = 13.2, 2.3       # downtown: a parking lane on each side
         elif e['c'] <= 2 and e['l'] == 3: w = 11.4
     if e['c'] == 5: w = max(w, 2.6)
+    if i in FIXW: w, pk = FIXW[i]
     e['w'] = w; W0.append(w); PK.append(pk)
 # ---------------------------------------------------------------- slide the town's centrelines onto the road in the aerial photo
 cov = np.frombuffer(gzip.open(f'{OUT}/cover.bin.gz').read(), 'u1').reshape(2, 5120, 5120)[0].astype('f4') / 16 - 8; bim = np.zeros((5120, 5120), 'u1')
@@ -44,9 +45,9 @@ for nd in range(len(N)): rw += [m, m + 1]; cl += [2 * nd, 2 * nd + 1]; vl += [.3
 for e in E:
     if e['c'] < 6:
         for k in (0, 1): rw += [m, m]; cl += [2 * e['a'] + k, 2 * e['b'] + k]; vl += [.45, -.45]; rh.append(0); m += 1
-DL = sl.lsqr(sp.csr_matrix((vl, (rw, cl)), (m, 2 * len(N))), np.array(rh))[0].reshape(-1, 2); mg = np.hypot(*DL.T); DL *= np.minimum(1, 6 / np.maximum(mg, 1e-6))[:, None]; DL = DL.round(2); print('centrelines moved: mean', round(float(mg[mg > .3].mean()), 2), 'max', round(float(mg.max()), 2), 'nodes', int((mg > .3).sum()), flush=True)
+DL = sl.lsqr(sp.csr_matrix((vl, (rw, cl)), (m, 2 * len(N))), np.array(rh))[0].reshape(-1, 2); mg = np.hypot(*DL.T); DL *= np.minimum(1, 6 / np.maximum(mg, 1e-6))[:, None]; DL = DL.round(2); road10.pin(N, E, DL); print('centrelines moved: mean', round(float(mg[mg > .3].mean()), 2), 'max', round(float(mg.max()), 2), 'nodes', int((mg > .3).sum()), flush=True)
 for e in E:
-    t = (e['S'] / max(e['L'], .01))[:, None]; e['X'] = np.round(e['X'] + DL[e['a']] * (1 - t) + DL[e['b']] * t, 2); e['P'][:, [0, 2]] = e['X']; e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]
+    t = (e['S'] / max(e['L'], .01))[:, None]; e['X'] = np.round(e['X'] + DL[e['a']] * (1 - t) + DL[e['b']] * t, 2); road10.bend(e) if e.get('main') else 0; e['P'][:, [0, 2]] = e['X']; e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]
 for n, d in zip(N, DL): n[0] = round(n[0] + d[0], 2); n[2] = round(n[2] + d[1], 2)
 names = sorted({e['n'] for e in E}); ix = {n: i for i, n in enumerate(names)}; cm = lambda v: int(round(float(v) * 100)); EO = []      # same layout as pack_city.py, which must run first
 for e in E: q = [[cm(v) for v in p] for p in e['P']]; EO.append([e['a'], e['b'], e['c'], ix[e['n']], cm(e['w']), e['l'], e['g'], e['u'], e['v'], e['o'], e['br'], e['s'], q[0] + [b - a for p, s in zip(q, q[1:]) for a, b in zip(p, s)]])
@@ -95,13 +96,13 @@ for n, l in inc.items():
     if len(l) >= 3:
         junc.add(n); wm = max(e['w'] for e in es) / 2; urb = sum(e['u'] for e in es) * 2 >= len(es); rr = (6 if any(PK[i] for i, _ in l) else 7.5) if urb else 12 if min(e['c'] for e in es) <= 2 else 9; reach = 2.6 * wm + 1.9 * rr
         d = Point(c).buffer(reach + 25); g = unary_union([ST[A[k]] for k in tree.query(d)]).intersection(d); q = close(g, rr).difference(g).intersection(Point(c).buffer(reach)); adds.append(q)
-    elif len(l) == 1 and es[0]['c'] == 3 and not es[0]['br'] and np.abs(c).max() < HALF - 40:
+    elif len(l) == 1 and es[0]['c'] == 3 and l[0][0] != 1807 and not es[0]['br'] and np.abs(c).max() < HALF - 40:
         t = len(turn) and np.hypot(*(turn - c).T).min() < 12
         if es[0]['u'] and es[0]['L'] > 25 or t:
             near = BT.query(Point(c).buffer(16)); f = min([bl[k].distance(Point(c)) for k in near] + [20]); R = float(np.clip(f - 3.5, 0, 11.5 if es[0]['u'] else 9))
             if R > es[0]['w'] / 2 + 1.5: b = Point(c - tan(es[0], l[0][1]) * 0).buffer(R, quad_segs=16); g = ST[l[0][0]]; adds.append(close(unary_union([b, g.intersection(Point(c).buffer(60))]), 8).difference(g.difference(b))); junc.add(n); bulbs.append(n)
     elif len(l) == 2 and n not in JT: junc.add(n); d = Point(c).buffer(30); g = unary_union([ST[i] for i, _ in l] + [Point(c).buffer(min(e['w'] for e in es) / 2)]).intersection(d); adds.append(close(g, 6))
-PV = unary_union([U] + adds).buffer(.04, join_style='mitre').buffer(-.04, join_style='mitre').simplify(.008); PV = set_precision(PV, .001); parts = list(PV.geoms); PT = STRtree(parts)
+PV = unary_union([U] + adds + [Polygon(w) for w in road10.wedges()]).buffer(.04, join_style='mitre').buffer(-.04, join_style='mitre').simplify(.008); PV = set_precision(PV, .001); parts = list(PV.geoms); PT = STRtree(parts)
 for p in parts: prepare(p)
 def inside(p, tr=None, ps=None):
     P = Point(p); return any(parts[k].contains(P) for k in PT.query(P))
@@ -174,6 +175,7 @@ def side(i, p):
 way = {w['id']: w['tags'] for w in osm if w['type'] == 'way' and 'tags' in w}
 def walk(i, sd):                              # (offset of the near edge from the kerb face, width) or None
     e = E[i]
+    if e.get('main'): k = len(e['X']) // 2; d = e['X'][k] - e['X'][k - 1]; return road10.walk(e, sd, e['X'][k] + np.array([-d[1], d[0]]) / np.hypot(*d) * sd * 8)
     if not e['u'] or e['g'] or e['br']: return None
     if PK[i]: return .16, 3.1
     t = way.get(e['id'], {}); k = t.get('sidewalk') or ('both' if t.get('sidewalk:both') == 'yes' else None); sg = {'left': -1, 'right': 1}.get(k)

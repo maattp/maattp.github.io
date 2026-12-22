@@ -1,6 +1,6 @@
 // Buildings from surveyed footprints and lidar-fitted roofs. Geometry carries metres in uv; the shader draws the material.
-import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze } from './core.js';
-import { height, cover } from './ground.js';
+import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze, drop, PHONE } from './core.js';
+import { height, pavedAt } from './ground.js';
 import { R as RD, roadAt } from './roads.js';
 import { scan, scanN } from './terrain.js';
 import { skyLookup } from './sky.js';
@@ -9,7 +9,8 @@ export const C = { pools: [], list: [], driveways: [], signs: [], shrubs: [], so
 // material kinds
 export const K = { shingle: 0, metalRoof: 1, membrane: 2, redBrick: 3, yellowBrick: 4, siding: 5, metal: 6, board: 7, block: 8, trim: 9, glass: 10, garage: 11, door: 12, concrete: 13, sign: 14, shopGlass: 15, stone: 16, stucco: 17, shake: 18, board2: 19, shut: 20,
   rubble: 21, soffit: 22, deck: 23, lattice: 24, lamp: 25, louvre: 26, fabric: 27, pool: 28, mulch: 29, leaf: 30, steel: 31, plastic: 32, log: 33, digit: 34 };
-import { classify, house as houseOne, streamHouses } from './houses.js';
+import { send } from './fast.js';
+import { classify, house as houseOne, streamHouses, hideRange } from './houses.js';
 import { planYards, yard } from './yards.js';
 export async function loadCity(claim) {
   const j = JSON.parse(new TextDecoder().decode(await gz('data/buildings.json.gz')));
@@ -21,6 +22,7 @@ export async function loadCity(claim) {
     if (b.k === 'house') for (const w of b.W) if (!w.t && Math.min(w.w, w.d) > 4) { const m = Math.min(w.w, w.d) / 2, q = m * .42; w.t = r() < .5 && Math.max(w.w, w.d) / Math.min(w.w, w.d) < 1.9 ? 2 : 1; if (w.d > w.w) { [w.w, w.d] = [w.d, w.w]; w.a += Math.PI / 2; } w.e = Math.max(2.6, w.e - q * .45); w.r = w.e + q; }
     for (const w of b.W) { w.c = Math.cos(w.a); w.s = Math.sin(w.a); }
   }
+  C.list = C.list.filter(b => !b.gone);                     // tools/hanover/clear_roads.py: bridge decks the lidar took for buildings
   classify(C.list); claim?.(C);
   for (const b of C.list) { const c = b.p, x0 = Math.min(...c.map(p => p[0])), x1 = Math.max(...c.map(p => p[0])), z0 = Math.min(...c.map(p => p[1])), z1 = Math.max(...c.map(p => p[1])); for (let x = Math.floor(x0 / 32); x <= Math.floor(x1 / 32); x++) for (let z = Math.floor(z0 / 32); z <= Math.floor(z1 / 32); z++) { const q = x * 4096 + z; let h = C.solids.get(q); if (!h) C.solids.set(q, h = []); h.push(b); } }
 }
@@ -35,6 +37,7 @@ export class Buf {
     if (this.ni + i > this.I.length) this.I = g(this.I, Math.max(this.ni + i, this.I.length * 1.7 | 0));
   }
   v(p, n, u, v, k, x, c) { const o = this.nv++, a = o * 3, b = o * 4; this.P[a] = p[0]; this.P[a + 1] = p[1]; this.P[a + 2] = p[2]; this.N[a] = n[0] * 127; this.N[a + 1] = n[1] * 127; this.N[a + 2] = n[2] * 127; this.U[b] = u; this.U[b + 1] = v; this.U[b + 2] = k; this.U[b + 3] = x; this.C[b] = c[0]; this.C[b + 1] = c[1]; this.C[b + 2] = c[2]; this.C[b + 3] = c[3] || 0; return o; }
+  even() { if (this.ni & 1) { this.room(0, 3); this.t(0, 0, 0); } }      // pieces taken out on the GPU must start and end on four bytes
   t(a, b, c) { const i = this.ni; this.I[i] = a; this.I[i + 1] = b; this.I[i + 2] = c; this.ni = i + 3; }
   // quad from 4 corners (counter-clockwise seen from outside) with uv in metres
   quad(a, b, c, d, n, uv, k, col, x = 0) { this.room(4, 6); const o = this.v(a, n, uv[0], uv[1], k, x, col); this.v(b, n, uv[2], uv[1], k, x, col); this.v(c, n, uv[2], uv[3], k, x, col); this.v(d, n, uv[0], uv[3], k, x, col); this.t(o, o + 1, o + 2); this.t(o, o + 2, o + 3); }
@@ -54,19 +57,29 @@ export class Buf {
     for (const e of [0, 1]) if (caps >> e & 1) { const p = e ? b : a, r = e ? r1 : r0, n = e ? d : d.map(v => -v), c = this.nv; for (let i = 0; i < seg; i++) this.v([p[0] + ring[i][0] * r, p[1] + ring[i][1] * r, p[2] + ring[i][2] * r], n, ring[i][0] * r, ring[i][2] * r, k, ex, col); for (let i = 2; i < seg; i++) e ? this.t(c, c + i, c + i - 1) : this.t(c, c + i - 1, c + i); }
   }
   // take: hand the arrays over instead of copying them; this store is finished afterwards
-  geometry(take) { const q = new THREE.BufferGeometry(), n = this.nv, cut = (a, m) => take ? resize(a, m) : a.slice(0, m), A = (a, w, z) => { const t = new THREE.BufferAttribute(cut(a, n * w), w, z); t.own = !!take; return t; }; q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); q.setIndex(new THREE.BufferAttribute(cut(this.I, this.ni), 1)); q.computeBoundingSphere(); if (take) this.P = this.N = this.U = this.C = this.I = null; return q; }
+  geometry(take) { const q = new THREE.BufferGeometry(), n = this.nv, cut = (a, m) => take ? resize(a, m) : a.slice(0, m), A = (a, w, z) => { const t = new THREE.BufferAttribute(cut(a, n * w), w, z); t.own = !!take; return t; }; q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); { const i = cut(this.I, this.ni), s = new THREE.BufferAttribute(take && n < 65535 ? new Uint16Array(i) : i, 1); if (s.array !== i) drop(i); s.own = !!take; q.setIndex(s); } q.computeBoundingSphere(); if (take) { this.P = this.N = this.U = this.C = this.I = null; send(q); } return q; }
 }
+// takes everything and keeps nothing
+class Sink { constructor() { this.nv = this.ni = 0; } room() {} v() { return 0; } t() {} quad() {} tri() {} poly() {} box() {} bar() {} even() {} }
 const ROOFS = [[.085, .082, .08], [.13, .12, .11], [.10, .085, .072], [.15, .145, .14], [.075, .078, .085], [.14, .10, .075], [.17, .16, .15]], SIDE = [[.62, .61, .57], [.50, .47, .40], [.42, .45, .46], [.58, .53, .42], [.35, .39, .43], [.68, .67, .64], [.30, .33, .30], [.46, .40, .33], [.40, .36, .34]], TRIM = [.72, .72, .69], NEWS = [[.36, .35, .33], [.29, .28, .27], [.44, .41, .36], [.55, .53, .49]];
 const BARNS = [[.33, .335, .33], [.40, .40, .385], [.27, .045, .03], [.22, .19, .16], [.10, .20, .13], [.55, .55, .52]];
 export function buildCity(scene, atlas, extra) {
   const near = new Map(), far = new Map(), get = (m, x, z, ch) => { const k = clamp((x + HALF) / ch | 0, 0, 99) + 100 * clamp((z + HALF) / ch | 0, 0, 99); let c = m.get(k); if (!c) m.set(k, c = new Buf()); return c; };
   // where each house sits in the shared index buffers, so its close-up version can take its place
-  const put = (b, f) => { const B = get(far, b.x, b.z, 1408), D = get(near, b.x, b.z, CH), i = B.ni, j = D.ni; f(B, D); if (b.k === 'house') (b.at ||= []).push([B, i, B.ni - i], [D, j, D.ni - j]); };
+  // A phone models the details of the houses (windows, trim, fences: three quarters of the town's size) only for the 512 m squares it can see them in, and lets go of those it leaves.
+  const tiles = new Map(), sink = new Sink(), job = (b, f) => { const x = (b.x + HALF) / CH | 0, z = (b.z + HALF) / CH | 0, k = x + 100 * z; let t = tiles.get(k); if (!t) tiles.set(k, t = { x: (x + .5) * CH - HALF, z: (z + .5) * CH - HALF, jobs: [], n: 0, buf: null, at: [], mesh: null }); t.jobs.push([b, f]); };
+  const put = (b, f) => { const B = get(far, b.x, b.z, 1408), D = PHONE ? sink : get(near, b.x, b.z, CH); B.even(); D.even(); const i = B.ni, j = D.ni; f(B, D); if (PHONE) job(b, f); B.even(); D.even(); if (b.k === 'house') { const q = b.at ||= []; if (B.ni > i) q.push([B, i, B.ni - i]); if (D.ni > j) q.push([D, j, D.ni - j]); } };
   for (const b of C.list) if (b.k !== 'dt') put(b, (B, D) => one(b, B, D, atlas));
   extra?.((x, z) => get(far, x, z, 1408), (x, z) => get(near, x, z, CH)); makeDriveways(); planYards(); for (const b of C.list) if (b.k === 'house') put(b, (B, D) => yard(b, D, false));
   const g = new THREE.Group(); g.name = 'city'; const m = cityMaterial(atlas), mk = (map, dist) => { for (const c of map.values()) { if (!c.ni) continue; const o = c.mesh = new THREE.Mesh(c.geometry(true), m); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.d = dist; o.userData.c = o.geometry.boundingSphere.center; g.add(o); c.P = c.N = c.U = c.C = c.I = null; } };
+  const stream = cam => {
+    const p = cam.position, L = []; for (const t of tiles.values()) { const d = Math.hypot(Math.max(0, Math.abs(p.x - t.x) - CH / 2), Math.max(0, Math.abs(p.z - t.z) - CH / 2), Math.max(0, p.y - 400)); if (t.mesh) { if (d > 1100) { for (const [b, e] of t.at) b.at.splice(b.at.indexOf(e), 1); g.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh = null; t.at = []; t.n = 0; } else t.mesh.visible = t.mesh.castShadow = d < 900; } else if (d < 950) L.push([d, t]); }
+    if (!L.length) return; L.sort((a, b) => a[0] - b[0]); const t0 = performance.now(), cap = !stream.p || stream.p.distanceTo(p) > 200 ? 4000 : 1.5; stream.p = (stream.p || p.clone()).copy(p);
+    for (const [, t] of L) { const D = t.buf ||= new Buf(8192); while (t.n < t.jobs.length) { const [b, f] = t.jobs[t.n++], j = D.ni; b.st = 0; f(sink, D); D.even(); if (b.k === 'house' && D.ni > j) t.at.push([b, [D, j, D.ni - j]]); if (performance.now() - t0 > cap) return; }
+      t.buf = null; if (!D.ni) { t.jobs = []; tiles.forEach((v, k) => v === t && tiles.delete(k)); continue; } const o = t.mesh = D.mesh = new THREE.Mesh(D.geometry(true), m); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); for (const [b, e] of t.at) { b.at.push(e); if (b.off) hideRange(e, true); } }
+  };
   mk(far, 1e9); mk(near, 900); const big = [...g.children], st = streamHouses(g, m); scene.add(g);
-  g.userData.update = cam => { for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.castShadow = d < 900; if (o.userData.d < 1e8) o.visible = d < o.userData.d; } st(cam); }; return g;
+  g.userData.update = cam => { for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.castShadow = d < 900; if (o.userData.d < 1e8) o.visible = d < o.userData.d; } if (PHONE) stream(cam); st(cam); }; return g;
 }
 function one(b, B, D, atlas) {
   if (b.k === 'house') return houseOne(b, B, D);
@@ -159,7 +172,7 @@ let drivesDone = false;
 export function makeDriveways() { if (drivesDone) return; drivesDone = true;            // one per garage, straight out from its door; older houses get one beside the house
   for (const b of C.list) { if (b.k !== 'house' || b.dr > 60 || !b.front) continue; const r = rng(b.i + 5), f = b.front; let list = b.drives; const k = b.era === 'nw' || b.era === 'late' ? 5 : b.era === 'eig' ? (r() < .5 ? 5 : 4) : b.u ? (r() < .35 ? 5 : 4) : 1;
     if (!list?.length) { const m = b.W[0], t = r() < .5 ? -1 : 1, o = Math.abs(-f.nz * m.c + f.nx * m.s) > .7 ? m.w / 2 : m.d / 2, sd = o + 1.9; list = [{ x: m.x - f.nz * t * sd - f.nx * 2, z: m.z + f.nx * t * sd - f.nz * 2, w: 2.9, nx: f.nx, nz: f.nz }]; if (C.solids.size && buildingsNear(list[0].x, list[0].z).some(q => q !== b && q.W.some(w => inW(w, list[0].x, list[0].z, -1.4)))) { list[0].x = m.x + f.nz * t * sd - f.nx * 2; list[0].z = m.z - f.nx * t * sd - f.nz * 2; } }
-    for (const s of list) { let hit = null; for (let d = 2; d < 60 && !hit; d += .5) { const x = s.x + s.nx * d, z = s.z + s.nz * d, q = roadAt(x, z, e => e.c < 5, .2); if (q) hit = { x, z, y: q.y }; } if (hit) { let n = 0; for (let i = 1; i < 10; i++) if (cover(s.x + (hit.x - s.x) * i / 10, s.z + (hit.z - s.z) * i / 10)[0] > .3) n++; C.driveways.push({ x0: s.x, z0: s.z, x1: hit.x, z1: hit.z, y1: hit.y, w: s.w, k, b, real: n > 7 }); } } }   // real: the photo already shows paving there
+    for (const s of list) { let hit = null; for (let d = 2; d < 60 && !hit; d += .5) { const x = s.x + s.nx * d, z = s.z + s.nz * d, q = roadAt(x, z, e => e.c < 5, .2); if (q) hit = { x, z, y: q.y }; } if (hit) { let n = 0; for (let i = 1; i < 10; i++) if (pavedAt(s.x + (hit.x - s.x) * i / 10, s.z + (hit.z - s.z) * i / 10) > .3) n++; C.driveways.push({ x0: s.x, z0: s.z, x1: hit.x, z1: hit.z, y1: hit.y, w: s.w, k, b, real: n > 7 }); } } }   // real: the photo already shows paving there
 }
 export class SignAtlas { constructor() { this.n = 0; this.names = new Map(); this.c = new OffscreenCanvas(2048, 2048); this.g = this.c.getContext('2d'); }  // 4 x 24 cells of 512 x 85
   add(t) { if (this.names.has(t)) return this.names.get(t); if (this.n >= 96) return null; const i = this.n++, x = (i & 3) * 512, y = (i >> 2) * 85, g = this.g, h = [...t].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7) >>> 0, B = { 'Tim Hortons': ['#b5121b', '#fff'], "McDonald's": ['#c8102e', '#ffc72c'], Walmart: ['#0053e2', '#fff'], 'Canadian Tire': ['#fff', '#d3000d'], Subway: ['#00704a', '#ffc20e'], "Harvey's": ['#e4650e', '#fff'], KFC: ['#c8102e', '#fff'], 'Food Basics': ['#1e6b34', '#ffd400'], Dollarama: ['#0a7a3d', '#ffe600'], 'Giant Tiger': ['#ffd400', '#d3000d'], RBC: ['#0051a5', '#ffd200'], CIBC: ['#8b1d2c', '#fff'], BMO: ['#0075be', '#fff'], Scotiabank: ['#ec111a', '#fff'], 'Shoppers Drug Mart': ['#e4002b', '#fff'], 'A&W': ['#f26b21', '#fff'], 'Pizza Hut': ['#c8102e', '#fff'], 'Home Hardware': ['#c8102e', '#ffd400'], "Mark's": ['#101820', '#fff'], LCBO: ['#2d5a47', '#fff'], 'Pet Valu': ['#00573d', '#fff'], Esso: ['#fff', '#d3000d'], Shell: ['#ffd500', '#d3000d'], 'Petro-Canada': ['#d3000d', '#fff'] }[t] || [['#1d3a2b', '#f3ead2'], ['#f4f1e8', '#22303a'], ['#5a1a1a', '#f6ecd9'], ['#17263c', '#f5f5f0'], ['#ece4d0', '#5a2a1a'], ['#23231f', '#e9c46a']][h % 6];
@@ -274,6 +287,7 @@ function cityMaterial(atlas) {
         // what the pane reflects: the street opposite up to a ragged skyline, open sky above it (from the environment map)
         const R0 = reflect(V, N), wob = vn(vec2(x.mul(1.7).add(s1.mul(30)), v.mul(1.3))).sub(.5), el = R0.y.div(length(R0.xz).add(.001)).add(wob.mul(.05)), az = atan(R0.z, R0.x), sk = vn(vec2(az.mul(9).add(positionWorld.x.mul(.05)), positionWorld.z.mul(.05))).mul(.20).add(vn(vec2(az.mul(34), 3)).mul(.07)).add(.05), above = smoothstep(-.02, .03, el.sub(sk)), F = pow(float(1).sub(vz), 5).mul(.90).add(.10).mul(fr.oneMinus()).toVar();
         em.addAssign(mix(vec3(.055, .07, .035), vec3(.11, .10, .085), step(.62, vn(vec2(az.mul(13), 9)))).mul(U.sunCol.mul(max(U.sunDir.y, 0)).mul(.55).add(U.night.oneMinus().mul(.6)).add(.01)).mul(above.oneMinus()).mul(F)); em.addAssign(skyLookup(vec3(R0.x, max(R0.y, .02), R0.z).normalize()).mul(above).mul(F).mul(.55)); o.w.assign(mix(mix(float(.10), float(1), above), float(1), fr)); bp.assign(vec2(wob, vn(vec2(x.mul(2.1), v.mul(1.9).add(s2.mul(20)))).sub(.5)).mul(.022).add(vec2(s1.sub(.5), s2.sub(.5)).mul(.018)).mul(fr.oneMinus())); o.x.assign(mix(float(.035), float(.5), fr)); });
+    em.addAssign(c.mul(vec3(1, .92, .80)).mul(U.night).mul(step(900, A.w)).mul(A.w.sub(900).mul(.0024)));      // surfaces under a lit canopy: A.w = 900 + strength
     const wet = U.wet.mul(smoothstep(-.2, .5, N.y).mul(.7).add(.3)); c.mulAssign(float(1).sub(wet.mul(.38).mul(smoothstep(.3, .7, o.x)))); o.x.assign(mix(o.x, o.x.mul(.45), wet.mul(smoothstep(.0, .6, N.y))));
     em.addAssign(c.mul(U.sunCol).mul(max(U.sunDir.y, 0).pow(1.6)).mul(vec3(.040, .043, .038)).mul(max(N.y.negate(), 0)));   // sunlit ground lights undersides
     bump.assign(bp); o2.assign(o); emi.assign(em); return vec4(max(c, 0), 1);

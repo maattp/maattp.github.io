@@ -7,7 +7,7 @@ Sources: Street View from the road (June 2026) and in the lots (June 2024), look
 Tools: `estrip.py out.jpg s0 s1 v0 v1 [px/m] [h]` straightened photo or heights, `estrip.py ? s0 s1 v0 v1` roof heights, `estrip.not_trees()` writes `src/strip_trees.js` (surveyed "trees" that are lamps, wires, roofs or cars). Pictures: `D=shots-strip bash street.sh name "E,s,v,yaw[,pitch,tod]"`.
 
 ## The road
-About 18 m kerb to kerb with four lanes and a centre turn lane; signals at s 0, 180 (18th Ave), 590 (22nd Ave), 880 (24th Ave), 1515 (Walmart). The road graph still has two lanes and 7 m here.
+Corrected in round two from the aerial (road10.py has the numbers): two lanes with parking up to s -231; four lanes, about 14 m kerb to kerb, no centre turn lane, from there to s 1040; two lanes with paved shoulders to s 1300; a left-turn lane for Walmart from s 1300 to 1496, and a right-turn lane west-bound from s 1655. Signals at s 3, 187, 594, 880 and 1515. The Independent's wall stands at v -99.6 under a canopy that reaches v -96.5; its sign reads "Independent" with "Your Independent Grocer" beneath. Walmart's entrance is s 1598.6..1612.7.
 
 ## North side, west to east (s, v, roof m)
 | Place | s | v | roof | Front |

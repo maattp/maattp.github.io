@@ -6,12 +6,12 @@ import { updateSky, sunLight, lightDir } from './sky.js';
 import { loadRoads, shapeGround, clearTrees, buildRoads, R, roadAt } from './roads.js';
 import { loadCity, buildCity, makeDriveways, C, SignAtlas } from './city.js';
 import { at, claimDowntown, buildDowntown, finishDowntown } from './downtown.js';
-import './midtown.js'; import { BEDS, clearStreet } from './westend.js'; import './strip.js';
+import './midtown.js'; import { BEDS, clearStreet } from './westend.js'; import { fenceWalls } from './strip.js'; import './bigstores.js';
 import { loadTrees, makeTrees, T } from './trees.js';
 import { loadGrass, makeGrass } from './grass.js';
-import { loadCrops, makeCrops, fieldAt, trample } from './crops.js';
+import { loadCrops, makeCrops, mergeCrops, fieldAt, trample } from './crops.js';
 import { loadClouds, cloudShadow, CU } from './clouds.js';
-import { rows } from './land.js';
+import { rows, landDone } from './land.js';
 import { updateField } from './field.js';
 import { loadWater, buildWater } from './water.js';
 import { positionWorld } from 'three/tsl';
@@ -27,7 +27,7 @@ import { initCockpit } from './cockpit.js';
 import { makeMeter } from './meter.js';
 import { makeContacts } from './contact.js';
 import { startSqueeze } from './bc.js';
-import { Cascades, settle, still, refresh } from './fast.js';
+import { Cascades, settle, still, refresh, R3 } from './fast.js';
 const $ = s => document.querySelector(s), bar = $('#bar'), msg = $('#msg');
 const H = window.__h = { THREE, U, S, G, errors: [], ready: false };
 addEventListener('error', e => H.errors.push(String(e.message))); addEventListener('unhandledrejection', e => H.errors.push(String(e.reason?.stack || e.reason)));
@@ -42,16 +42,16 @@ async function boot() {
   if (!navigator.gpu) throw new Error('This game needs WebGPU. Open it in a current version of Chrome.');
   const lim = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.limits.maxSampledTexturesPerShaderStage ?? 16;      // the ground reads about 20 textures
   const renderer = H.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true, trackTimestamp: Q.has('perf'), requiredLimits: { maxSampledTexturesPerShaderStage: Math.min(lim, 32) } });
-  await renderer.init(); if (PHONE) startSqueeze(renderer); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
+  await renderer.init(); R3.r = renderer; if (PHONE) startSqueeze(renderer); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; $('#view').append(renderer.domElement); renderer.autoClear = true;
   const scene = H.scene = new THREE.Scene(), camera = H.camera = new THREE.PerspectiveCamera(60, 1, .12, 60000);
   say('Lidar terrain', .1); // one at a time keeps the peak down on a phone
-  const parts = [() => G.loadGround(), loadScans, loadRoads, () => loadCity(claimDowntown), loadTrees, loadGrass, loadCrops, loadClouds, loadWater, loadAirport]; if (PHONE) for (const f of parts) await f(); else await Promise.all(parts.map(f => f())); say('Ground', .4); shapeGround(); clearTrees(T); clearStreet(T); H.R = R; H.C = C;
-  const terrain = await makeTerrain(scene); H.water = buildWater(scene); await tick(); say('Buildings', .5); const atlas = new SignAtlas(), city = buildCity(scene, atlas, (f, n) => { buildDowntown(scene, f, n, C); }); for (const [f, u, v, h, r] of BEDS) C.shrubs.push([...at(f, u, v), h, r, 3]); await tick(); say('Roads', .7); makeDriveways(); H.roads = buildRoads(scene, C); atlas.texture(); await tick(); say('Trees', .85); const trees = await makeTrees(renderer, scene, C.shrubs, C.driveways); H.trees = trees; H.T = T;
+  const parts = [() => G.loadGround(), loadScans, loadRoads, () => loadCity(claimDowntown), loadTrees, loadGrass, loadCrops, loadClouds, loadWater, loadAirport]; if (PHONE) for (const f of parts) await f(); else await Promise.all(parts.map(f => f())); say('Ground', .4); mergeCrops(); shapeGround(); clearTrees(T); clearStreet(T); H.R = R; H.C = C;
+  const terrain = await makeTerrain(scene); H.water = buildWater(scene); await tick(); say('Buildings', .5); const atlas = new SignAtlas(), city = buildCity(scene, atlas, (f, n) => { buildDowntown(scene, f, n, C); }); for (const [f, u, v, h, r] of BEDS) C.shrubs.push([...at(f, u, v), h, r, 3]); await tick(); say('Roads', .7); makeDriveways(); H.roads = buildRoads(scene, C); atlas.texture(); await tick(); say('Trees', .85); const trees = await makeTrees(renderer, scene, C.shrubs, C.driveways); H.trees = trees; fenceWalls(); H.T = T;
   Cars.initCars(scene); initCockpit(scene); H.Cars = Cars;
   sunLight.castShadow = true; sunLight.shadow.mapSize.set(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048); sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 3000; sunLight.shadow.bias = -.0002; sunLight.shadow.normalBias = .06; scene.add(sunLight, sunLight.target);
   const csm = new Cascades(sunLight, { cascades: 4, maxFar: 900, mode: 'custom', lightMargin: 400, customSplitsCallback: (n, a, f, o) => o.push(14 / 900, 60 / 900, 240 / 900, 1) }); csm.fade = !PHONE; sunLight.shadow.shadowNode = csm.mul(cloudShadow(positionWorld)); H.csm = csm; trees.userData.csm = csm; trees.userData.light = lightDir;
-  Tr.initTraffic(); const props = buildProps(scene); H.shops = finishDowntown(scene, C.posts); const grass = makeGrass(renderer, scene, fieldAt), crops = makeCrops(renderer, scene, rows);
+  Tr.initTraffic(); const props = buildProps(scene); H.shops = finishDowntown(scene, C.posts); const grass = makeGrass(renderer, scene, fieldAt), crops = makeCrops(renderer, scene, rows); landDone();
   const post = H.post = makePost(renderer, scene, camera); const fit = () => { post.resize(...Play.viewSize()); csm.updateFrustums?.(); csm.keep = null; refresh(); }; fit(); addEventListener('resize', fit);
   const [px, pz, py, yaw, pitch] = (Q.get('at') || '0,60,40,0,-8').split(',').map(Number); camera.rotation.order = 'YXZ'; camera.position.set(px, G.height(px, pz) + py, pz); camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0); if (Q.has('tod')) S.tod = +Q.get('tod');
   H.look = (x, z, up, yaw, pitch, tod) => { camera.position.set(x, G.height(x, z) + up, z); camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0); if (tod != null) S.tod = tod; post.u.reset.value = 1; };
@@ -63,8 +63,13 @@ async function boot() {
     const dt = Math.min((now - last) / 1000, .1); last = now; U.time.value += dt; U.dt.value = dt; CU.wind.value.set(-U.time.value * 7, -U.time.value * 2.5); stepWeather(dt); if (!H.pause && !P.paused) { S.tod = (S.tod + dt / 180) % 24; if (!H.free) { Play.stepPlay(dt, camera); } Tr.stepTraffic(dt, camera, H.free ? null : P); if (!H.free) { Play.camera(dt, camera); Play.hud(dt, camera); stepAudio(dt, P, Tr, camera); } } post.begin(); updateSky(renderer, scene, now / 1000, n === 0);
     sunLight.position.copy(camera.position).addScaledVector(lightDir, 500); sunLight.target.position.copy(camera.position); sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld();
     const y = U.sunDir.value.y; post.u.expo.value = y > 0 ? lerp(1.5, .52, clamp(Math.pow(y, .45) * 1.05, 0, 1)) : lerp(.62, 5, clamp(-y / .15, 0, 1));
-    updateField(renderer, camera.position); terrain.userData.update(camera); H.roads.userData.update(camera); H.water.userData.update(camera); city.userData.update(camera); H.shops.userData.update(camera); trees.userData.update(camera); grass.userData.update(camera); crops.userData.update(camera); trample(P.car); props.userData.update(camera); contacts.userData.update(camera); post.lights(Tr, P, camera); settle(scene); post.render(() => Cars.drawCars(camera)); meter(now, performance.now() - begun); H.ft.push(performance.now() - begun); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
+    updateField(renderer, camera.position); terrain.userData.update(camera); H.roads.userData.update(camera); H.water.userData.update(camera); city.userData.update(camera); H.shops.userData.update(camera); trees.userData.update(camera); grass.userData.update(camera); crops.userData.update(camera); trample(P.car); props.userData.update(camera); contacts.userData.update(camera); post.lights(Tr, P, camera); settle(scene); post.render(() => Cars.drawCars(camera)); meter(now, performance.now() - begun, H.lag); H.ft.push(performance.now() - begun); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
   };
-  renderer.setAnimationLoop(frame); say(PHONE ? 'Tap to start' : 'Click to start', 1); const go = P.go = () => { if (P.on) return; P.on = true; if (PHONE) { trail('Playing'); setInterval(() => { if (document.visibilityState === 'visible') trail('Playing'); }, 5000); } startAudio(); $('#load').classList.add('gone'); $('#hud').classList.add('on'); if (!Q.has('test') && !PHONE && P.mode !== 'pad') renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }; if (Q.has('test')) go(); else { $('#load').addEventListener('click', go, { once: true }); $('#keys').classList.add('on'); } H.ready = true; if (PHONE) Tr.fetchKinds();
+  // pictures waiting for the graphics chip are delay between the hand and the screen: a ceiling, and the delay itself goes to the readout.
+  // Not lower than 5: Chrome reports a finished picture late, and a limit of 2 cut the frame rate to a fifth (turn.mjs)
+  let due = 0; const most = +(Q.get('ahead') || 5), gq = renderer.backend.device.queue, paced = now => { if (due >= most) return; frame(now); due++; const f = () => { due--; H.lag = (H.lag || 0) * .9 + (performance.now() - now) * .1; }; gq.onSubmittedWorkDone().then(f, f); };
+  // look once all the way round behind the loading screen: materials, shapes and vehicles (one of each stands in a ring) are prepared the first time they are seen, which stalled the first turn by up to a quarter of a second (stall.mjs)
+  if (!PHONE) { frame(performance.now()); const free = H.free, held = H.pause, kinds = [...Cars.M].filter(([, m]) => m.lods).map(([n]) => n), ring = kinds.map((n, i) => { const b = new Cars.Body(n, 0x808080), a = i / kinds.length * 2 * Math.PI; b.pos.set(camera.position.x + Math.sin(a) * 22, 0, camera.position.z + Math.cos(a) * 22); b.pos.y = groundY(b.pos.x, b.pos.z); return b; }); H.free = H.pause = true; for (let i = 1; i <= 8; i++) { camera.rotation.set(0, i * Math.PI / 4, 0); camera.updateMatrixWorld(); frame(performance.now()); await tick(); } ring.forEach(b => b.free()); H.free = free; H.pause = held; }
+  renderer.setAnimationLoop(paced); say(PHONE ? 'Tap to start' : 'Click to start', 1); const go = P.go = () => { if (P.on) return; P.on = true; if (PHONE) { trail('Playing'); setInterval(() => { if (document.visibilityState === 'visible') trail('Playing'); }, 5000); } startAudio(); $('#load').classList.add('gone'); $('#hud').classList.add('on'); if (!Q.has('test') && !PHONE && P.mode !== 'pad') renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }; if (Q.has('test')) go(); else { $('#load').addEventListener('click', go, { once: true }); $('#keys').classList.add('on'); } H.ready = true; if (PHONE) Tr.fetchKinds();
 }
 boot().catch(e => { H.errors.push(String(e.stack || e)); say(e.message, 0); console.error(e); });

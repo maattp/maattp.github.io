@@ -1,9 +1,15 @@
 // CPU side of the land: height, land class and water level lookups. Everything that stands on the map asks here.
-import { gz, drop, HALF, HN, CELL, clamp } from './core.js';
-export let H16, KL;                        // u16 cm above 200 m; land class
+import { gz, drop, Blocks, HALF, HN, CELL, clamp } from './core.js';
+export let H16, KL;                        // u16 cm above 200 m; land class in the low four bits, crop above them (whole grid only until it is on the GPU)
+let LC, PV, SO;                            // the same class and crop grid, and the two cover planes, in blocks
 // Town cover from the aerial photo, 5120 m square centred on the origin, 1 m cells, two planes: signed distance to paving (128 = edge, 16 per metre, more = paved), bare soil 0..255
 export const COVER = { n: 5120, data: null };
-export function cover(x, z) { const n = 5120, i = Math.floor(x + 2560), j = Math.floor(z + 2560); if (i < 0 || j < 0 || i >= n || j >= n) return [-8, 0]; const k = j * n + i; return [(COVER.data[k] - 128) / 16, COVER.data[k + n * n] / 255]; }
+export function cover(x, z) { const n = 5120, i = Math.floor(x + 2560), j = Math.floor(z + 2560); if (i < 0 || j < 0 || i >= n || j >= n) return [-8, 0]; if (PV) return [(PV.at(i, j) - 128) / 16, SO.at(i, j) / 255]; const k = j * n + i; return [(COVER.data[k] - 128) / 16, COVER.data[k + n * n] / 255]; }
+// the first of the two alone, without making an array: this is asked millions of times while loading
+export function pavedAt(x, z) { const i = Math.floor(x + 2560), j = Math.floor(z + 2560); if (i < 0 || j < 0 || i >= 5120 || j >= 5120) return -8; return ((PV ? PV.at(i, j) : COVER.data[j * 5120 + i]) - 128) / 16; }
+export function packCover() { const n = 5120, d = COVER.data; PV = new Blocks(Uint8Array, n, 4, d); SO = new Blocks(Uint8Array, n, 4, d.subarray(n * n)); drop(d); COVER.data = null; }
+export function packLand(crop) { for (let i = 0; i < KL.length; i++) KL[i] |= crop[i] << 4; LC = new Blocks(Uint8Array, HN, 3, KL); }
+export const dropLand = () => { KL = null; };
 export async function loadGround(step) {
   const [h, k, c] = await Promise.all([gz('data/height.bin'), gz('data/klass.bin'), gz('data/cover.bin.gz')]); COVER.data = new Uint8Array(c); COVER.fix?.(COVER.data); step?.();
   const b = new Uint8Array(h), n = HN * HN, o = H16 = new Uint16Array(n); KL = new Uint8Array(k);
@@ -11,7 +17,7 @@ export async function loadGround(step) {
     let p = z ? o[(z - 1) * HN] : 0;
     for (let x = 0; x < HN; x++, i++) { const v = b[i] | b[i + n] << 8; p = p + ((v >> 1) ^ -(v & 1)) & 65535; o[i] = p; }
   }
-  drop(h);
+  COVER.land?.(o); drop(h);
 }
 let fine = null; export const setFine = f => { fine = f; };      // metre-scale shape beside roads (field.js)
 export const height = (x, z) => fine?.(x, z) ?? coarse(x, z);
@@ -20,4 +26,5 @@ export function coarse(x, z) {
   return 200 + .01 * ((H16[k] * (1 - a) + H16[k + 1] * a) * (1 - b) + (H16[k + HN] * (1 - a) + H16[k + HN + 1] * a) * b);
 }
 export function normal(x, z, out) { const e = 2, a = height(x - e, z) - height(x + e, z), b = height(x, z - e) - height(x, z + e); return out.set(a, 2 * e, b).normalize(); }
-export const klass = (x, z) => KL[clamp((z + HALF) / CELL | 0, 0, HN - 1) * HN + clamp((x + HALF) / CELL | 0, 0, HN - 1)];
+const land = (x, z) => LC.at(clamp((x + HALF) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, HN - 1));
+export const klass = (x, z) => land(x, z) & 15, crop = (x, z) => land(x, z) >> 4, cropIJ = (i, j) => LC.at(i, j) >> 4;

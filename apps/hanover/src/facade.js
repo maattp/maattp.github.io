@@ -1,16 +1,18 @@
 // Kit for hand-modelled main-street buildings: walls with real openings, shopfronts with rooms behind the glass, trim, awnings and painted signs.
 // Facade coordinates: t metres left to right as seen from the street, y up from the sidewalk, o outward from the wall.
-import { THREE, U, rng, clamp, PHONE, free, squeeze } from './core.js';
+import { THREE, U, rng, clamp, PHONE, free, squeeze, Grow, attr, indexOf } from './core.js';
 import { K } from './city.js';
+import { send } from './fast.js';
 import { height } from './ground.js';
 import { skyLookup } from './sky.js';
 import { cloudShadow } from './clouds.js';
 import { attribute, texture, uv, vec3, vec4, float, mix, dot, pow, abs, normalize, normalWorld, positionWorld, max, cameraViewMatrix, smoothstep, length, mx_noise_float } from 'three/tsl';
 export const lin = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
-class Mesh { constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.i = []; }
+class Mesh { constructor() { this.p = new Grow(); this.n = new Grow(); this.c = new Grow(); this.u = new Grow(Float32Array, 128); this.i = new Grow(Uint32Array, 96); }
   quad(a, b, c, d, n, col, x = 0, uvs) { const o = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); for (let i = 0; i < 4; i++) { this.n.push(...n); this.c.push(col[0], col[1], col[2], x); } this.u.push(...(uvs || [0, 1, 1, 1, 1, 0, 0, 0])); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
-  geo() { const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); f('position', this.p, 3); f('normal', this.n, 3); f('fc', this.c, 4); f('uv', this.u, 2); g.setIndex(this.i); g.computeBoundingSphere(); return g; } }
+  geo() { const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, attr(a, k)); g.setIndex(indexOf(this.i, this.p.length / 3)); f('position', this.p, 3); f('normal', this.n, 3); f('fc', this.c, 4); f('uv', this.u, 2); return send(g); } }
 export const X = { sign: new Map(), cut: new Map(), glass: new Map(), room: new Map(), mark: new Map() };
+export const MORE = [];      // more meshes for the shops' group
 const tile = (m, x, z) => { const k = Math.floor(x / 90) * 4096 + Math.floor(z / 90); let q = m.get(k); if (!q) m.set(k, q = new Mesh()); return q; };
 // ---- one big sign sheet, packed in shelves
 const AS = PHONE ? 2 : 1; export const AT = 4096, AH = 8192, at = { c: new OffscreenCanvas(AT / AS, AH / AS), x: 0, y: 0, h: 0 }; at.g = at.c.getContext('2d'); at.g.scale(1 / AS, 1 / AS);
@@ -32,8 +34,8 @@ export class Fr {
   marks() { return new Mesh(); }
   p(t, y, o = 0) { return [this.a[0] + this.r[0] * t + this.n[0] * o, this.y0 + y, this.a[1] + this.r[1] * t + this.n[1] * o]; }
   get N() { return [this.n[0], 0, this.n[1]]; }
-  box(t0, t1, y0, y1, o0, o1, k, c, bits = 63, ex = 0) { const q = this.p((t0 + t1) / 2, (y0 + y1) / 2, (o0 + o1) / 2); this.D.box(q[0], q[1], q[2], this.r[0], this.r[1], (t1 - t0) / 2, (y1 - y0) / 2, (o1 - o0) / 2, k, c, bits, ex); }
-  wall(t0, t1, y0, y1, k, c, o = 0) { this.pan.push([t0, t1, y0, y1, k, c, o]); }
+  box(t0, t1, y0, y1, o0, o1, k, c, bits = 63, ex = this.gl || 0) { const q = this.p((t0 + t1) / 2, (y0 + y1) / 2, (o0 + o1) / 2); this.D.box(q[0], q[1], q[2], this.r[0], this.r[1], (t1 - t0) / 2, (y1 - y0) / 2, (o1 - o0) / 2, k, c, bits, ex); }
+  wall(t0, t1, y0, y1, k, c, o = 0) { this.pan.push([t0, t1, y0, y1, k, c, o, this.gl || 0]); }
   hole(t0, t1, y0, y1, o = {}) { this.ho.push({ t0, t1, y0, y1, dep: .14, ...o }); }
   // upper window, t = centre
   win(t, y, w, h, o = {}) {
@@ -104,8 +106,8 @@ export class Fr {
     for (const s of [-1, 1]) { const te = m + s * (m - t0 + e), y = ye - e * k + th, n = [this.r[0] * s * k / l, 1 / l, this.r[1] * s * k / l], a = this.p(te, y, e), b = this.p(te, y, -back - e), c = this.p(m, yr + th, -back - e), d = this.p(m, yr + th, e); if (s > 0) B.quad(a, b, c, d, n, [0, 0, back + e * 2, sl], o.rk, o.rc); else B.quad(b, a, d, c, n, [0, 0, back + e * 2, sl], o.rk, o.rc); const f = o.fc || [.6, .59, .56], a2 = this.p(te, y - .22, e), d2 = this.p(m, yr + th - .22, e); B.quad(...(s > 0 ? [a2, a, d, d2] : [d2, d, a, a2]), this.N, [0, 0, sl, .2], K.trim, f); const b2 = this.p(te, y - .22, -back - e); B.quad(...(s > 0 ? [a2, b2, b, a] : [b2, a2, a, b]), [this.r[0] * s, 0, this.r[1] * s], [0, 0, back, .2], K.trim, f); const m2 = this.p(m, yr + th - .22, -back - e); B.quad(...(s > 0 ? [d2, m2, b2, a2] : [a2, b2, m2, d2]), n.map(v => -v), [0, 0, 1, 1], K.trim, f.map(v => v * .8)); } }
   done() {
     for (const [a, b, y, d] of this.rc) if (!this.rm.some(r => r[0] < b - .4 && r[1] > a + .4)) this.room(a - .6, b + .6, .1, y + .1, d + 3, 'none');
-    const N = this.N; for (const [t0, t1, y0, y1, k, c, o] of this.pan) { const H = this.ho.filter(h => h.t0 < t1 && h.t1 > t0 && h.y0 < y1 && h.y1 > y0), ts = [...new Set([t0, t1, ...H.flatMap(h => [clamp(h.t0, t0, t1), clamp(h.t1, t0, t1)])])].sort((a, b) => a - b), ys = [...new Set([y0, y1, ...H.flatMap(h => [clamp(h.y0, y0, y1), clamp(h.y1, y0, y1)])])].sort((a, b) => a - b);
-      for (let j = 0; j < ys.length - 1; j++) { let s = null; const put = e => { if (s != null) this.B.quad(this.p(s, ys[j], o), this.p(e, ys[j], o), this.p(e, ys[j + 1], o), this.p(s, ys[j + 1], o), N, [s, ys[j] + 5, e, ys[j + 1] + 5], k, c); s = null; }; for (let i = 0; i < ts.length - 1; i++) { const a = (ts[i] + ts[i + 1]) / 2, b = (ys[j] + ys[j + 1]) / 2, open = H.some(h => a > h.t0 && a < h.t1 && b > h.y0 && b < h.y1); if (open) put(ts[i]); else if (s == null) s = ts[i]; } put(ts[ts.length - 1]); }
+    const N = this.N; for (const [t0, t1, y0, y1, k, c, o, gl] of this.pan) { const H = this.ho.filter(h => h.t0 < t1 && h.t1 > t0 && h.y0 < y1 && h.y1 > y0), ts = [...new Set([t0, t1, ...H.flatMap(h => [clamp(h.t0, t0, t1), clamp(h.t1, t0, t1)])])].sort((a, b) => a - b), ys = [...new Set([y0, y1, ...H.flatMap(h => [clamp(h.y0, y0, y1), clamp(h.y1, y0, y1)])])].sort((a, b) => a - b);
+      for (let j = 0; j < ys.length - 1; j++) { let s = null; const put = e => { if (s != null) this.B.quad(this.p(s, ys[j], o), this.p(e, ys[j], o), this.p(e, ys[j + 1], o), this.p(s, ys[j + 1], o), N, [s, ys[j] + 5, e, ys[j + 1] + 5], k, c, gl); s = null; }; for (let i = 0; i < ts.length - 1; i++) { const a = (ts[i] + ts[i + 1]) / 2, b = (ys[j] + ys[j + 1]) / 2, open = H.some(h => a > h.t0 && a < h.t1 && b > h.y0 && b < h.y1); if (open) put(ts[i]); else if (s == null) s = ts[i]; } put(ts[ts.length - 1]); }
       for (const h of H) if (!h.dn) { h.dn = 1; const d = h.dep, rc = h.rc || c, yt = h.y1 - (h.rise || 0), R = this.r, D = this.D; D.quad(this.p(h.t0, h.y0, o), this.p(h.t0, h.y0, -d), this.p(h.t0, yt, -d), this.p(h.t0, yt, o), [R[0], 0, R[1]], [0, h.y0 + 5, d, yt + 5], k, rc); D.quad(this.p(h.t1, h.y0, -d), this.p(h.t1, h.y0, o), this.p(h.t1, yt, o), this.p(h.t1, yt, -d), [-R[0], 0, -R[1]], [0, h.y0 + 5, d, yt + 5], k, rc); D.quad(this.p(h.t0, h.y0, o), this.p(h.t1, h.y0, o), this.p(h.t1, h.y0, -d), this.p(h.t0, h.y0, -d), [0, 1, 0], [h.t0, 0, h.t1, d], k, rc);
         if (!h.rise) D.quad(this.p(h.t0, h.y1, -d), this.p(h.t1, h.y1, -d), this.p(h.t1, h.y1, o), this.p(h.t0, h.y1, o), [0, -1, 0], [h.t0, 0, h.t1, d], k, rc); else { const m = (h.t0 + h.t1) / 2, a = (h.t1 - h.t0) / 2, n = 10; for (let i = 0; i < n; i++) { const u0 = Math.PI * i / n, u1 = Math.PI * (i + 1) / n, x0 = m + Math.cos(u0) * a, x1 = m + Math.cos(u1) * a, z0 = yt + Math.sin(u0) * h.rise, z1 = yt + Math.sin(u1) * h.rise; D.room(4, 6); const i0 = D.nv; for (const [x, y] of [[x1, z1], [x0, z0], [x0, h.y1], [x1, h.y1]]) D.v(this.p(x, y, o), N, x, y + 5, k, 0, c); D.t(i0, i0 + 1, i0 + 2); D.t(i0, i0 + 2, i0 + 3); D.quad(this.p(x0, z0, o), this.p(x0, z0, -d), this.p(x1, z1, -d), this.p(x1, z1, o), [-R[0] * Math.cos(u0), -Math.sin(u0), -R[1] * Math.cos(u0)], [0, 0, d, .2], k, rc); } } } }
   }
@@ -119,5 +121,6 @@ export function facadeMeshes(scene) {
   // paint on the ground: worn, just clear of it, gone before it shimmers
   const P = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), q0 = attribute('position', 'vec3'), pd = length(positionWorld.sub(U.cam)); P.positionNode = q0.add(vec3(0, length(q0.sub(U.cam)).mul(.0016).min(3), 0)); P.colorNode = vec4(A.rgb, 1); P.roughnessNode = float(.8); P.opacityNode = t.a.mul(smoothstep(-.8, -.1, mx_noise_float(positionWorld.mul(1.7))).mul(.35).add(.55)).mul(smoothstep(330, 120, pd));
   for (const [k, m] of [['mark', P], ['sign', s], ['cut', c], ['room', R], ['glass', G]]) for (const q of X[k].values()) { if (!q.i.length) continue; const o = new THREE.Mesh(q.geo(), m); o.matrixAutoUpdate = false; o.castShadow = false; o.receiveShadow = k !== 'room' && k !== 'glass'; o.renderOrder = k === 'glass' ? 2 : k === 'mark' ? 1 : 0; o.userData.d = k === 'mark' ? 340 : k === 'cut' || k === 'sign' ? 900 : 700; g.add(o); }
-  g.userData.update = cam => { for (const o of g.children) o.visible = o.geometry.boundingSphere.center.distanceTo(cam.position) - o.geometry.boundingSphere.radius < o.userData.d; }; scene.add(g); return g;
+  for (const k in X) X[k].clear(); for (const f of MORE) f(g);
+  g.userData.update = cam => { for (const o of g.children) { const d = o.geometry.boundingSphere.center.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.visible = d < o.userData.d && d >= (o.userData.n || -1e9); } }; scene.add(g); return g;
 }
