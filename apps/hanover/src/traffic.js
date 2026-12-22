@@ -38,7 +38,7 @@ function choose(seg) {
   if (!best) return null; const [e, dir] = best; return edgeSeg(e, dir, e.l >= 4 || (e.o && e.l > 1) ? (seg.lane || 0) : 0);
 }
 export class Driver {
-  constructor(seg, u, name) { this.name = name; this.path = [seg]; this.i = 0; this.u = u; this.v = 0; this.b = new Body(name, FIX[name] ?? paint(rnd())); this.s = SPEC[name]; this.f = .93 + rnd() * .17; this.T = 1.05 + rnd() * .7; this.wait = 0; this.stopped = 0; this.big = this.s.m > 5000; this.acc = this.big ? .95 : 1.7 + rnd() * .5; this.a = 0; this.extend(); this.v = this.target() * .85; this.len = 5; this.pose(0); }
+  constructor(seg, u, name) { this.name = name; this.path = [seg]; this.i = 0; this.u = u; this.v = 0; this.b = new Body(name, FIX[name] ?? paint(rnd())); this.b.driver = true; this.s = SPEC[name]; this.f = .93 + rnd() * .17; this.T = 1.05 + rnd() * .7; this.wait = 0; this.stopped = 0; this.big = this.s.m > 5000; this.acc = this.big ? .95 : 1.7 + rnd() * .5; this.a = 0; this.extend(); this.v = this.target() * .85; this.len = 5; this.pose(0); }
   extend() { while (this.path.length - this.i < 4) { const l = this.path[this.path.length - 1], n = choose(l); if (!n) { this.end = true; break; } this.path.push(turnSeg(l, n), n); } while (this.i > 2) { this.path.shift(); this.i--; } }
   target() { const s = this.path[this.i], e = s.e || s.b.e; return Math.min(e.v / 3.6 * this.f, this.big ? 24 : 99, s.turn ? s.vmax : 99); }
   ahead(d) { let i = this.i, u = this.u + d; while (u > this.path[i].len && i < this.path.length - 1) { u -= this.path[i].len; i++; } while (u < 0 && i > 0) { i--; u += this.path[i].len; } return this.path[i].at(u); }
