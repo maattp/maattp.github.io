@@ -1,5 +1,5 @@
 // Continuous-LOD terrain over a 22.5 km heightfield, shaded from land class + aerial colour + scanned detail.
-import { PHONE, THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap, free, squeeze, upload } from './core.js';
+import { Q, PHONE, THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap, free, squeeze, upload } from './core.js';
 import { H16, KL, packCover, dropLand } from './ground.js';
 import { fineAt, fineH } from './field.js';
 import { cropGround } from './crops.js';
@@ -7,7 +7,7 @@ import { landSurface, loadLand } from './land.js';
 import { GR, buildGrids, heightGrid } from './grids.js';
 import { blockTex, cellOf } from './block.js';
 import { Fn, vec2, vec3, vec4, float, int, ivec2, attribute, positionGeometry, textureLoad, texture, floor, fract, mix, smoothstep, clamp, max, min, length, varying, normalize, cameraViewMatrix, dot, abs, sin, select, pow, If, step, Discard, property, positionWorld } from 'three/tsl';
-const GRID = PHONE ? 32 : 48, LEAF = 32, LV = 7, ROOT = LEAF << LV - 1, RANGE = 2.6;
+const GRID = +Q.get('grid') || (PHONE ? 16 : 48), LEAF = 32, LV = 7, ROOT = LEAF << LV - 1, RANGE = 2.6, FINE = GRID < 32;      // phones: half the grid, and one step finer near the camera, so the ground at your feet stays as it was
 export let hTex, kTex, macroTex, tileArr, tileMap;
 export const matTiles = { size: 512, layers: 48 };
 // u16 heights travel as two 8-bit channels: 16-bit norm/uint textures are not exposed by the renderer
@@ -64,6 +64,7 @@ export async function makeTerrain(scene) {
       box.min.set(x0, y0 - 2, z0); box.max.set(x0 + s, y1 + 6, z0 + s); if (!fr.intersectsBox(box)) return;
       const dx = Math.max(x0 - c.x, 0, c.x - x0 - s), dy = Math.max(y0 - c.y, 0, c.y - y1), dz = Math.max(z0 - c.z, 0, c.z - z0 - s), d = Math.hypot(dx, dy, dz);
       if (l && d < (s / 2) * RANGE) { for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); return; }
+      if (!l && FINE && d < (s / 2) * RANGE && n < 1396) { for (let q = 0; q < 4; q++) { const h = s / 2; data[n * 4] = x0 + (q & 1) * h; data[n * 4 + 1] = z0 + (q >> 1) * h; data[n * 4 + 2] = h; data[n * 4 + 3] = 1; n++; } return; }
       if (n < 1400) { data[n * 4] = x0; data[n * 4 + 1] = z0; data[n * 4 + 2] = s; data[n * 4 + 3] = l < LV - 1 ? 1 : 0; n++; }
     };
     const R = Math.ceil(SIZE / ROOT); for (let z = 0; z < R; z++) for (let x = 0; x < R; x++) visit(LV - 1, x, z);
