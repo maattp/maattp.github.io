@@ -46,6 +46,7 @@ export class Body {
   free() { if (slots[this.id] === this) { slots[this.id] = null; free.push(this.id); } this.dead = true; }
 }
 export function initCars(sc) { scene = sc; }
+export const bodies = () => slots;
 const fr = new THREE.Frustum(), sp = new THREE.Sphere();
 export function drawCars(cam, viewProj) {
   fr.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth); const used = []; let hiId = 0;

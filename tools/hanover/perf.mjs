@@ -1,6 +1,6 @@
 // Frame time at a laptop's real resolution, with each part switched off in turn: DPR=2 W=1728 H=1117 node perf.mjs [x,z,up,yaw,pitch,tod]
 import { execFileSync } from 'node:child_process';
-const at = process.argv[2] || '60,-10,2,-70,0,14', only = process.env.ONLY;
+const at = process.argv[2] || '62,-33,2,-78,0,14', only = process.env.ONLY;
 const js = `(async()=>{const h=__h,post=h.post,R=h.renderer,S=h.scene;h.look(${at});const w=ms=>new Promise(r=>setTimeout(r,ms));await w(5000);
 const m=async(ms=1500)=>{await w(350);const f=h.frames,t=performance.now(),k=h.ft.length;await w(ms);const n=h.frames-f;return [+((performance.now()-t)/n).toFixed(1),+(h.ft.slice(-Math.min(n,150)).reduce((a,b)=>a+b,0)/Math.min(n,150)).toFixed(1)]};
 const o={px:[post.u.out.value.x,post.u.out.value.y,post.u.res.value.x,post.u.res.value.y].join(' ')};o.base=await m(2500);

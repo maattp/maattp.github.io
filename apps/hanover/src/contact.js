@@ -1,0 +1,26 @@
+// The dark patch where a vehicle meets the ground: occlusion under the body and a tight, darker spot at each tyre. The sun's shadow map is too coarse for this,
+// and without it a car looks as if it hovers.
+import { THREE, PHONE } from './core.js';
+import { groundY } from './physics.js';
+import { Fn, vec2, vec4, float, attribute, positionGeometry, varying, abs, max, min, length, smoothstep, mrt, exp } from 'three/tsl';
+const N = PHONE ? 16 : 36, V = 4;
+export function makeContacts(scene, bodies) {
+  const g = new THREE.BufferGeometry(), P = new Float32Array(N * V * 3), L = new Float32Array(N * V * 4), W = new Float32Array(N * V * 4), I = new Uint16Array(N * 6); for (let i = 0; i < N; i++) I.set([0, 1, 2, 0, 2, 3].map(k => k + i * 4), i * 6);
+  const at = (n, a, s) => { const b = new THREE.BufferAttribute(a, s); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, b); return b; }, bP = at('position', P, 3), bL = at('cL', L, 4), bW = at('cW', W, 4); g.setIndex(new THREE.BufferAttribute(I, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), l = varying(attribute('cL', 'vec4')), w = varying(attribute('cW', 'vec4'));      // cL: x across, z along, half width, half length.  cW: half track, front axle, rear axle, strength
+  m.colorNode = vec4(.006, .006, .008, 1).rgb; m.opacityNode = Fn(() => {
+    const q = abs(l.xy).sub(vec2(l.z, l.w).sub(.42)), d = length(max(q, 0)).add(min(max(q.x, q.y), 0)), under = smoothstep(.62, -.25, d).mul(.62);
+    const tyre = z => { const e = vec2(abs(l.x).sub(w.x), l.y.sub(z)); return exp(e.x.mul(e.x).mul(-38).sub(e.y.mul(e.y).mul(17))); };
+    return float(1).sub(float(1).sub(under).mul(float(1).sub(max(tyre(w.y), tyre(w.z)).mul(.75)))).mul(w.w); })(); m.mrtNode = mrt({ velocity: vec4(0, 0, 0, 0) });
+  const mesh = new THREE.Mesh(g, m); mesh.name = 'contacts'; mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.castShadow = false; scene.add(mesh);
+  const f = new THREE.Vector3(), r = new THREE.Vector3(), near = [];
+  mesh.userData.update = cam => {
+    near.length = 0; for (const b of bodies()) { if (!b?.model || b.dead) continue; const d = b.pos.distanceTo(cam.position); if (d < 130) near.push([d, b]); } near.sort((a, b) => a[0] - b[0]); let n = 0;
+    for (const [d, b] of near) { if (n >= N) break; const H = b.model.h, wh = H.wheels.length > 1 ? H.wheels : null, z0 = H.lo[2], z1 = H.hi[2], plane = H.n === 'cessna' || H.n === 'piper'; if (plane) continue; f.set(0, 0, -1).applyQuaternion(b.quat); r.set(1, 0, 0).applyQuaternion(b.quat); if (f.y > .6 || r.y > .5 || r.y < -.5) continue;
+      const fl = Math.hypot(f.x, f.z), fx = f.x / fl, fz = f.z / fl, hw = H.hi[0], hl = (z1 - z0) / 2, mz = (z0 + z1) / 2, E = .5; let y0 = 0, up = 0;
+      const Y = [], cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; for (const [i, j] of cs) { const x = i * (hw + E), z = mz + j * (hl + E); Y.push(groundY(b.pos.x - fz * x - fx * z, b.pos.z + fx * x - fz * z, b.pos.y + 1.5)); } y0 = (Y[0] + Y[1] + Y[2] + Y[3]) / 4; up = b.pos.y + f.y * -mz - y0; const k = 1 - Math.min(1, Math.max(0, (up - .08) / .7)); if (k <= 0) continue;
+      const fa = 1 - Math.min(1, Math.max(0, (d - 90) / 40)), wx = wh ? Math.max(...wh.map(a => Math.abs(a[0]))) : hw * .82, zs = wh ? wh.map(a => a[2]) : [z0 * .6, z1 * .6], lift = .018 + d * .0009;
+      cs.forEach(([i, j], c) => { const o = n * 4 + c, x = i * (hw + E), z = mz + j * (hl + E); P[o * 3] = b.pos.x - fz * x - fx * z; P[o * 3 + 1] = Y[c] + lift; P[o * 3 + 2] = b.pos.z + fx * x - fz * z; L.set([x, z - mz, hw, hl], o * 4); W.set([wx, Math.min(...zs) - mz, Math.max(...zs) - mz, k * fa], o * 4); }); n++; }
+    g.setDrawRange(0, n * 6); mesh.visible = n > 0; bP.needsUpdate = bL.needsUpdate = bW.needsUpdate = true;
+  }; return mesh;
+}
