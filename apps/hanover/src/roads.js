@@ -1,6 +1,6 @@
 // Road graph and everything built on it: pavement, junctions, kerbs, sidewalks, paint, ironwork, driveways and bridges.
 // Pavement outlines come from data/surf.bin (tools/hanover/build_surfaces.py). pave(x, z) is the one height of the driven surface: meshes and physics both use it.
-import { THREE, gz, HALF, rng, clamp, drop, resize } from './core.js';
+import { THREE, gz, HALF, rng, clamp, drop, resize } from './core.js'; import { QL } from './quality.js';
 import { height, pavedAt, coarse, klass } from './ground.js';
 import { C as TOWN, buildingsNear, inW } from './city.js';
 import { waterY } from './water.js';
@@ -184,5 +184,5 @@ export function buildRoads(scene, buildings) {
   sets.forEach((set, l) => { const C = [...set.entries()].sort((a, b) => a[0] - b[0]).map(e => e[1]).filter(c => c.m), n = C.reduce((a, c) => a + c.n, 0), mi = C.reduce((a, c) => a + c.m, 0); if (!mi) return; const p = new Float32Array(n * 3), nr = new Int8Array(n * 4), A = new Float32Array(n * 4), B = new Uint8Array(n * 4), I = new Uint32Array(mi), P = []; let v = 0, i = 0;
     for (const c of C) { p.set(c.p.subarray(0, c.n * 3), v * 3); nr.set(c.nr.subarray(0, c.n * 4), v * 4); A.set(c.a.subarray(0, c.n * 4), v * 4); B.set(c.b.subarray(0, c.n * 4), v * 4); for (let k = 0; k < c.m; k++) I[i + k] = c.i[k] + v; const bx = new THREE.Box3().setFromArray(c.p.subarray(0, c.n * 3)); P.push([i, c.m, bx.getBoundingSphere(new THREE.Sphere()), LY[l][1]]); v += c.n; i += c.m; [c.p, c.nr, c.a, c.b, c.i].forEach(drop); }
     const o = chunked('roads' + l, { position: [p, 3], normal: [nr, 4, true], rA: [A, 4], rB: [B, 4, true] }, I, P, m); g.add(o); meshes.push(o); nv += n; set.clear(); });
-  g.userData.update = cam => { for (const o of meshes) o.userData.update(cam); }; g.userData.verts = nv; g.userData.gates = gates.map(([e, s, o, w]) => { const p = spot(e, s); return [p.x, p.z, p.nx * o, p.nz * o, w]; }); scene.add(g); return g;
+  g.userData.update = cam => { for (const o of meshes) o.userData.update(cam, /[124]$/.test(o.name) ? QL.side : 1); }; g.userData.verts = nv; g.userData.gates = gates.map(([e, s, o, w]) => { const p = spot(e, s); return [p.x, p.z, p.nx * o, p.nz * o, w]; }); scene.add(g); return g;
 }

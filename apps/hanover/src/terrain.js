@@ -1,11 +1,11 @@
 // Continuous-LOD terrain over a 22.5 km heightfield, shaded from land class + aerial colour + scanned detail.
-import { THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap, free, squeeze, upload } from './core.js';
+import { PHONE, THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap, free, squeeze, upload } from './core.js';
 import { H16, KL, packCover, dropLand } from './ground.js';
 import { fineAt } from './field.js';
 import { cropGround } from './crops.js';
 import { landSurface, loadLand } from './land.js';
 import { Fn, vec2, vec3, vec4, float, int, ivec2, attribute, positionGeometry, textureLoad, texture, floor, fract, mix, smoothstep, clamp, max, min, length, varying, normalize, cameraViewMatrix, dot, abs, sin, select, pow, If, step, Discard, property, positionWorld } from 'three/tsl';
-const GRID = 48, LEAF = 32, LV = 7, ROOT = LEAF << LV - 1, RANGE = 2.6;
+const GRID = PHONE ? 32 : 48, LEAF = 32, LV = 7, ROOT = LEAF << LV - 1, RANGE = 2.6;
 export let hTex, kTex, macroTex, tileArr, tileMap;
 export const matTiles = { size: 512, layers: 48 };
 // u16 heights travel as two 8-bit channels: 16-bit norm/uint textures are not exposed by the renderer

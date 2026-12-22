@@ -1,5 +1,5 @@
 // Buildings from surveyed footprints and lidar-fitted roofs. Geometry carries metres in uv; the shader draws the material.
-import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze, drop, PHONE } from './core.js';
+import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze, drop, PHONE } from './core.js'; import { QL } from './quality.js';
 import { height, pavedAt } from './ground.js';
 import { R as RD, roadAt } from './roads.js';
 import { scan, scanN } from './terrain.js';
@@ -73,13 +73,13 @@ export function buildCity(scene, atlas, extra) {
   extra?.((x, z) => get(far, x, z, 1408), (x, z) => get(near, x, z, CH)); makeDriveways(); planYards(); for (const b of C.list) if (b.k === 'house') put(b, (B, D) => yard(b, D, false));
   const g = new THREE.Group(); g.name = 'city'; const m = cityMaterial(atlas), mk = (map, dist) => { for (const c of map.values()) { if (!c.ni) continue; const o = c.mesh = new THREE.Mesh(c.geometry(true), m); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.d = dist; o.userData.c = o.geometry.boundingSphere.center; g.add(o); c.P = c.N = c.U = c.C = c.I = null; } };
   const stream = cam => {
-    const p = cam.position, L = []; for (const t of tiles.values()) { const d = Math.hypot(Math.max(0, Math.abs(p.x - t.x) - CH / 2), Math.max(0, Math.abs(p.z - t.z) - CH / 2), Math.max(0, p.y - 400)); if (t.mesh) { if (d > 1100) { for (const [b, e] of t.at) b.at.splice(b.at.indexOf(e), 1); g.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh = null; t.at = []; t.n = 0; } else t.mesh.visible = t.mesh.castShadow = d < 900; } else if (d < 950) L.push([d, t]); }
+    const p = cam.position, L = []; for (const t of tiles.values()) { const d = Math.hypot(Math.max(0, Math.abs(p.x - t.x) - CH / 2), Math.max(0, Math.abs(p.z - t.z) - CH / 2), Math.max(0, p.y - 400)); if (t.mesh) { if (d > QL.det + 200) { for (const [b, e] of t.at) b.at.splice(b.at.indexOf(e), 1); g.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh = null; t.at = []; t.n = 0; } else { t.mesh.visible = d < QL.det; t.mesh.castShadow = d < 70; } } else if (d < QL.det + 50) L.push([d, t]); }
     if (!L.length) return; L.sort((a, b) => a[0] - b[0]); const t0 = performance.now(), cap = !stream.p || stream.p.distanceTo(p) > 200 ? 4000 : 1.5; stream.p = (stream.p || p.clone()).copy(p);
     for (const [, t] of L) { const D = t.buf ||= new Buf(8192); while (t.n < t.jobs.length) { const [b, f] = t.jobs[t.n++], j = D.ni; b.st = 0; f(sink, D); D.even(); if (b.k === 'house' && D.ni > j) t.at.push([b, [D, j, D.ni - j]]); if (performance.now() - t0 > cap) return; }
       t.buf = null; if (!D.ni) { t.jobs = []; tiles.forEach((v, k) => v === t && tiles.delete(k)); continue; } const o = t.mesh = D.mesh = new THREE.Mesh(D.geometry(true), m); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); for (const [b, e] of t.at) { b.at.push(e); if (b.off) hideRange(e, true); } }
   };
   mk(far, 1e9); mk(near, 900); const big = [...g.children], st = streamHouses(g, m); scene.add(g);
-  g.userData.update = cam => { for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.castShadow = d < 900; if (o.userData.d < 1e8) o.visible = d < o.userData.d; } if (PHONE) stream(cam); st(cam); }; return g;
+  g.userData.update = cam => { for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius; const fine = o.userData.d < 1e8; o.castShadow = d < (fine ? 250 : 900); if (fine) o.visible = d < Math.min(o.userData.d, QL.det); } if (PHONE) stream(cam); st(cam); }; return g;
 }
 function one(b, B, D, atlas) {
   if (b.k === 'house') return houseOne(b, B, D);

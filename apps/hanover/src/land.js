@@ -86,7 +86,7 @@ export function landSurface(w, dist, fg, out) {
   }).Else(() => { const a = dot(wt, vec4(1)).add(v.x).add(v.y).max(.01); c.assign(tint.mul(wt.x.add(v.y)).add(mix(vec3(.098, .068, .042), tint, L.farm.min(1)).mul(wt.y)).add(tint.mul(wt.z)).add(gravelTint.mul(wt.w)).add(vec3(.045, .040, .026).mul(v.x))); acc.assign(a); });
   acc.assign(max(acc, 1e-3)); c.divAssign(acc); c.mulAssign(sh.mul(select(kind.equal(2), float(.04), float(.26))).oneMinus()); c.mulAssign(mix(vec3(1), vec3(.50, .45, .36), v.x.min(1))); nx.divAssign(acc); r.assign(r.sub(.94).div(acc).add(.94)); c.assign(mix(c, mix(c, tint, .75), smoothstep(200, 900, dist).mul(wt.w.oneMinus().clamp(0, 1)).mul(bare.oneMinus())));
   // standing crops seen from afar: the canopy closes over the soil
-  const crop = cropGround(w.add(n2.xy.sub(.5).mul(1.6)), L.macro, dist).toVar(); c.assign(mix(c, crop.rgb, crop.a.mul(smoothstep(12, 130, dist).mul(.55).add(.45)).mul(sh.oneMinus()).mul(L.grassEdge.oneMinus())));
+  const crop = cropGround(w.add(n2.xy.sub(.5).mul(1.6)), L.macro, dist, n0.x, n1.x).toVar(); c.assign(mix(c, crop.rgb, crop.a.mul(smoothstep(12, 130, dist).mul(.55).add(.45)).mul(sh.oneMinus()).mul(L.grassEdge.oneMinus())));
   // paved yards, driveways, parking
   const pv = max(town.x.sub(select(d.lessThan(6), float(.15), float(0))), select(inTile.greaterThan(.5).and(ld.lessThan(3.7)), ld.negate(), float(-8))).toVar(), core = w.x.greaterThan(-330).and(w.x.lessThan(620)).and(kind.equal(0)).and(d.lessThan(4.6)).and(abs(w.y.sub(w.x.mul(-.217).sub(28).min(16))).lessThan(12.5)), flat = float(0).toVar();
   const rw = RWY(w).toVar(), dust = rw.x.mul(smoothstep(.3, .7, town.y)).toVar(), yard = smoothstep(136, 142, rw.z), groom = nz(vec2(town.x.mul(.21), .37)).x.sub(.5).mul(.34).add(nz(vec2(town.x.mul(1.35), .71)).x.sub(.5).mul(.16).mul(smoothstep(.6, .1, px))).mul(yard.oneMinus()), dustC = mix(vec3(.315, .280, .218), vec3(.265, .222, .160), yard.mul(n1.z.mul(.6).add(.4))).mul(groom.add(1)).mul(n1.y.sub(.5).mul(.16).add(1)).toVar();
@@ -105,5 +105,5 @@ export function landSurface(w, dist, fg, out) {
   });
   // rain
   const wet = U.wet, pud = flat.mul(smoothstep(.25, .9, wet)); c.mulAssign(wet.mul(mix(float(.32), float(.5), pe)).mul(pud.mul(.35).add(1)).oneMinus()); r.assign(mix(mix(r, r.mul(mix(float(.82), float(.46), pe)), wet), float(.035), pud)); nx.mulAssign(pud.mul(.96).oneMinus());
-  out.assign(vec4(nx.mul(near), r, select(d.lessThan(13).and(dist.lessThan(400)), float(1), float(0)))); return max(c, 0);
+  out.assign(vec4(nx.mul(near), r, select(d.lessThan(13).and(dist.lessThan(PHONE ? 150 : 400)), float(1), float(0)))); return max(c, 0);
 }

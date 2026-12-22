@@ -18,9 +18,9 @@ export const mergeCrops = () => { packLand(F.crop); drop(F.crop); F.crop = null;
 export const cropAt = crop;
 export const fieldAt = p => { const i = ivec2(floor(p.add(HALF).div(4))); return vec3(floor(textureLoad(kTex, i).x.mul(255).add(.5).div(16)).div(255), textureLoad(ahT, i.div(2)).xy); };
 // the ground under and beyond the plants, used by terrain.js: rgb and how much of it to take
-export const cropGround = Fn(([w, macro, dist]) => {
+export const cropGround = Fn(([w, macro, dist, n0, n1]) => {
   const f = fieldAt(w), c = f.x.mul(255).add(.5).toInt(), an = f.y.mul(Math.PI * 255 / 255), l = clamp(dot(macro, vec3(.3, .6, .1)).div(.085), .55, 1.5), v = f.z.sub(.5), far = smoothstep(35, 330, dist), up = vec3(1).toVar(), soil = vec3(.085, .058, .036).toVar();
-  const row = dot(w, vec2(sin(an).negate(), cos(an))), tram = smoothstep(.55, .25, abs(fract(row.div(18)).sub(.5)).mul(18)), swath = sin(row.mul(Math.PI * 2 / 6.1)).mul(.5).add(.5), pt = mx_noise_float(vec3(w.mul(.012), 9)).mul(.16).add(mx_noise_float(vec3(w.mul(.05), 4)).mul(.09)).add(1);
+  const row = dot(w, vec2(sin(an).negate(), cos(an))), tram = smoothstep(.55, .25, abs(fract(row.div(18)).sub(.5)).mul(18)), swath = sin(row.mul(Math.PI * 2 / 6.1)).mul(.5).add(.5), pt = n0.sub(.5).mul(.30).add(n1.sub(.5).mul(.17)).add(1);
   If(c.equal(1), () => { up.assign(vec3(.046, .083, .021).mul(v.mul(.35).add(1))); }).ElseIf(c.equal(2), () => { up.assign(vec3(.056, .103, .025).mul(v.mul(.35).add(1))); }).ElseIf(c.equal(3), () => { up.assign(vec3(.29, .208, .092).mul(v.mul(.25).add(1)).mul(tram.mul(-.28).add(1))); soil.assign(vec3(.16, .115, .062)); })
     .ElseIf(c.equal(4), () => { up.assign(vec3(.27, .212, .112).mul(swath.mul(.16).add(.92)).mul(v.mul(.2).add(1))); soil.assign(up); }).ElseIf(c.equal(5), () => { up.assign(vec3(.068, .101, .029).mul(v.mul(.4).add(1))); soil.assign(up.mul(.8)); }).ElseIf(c.equal(6), () => { up.assign(vec3(.112, .148, .048).mul(swath.mul(.22).add(.89)).mul(v.mul(.35).add(1))); soil.assign(up); });
   const shade = select(c.greaterThan(3), float(1), mix(float(.62), float(1), far)); return vec4(mix(soil, up, select(c.greaterThan(3), float(1), far)).mul(shade).mul(mix(float(1), l, .4)).mul(pt), select(c.greaterThan(3), .6, select(c.greaterThan(0), far.mul(.93), 0)));
