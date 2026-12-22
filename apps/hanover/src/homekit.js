@@ -191,7 +191,8 @@ export class House {
   }
   // leaves on a ball, cone or tuft; c colour, fl: flower colour, share
   plant(x, z, h, r, c, o = {}) {
-    if (c[1] > c[0] && c[1] > c[2]) c = [c[0] * .74, c[1] * .76, c[2] * .74, ...c.slice(3)];
+    if (this.slice && this.np++ % 3 !== this.slice - 1) return;
+    if (c[1] > c[0] && c[1] > c[2]) c = [c[0] * .56, c[1] * .6, c[2] * .54, ...c.slice(3)];
     const y = o.y ?? this.gy(x, z), n = Math.round((o.n || 110 + 420 * h * r)), s = (o.s || .034 + .035 * r), R = this.r;
     for (let i = 0; i < n; i++) { const t = R(), a = R() * 6.283; let px, py, pz, d; if (o.cone) { const q = Math.sqrt(1 - t) * r * (.8 + R() * .25); py = h * (1 - Math.sqrt(1 - t)); px = Math.cos(a) * q; pz = Math.sin(a) * q; d = [Math.cos(a), .45, Math.sin(a)]; } else if (o.tuft) { const q = r * Math.sqrt(R()); py = h * (.35 + t * .65); px = Math.cos(a) * q * (.4 + t * .6); pz = Math.sin(a) * q * (.4 + t * .6); d = [Math.cos(a), .25, Math.sin(a)]; } else { const u = R() * 1.25 - .25, q = Math.sqrt(1 - u * u); py = h * (.45 + .55 * u); px = Math.cos(a) * q * r * (.85 + R() * .2); pz = Math.sin(a) * q * r * (.85 + R() * .2); d = [Math.cos(a) * q, u + .3, Math.sin(a) * q]; }
       const e = unit([d[0] + (R() - .5) * .9, d[1] + (R() - .5) * .9, d[2] + (R() - .5) * .9]), up = unit([R() - .5, 1.2, R() - .5]), t1 = unit(cross(up, e)), t2 = cross(e, t1), f = o.fl && R() < (o.share || .3) && py > h * .4, g = .7 + R() * .5, cc = f ? o.fl : c.map((v, i) => i < 3 ? v * g : v), w = s * (o.tuft ? .5 : 1) * (.7 + R() * .6), l = s * (o.tuft ? 1.9 : 1.1) * (.7 + R() * .6), C = [x + px, y + py, z + pz], q = (a, b) => [C[0] + t1[0] * a + t2[0] * b, C[1] + t1[1] * a + t2[1] * b, C[2] + t1[2] * a + t2[2] * b], v = py / h, k = [q(0, -l), q(w, 0), q(0, l), q(-w, 0)].map(p => this.w(p)), nn = this.n(unit([d[0] * .8, d[1] + .9, d[2] * .8])), uv = [i, v, i, v, i, v, i, v]; this.B.poly(k, nn, uv, K.leaf, cc); this.B.poly([k[0], k[3], k[2], k[1]], nn, uv, K.leaf, cc); }
