@@ -1,0 +1,5 @@
+// Takes both browser places, runs one command on a quiet computer, gives them back: node quiet.mjs seconds command...      For timings only, three minutes at most.
+import { spawn } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path';
+const [sec, ...cmd] = process.argv.slice(2), most = Math.min(+sec || 120, 180) * 1000, S = path.join(import.meta.dirname, 'slot.mjs'), hold = () => new Promise(r => { const p = spawn('node', ['--input-type=module', '-e', `import{slot}from${JSON.stringify(S)};await slot();console.log('held');setTimeout(()=>{},${most + 5000})`], { stdio: ['ignore', 'pipe', 'inherit'] }); p.stdout.on('data', d => /held/.test(d) && r(p)); all.push(p); }), all = [];
+process.on('exit', () => all.forEach(p => p.kill())); for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => process.exit(3));
+await Promise.all([hold(), hold()]); const p = spawn(cmd[0], cmd.slice(1), { stdio: 'inherit', env: { ...process.env, SLOTS: '3' } }); setTimeout(() => { console.log('quiet.mjs: time is up'); p.kill(); process.exit(2); }, most); p.on('exit', c => process.exit(c || 0));

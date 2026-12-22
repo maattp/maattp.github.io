@@ -1,4 +1,5 @@
 // Vehicle models and their instanced renderer. One storage record per vehicle; wheels spin and steer in the vertex shader.
+import { QL } from './quality.js';
 import { THREE, gz, U, S, clamp, rng, PHONE, bitmap, squeeze, drop, free as free_ } from './core.js';
 import { uniform, uniformArray, shed } from './fast.js';
 import { skyLookup, envRT } from './sky.js';
@@ -21,18 +22,29 @@ function kit() {
   x.save(); x.translate(0, 512); x.beginPath(); x.rect(0, 0, 1024, 512); x.clip(); x.strokeStyle = '#17408a'; x.lineWidth = 6; x.beginPath(); x.roundRect(10, 10, 1004, 492, 34); x.stroke(); x.font = '700 74px "Helvetica Neue",Arial'; x.fillText('ONTARIO', 512, 66); x.font = '600 50px "Helvetica Neue",Arial'; x.fillText('YOURS TO DISCOVER', 512, 455); x.translate(562, 262); x.beginPath(); x.moveTo(-34, 34); x.lineTo(-42, -16); x.lineTo(-20, 6); x.lineTo(0, -36); x.lineTo(20, 6); x.lineTo(42, -16); x.lineTo(34, 34); x.closePath(); x.fill(); x.restore(); x.fillStyle = '#8b8f92'; for (const q of [170, 854]) { x.beginPath(); x.arc(q, 566, 11, 0, 7); x.fill(); }
   KT = new THREE.CanvasTexture(c); KT.colorSpace = THREE.SRGBColorSpace; KT.flipY = false; KT.generateMipmaps = true; KT.minFilter = THREE.LinearMipmapLinearFilter; KT.anisotropy = 8;
 }
+// Two lighter shapes for vehicles far away, made while loading: corners that fall into the same small box become one, and triangles left without an area go. The files stop at 3 000 to 20 000 triangles, far too many for a car across a lot.
+function light(h, P, A, C, idx) {
+  const out = [], [s0, n0] = h.lods[Math.min(2, h.lods.length - 1)][0]; let at = idx.length;
+  for (const cell of [.17, .42]) {
+    const first = new Map(), rep = new Map(), seen = new Set(), L = [], big = cell > .3, key = v => Math.round(P[v * 3] / cell) + 64 + (Math.round(P[v * 3 + 1] / cell) + 64) * 256 + (Math.round(P[v * 3 + 2] / cell) + 256) * 65536, of = v => { let r = rep.get(v); if (r === undefined) { const k = key(v) * 65536 + A[v * 4] * 256 + (big ? 0 : A[v * 4 + 1]); r = first.get(k); if (r === undefined) first.set(k, r = v); rep.set(v, r); } return r; };
+    for (let i = s0; i < s0 + n0; i += 3) { const a = of(idx[i]), b = of(idx[i + 1]), c = of(idx[i + 2]); if (a === b || b === c || a === c) continue; const k = [key(a), key(b), key(c)].sort((x, y) => x - y); if (k[0] === k[1] || k[1] === k[2]) continue; const q = k.join(); if (seen.has(q)) continue; seen.add(q); L.push(a, b, c); }
+    h.lods.push([[at, L.length], [0, 0], [0, 0]]); out.push(L); at += L.length;
+  }
+  const r = new Uint32Array(at); r.set(idx); at = idx.length; for (const L of out) { r.set(L, at); at += L.length; } return r;
+}
 export async function loadModel(name) {
   if (M.has(name)) return M.get(name); const pr = (async () => {
-    const b = await gz(`cars/${name}.bin`), dv = new DataView(b), n = dv.getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, nv = h.nv, src = new Uint8Array(b, o, nv * 20), idx = new Uint32Array(b.slice(o + nv * 20));
+    const b = await gz(`cars/${name}.bin`), dv = new DataView(b), n = dv.getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, nv = h.nv, src = new Uint8Array(b, o, nv * 20), idx0 = new Uint32Array(b.slice(o + nv * 20));
     // three needs 4-byte aligned attributes: repack to float position plus byte quads
     const P = new Float32Array(nv * 3), A = new Uint8Array(nv * 4), N = new Int8Array(nv * 4), Cc = new Uint8Array(nv * 4), T = new Uint16Array(nv * 2), d2 = new DataView(b, o);
     for (let i = 0; i < nv; i++) { const q = i * 20; for (let k = 0; k < 3; k++) { P[i * 3 + k] = d2.getInt16(q + k * 2, true) * h.s; N[i * 4 + k] = d2.getInt8(q + 8 + k); Cc[i * 4 + k] = src[q + 12 + k]; } A[i * 4] = src[q + 6]; A[i * 4 + 1] = src[q + 7]; A[i * 4 + 2] = src[q + 11]; A[i * 4 + 3] = src[q + 15]; T[i * 2] = d2.getUint16(q + 16, true); T[i * 2 + 1] = d2.getUint16(q + 18, true); }
+    const idx = light(h, P, A, Cc, idx0);
     const at = { position: new THREE.BufferAttribute(P, 3), normal: new THREE.BufferAttribute(N, 4, true), vA: new THREE.BufferAttribute(A, 4), vC: new THREE.BufferAttribute(Cc, 4, true), vT: new THREE.BufferAttribute(T, 2, true) }, ix = new THREE.BufferAttribute(idx, 1); if (PHONE) { Object.values(at).forEach(shed); shed(ix); drop(b); }
     let tex = null; if (h.tex && PHONE) tex = squeeze(h.lods[0][2]?.[1] ? await createImageBitmap(await (await fetch(`cars/${name}.webp`)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : await bitmap(`cars/${name}.webp`), { srgb: true });      /* cut-out lettering needs the full size */ if (h.tex && !tex) { tex = free_(new THREE.Texture(await bitmap(`cars/${name}.webp`))); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true; }
     const m = { name, h, lods: [], sh: [], tex, mats: mkMats(h, tex) }, list = () => { const ids = new THREE.InstancedBufferAttribute(new Uint32Array(96), 1); ids.gpuType = THREE.IntType; ids.setUsage(THREE.DynamicDrawUsage); return { ids, n: 0, mesh: [] }; }, add = (L, [a, c], mat) => { const g = new THREE.InstancedBufferGeometry(); for (const q in at) g.setAttribute(q, at[q]); g.setIndex(ix); g.setAttribute('cid', L.ids); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9); g.setDrawRange(a, c); g.instanceCount = 0; const o = new THREE.Mesh(g, mat); o.frustumCulled = false; o.visible = false; o.castShadow = false; o.matrixAutoUpdate = false; scene.add(o); L.mesh.push(o); return o; };
     for (const seg of h.lods) { const L = list(); seg.forEach((r, k) => { if (r[1]) { const o = add(L, r, m.mats[k]); o.receiveShadow = k !== 1; o.renderOrder = k === 1 ? 5 : 0; } }); m.lods.push(L); }
     // shadows come from the lighter meshes: the second level for the nearest map, the third for the others (layers as in trees.js)
-    for (const [l, mask] of [[1, 1 << 10], [2, 14 << 10]]) { const L = list(), o = add(L, h.lods[Math.min(l, h.lods.length - 1)][0], m.mats[0]); o.castShadow = true; o.layers.mask = mask; m.sh.push(L); }
+    for (const [l, mask] of [[PHONE ? 2 : 1, 1 << 10], [3, 14 << 10]]) { const L = list(), o = add(L, h.lods[Math.min(l, h.lods.length - 1)][0], m.mats[0]); o.castShadow = true; o.layers.mask = mask; m.sh.push(L); }
     m.sit = () => m.own ||= (() => { const L = list(); h.lods[0].forEach((r, k) => { if (r[1]) { const o = add(L, r, k ? m.mats[k] : m.mats.seated()); o.receiveShadow = k !== 1; o.renderOrder = k === 1 ? 5 : 0; } }); return L; })();      // the car the player sits in: its material cuts the cabin open, which would slow the others
     return m; })(); M.set(name, pr); const m = await pr; M.set(name, m); return m;
 }
@@ -142,8 +154,8 @@ export function drawCars(cam) {
     if (!b.fresh) for (let i = 0; i < 12; i++) data[o + 12 + i] = data[o + i]; const ps = b.fresh ? b.spin : data[o + 28];
     for (let r = 0; r < 3; r++) { data[o + r * 4] = e[r]; data[o + r * 4 + 1] = e[4 + r]; data[o + r * 4 + 2] = e[8 + r]; data[o + r * 4 + 3] = e[12 + r]; } if (b.fresh) { for (let i = 0; i < 12; i++) data[o + 12 + i] = data[o + i]; b.fresh = false; }
     data[o + 24] = b.color.r; data[o + 25] = b.color.g; data[o + 26] = b.color.b; data[o + 27] = b.lit; data[o + 28] = b.spin; data[o + 29] = b.steer; data[o + 30] = ps; data[o + 31] = b.prop; for (let i = 0; i < 4; i++) data[o + 32 + i] = b.sus[i]; data[o + 36] = b.dirt; data[o + 37] = b.cockpit ? 2 : b.driver ? 1 : 0; data[o + 38] = b.rps; data[o + 39] = b.flake;
-    if (d > 60) { sp.center.copy(b.pos); sp.radius = Math.max(H.hi[2], -H.lo[2]) + 7; if (!fr.intersectsSphere(sp)) continue; }
-    const l = b.lod ?? (d * z < (PHONE ? 7 : b.lot ? 11 : 17) ? 0 : d * z < (PHONE ? 26 : b.lot ? 36 : 70) ? 1 : 2); put(b.cockpit && H.ws ? b.model.sit() : b.model.lods[l], b.id); if (d < 24) put(b.model.sh[0], b.id); if (d < 160) put(b.model.sh[1], b.id);
+    const R = Math.max(H.hi[2], -H.lo[2]), e2 = d * z / QL.tree, own = b.cockpit && H.ws; sp.center.copy(b.pos); sp.radius = R + 7; const near = d < 24, seen = fr.intersectsSphere(sp); if (!seen && !near) continue;      // the 7 m let its shadow into the view
+    const l = b.lod ?? (e2 < (PHONE ? 7 : b.lot ? 11 : 17) ? 0 : e2 < (PHONE ? 20 : b.lot ? 30 : 55) ? 1 : e2 < (PHONE ? 38 : b.lot ? 60 : 110) ? 2 : e2 < (PHONE ? 110 : 260) ? 3 : 4); if (own || seen) put(own ? b.model.sit() : b.model.lods[l], b.id); if (near) put(b.model.sh[0], b.id); if (d < (PHONE ? 90 : 160)) put(b.model.sh[1], b.id);
   }
   buf.clearUpdateRanges(); buf.addUpdateRange(0, used * REC * 4); buf.needsUpdate = true; for (const m of M.values()) if (m.lods) for (const l of [...m.lods, ...m.sh, ...(m.own ? [m.own] : [])]) { if (l.n) l.ids.needsUpdate = true; for (const o of l.mesh) { o.visible = l.n > 0; o.geometry.instanceCount = l.n; } }
 }
