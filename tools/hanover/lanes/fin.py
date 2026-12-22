@@ -2,8 +2,43 @@ from ent import *
 from mat import col
 # hand edits after looking at the picture: ('del',x,z) the lane passing nearest; ('cut',x,z,r) the points within r; ('add',points,width,material,guessed)
 EDITS=json.load(open(f'{LANES}/edits.json')) if os.path.exists(f'{LANES}/edits.json') else []
+# rows of wrapped silage look like the brightest lanes of all, but stand a metre high; rows of straw in a field look like tracks
+def white(P):
+    lo=np.floor(P.min(0)).astype(int)-4; w,h=map(int,np.ceil(P.max(0)).astype(int)+5-lo); a=ndsm(int(lo[0]),int(lo[1]),w,h); im=photo(int(lo[0]),int(lo[1]),w,h).astype('f4'); mn=cv2.dilate(im.min(2),np.ones((3,3))); q=np.floor(P-lo).astype(int); hh=cv2.blur(a,(3,3))[q[:,1],q[:,0]]; return (hh>.5)&(hh<3)&(mn[q[:,1],q[:,0]]>195)
+def runs(k): a=np.flatnonzero(np.diff(np.r_[0,k.astype(int),0])); return list(zip(a[::2],a[1::2]))
+def clean(R,T):
+    f=np.frombuffer(gzip.decompress(open(f'{OUT}/field.bin','rb').read()),'u1').reshape(4,2816,2816); D=np.cumsum(f[1],axis=1,dtype='u1'); KL=np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(),'u1').reshape(5632,5632); n=dict(white=0,rows=0,guess=0)
+    def inside(P): i=((P+HALF)//8).astype(int).clip(0,2815); j=((P+HALF)//4).astype(int).clip(0,5631); return float(((D[i[:,1],i[:,0]]>13)&np.isin(KL[j[:,1],j[:,0]],(4,5,6,7))).mean())
+    def cutw(l):
+        P=resample(np.asarray(l['P'],float),2.)[0]
+        if len(P)<3: return [l]
+        k=white(P); k=cv2.dilate(cv2.erode(k.astype('u1')[:,None],np.ones((3,1),'u1')),np.ones((9,1),'u1'))[:,0]>0
+        if not k.any(): return [l]
+        n['white']+=1; o=[]
+        if l['b']>=-1:                         # a lane that runs beside the bales: slide it off them
+            nn=dirs(gaussian_filter1d(P,3,axis=0,mode='nearest')); lo=np.floor(P.min(0)).astype(int)-14; w,h=map(int,np.ceil(P.max(0)).astype(int)+15-lo); a=ndsm(int(lo[0]),int(lo[1]),w,h); pr=np.maximum(*probs(int(lo[0]),int(lo[1]),w,h)); best=(0,0)
+            for d in (-9,-8,-7,-6,-5,-4,-3,3,4,5,6,7,8,9):
+                q=np.floor(P[k]+nn[k]*d-lo).astype(int); v=float((pr*(a<.5))[q[:,1],q[:,0]].mean()); best=max(best,(v-.01*abs(d),d))
+            if best[0]>.3: m=dict(l); m['P']=P+nn*(gaussian_filter1d(k.astype(float),4,mode='nearest')*best[1])[:,None]; n['slid']=n.get('slid',0)+1; return [m]
+        if k.mean()>.6: return o
+        for a,b in runs(~k):
+            if (b-a)*2>=16: m=dict(l); m['P']=P[a:b]; m['L']=(b-a)*2.; o.append(m)
+        return o
+    for r in R:
+        r['lanes']=[m for l in r['lanes'] for m in cutw(l)]; sure=any(l['root'] and l['f']>=.55 for l in r['lanes']); H=any(BL[i][0]=='house' for i in r['g']); big=max(Polygon(BP[i]).area for i in r['g'])>120; keep=[]
+        for l in r['lanes']:
+            if l['f']<.55 and l['L']>(18 if sure else 45) and (sure or not(H or big) or l['L']>(260 if l['f']>.42 else 130)): n['guess']+=1; continue
+            keep.append(l)
+        r['lanes']=keep
+    T=[m for l in T for m in cutw(l)]; deep=[inside(resample(np.asarray(l['P'],float),4.)[0]) for l in T]; Q=[LS(l['P']) for l in T]; tq=STRtree(Q); o=[]
+    for l,d,q in zip(T,deep,Q):
+        if d>.45:
+            c=q.interpolate(.5,normalized=True); par=sum(1 for j in tq.query(c,predicate='dwithin',distance=45) if deep[j]>.45)-1
+            if par or l['f']<.9 or l['L']<100: n['rows']+=1; continue
+        o.append(l)
+    print('taken out',n); return R,o
 def finish(R,T,E):
-    L=[l for r in R for l in r['lanes']]+T+E
+    R,T=clean(R,T); L=[l for r in R for l in r['lanes']]+T+E
     for l in L: l['g']=bool(l['f']<.55 and l['b']>-3)
     for q in EDITS:
         if q[0]=='del':
@@ -25,7 +60,7 @@ def finish(R,T,E):
         if 'm' not in l:
             c=[float(np.median(v)) for v in col(l['P'])]; l['c']=c; e='g' in l and l['g']
             l['m']=1 if c[0]<150 and c[1]<14.5 and c[2]<9.5 and l['b']!=-2 else 2 if c[0]>198 and c[1]<12 else 3 if l['b']==-2 and (c[0]<140 or l['w']<3) or l['b']>=-1 and not e and c[0]<125 and c[1]>18 and l.get('L',0)>60 or l['b']==-3 and c[0]<150 else 0
-        S=np.asarray(LS(l['P']).simplify(.15).coords); l['S']=S; l['t']=0 if l['b']>=-1 or l['b']==-4 else 1 if l['b']==-2 else 2; O.append(l)
+        S=np.asarray(LS(l['P']).simplify(.2).coords); l['S']=S; l['t']=0 if l['b']>=-1 or l['b']==-4 else 1 if l['b']==-2 else 2; O.append(l)
     Y=[]
     for r in R:
         if r.get('yard') is None or not r['yard'].any(): continue
