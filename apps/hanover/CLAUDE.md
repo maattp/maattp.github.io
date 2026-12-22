@@ -24,7 +24,15 @@ Ground: roads (geometry from surveyed outlines, markings, gates, culverts) · ro
 - Traffic is kinematic on lanes until something hits it; then it is a rigid body.
 - Night light multiplies the ambient already on a surface (post.js); there are no point lights.
 
+- Nothing static is re-examined per frame (`fast.js`: `settle` marks meshes static, drops their CPU copies, shares one uniform group). Code that edits a static mesh's buffers must set `mesh.userData.dirty = 4`, or the edit is not uploaded: houses lost their doors and windows that way.
+- Far shadow layers are drawn 18% oversize and only every 3rd/6th frame; a turning view must not force them all to redraw at once (`Cascades`).
+- `contact.js` draws the dark patch under each vehicle; without it cars look as if they hover. The chase camera has its own vertical spring, so the body is seen to dive and squat.
+- `PHONE` (core.js, `?phone=1` to force) picks smaller textures, shadows and plant ranges. `meter.js` shows the frame rate and lowers the resolution when frames are slow.
+- Vendored three.js carries two edits marked `HANOVER PATCH` (three.nodes.js, three.webgpu.js); reapply them on any upgrade.
+
 ## Checking (from `tools/hanover/`)
+`node corner.mjs` steady cornering · `node hill.mjs` undriven cars on a slope · `node pan.mjs` frame time while turning the view · `node flash.mjs dir x,z,yaw,speed` then `flash.py dir` finds things that blink · `node quick.mjs` frame time (`JSFLAGS=--jitless` for a Chrome without its compiler)
+
 `node shot.mjs out "x,z,up,yaw,pitch,tod"` headless pictures · `node hview.mjs out era n` houses from the street · `node play.mjs out foot drive fly climb night` the game itself · `node park.mjs out model...` vehicles · `node drive.mjs` physics, flight and traffic numbers · `node prof.mjs` frame cost.
 Look at the pictures. Run one Chrome per task; timings are only valid with nothing else on the GPU.
 

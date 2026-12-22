@@ -12,7 +12,7 @@ const lean = o => { const g = o.geometry; if (!g || g.lean) return; g.lean = tru
 let hold = 0; export const refresh = (n = 3) => { hold = n; };      // after a resize or a new environment map: rebind everything for a few frames
 export function settle(scene) {                                     // call once per frame before drawing
   scene.matrixWorldAutoUpdate = false; const on = hold <= 0; if (hold > 0) hold--;
-  for (const g of scene.children) if (g.name && g.name !== 'cars' && g.name !== 'grass' && g.name !== 'crops' && g.name !== 'trees') { if (g.isMesh) g.static = on && !g.geometry.isInstancedBufferGeometry; else for (const o of g.children) { o.static = on; lean(o); } }
+  for (const g of scene.children) if (g.name && g.name !== 'cars' && g.name !== 'contacts' && g.name !== 'grass' && g.name !== 'crops' && g.name !== 'trees') { if (g.isMesh) g.static = on && !g.geometry.isInstancedBufferGeometry; else for (const o of g.children) { const k = o.userData.dirty || 0; if (k) o.userData.dirty = k - 1; o.static = on && !k; lean(o); } }
 }
 // Shadow cascades: the two near ones follow every frame, the far ones take turns unless the view has moved a lot.
 export class Cascades extends CSMShadowNode {
@@ -20,10 +20,11 @@ export class Cascades extends CSMShadowNode {
     const L = this.lights, c = this.camera, n = this.n = (this.n || 0) + 1, keep = this.keep ||= [], e = c.matrixWorld.elements;
     super.updateBefore(f);
     for (let i = 0; i < L.length; i++) {
-      const l = L[i], k = keep[i], every = [1, 1, 3, 6][i] || 1; l.shadow.autoUpdate = false;
-      const turned = !k || k.d.x * -e[8] + k.d.y * -e[9] + k.d.z * -e[10] < .9994 || k.p.distanceTo(c.position) > (i === 2 ? 4 : 14);
-      if (every === 1 || turned || n % every === i - 2) { l.shadow.needsUpdate = true; keep[i] = { d: new THREE.Vector3(-e[8], -e[9], -e[10]), p: c.position.clone(), a: l.position.clone(), t: l.target.position.clone() }; }
-      else { l.position.copy(k.a); l.target.position.copy(k.t); l.updateMatrixWorld(); l.target.updateMatrixWorld(); }
+      const l = L[i], every = [1, 1, 3, 6][i] || 1, pad = i > 1 ? 1.18 : 1, sc = l.shadow.camera;      // the far layers are drawn a little wider, so a turning view can wait for its turn
+      if (pad > 1 && l.padded !== sc.right) { sc.left *= pad; sc.right *= pad; sc.top *= pad; sc.bottom *= pad; sc.updateProjectionMatrix(); l.padded = sc.right; keep[i] = null; } l.shadow.autoUpdate = false;
+      const kk = keep[i], turned = !kk || n - kk.n > 1 && (kk.d.x * -e[8] + kk.d.y * -e[9] + kk.d.z * -e[10] < (i === 2 ? .991 : .985) || kk.p.distanceTo(c.position) > (i === 2 ? 5 : 16));
+      if (every === 1 || turned || n - kk.n >= every && n % every === i - 2) { l.shadow.needsUpdate = true; keep[i] = { n, d: new THREE.Vector3(-e[8], -e[9], -e[10]), p: c.position.clone(), a: l.position.clone(), t: l.target.position.clone() }; }
+      else { l.position.copy(kk.a); l.target.position.copy(kk.t); l.updateMatrixWorld(); l.target.updateMatrixWorld(); }
     }
   }
 }

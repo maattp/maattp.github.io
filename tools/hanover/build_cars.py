@@ -191,6 +191,9 @@ def one(name):
         cp = comps(P, T); lo, hi = boxes(P, T, cp); sz, ct = hi - lo, (lo + hi) / 2
     zc = (max(w[2] for w in wh) + min(w[2] for w in wh)) / 2 if wh and not c.get('plane') else 0; gy = min(w[1] - w[3] for w in wh) if wh else 0; sh = np.array([0, gy, zc]); P -= sh; lo -= sh; hi -= sh; ct -= sh; wh = [[w[0], w[1] - gy, w[2] - zc, w[3], w[4]] for w in wh]; wh.sort(key=lambda w: (round(w[2]), w[0])); part = np.zeros(len(T), 'i8')
     for k, w in enumerate(wh): part[inw(w)[cp]] = k + 1
+    for k, w in enumerate(wh):                         # every tyre stands on the ground
+        dy = w[1] - w[3]
+        if abs(dy) > .002 and not c.get('plane'): ix = np.unique(T[part == k + 1]); P[ix, 1] -= dy; w[1] = w[3]
     # ---- two skins on the same triangle (SketchUp fronts and backs): keep the one that faces out
     wi = np.sort(weld(P, 4e-4)[T], 1); _, inv, cnt = np.unique(wi, axis=0, return_inverse=True, return_counts=True); inv = inv.ravel(); twin = cnt[inv] > 1
     # ---- materials: a letter for every triangle, then what the letter means
@@ -272,7 +275,6 @@ def one(name):
             y = od or y0; q = face[(abs(face[:, 0]) < .17) & (abs(face[:, 1] - y) < .085) & (face[:, 2] * s > .55 * (tail if s > 0 else -nose))]
             if not len(q): continue
             z = np.percentile(q[:, 2] * s, 99) * s + s * .014; rect(0, y, z, .305, .1525, s, PLATE, ro=.35, lv=3); plates.append([round(float(y), 3), round(float(z), 3)])
-    if not c.get('plane'): x, z0, z1 = W2 + .35, nose - .35, tail + .35; ex([[-x, .02, z0], [-x, .02, z1], [x, .02, z1], [-x, .02, z0], [x, .02, z1], [x, .02, z0]], [[0, 1, 0]] * 6, None, SHADOW, ro=1, col=(0, 0, 0))
     pick = {}
     for kk, a, A, p, d in lamps:                       # the biggest lamp of each corner carries the glow
         if a & 4 or kk == LENS and any(q[0] in (HEAD, OPT) and q[1] == a for q in lamps): continue
@@ -361,7 +363,7 @@ def one(name):
     n = len(tp); rep = np.repeat(np.arange(n), 3); p, nn, uv = tp.reshape(-1, 3), tn.reshape(-1, 3), uvt.reshape(-1, 2); rgb8 = np.clip(l2s(np.clip(rgb, 0, 1)) * 255, 0, 255).round().astype('i8')[rep]; kk = (K + flags * 16 + inside * 32)[rep]; pt = part[rep]; mt, ru = met[rep], rou[rep]
     key = np.c_[np.round(p * 2000), np.round(nn * 2.2), np.round(uv * 2048), rgb8, np.round(ru * 50), pt, kk, lvl[rep]].astype('i8'); _, fi, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); q = np.zeros((len(fi), 3)); np.add.at(q, inv, nn); q /= np.linalg.norm(q, axis=1, keepdims=True) + 1e-9
     V = dict(p=p[fi], n=q, uv=uv[fi], rgb=rgb8[fi], met=mt[fi], rou=ru[fi], k=kk[fi], pt=pt[fi]); T2 = inv.reshape(-1, 3); good = (T2[:, 0] != T2[:, 1]) & (T2[:, 1] != T2[:, 2]) & (T2[:, 0] != T2[:, 2]); T2 = T2[good]; pt2 = part[good]; lv2 = lvl[good]; K2 = K[good]; in2 = inside[good]; sgm = np.zeros(n, int); sgm[np.isin(K, [GLASS, LENS]) | (lvl > 0) & np.isin(K, [SHADOW, PROPDISC])] = 1; sgm[(lvl > 0) & (K == PAINT) & (part == 0)] = 2; sgm[:len(code)][code == 'V'] = 2; gl = sgm[good]; ix, lods = [], []; at = np.c_[V['n'], V['rgb'] / 255 * .6]; pos = V['p']
-    for li, (tb, tw, err) in enumerate([(40000, 4600, .003), (9000, 560, .02), (1300, 60, .12)]):
+    for li, (tb, tw, err) in enumerate([(34000, 3800, .003), (7000, 480, .02), (1300, 60, .12)]):
         if c.get('plane'): tb = [80000, 16000, 2600][li]
         sg = []
         for G2 in (0, 1, 2):

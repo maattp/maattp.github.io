@@ -25,6 +25,7 @@ import { initWeather, stepWeather, W as Weather } from './weather.js';
 import * as Cars from './cars.js';
 import { initCockpit } from './cockpit.js';
 import { makeMeter } from './meter.js';
+import { makeContacts } from './contact.js';
 import { Cascades, settle, still, refresh } from './fast.js';
 const $ = s => document.querySelector(s), bar = $('#bar'), msg = $('#msg');
 const H = window.__h = { THREE, U, S, G, errors: [], ready: false };
@@ -48,13 +49,13 @@ async function boot() {
   const [px, pz, py, yaw, pitch] = (Q.get('at') || '0,60,40,0,-8').split(',').map(Number); camera.rotation.order = 'YXZ'; camera.position.set(px, G.height(px, pz) + py, pz); camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0); if (Q.has('tod')) S.tod = +Q.get('tod');
   H.look = (x, z, up, yaw, pitch, tod) => { camera.position.set(x, G.height(x, z) + up, z); camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0); if (tod != null) S.tod = tod; post.u.reset.value = 1; };
   initWeather(post); H.Weather = Weather; say('Vehicles', .95); await Play.initPlay(renderer); const P = H.P = Play.P; H.Tr = Tr; H.Play = Play; H.air = AIR; H.road = roadAt; H.gy = groundY; H.free = (Q.has('test') || Q.has('at')) && !Q.has('play');
-  const t0 = performance.now(); let last = t0, n = 0; H.ft = []; const meter = makeMeter(post, fit);
+  const t0 = performance.now(); let last = t0, n = 0; H.ft = []; const contacts = makeContacts(scene, Cars.bodies); const meter = makeMeter(post, fit);
   const frame = H.frame = now => {
     const begun = performance.now();
     const dt = Math.min((now - last) / 1000, .1); last = now; U.time.value += dt; U.dt.value = dt; CU.wind.value.set(-U.time.value * 7, -U.time.value * 2.5); stepWeather(dt); if (!H.pause) { S.tod = (S.tod + dt / 180) % 24; if (!H.free) { Play.stepPlay(dt, camera); } Tr.stepTraffic(dt, camera, H.free ? null : P); if (!H.free) { Play.camera(dt, camera); Play.hud(dt, camera); stepAudio(dt, P, Tr, camera); } } post.begin(); updateSky(renderer, scene, now / 1000, n === 0);
     sunLight.position.copy(camera.position).addScaledVector(lightDir, 500); sunLight.target.position.copy(camera.position); sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld();
     const y = U.sunDir.value.y; post.u.expo.value = y > 0 ? lerp(1.5, .52, clamp(Math.pow(y, .45) * 1.05, 0, 1)) : lerp(.62, 5, clamp(-y / .15, 0, 1));
-    updateField(renderer, camera.position); terrain.userData.update(camera); H.roads.userData.update(camera); H.water.userData.update(camera); city.userData.update(camera); H.shops.userData.update(camera); trees.userData.update(camera); grass.userData.update(camera); crops.userData.update(camera); trample(P.car); props.userData.update(camera); post.lights(Tr, P, camera); settle(scene); post.render(() => Cars.drawCars(camera)); meter(now, performance.now() - begun); H.ft.push(performance.now() - begun); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
+    updateField(renderer, camera.position); terrain.userData.update(camera); H.roads.userData.update(camera); H.water.userData.update(camera); city.userData.update(camera); H.shops.userData.update(camera); trees.userData.update(camera); grass.userData.update(camera); crops.userData.update(camera); trample(P.car); props.userData.update(camera); contacts.userData.update(camera); post.lights(Tr, P, camera); settle(scene); post.render(() => Cars.drawCars(camera)); meter(now, performance.now() - begun); H.ft.push(performance.now() - begun); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
   };
   renderer.setAnimationLoop(frame); say('Click to start', 1); const go = () => { P.on = true; startAudio(); $('#load').classList.add('gone'); $('#hud').classList.add('on'); if (!Q.has('test')) renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }; if (Q.has('test')) go(); else { $('#load').addEventListener('click', go, { once: true }); $('#keys').classList.add('on'); } H.ready = true;
 }
