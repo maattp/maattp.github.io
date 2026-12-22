@@ -22,6 +22,7 @@ export async function loadCity(claim) {
     if (b.k === 'house') for (const w of b.W) if (!w.t && Math.min(w.w, w.d) > 4) { const m = Math.min(w.w, w.d) / 2, q = m * .42; w.t = r() < .5 && Math.max(w.w, w.d) / Math.min(w.w, w.d) < 1.9 ? 2 : 1; if (w.d > w.w) { [w.w, w.d] = [w.d, w.w]; w.a += Math.PI / 2; } w.e = Math.max(2.6, w.e - q * .45); w.r = w.e + q; }
     for (const w of b.W) { w.c = Math.cos(w.a); w.s = Math.sin(w.a); }
   }
+  C.list = C.list.filter(b => !b.gone);                     // tools/hanover/clear_roads.py: bridge decks the lidar took for buildings
   classify(C.list); claim?.(C);
   for (const b of C.list) { const c = b.p, x0 = Math.min(...c.map(p => p[0])), x1 = Math.max(...c.map(p => p[0])), z0 = Math.min(...c.map(p => p[1])), z1 = Math.max(...c.map(p => p[1])); for (let x = Math.floor(x0 / 32); x <= Math.floor(x1 / 32); x++) for (let z = Math.floor(z0 / 32); z <= Math.floor(z1 / 32); z++) { const q = x * 4096 + z; let h = C.solids.get(q); if (!h) C.solids.set(q, h = []); h.push(b); } }
 }
