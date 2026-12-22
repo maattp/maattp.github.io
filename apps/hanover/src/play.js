@@ -145,7 +145,7 @@ export function pause(v) {
 }
 function choose(a) {
   if (a === 'resume') { pause(false); if (P.mode === 'key' && !PHONE && !Q.has('test')) document.querySelector('#view canvas').requestPointerLock?.()?.catch?.(() => {}); return; }
-  if (a === 'help') { menu().classList.toggle('help'); return select(menu().classList.contains('help') ? items()[0] : menu().querySelector('nav [data-a=help]')); } if (a === 'invert') invert.on = inv > 0; else if (a === 'quality') nextQuality(); else act(a); label(); if (lastCam) { P.fresh = true; camera(1, lastCam); hud(1, lastCam); } P.wake = 40;
+  if (a === 'help') { menu().classList.toggle('help'); return select(menu().classList.contains('help') ? items()[0] : menu().querySelector('nav [data-a=help]')); } if (a === 'invert') invert.on = inv > 0; else if (a === 'quality') nextQuality(); else if (a === 'speed') return dispatchEvent(new Event('hanover-speed')); else act(a); label(); if (lastCam) { P.fresh = true; camera(1, lastCam); hud(1, lastCam); } P.wake = 40;
 }
 function initShell(el) {
   document.body.dataset.mode = P.mode; for (const b of menu().querySelectorAll('button')) b.addEventListener('click', () => { select(b); choose(b.dataset.a); }); $('#helpbox').innerHTML = (PHONE ? '' : '<div>' + $('#keys').outerHTML.replace('id="keys"', 'class="k"') + '</div>') + [...document.querySelectorAll(PHONE ? '#pkeys>div' : '#pkeys>.pad')].map(e => e.outerHTML).join('');

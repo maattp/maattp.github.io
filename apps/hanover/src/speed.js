@@ -1,0 +1,26 @@
+// Speed test in the pause menu: times each part of the picture on this very machine by leaving it out, then shows numbers to copy.
+// Eight pictures are drawn without a pause and the graphics chip waited for: that is the time the work needs, not the rhythm of the screen.
+import { THREE, PHONE, U } from './core.js';
+import { QL } from './quality.js';
+import { Occ } from './occ.js';
+import { last } from './guard.js';
+const med = a => a.sort((x, y) => x - y)[a.length >> 1], K = 8;
+export async function speedTest(h, say, spots) {
+  const { renderer, post: po, scene: sc, camera } = h, q = renderer.backend.device.queue, was = { pause: h.pause, free: h.free, p: camera.position.clone(), r: camera.quaternion.clone(), tod: h.S.tod }, lines = [], t0 = performance.now(); h.pause = true; h.free = true; renderer.setAnimationLoop(null);
+  let js = 0; const one = async () => { const t = performance.now(); for (let i = 0; i < K; i++) h.frame(performance.now()); js = (performance.now() - t) / K; await q.onSubmittedWorkDone(); return (performance.now() - t) / K; };
+  const by = (...n) => sc.children.filter(c => n.includes(c.name)), hide = l => () => { const v = l.filter(c => c.visible); v.forEach(c => c.visible = false); return () => v.forEach(c => c.visible = true); }, qd = (...n) => () => { const o = n.map(k => po.quads[k]), r = o.map(x => x.render); o.forEach(x => x.render = () => {}); return () => o.forEach((x, i) => x.render = r[i]); };
+  const size = f => () => { const a = po.scale; po.scale = a * f; po.resize(...h.Play.viewSize()); return () => { po.scale = a; po.resize(...h.Play.viewSize()); }; };
+  const shadows = () => { const L = h.csm.lights; L.forEach(l => Object.defineProperty(l.shadow, 'needsUpdate', { configurable: true, get: () => false, set() {} })); return () => L.forEach(l => { delete l.shadow.needsUpdate; l.shadow.needsUpdate = true; }); };
+  const compute = () => { const c = renderer.compute; renderer.compute = () => {}; return () => renderer.compute = c; }, all = sc.children.filter(c => c.visible && !c.isLight && !c.isCamera);
+  const T = { all: () => () => {}, 'half size': size(.5), world: hide(all), trees: hide(by('trees')), ground: hide(by('terrain')), roads: hide(by('roads')), 'grass, crops': hide(by('grass', 'crops')), buildings: hide(by('city', 'homes', 'shops', 'props')), 'cars, rest': hide(all.filter(c => !c.name)), shadows, compute, 'hidden trees drawn': () => { Occ.on = false; return () => { Occ.on = true; }; }, 'contact shade': qd('ao'), clouds: qd('clouds'), air: qd('combine'), upscale: qd('upscale'), blur: qd('blur'), 'glow, finish': qd('bloomDown', 'bloomUp', 'final') };
+  if (last()) lines.push('picture: ' + last());
+  try {
+    const i = renderer.info; lines.push(`Hanover ${document.getElementById('ver')?.textContent} ${QL.want}/${QL.level} ${po.u.res.value.x}x${po.u.res.value.y} of ${po.u.out.value.x}x${po.u.out.value.y}, screen ${innerWidth}x${innerHeight}@${devicePixelRatio}${PHONE ? ' phone' : ''}`);
+    for (const [name, p] of spots) {
+      h.look(...p); for (let k = 0; k < 8; k++) await one(); const R = {}, J = [], keys = Object.keys(T); let n = 0; i.autoReset = false; i.reset(); h.frame(performance.now()); const tri = i.render.triangles, dc = i.render.drawCalls; i.autoReset = true;
+      for (let r = 0; r < 3; r++) for (const k of keys) { const u = T[k](); try { await one(); (R[k] ||= []).push(await one()); if (k === 'all') J.push(js); } finally { u(); } say(`${name} ${Math.round(++n / keys.length / 3 * 100)} %`); }
+      const F = med(R.all); lines.push(`${name}: ${F.toFixed(1)} ms a picture (${Math.round(1000 / F)} fps), script ${med(J).toFixed(1)}, ${(tri / 1e6).toFixed(1)}M triangles, ${dc} draws`); lines.push('  saved without ' + keys.slice(1).map(k => `${k} ${(F - med(R[k])).toFixed(1)}`).join(', '));
+    }
+  } catch (e) { lines.push('stopped: ' + (e.message || e)); }
+  camera.position.copy(was.p); camera.quaternion.copy(was.r); h.S.tod = was.tod; h.pause = was.pause; h.free = was.free; po.u.reset.value = 1; renderer.setAnimationLoop(h.loop); lines.push(`${Math.round((performance.now() - t0) / 1000)} s`); return lines.join('\n');
+}
