@@ -7,14 +7,15 @@ import { gMean, gC, gN, nz, raw, crack, sc, sn, gc, gn, hash1, hash2 } from './g
 import { gravelTint, pavers } from './roadmat.js';
 import { Fn, vec2, vec3, vec4, float, int, ivec2, texture, textureLoad, floor, fract, mix, smoothstep, clamp, max, min, abs, dot, sin, cos, select, step, length, pow, If, exp, dFdx, dFdy } from 'three/tsl';
 import { uniformArray } from './fast.js';
-import { kTex, macroTex } from './terrain.js';
+import { macroTex } from './terrain.js';
 import { cropGround } from './crops.js';
+import { blockField, cellAt, inBlock, B } from './block.js';
 export let covT; let fldT, sqT, FLD; const HS = (() => { const L = Math.hypot(450, -98.6); return { x: -150, z: 6, ux: 450 / L, uz: -98.6 / L }; })(); const FN = HN / 2;
 // Hanover Raceway and its paddock (raceway.js), and the drive-in theatre (drivein.js): inside these boxes, paving with 'soil' on the second plane is stone dust
 const RWY = (w => { const a = w.sub(vec2(-200, 735)), s = a.x.mul(Math.cos(-.1676)).add(a.y.mul(Math.sin(-.1676))), v = a.y.mul(Math.cos(-.1676)).sub(a.x.mul(Math.sin(-.1676))); return vec3(select(s.greaterThan(165).and(s.lessThan(540)).and(v.greaterThan(-64)).and(v.lessThan(276)).or(w.x.greaterThan(1896).and(w.x.lessThan(2100)).and(w.y.greaterThan(28)).and(w.y.lessThan(186))), float(1), float(0)), s, v); });
 export const NORR = { x0: 1500, x1: 2400, z0: -1400, z1: -700 };       // a new subdivision, sodded since the photo
 export async function loadLand() {
-  const a = new Uint8Array(await gz('data/field.bin')), n = FN * FN, d = new Uint8Array(n * 4); for (let c = 0, i = 0; c < 4; c++) for (let z = 0; z < FN; z++) { let v = 0; for (let x = 0; x < FN; x++, i++) d[(z * FN + x) * 4 + c] = v = v + a[i] & 255; } drop(a);
+  const a = new Uint8Array(await gz('data/field.bin')), n = FN * FN, d = new Uint8Array(n * 4); for (let c = 0, i = 0; c < 4; c++) for (let z = 0; z < FN; z++) { let v = 0; for (let x = 0; x < FN; x++, i++) d[(z * FN + x) * 4 + c] = v = v + a[i] & 255; } drop(a); blockField(d, FN);
   sqT = square(); const mk = (d, n, f, lin) => { const t = new THREE.DataTexture(d, n, n, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = lin ? THREE.LinearFilter : THREE.NearestFilter; if (lin) { free(t); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; } t.needsUpdate = true; return t; };
   FLD = d; fldT = mk(d, FN, THREE.RGBAFormat, false); const N = COVER.n, m = N * N, D = COVER.data, st = PHONE ? 2 : 1, n2 = N / st, c = new Uint8Array(n2 * n2 * 2); for (let z = 0, o = 0; z < N; z += st) for (let x = 0; x < N; x += st) for (const b of [z * N + x, z * N + x + m]) c[o++] = st === 1 ? D[b] : D[b] + D[b + 1] + D[b + N] + D[b + N + 1] + 2 >> 2; covT = upload(mk(c, n2, THREE.RGFormat, true)); drop(c);
 }
@@ -38,11 +39,10 @@ const W = [[.86, 0, 0, 0], [.34, .04, .62, 0], [.06, 0, 0, .34], [.62, 0, .1, 0]
 const V = [[0, .14, 0, .5], [0, 0, 0, 0], [.75, 0, 0, 0], [.28, 0, 0, .2], [0, 0, 1, 0], [0, 0, 1, 0], [0, .62, 1, 0], [0, 0, 2, 0], [0, .05, 0, .5], [0, 0, 0, 1], [0, 0, 0, 0], [0, 0, 0, 1.4], [.6, 0, 0, 0], [0, 0, 0, .3], [0, .15, 0, .5]];
 const uT = uniformArray(T.map(a => new THREE.Vector4(...a))), uW = uniformArray(W.map(a => new THREE.Vector4(...a))), uV = uniformArray(V.map(a => new THREE.Vector4(...a)));
 const M = i => vec3(...texMean[i]), GM = i => vec3(...gMean[i]);
-const kAt = i => textureLoad(kTex, clamp(i, ivec2(0), ivec2(HN - 1))).x.mul(255).add(.5).toInt();
 // the land without its grain. Call inside an Fn. dx, dy: derivatives of w, or nothing in a vertex shader
 function land(w, dx, dy) {
   const D = s => dx ? [dx.mul(s), dy.mul(s)] : [], px = dx ? max(length(dx), length(dy)).toVar() : float(.3), n0 = nz(w.div(420), ...D(1 / 420)).toVar(), n1 = nz(w.div(47).add(.21), ...D(1 / 47)).toVar(), n2 = nz(w.div(7.3).add(.6), ...D(1 / 7.3)).toVar();
-  const q = w.add(HALF).div(CELL).sub(.5).add(vec2(n2.x.add(n2.w.mul(.5)), n2.y.add(n1.w.mul(.5))).sub(.75).mul(1.5)).toVar(), b = floor(q).toVar(), f = q.sub(b).toVar(), g = f.mul(f).mul(f.mul(-2).add(3)).toVar(), i = ivec2(b).toVar();
+  const fine = inBlock(w).toVar(), kAt = i => cellAt(i, fine), q = select(fine, w.sub(vec2(B.x0, B.z0)).div(2), w.add(HALF).div(CELL)).sub(.5).add(vec2(n2.x.add(n2.w.mul(.5)), n2.y.add(n1.w.mul(.5))).sub(.75).mul(1.5)).toVar(), b = floor(q).toVar(), f = q.sub(b).toVar(), g = f.mul(f).mul(f.mul(-2).add(3)).toVar(), i = ivec2(b).toVar();
   const t = vec4(0).toVar(), wt = vec4(0).toVar(), v = vec4(0).toVar(), add = (o, a) => { const k = kAt(i.add(ivec2(...o))).toVar(); t.addAssign(uT.element(k).mul(a)); wt.addAssign(uW.element(k).mul(a)); v.addAssign(uV.element(k).mul(a)); };
   const c0 = kAt(i).toVar(), same = kAt(i.add(ivec2(1, 1))).equal(c0).and(kAt(i.add(ivec2(1, 0))).equal(c0)).and(kAt(i.add(ivec2(0, 1))).equal(c0));
   If(same, () => { t.assign(uT.element(c0)); wt.assign(uW.element(c0)); v.assign(uV.element(c0)); }).Else(() => { add([0, 0], g.x.oneMinus().mul(g.y.oneMinus())); add([1, 0], g.x.mul(g.y.oneMinus())); add([0, 1], g.x.oneMinus().mul(g.y)); add([1, 1], g.x.mul(g.y)); });
