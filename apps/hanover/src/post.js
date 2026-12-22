@@ -116,9 +116,9 @@ export function makePost(renderer, scene, camera) {
     const a = w12.x.mul(w0.y), b = w0.x.mul(w12.y), c = w12.x.mul(w12.y), d = w3.x.mul(w12.y), e = w12.x.mul(w3.y), h = hs(t12.x, t0.y).mul(a).add(hs(t0.x, t12.y).mul(b)).add(hs(t12.x, t12.y).mul(c)).add(hs(t3.x, t12.y).mul(d)).add(hs(t12.x, t3.y).mul(e)).div(a.add(b).add(c).add(d).add(e));
     const hc = YC(tm(max(h.rgb, 0))), mv = length(puv.sub(p).mul(u.out)), gm = mix(float(1.35), float(.9), smoothstep(0, 12, mv)), dlt = hc.sub(mu), r = abs(dlt).div(max(sd.mul(gm), 1e-4)), r0 = max(r.x, max(r.y, r.z));
     // Bars and leaves finer than a pixel come and go with the jitter: the neighbours are now all dark, now all bright, and clipping to them made the picture flash. The history's alpha remembers it: its size says how often the
-    // clipping changed direction lately, its sign says which way it went last. There the box is opened. A real change pushes one way only, so nothing is held back and nothing trails.
+    // clipping changed direction lately, its sign says which way it went last. There the box is opened. A real change pushes one way only, so nothing is held back and nothing trails. Not on things that move by themselves: digits changing on a dashboard look like flicker too
     const old = textureLoad(hi, ivec2(clamp(floor(sp), vec2(0), u.out.sub(1)))).a, was = abs(old), way = select(dlt.x.lessThan(0), float(-1), float(1)), hit = r0.greaterThan(1).and(abs(dlt.x).greaterThan(.012)), flip = hit.and(way.mul(old).lessThan(0)), ev = clamp(was.mul(.94).add(select(flip, float(STEADY ? .3 : 0), float(0))), .001, 1), mark = select(hit, way, select(old.lessThan(0), float(-1), float(1))).mul(ev),
-      mr = r0.div(ev.mul(smoothstep(24, 6, mv)).mul(5).add(1)), cl = select(mr.greaterThan(1), mu.add(dlt.div(mr)), hc);
+      mr = r0.div(ev.mul(select(vv.a.greaterThan(.5), float(0), smoothstep(24, 6, mv))).mul(5).add(1)), cl = select(mr.greaterThan(1), mu.add(dlt.div(mr)), hc);
     const off = puv.x.lessThan(0).or(puv.y.lessThan(0)).or(puv.x.greaterThan(1)).or(puv.y.greaterThan(1)), al = clamp(u.blend.mul(wm).add(smoothstep(0, 40, mv).mul(.08)).add(.012), 0, 1), k = select(off.or(u.reset.greaterThan(.5)), float(1), al);
     return vec4(max(itm(RGB(mix(cl, cur, k))), 0), select(k.greaterThan(.99), float(.001), mark));
   })());

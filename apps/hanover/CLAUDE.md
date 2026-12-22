@@ -68,7 +68,7 @@ Raw data is gitignored in `data/`.
 - `speed.js` is the Speed test in the menu (copies a report); `guard.js` logs device errors and loss to `localStorage['hanover-picture']`, which the report includes. Never read the canvas back during play: it froze the picture 15 ms every 2 s. `Past` in `meter.js` adds how the last 15 minutes of play ran, a row for every 20 s.
 - `warm.js`: nothing may be built while playing (a shader takes Apple's compiler about half a second, one at a time, and after an update none are cached). Everything is built behind the loading screen, in short steps: Safari drops the graphics connection of a page that waits 15 s, so the first frame may not build many the blocking way. New passes that run in the first frame go into `H.steps`. Whatever is missed is built in the background and left out of the picture until ready (`Warm.late`, in the Speed test report). `layerStep` takes the canvas out of the layout and back on phones, because Safari sometimes did not show it (inferred from a screenshot, not reproduced).
 - `helpers.js`: on a first start after an update five workers build the shaders side by side; the finished ones are shared with the game's device if text and layouts match exactly (65 s became 25 s on the Mac). `Warm.log` and the Speed test report tell what happened.
-- The FJ Cruiser and the 2010 Corolla S are modelled in code (`build_fj.py`, `build_corolla.py`, format shared with `build_atv.py`). Both are always parked behind the pickup at the start, so their files must exist or the game does not start. Their paints are in `OWN` in traffic.js.
+- The FJ Cruiser and the 2010 Corolla S are modelled in code (`build_fj.py`, `build_corolla.py`, format shared with `build_atv.py`). Both are always parked behind the Model 3 at the start, so their files must exist or the game does not start. Their paints are in `OWN` in traffic.js.
 - Sound: engines from `build_engines.py`, everything else from `build_sounds.py` (`sound/world.bin`, 54 sounds, `/opt/homebrew/bin/python3.13`). Never play plain noise: on a phone it is a scratch. `node groundsound.mjs dir` records every kind of ground, walking and standing outside; `groundsound.py dir` prints the balance (hiss above 3 kHz should stay under about 5 % when driving). What is under the car: `soft()` in audio.js.
 - Vehicle models share shaders: put a model's measurements into uniforms in `mkMats`, never as numbers into the shader text.
 - First start after an update: `COLD=1 node phonecost.mjs` (about 25 s; must reach `boot` without errors). `KEEP=1 JSF=shaders.js` times each shader.
@@ -135,3 +135,10 @@ Raw data is gitignored in `data/`.
 - **The contact patch follows the ground** (4 × 6 cells near you) and is drawn a hand's breadth towards the eye. As one flat sheet the gravel road
   came through it and the cut edge jumped from side to side.
 - `field.js` hands over only the tile that changed: a jump sent 1.1 GB to the graphics process, now 29 MB.
+
+## Your own car is a Model 3 (v41)
+
+- The player starts beside a white Tesla Model 3 (`initPlay`, `P.home`); warm.js prepares the same model behind the loading screen. Change both together.
+- Its cabin is style 'tesla' in cockpit.js: no dials, a wood strip and one screen (kind 8, `drawScreen`), a canvas with speed, gear, signals and the
+  small map, redrawn 10 times a second (5 on phones) and only from its driver's seat.
+- `taa` holds flicker steady only on things that stand still in the world: changing digits looked like flicker and blurred together.
