@@ -39,8 +39,8 @@ export async function initPlay(renderer) {
   return P;
 }
 export function add(name, x, z, yaw, color) { const b = new Body(name, color); b.pos.set(x, 0, z); const m = b.model, c = new Car(b, m.h, yaw); Tr.loose.push(c); return c; }
-function near() {                            // the closest thing with a door
-  let b = null, bd = 1e9; const t = (body, f, zf, zb, hw, o) => { const x = P.pos.x - body.pos.x, z = P.pos.z - body.pos.z; if (x * x + z * z > 200) return; const l = clamp(x * f.x + z * f.z, -zb, -zf), s = clamp(-x * f.z + z * f.x, -hw, hw), d = Math.hypot(x - f.x * l + f.z * s, z - f.z * l - f.x * s); if (d < bd && d < 2.6) { bd = d; b = { ...o, body, name: SPEC[body.name].n }; } };
+function near() {                            // the closest thing with a door, what you face before what is behind you
+  let b = null, bd = 1e9; const t = (body, f, zf, zb, hw, o) => { const x = P.pos.x - body.pos.x, z = P.pos.z - body.pos.z; if (x * x + z * z > 200) return; const l = clamp(x * f.x + z * f.z, -zb, -zf), s = clamp(-x * f.z + z * f.x, -hw, hw), ax = x - f.x * l + f.z * s, az = z - f.z * l - f.x * s, d = Math.hypot(ax, az), q = d + (ax * Math.sin(P.yaw) + az * Math.cos(P.yaw) < 0 ? 2 : 0); if (q < bd && d < 2.6) { bd = q; b = { ...o, body, name: SPEC[body.name].n }; } };
   for (const c of Tr.loose) t(c.b, c.f, c.zf, c.zb, c.hw, { car: c }); for (const [k, p] of Tr.parked) if (p) t(p.b, p.f, p.zf, p.zb, p.hw, { park: k }); for (const d of Tr.cars) if (!d.crash && d.v < 4) t(d.b, d.fv, d.zf, d.zb, d.hw, { drv: d }); return b;
 }
 export function enter(n) { let c = n.car; if (n.park != null) { const p = Tr.takeParked(n.park); c = new Car(p.b, p.b.model.h, p.yaw); } else if (n.drv) { c = Tr.release(n.drv); if (!c) return; } const i = Tr.loose.indexOf(c); if (i >= 0) Tr.loose.splice(i, 1); c.b.lit = 0; P.car = c; c.keep = true; c.rest = 0; P.ox = P.oy = 0; P.cy = Math.atan2(-c.f.x, -c.f.z); P.thr = 0; P.flap = 0; P.fresh = true; P.view = 0; jump = false; }
