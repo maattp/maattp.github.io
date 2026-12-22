@@ -52,7 +52,7 @@ async function boot() {
   if (!navigator.gpu) throw new Error('This game needs WebGPU. Open it in a current version of Chrome.');
   const lim = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.limits.maxSampledTexturesPerShaderStage ?? 16;      // the ground reads about 20 textures
   const renderer = H.renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, powerPreference: 'high-performance', reversedDepthBuffer: true, trackTimestamp: Q.has('perf'), requiredLimits: { maxSampledTexturesPerShaderStage: Math.min(lim, 32) } });
-  await renderer.init(); R3.r = renderer; if (PHONE) makeHelpers(renderer.backend.device, 5); if (PHONE) startSqueeze(renderer); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
+  await renderer.init(); R3.r = renderer; if (PHONE) makeHelpers(renderer.backend.device, 5); if (Q.get('raw') !== 'tex') startSqueeze(renderer); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; $('#view').append(renderer.domElement); renderer.autoClear = true;
   const scene = H.scene = new THREE.Scene(), camera = H.camera = new THREE.PerspectiveCamera(60, 1, .12, 60000);
   say('Lidar terrain', .1); // one at a time keeps the peak down on a phone

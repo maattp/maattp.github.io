@@ -5,7 +5,7 @@ export let gC, gN, crackT, noiseT, gMean;
 const G = 8, S = PHONE ? 512 : 1024;
 export async function loadGroundTex() {
   gMean = (await (await fetch('tex/gmeans.json')).json()).mean; noiseT = fin(new THREE.DataTexture(noise(512), 512, 512), false); noiseT.anisotropy = 1;
-  if (PHONE) { const mk = async (k, srgb) => squeeze(await Promise.all([...Array(G).keys()].map(l => bitmap(`tex/g${l}${k}.webp`, { resizeWidth: S, resizeHeight: S, resizeQuality: 'high' }))), { srgb, w: S, h: S, wrap: true }); gC = await mk('c', true); if (gC) { gN = await mk('n', false); crackT = squeeze(await bitmap('tex/crack.webp'), { wrap: true }) || crack0(await bitmap('tex/crack.webp')); return; } }
+  { const mk = async (k, srgb) => squeeze(await Promise.all([...Array(G).keys()].map(l => bitmap(`tex/g${l}${k}.webp`, { resizeWidth: S, resizeHeight: S, resizeQuality: 'high' }))), { srgb, w: S, h: S, wrap: true, aniso: PHONE ? 4 : 8 }); gC = await mk('c', true); if (gC) { gN = await mk('n', false); crackT = squeeze(await bitmap('tex/crack.webp'), { wrap: true }) || crack0(await bitmap('tex/crack.webp')); return; } }
   const cv = new OffscreenCanvas(S, S), g = cv.getContext('2d', { willReadFrequently: true }), C = new Uint8Array(G * S * S * 4), N = new Uint8Array(G * S * S * 4);
   await Promise.all([...Array(G * 2).keys()].map(async i => { const l = i >> 1, b = await bitmap(`tex/g${l}${i & 1 ? 'n' : 'c'}.webp`); g.drawImage(b, 0, 0, S, S); (i & 1 ? N : C).set(g.getImageData(0, 0, S, S).data, l * S * S * 4); b.close(); }));
   const mk = (d, srgb) => fin(new THREE.DataArrayTexture(d, S, S, G), srgb); gC = free(mk(C, true)); gN = free(mk(N, false));
