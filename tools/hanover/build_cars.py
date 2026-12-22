@@ -93,8 +93,14 @@ def comp_side(cp, fr, bk): f, b = np.bincount(cp, fr), np.bincount(cp, bk); retu
 def simp(V, T, n, err, at, lock=False, keep=False):
     if len(T) <= n: return T
     ix = T.astype('u4').ravel().copy(); d = np.empty_like(ix); k = mo.simplify_with_attributes(d, ix, V.astype('f4'), at.astype('f4'), np.full(at.shape[1], .35, 'f4'), target_index_count=n * 3, target_error=err, options=(mo.SIMPLIFY_LOCK_BORDER if lock else 0) | (0 if keep else mo.SIMPLIFY_PRUNE)); o = d[:k].reshape(-1, 3)
-    if not lock and len(o) > n * 1.5 and err > .015: d = np.empty_like(ix); k = mo.simplify_sloppy(d, ix, V.astype('f4'), target_index_count=n * 3, target_error=err * 2.5); o = d[:k].reshape(-1, 3)
+    if not lock and len(o) > n * 1.5 and err > .2: d = np.empty_like(ix); k = mo.simplify_sloppy(d, ix, V.astype('f4'), target_index_count=n * 3, target_error=err * 2.5); o = d[:k].reshape(-1, 3)
     return o.astype('i8')
+def far(V, T, n, err, at, wk):
+    # the distant levels: join vertices that differ only in their normal, thin that out, then give every corner back the original vertex that suits its new triangle
+    if len(T) <= n: return T
+    us, inv = np.unique(T, return_inverse=True); T1 = wk[us][inv].reshape(T.shape); u, T1 = np.unique(T1, return_inverse=True); T1 = T1.reshape(-1, 3); T1 = T1[(T1[:, 0] != T1[:, 1]) & (T1[:, 1] != T1[:, 2]) & (T1[:, 0] != T1[:, 2])]; P1 = np.zeros((len(u), 3)); N1 = np.zeros((len(u), at.shape[1])); c = np.zeros(len(u)); g = np.searchsorted(u, wk[us]); np.add.at(N1, g, at[us]); np.add.at(c, g, 1); P1[g] = V[us]; N1 /= c[:, None]
+    o = simp(P1, T1, n, err, N1); fn = np.cross(P1[o[:, 1]] - P1[o[:, 0]], P1[o[:, 2]] - P1[o[:, 0]]); fn /= np.linalg.norm(fn, axis=1, keepdims=True) + 1e-12
+    od = np.argsort(g, kind='stable'); st = np.searchsorted(g[od], np.arange(len(u) + 1)); q = o.ravel(); f = np.repeat(fn, 3, 0); ln = (st[1:] - st[:-1])[q]; row = np.repeat(np.arange(len(q)), ln); cand = us[od[np.repeat(st[q], ln) + np.arange(len(row)) - np.repeat(np.cumsum(ln) - ln, ln)]]; sc = (at[cand][:, :3] * f[row]).sum(1); so = np.lexsort((-sc, row)); fst = np.unique(row[so], return_index=True)[1]; return cand[so[fst]].reshape(-1, 3)
 # ---------------------------------------------------------------- artwork
 FT = '/System/Library/Fonts/Supplemental/'
 def font(f, s): return ImageFont.truetype(FT + f, s)
@@ -392,7 +398,8 @@ def one(name):
     n = len(tp); rep = np.repeat(np.arange(n), 3); p, nn, uv = tp.reshape(-1, 3), tn.reshape(-1, 3), uvt.reshape(-1, 2); rgb8 = np.clip(l2s(np.clip(rgb, 0, 1)) * 255, 0, 255).round().astype('i8')[rep]; kk = (K + flags * 16 + inside * 32)[rep]; pt = part[rep]; mt, ru = met[rep], rou[rep]
     key = np.c_[np.round(p * 2000), np.round(nn * 2.2), np.round(uv * 2048), rgb8, np.round(ru * 50), pt, kk, lvl[rep]].astype('i8'); _, fi, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); q = np.zeros((len(fi), 3)); np.add.at(q, inv, nn); q /= np.linalg.norm(q, axis=1, keepdims=True) + 1e-9
     V = dict(p=p[fi], n=q, uv=uv[fi], rgb=rgb8[fi], met=mt[fi], rou=ru[fi], k=kk[fi], pt=pt[fi]); T2 = inv.reshape(-1, 3); good = (T2[:, 0] != T2[:, 1]) & (T2[:, 1] != T2[:, 2]) & (T2[:, 0] != T2[:, 2]); T2 = T2[good]; pt2 = part[good]; lv2 = lvl[good]; K2 = K[good]; in2 = inside[good]; sgm = np.zeros(n, int); sgm[np.isin(K, [GLASS, LENS]) | (lvl > 0) & np.isin(K, [SHADOW, PROPDISC])] = 1; sgm[(lvl > 0) & (K == PAINT) & (part == 0)] = 2; sgm[:len(code)][code == 'V'] = 2; gl = sgm[good]; ix, lods = [], []; at = np.c_[V['n'], V['rgb'] / 255 * .6]; pos = V['p']
-    for li, (tb, tw, err) in enumerate([(34000, 4600, .003), (7000, 560, .02), (1300, 60, .12)]):
+    for li, (tb, tw, err) in enumerate([(34000, 4600, .003), (7000, 560, .005), (2600, 150, .008)]):
+        wk = np.unique(np.c_[np.round(V['p'] * [2000, 300, 45][li]), V['pt'], V['k'], V['rgb'] // 8, np.where((V['k'] & 16) > 0, np.round(V['uv'][:, 0] * 2048), 0), np.where((V['k'] & 16) > 0, np.round(V['uv'][:, 1] * 2048), 0)].astype('i8'), axis=0, return_inverse=True)[1].ravel()
         if c.get('plane'): tb = [80000, 16000, 2600][li]
         sg = []
         for G2 in (0, 1, 2):
@@ -402,8 +409,8 @@ def one(name):
                 for s_, (s, share) in enumerate(((a & (K2 == PAINT), .5), (a & (K2 != PAINT) & ~in2, .5), (a & in2, [.25, .12, 0][li])) if w in (0, 100) else ((a & (K2 == TYRE), .3), (a & (K2 != TYRE), .7))):      # paint is simplified on its own so it never bleeds into trim
                     t = T2[s]
                     if not len(t) or not share: continue
-                    n_, e_ = (tb * share if w in (0, 100) else tw * share * (1 if not 119 < w else .3)), (.0008 if li == 0 and s_ == 0 else err) if w == 0 else err * 1.5; n_ = c['paint'] if li == 0 and w == 0 and s_ == 0 and not G2 and c.get('paint') else n_; n_ = max(int(tb // 8 if G2 else n_), 12); lk = li == 0 and w == 0; t0 = t; t = simp(pos, t0, n_, e_, at, lk, lk and s_ == 0)      # panel edges stay put close up, or the shut lines tear open
-                    while li == 0 and len(t) > n_ * 1.35 and e_ < (.0016 if w == 0 and s_ == 0 else .03): e_ *= 2; t = simp(pos, t0, n_, e_, at, lk, lk and s_ == 0)
+                    n_, e_ = (tb * share if w in (0, 100) else tw * share * (1 if not 119 < w else .3)), (.0008 if li == 0 and s_ == 0 else err) if w == 0 else err * 1.5; n_ = c['paint'] if li == 0 and w == 0 and s_ == 0 and not G2 and c.get('paint') else n_; n_ = max(int(tb // 8 if G2 else n_), 12); lk = li == 0 and w == 0; t0 = t; t = far(pos, t0, n_, e_, at, wk) if li else simp(pos, t0, n_, e_, at, lk, lk and s_ == 0)      # panel edges stay put close up, or the shut lines tear open
+                    while len(t) > n_ * 1.35 and e_ < ([.0016, .018, .05][li] if w == 0 and s_ == 0 else [.03, .04, .07][li]): e_ *= 2; t = far(pos, t0, n_, e_, at, wk) if li else simp(pos, t0, n_, e_, at, lk, lk and s_ == 0)
                     o.append(t)
             o = np.concatenate(o); sg.append((sum(len(a) for a in ix) * 3, len(o) * 3)); ix.append(o)
         lods.append(sg)

@@ -4,6 +4,7 @@ import { height, klass } from './ground.js';
 import { R, roadAt } from './roads.js';
 import { buildingsNear } from './city.js';
 import { trunks } from './trees.js';
+import { waterY } from './water.js';
 import { AIR } from './airport.js';
 import { Body, loadModel, LIT } from './cars.js';
 import { Car, SPEC, groundY } from './physics.js';
@@ -40,21 +41,27 @@ export async function initPlay(renderer) {
   return P;
 }
 export function add(name, x, z, yaw, color) { const b = new Body(name, color); b.pos.set(x, 0, z); const m = b.model, c = new Car(b, m.h, yaw); Tr.loose.push(c); return c; }
-function near() {                            // the closest thing with a door, what you face before what is behind you
+let offer = null, offerT = 0;               // an offer stays good for a moment, or a slow car rolls away between reading the button and pressing it
+function near() {
+  const now = performance.now(), n = closest(); if (n) { offer = n; offerT = now; return n; } if (!offer || now - offerT > 900) return offer = null;
+  const b = offer.car ? Tr.loose.includes(offer.car) && offer.car.b : offer.drv ? Tr.cars.includes(offer.drv) && !offer.drv.crash && offer.drv.b : Tr.parked.get(offer.park)?.b; return b && b.pos.distanceTo(P.pos) < 9 ? offer : offer = null;
+}
+function closest() {                            // the closest thing with a door, what you face before what is behind you
   let b = null, bd = 1e9; const t = (body, f, zf, zb, hw, o) => { const x = P.pos.x - body.pos.x, z = P.pos.z - body.pos.z; if (x * x + z * z > 200) return; const l = clamp(x * f.x + z * f.z, -zb, -zf), s = clamp(-x * f.z + z * f.x, -hw, hw), ax = x - f.x * l + f.z * s, az = z - f.z * l - f.x * s, d = Math.hypot(ax, az), q = d + (ax * Math.sin(P.yaw) + az * Math.cos(P.yaw) < 0 ? 2 : 0); if (q < bd && d < 2.6) { bd = q; b = { ...o, body, name: SPEC[body.name].n }; } };
   for (const c of Tr.loose) t(c.b, c.f, c.zf, c.zb, c.hw, { car: c }); for (const [k, p] of Tr.parked) if (p) t(p.b, p.f, p.zf, p.zb, p.hw, { park: k }); for (const d of Tr.cars) if (!d.crash && d.v < 4) t(d.b, d.fv, d.zf, d.zb, d.hw, { drv: d }); return b;
 }
-export function enter(n) { let c = n.car; if (n.park != null) { const p = Tr.takeParked(n.park); c = new Car(p.b, p.b.model.h, p.yaw); } else if (n.drv) { c = Tr.release(n.drv); if (!c) return; } const i = Tr.loose.indexOf(c); if (i >= 0) Tr.loose.splice(i, 1); c.b.lit = 0; P.car = c; c.keep = true; c.rest = 0; P.ox = P.oy = 0; P.cy = Math.atan2(-c.f.x, -c.f.z); P.thr = 0; P.flap = 0; P.fresh = true; P.view = 0; jump = false; c.b.driver = true; }
+export function enter(n) { offer = null; let c = n.car; if (n.park != null) { const p = Tr.takeParked(n.park); c = new Car(p.b, p.b.model.h, p.yaw); } else if (n.drv) { c = Tr.release(n.drv); if (!c) return; } const i = Tr.loose.indexOf(c); if (i >= 0) Tr.loose.splice(i, 1); c.b.lit = 0; P.car = c; c.keep = true; c.rest = 0; P.ox = P.oy = 0; P.cy = Math.atan2(-c.f.x, -c.f.z); P.thr = 0; P.flap = 0; P.fresh = true; P.view = 0; jump = false; c.b.driver = true; }
 export function exit() { const c = P.car; if (!c) return; c.b.hidden = c.b.driver = c.b.cockpit = false; const s = c.hw + .7; P.pos.copy(c.b.pos).addScaledVector(c.r, -s); if (!c.plane) P.pos.addScaledVector(c.f, .4); if (blocked(P.pos.x, P.pos.z)) P.pos.addScaledVector(c.r, 2 * s); P.v.copy(c.v).multiplyScalar(.5); P.pos.y = Math.max(P.pos.y, groundY(P.pos.x, P.pos.z, P.pos.y + 1)); P.yaw = Math.atan2(-c.f.x, -c.f.z); P.pitch = 0; c.b.lit = P.lights ? LIT.head : 0; c.age = 0; Tr.loose.push(c); P.car = null; }
 const blocked = (x, z) => buildingsNear(x, z).some(b => b.W.some(w => { const a = x - w.x, c = z - w.z; return Math.abs(a * w.c + c * w.s) < w.w / 2 + .3 && Math.abs(-a * w.s + c * w.c) < w.d / 2 + .3; }));
 function walk(dt) {
-  const f = -I.my, s = I.mx, l = Math.max(1, Math.hypot(f, s)), run = I.run, sp = run ? 7 : 2.6, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw), tx = (-sn * f + cs * s) / l * sp, tz = (-cs * f - sn * s) / l * sp, gy = groundY(P.pos.x, P.pos.z, P.pos.y + 1), air = P.pos.y > gy + .06;
-  const k = 1 - Math.exp(-dt * (air ? 1.5 : 11)); P.v.x += (tx - P.v.x) * k; P.v.z += (tz - P.v.z) * k; P.v.y -= 9.81 * dt; if (!air && jump) { P.v.y = 4.1; jump = false; } P.pos.addScaledVector(P.v, dt); const R1 = .34;
+  const f = -I.my, s = I.mx, l = Math.max(1, Math.hypot(f, s)), run = I.run, dep = waterY(P.pos.x, P.pos.z) - P.pos.y, swim = P.swim = dep > 1.3, sp = swim ? (run ? 1.9 : 1.2) : (run ? 7 : 2.6) * (1 - .6 * clamp(dep / 1.2, 0, 1)), sn = Math.sin(P.yaw), cs = Math.cos(P.yaw), tx = (-sn * f + cs * s) / l * sp, tz = (-cs * f - sn * s) / l * sp, gy = groundY(P.pos.x, P.pos.z, P.pos.y + 1), air = P.pos.y > gy + .06;
+  const k = 1 - Math.exp(-dt * (swim ? 2.5 : air ? 1.5 : 11)); P.wade = clamp(dep, 0, 2); P.v.x += (tx - P.v.x) * k; P.v.z += (tz - P.v.z) * k; P.v.y -= 9.81 * dt; if (dep > 0) P.v.y += clamp(9.81 + (dep - 1.42) * 14 - P.v.y * 5, 0, 40) * clamp(dep, 0, 1) * dt;      // afloat with the head out at 1.42 m
+  if (swim) jump = false; else if (!air && jump) { P.v.y = dep > .5 ? 2.2 : 4.1; jump = false; } P.pos.addScaledVector(P.v, dt); const R1 = .34;
   for (let n = 0; n < 2; n++) for (const b of buildingsNear(P.pos.x, P.pos.z)) for (const w of b.W) { const a = P.pos.x - w.x, c = P.pos.z - w.z, u = a * w.c + c * w.s, v = -a * w.s + c * w.c, pu = w.w / 2 + R1 - Math.abs(u), pv = w.d / 2 + R1 - Math.abs(v); if (pu <= 0 || pv <= 0 || P.pos.y > b.y + w.r) continue; if (pu < pv) { P.pos.x += w.c * Math.sign(u) * pu; P.pos.z += w.s * Math.sign(u) * pu; } else { P.pos.x += -w.s * Math.sign(v) * pv; P.pos.z += w.c * Math.sign(v) * pv; } }
   trunks(P.pos.x, P.pos.z, 2, (x, z, r) => { const a = P.pos.x - x, c = P.pos.z - z, d = Math.hypot(a, c) || 1, q = r + R1 - d; if (q > 0) { P.pos.x += a / d * q; P.pos.z += c / d * q; } });
   const bod = (b, f, zf, zb, hw, v) => { const x = P.pos.x - b.pos.x, z = P.pos.z - b.pos.z; if (x * x + z * z > 120) return; const l = x * f.x + z * f.z, s = -x * f.z + z * f.x, pl = (zb - zf) / 2 + R1 - Math.abs(l + (zf + zb) / 2), ps = hw + R1 - Math.abs(s); if (pl <= 0 || ps <= 0) return; if (ps < pl) { const q = Math.sign(s) * ps; P.pos.x -= f.z * q; P.pos.z += f.x * q; } else { const q = Math.sign(l + (zf + zb) / 2) * pl; P.pos.x += f.x * q; P.pos.z += f.z * q; } if (v > 3) { P.v.x += f.x * v * .6; P.v.z += f.z * v * .6; P.v.y = Math.max(P.v.y, 1.5); P.shake = .5; } };
   for (const c of Tr.loose) if (!c.plane) bod(c.b, c.f, c.zf, c.zb, c.hw, 0); for (const p of Tr.parked.values()) if (p) bod(p.b, p.f, p.zf, p.zb, p.hw, 0); for (const d of Tr.cars) if (!d.crash) bod(d.b, d.fv, d.zf, d.zb, d.hw, d.v);
-  const g2 = groundY(P.pos.x, P.pos.z, P.pos.y + 1); if (P.pos.y <= g2) { P.pos.y = g2; if (P.v.y < 0) P.v.y = 0; } else if (!air && P.pos.y < g2 + .35 && P.v.y <= 0) P.pos.y = g2; const h = Math.hypot(P.v.x, P.v.z); P.bob += h * dt * 1.9; P.step = h;
+  const g2 = groundY(P.pos.x, P.pos.z, P.pos.y + 1); if (P.pos.y <= g2) { P.pos.y = g2; if (P.v.y < 0) P.v.y = 0; } else if (!air && !swim && P.pos.y < g2 + .35 && P.v.y <= 0) P.pos.y = g2; const h = Math.hypot(P.v.x, P.v.z); P.bob += h * dt * 1.9; P.step = h;
 }
 const K = (...a) => a.some(k => keys.has(k)) ? 1 : 0;
 function gather(dt, now) {                   // one frame of every device
@@ -75,7 +82,7 @@ export function stepPlay(dt, cam) {
 }
 const q1 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ'), t1 = v3(), t2 = v3();
 export function camera(dt, cam) {
-  lastCam = cam; const c = P.car; let fov = 60; if (!c) { cam.position.set(P.pos.x, P.pos.y + 1.68 + Math.sin(P.bob * 2) * .018 * Math.min(1, P.step), P.pos.z); cam.rotation.set(P.pitch, P.yaw, Math.sin(P.bob) * .002 * P.step, 'YXZ'); fov = 66; }
+  lastCam = cam; const c = P.car; let fov = 60; if (!c) { cam.position.set(P.pos.x, P.pos.y + 1.68 + (P.swim ? Math.sin(U.time.value * 1.9) * .035 : 0) + Math.sin(P.bob * 2) * .018 * Math.min(1, P.step), P.pos.z); cam.rotation.set(P.pitch, P.yaw, Math.sin(P.bob) * .002 * P.step, 'YXZ'); fov = 66; }
   else { c.b.hidden = c.b.cockpit = false; if (P.idle > 1.6 && c.v.length() > 2) { const k = 1 - Math.exp(-dt * 2.2); P.ox -= P.ox * k; P.oy -= P.oy * k; } const sp = c.v.length(), L = c.zb - c.zf;
     if (P.view === 0) { const back = c.fwd < -1.5 && !c.plane, dir = sp > 3 && !back ? t1.copy(c.v).normalize().lerp(c.f, .8) : t1.copy(c.f), want = Math.atan2(-dir.x, -dir.z) , d = Math.atan2(Math.sin(want - P.cy), Math.cos(want - P.cy)); P.cy += d * (P.fresh ? 1 : 1 - Math.exp(-dt * (c.plane ? 2.6 : 7.5))); const pit = c.plane ? clamp(c.f.y * .8, -.8, .8) : c.f.y * .75; P.cpit = P.fresh ? pit : lerp(P.cpit || 0, pit, 1 - Math.exp(-dt * 3)); if (P.fresh) { P.cyy = c.b.pos.y; P.sp0 = c.fwd; P.surge = 0; } const acc = clamp((c.fwd - P.sp0) / Math.max(dt, .004), -12, 12); P.sp0 = c.fwd; P.surge += (acc * .055 - P.surge) * (1 - Math.exp(-dt * 3.5)); P.cyy = c.plane ? c.b.pos.y : clamp(P.cyy + (c.b.pos.y - P.cyy) * (1 - Math.exp(-dt * 8)), c.b.pos.y - .6, c.b.pos.y + .6);      // the camera rides its own spring, so the body is seen to squat, dive and heave
       P.fresh = false; const D = (L * .78 + 2.7 + sp * .022 + (c.plane ? 0 : P.surge)) * (P.zoom || 1), yaw = P.cy + P.ox + (I.back ? PIO : 0), pt = P.cpit - .15 + P.oy * -1 * -1; const el = clamp(-pt, -1.2, 1.4), H = c.top * .82 + .35, cx = c.b.pos.x + c.f.x * -c.cz * .5, cz = c.b.pos.z + c.f.z * -c.cz * .5; t2.set(cx, P.cyy + H, cz); cam.position.set(cx + Math.sin(yaw) * Math.cos(el) * D, t2.y + Math.sin(el) * D, cz + Math.cos(yaw) * Math.cos(el) * D); const gy = groundY(cam.position.x, cam.position.z, cam.position.y) + .45; if (cam.position.y < gy) cam.position.y = gy; cam.lookAt(t2); fov = 58 + Math.min(16, sp * .2); }

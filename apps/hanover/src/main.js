@@ -30,9 +30,14 @@ import { Cascades, settle, still, refresh } from './fast.js';
 const $ = s => document.querySelector(s), bar = $('#bar'), msg = $('#msg');
 const H = window.__h = { THREE, U, S, G, errors: [], ready: false };
 addEventListener('error', e => H.errors.push(String(e.message))); addEventListener('unhandledrejection', e => H.errors.push(String(e.reason?.stack || e.reason)));
-const say = (t, f) => { msg.textContent = t; bar.style.width = f * 100 + '%'; };
+// A phone kills a page that uses too much memory without telling it. The last step reached is kept, so the next launch can say where it stopped, and waits for a tap instead of dying over and over.
+const TR = 'hanover-last', VER = $('#ver').textContent, trail = t => { try { t ? localStorage.setItem(TR, VER + ' · ' + t + ' · ' + Math.round(performance.now() / 1000) + ' s') : localStorage.removeItem(TR); } catch {} };
+let left = null; try { left = PHONE ? localStorage.getItem(TR) : null; } catch {}
+if (PHONE) { addEventListener('pagehide', () => trail()); addEventListener('pageshow', e => { if (e.persisted) trail('Resumed'); }); }
+const say = (t, f) => { if (PHONE) trail(t); msg.textContent = t; bar.style.width = f * 100 + '%'; };
 const tick = () => new Promise(r => setTimeout(r));
 async function boot() {
+  if (left) { trail(); msg.textContent = 'Last time the phone closed the game at: ' + left + '. Tap to try again.'; await new Promise(k => $('#load').addEventListener('click', k, { once: true })); }
   if (!navigator.gpu) throw new Error('This game needs WebGPU. Open it in a current version of Chrome.');
   const lim = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.limits.maxSampledTexturesPerShaderStage ?? 16;      // the ground reads about 20 textures
   const renderer = H.renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true, trackTimestamp: Q.has('perf'), requiredLimits: { maxSampledTexturesPerShaderStage: Math.min(lim, 32) } });
@@ -58,6 +63,6 @@ async function boot() {
     const y = U.sunDir.value.y; post.u.expo.value = y > 0 ? lerp(1.5, .52, clamp(Math.pow(y, .45) * 1.05, 0, 1)) : lerp(.62, 5, clamp(-y / .15, 0, 1));
     updateField(renderer, camera.position); terrain.userData.update(camera); H.roads.userData.update(camera); H.water.userData.update(camera); city.userData.update(camera); H.shops.userData.update(camera); trees.userData.update(camera); grass.userData.update(camera); crops.userData.update(camera); trample(P.car); props.userData.update(camera); contacts.userData.update(camera); post.lights(Tr, P, camera); settle(scene); post.render(() => Cars.drawCars(camera)); meter(now, performance.now() - begun); H.ft.push(performance.now() - begun); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
   };
-  renderer.setAnimationLoop(frame); say(PHONE ? 'Tap to start' : 'Click to start', 1); const go = P.go = () => { if (P.on) return; P.on = true; startAudio(); $('#load').classList.add('gone'); $('#hud').classList.add('on'); if (!Q.has('test') && !PHONE && P.mode !== 'pad') renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }; if (Q.has('test')) go(); else { $('#load').addEventListener('click', go, { once: true }); $('#keys').classList.add('on'); } H.ready = true;
+  renderer.setAnimationLoop(frame); say(PHONE ? 'Tap to start' : 'Click to start', 1); const go = P.go = () => { if (P.on) return; P.on = true; if (PHONE) { trail('Playing'); setInterval(() => { if (document.visibilityState === 'visible') trail('Playing'); }, 5000); } startAudio(); $('#load').classList.add('gone'); $('#hud').classList.add('on'); if (!Q.has('test') && !PHONE && P.mode !== 'pad') renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }; if (Q.has('test')) go(); else { $('#load').addEventListener('click', go, { once: true }); $('#keys').classList.add('on'); } H.ready = true;
 }
 boot().catch(e => { H.errors.push(String(e.stack || e)); say(e.message, 0); console.error(e); });
