@@ -57,6 +57,42 @@ def clean(R,T):
             c=q.interpolate(.5,normalized=True); par=sum(1 for j in tq.query(c,predicate='dwithin',distance=45) if deep[j]>.45)-1
             if par or l['f']<.9 or l['L']<100: n['rows']+=1; continue
         o.append(l)
+    # water with no bridge is the end of a lane; a car's width is kept from every wall
+    live=[Polygon(p).buffer(0) for b,p in zip(BL,BP) if not(len(b)>8 and b[8] and b[8].get('gone'))]; WT=STRtree([g.buffer(1.7,join_style=2) for g in live]); n.update(water=0,moved=0,spur=0)
+    def dry(l):
+        P=resample(np.asarray(l['P'],float),2.)[0]; j=((P+HALF)//4).astype(int).clip(0,5631); k=np.isin(KL[j[:,1],j[:,0]],(2,12)); wet=np.zeros(len(k),bool)
+        for a,b in runs(k):
+            if (b-a)*2>=8: wet[a:b]=True
+        if not wet.any(): return [l]
+        n['water']+=1; o=[]
+        for a,b in runs(~wet):
+            if (b-a)*2>=20: m=dict(l); m['P']=P[a:b]; m['L']=(b-a)*2.; o.append(m)
+        return o
+    def clear(l):
+        g=LS(l['P']); J=WT.query(g,predicate='intersects')
+        if not len(J): return l
+        P=resample(np.asarray(l['P'],float),1.5)[0]; P0=P.copy()
+        for it in range(3):
+            for i,p in enumerate(P):
+                q=Point(p)
+                for j in J:
+                    z=WT.geometries[j]
+                    if z.contains(q): t=z.exterior.interpolate(z.exterior.project(q)); P[i]=(t.x,t.y); q=t
+            if len(P)>6: D=P-P0; D=np.c_[gaussian_filter1d(D[:,0],1.2,mode='nearest'),gaussian_filter1d(D[:,1],1.2,mode='nearest')]; P=P0+D
+        if np.hypot(*(P-P0).T).max()<4.5: l['P']=P; n['moved']+=1
+        return l
+    for r in R: r['lanes']=[clear(m) for l in r['lanes'] for m in dry(l)]
+    o=[clear(m) for l in o for m in dry(l)]
+    # a weak line that leaves a lane and ends nowhere is not a lane
+    L=[l for r in R for l in r['lanes']]+o; Q=[LS(l['P']) for l in L]; q=STRtree(Q); LT=STRtree(live); bad=set()
+    for i,l in enumerate(L):
+        if l['f']>=.8 or l['f']<.55: continue
+        for e in (0,-1):
+            p=Point(l['P'][e]); k=RT.nearest(p)
+            if RT.geometries[k].distance(p)<RW[k]+14 or any(j!=i for j in q.query(p,predicate='dwithin',distance=7)) or len(LT.query(p,predicate='dwithin',distance=16)): continue
+            bad.add(id(l)); n['spur']+=1; break
+    for r in R: r['lanes']=[l for l in r['lanes'] if id(l) not in bad]
+    o=[l for l in o if id(l) not in bad]
     # an end that stops just short of a road or of another lane, and points at it, goes on to it
     L=[l for r in R for l in r['lanes']]+o; Q=[LS(l['P']) for l in L]; q=STRtree(Q); n['joined']=0
     for i,l in enumerate(L):
