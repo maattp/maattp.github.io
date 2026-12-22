@@ -69,14 +69,14 @@ within('M', 'N', () => {
   for (const [s, v] of [[208, -29], [263, -42.4], [171.9, -10.5]]) light(s, v, { h: 9.5 });
   // casino lot east of the building, and the big lot across 5th Street
   // rows and lamp posts as on the photo: the rows slant a little against the street, and the lamps stand between two rows of cars, never in an aisle
-  const dbl = (a, v, b, w, f, g) => { stalls('M', a, v, b, w, 5.4, { p: 2.7, fill: f }); stalls('M', a, v, b, w, -5.4, { p: 2.7, fill: g }); line('M', a, v, b, w); };
+  const dbl = (a, v, b, w, f, g) => { stalls('M', a, v, b, w, 5.2, { p: 2.7, fill: f }); stalls('M', a, v, b, w, -5.2, { p: 2.7, fill: g }); line('M', a, v, b, w); };
   stalls('M', 443, -118.8, 482, -121.2, 5.4, { p: 2.7, fill: .8 }); dbl(445, -99.6, 489, -102.2, .8, .8); dbl(445, -80.2, 489, -83.4, .55, .75); stalls('M', 438, -61.8, 495, -63.4, -5.4, { p: 2.7, fill: .8 }); stalls('M', 498.6, -116, 498.6, -86, 5.2, { p: 2.7, fill: .3 });
   stalls('M', 354, -124, 428, -132.2, -5.2, { p: 2.7, fill: .7 }); dbl(361, -141.2, 431, -149.6, .6, .4); stalls('M', 370.2, -200, 370.2, -164, -5.2, { p: 2.7, fill: .3 }); dbl(389.3, -200, 389.3, -157, .6, .2); dbl(406.4, -200, 406.4, -160, .06, .06); dbl(422.8, -200, 422.8, -160, .05, .05); dbl(436, -181, 455, -182.4, .4, .3);
   for (const [s, v] of [[464, -100.8], [466.5, -81.8], [482, -101.8], [364.3, -141.6], [428.2, -149.3], [388.9, -184.5], [406.4, -172]]) light(s, v, { h: 10, c: BLK });
   // no surveyed trees on the infield (they are the light poles) or against the casino
   trees(183, 497, -30, 103); trees(400, 470, -37.5, -28); trees(236, 346, 100, 113); trees(165.5, 174, -56, 30); trees(281, 440, -112, -44); trees(436, 506, -124, -61); trees(500, 506, 15, 58); gone(526, 535, 48, 58);
   // ---- the paddock: horse trailers, trucks, the south gate
-  for (const [s, v, l, c] of [[337, 180.4, 6.6, 0], [336.6, 185.8, 7.2, 1], [335.6, 191, 7, 2], [330, 166, 6, 1], [352, 172, 5.6, 0], [347, 198, 6.6, 1], [321, 214, 5.8, 2]]) horseBox(s, v, l, [[.62, .62, .61], [.50, .52, .53], [.16, .05, .05]][c]); stalls('M', 343.4, 176, 343.4, 201, -6, { p: 5, fill: .9, c: 0, m: ['pickup'] }); stalls('M', 325, 150, 350, 150, 5.6, { p: 3.4, fill: .55, c: 0 }); stalls('M', 316, 222, 316, 252, -5.6, { p: 3.4, fill: .4, c: 0 });
+  for (const [s, v, l, c] of [[337, 180.4, 6.6, 0], [336.6, 185.8, 7.2, 1], [335.6, 191, 7, 2], [330, 166, 6, 1], [352, 172, 5.6, 0], [354, 204, 6.6, 1], [321, 214, 5.8, 2]]) horseBox(s, v, l, [[.62, .62, .61], [.50, .52, .53], [.16, .05, .05]][c]); stalls('M', 343.4, 176, 343.4, 201, -6, { p: 5, fill: .9, c: 0, m: ['pickup'] }); stalls('M', 325, 150, 350, 150, 5.6, { p: 3.4, fill: .55, c: 0 }); stalls('M', 316, 222, 316, 252, -5.6, { p: 3.4, fill: .4, c: 0 });
   for (const e of [300.6, 312.4]) it(e, 131, 'N', F => { F.box(-.09, .09, -.3, 1.7, -.09, .09, K.board2, WHI); solid(F, 0, 0, .15); }); ew(312.5, 135.5, 'E', F => { for (const y of [.25, .6, .95, 1.3]) F.box(-3.6, 3.6, y, y + .13, -.03, .03, K.trim, WHI); });
 });
 // ---- buildings, square to the home stretch
