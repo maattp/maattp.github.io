@@ -88,3 +88,9 @@ Raw data is gitignored in `data/`.
 - Androids draw at most about 60 pictures a second and go full screen, sideways, on the start tap.
 - Only simulated so far, never run on an older iPhone or an Android.
 - `tools/hanover/alive.mjs` lists the arrays still held after loading, by the line that made them.
+
+## Buildings and streets, steering, full screen (v35)
+
+- `node porchroad.mjs [km]` builds every house in full (porch, steps, eaves) and lists what reaches over a street or a sidewalk; `--fix` moves those straight back in `buildings.json.gz` (a shallow porch, `np`, where a neighbour is in the way). Run it after `clear_roads.py` or any change to roads or houses, then `bake.mjs`. In road data `u` means **urban**: a filter with `!e.u` skips the whole town, which is how these were missed.
+- Turning is tighter than life on purpose (`help` and `lim` in physics.js): up to 42 % more grip below 50 km/h, gone by 115, and 40 to 49 degrees of lock. `node radius.mjs` prints the turning circles.
+- Full screen on computers: G, or the pause menu. `navigator.keyboard.lock` keeps Escape for the game's menu. `node touch.mjs - full` checks it.
