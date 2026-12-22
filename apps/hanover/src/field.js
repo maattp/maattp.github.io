@@ -3,7 +3,7 @@
 // and as 1 m tiles around the camera, which the terrain shader and the physics both read, so what is drawn is what is driven.
 import { THREE, gz, HALF, clamp } from './core.js';
 import { coarse, setFine, COVER } from './ground.js';
-import { hasLane, laneIn, lift, Z } from './lanes.js';
+import { hasLane, laneIn, lift, Z } from './farmlanes.js';
 import { Fn, vec2, vec4, ivec2, float, int, textureLoad, floor, select, If, mix, max, min } from 'three/tsl';
 export const SF = {};                      // decoded surf.bin arrays
 export const TS = 32, NT = 704, SL = 32, W1 = TS + 1, REACH = 12, LREACH = 4;

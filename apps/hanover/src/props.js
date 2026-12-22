@@ -3,7 +3,8 @@ import { THREE, U, HALF, SIZE, clamp, rng, PHONE, squeeze, free, Grow, attr, ind
 import { height } from './ground.js';
 import { R, roadAt, frame, surface } from './roads.js';
 import { field } from './field.js';
-import { laneAt } from './lanes.js';
+import { laneAt } from './farmlanes.js';
+import { farmLines } from './farms.js';
 import { C, inW, buildingsNear } from './city.js';
 import { AIR } from './airport.js';
 import { buildSignal, stepSignals, GLOW } from './signals.js';
@@ -61,6 +62,7 @@ export function buildProps(scene) {
       if (n.sig) return;
       const x = p.x + RX * o, z = p.z + RZ * o; if (st) { const y = height(x, z), c = at(G, x, z, Buf); c.box(x - ax * .03, y + 1.15, z - az * .03, 1, 0, .03, 1.5, .03, [.3, .31, .3], 1); c.sign(x, y + 2.3, z, ax, az, .75, .75, 0); const oth = n.E.find(v => v.name !== e.name && v.name >= 0), own = R.names[e.name]; if (oth && R.names[oth.name]) bladeSign(c, x, y + 2.82, z, ax, az, R.names[oth.name]); if (own) bladeSign(c, x, y + 3.02, z, RX, RZ, own); }
     }); }
+  farmLines({ at: (x, z) => at(G, x, z, Buf), wire, post, lamp });
   states = uniformArray(S.length > 1 ? S : [0, 0], 'float'); for (const p of C.lotPosts || []) post(...p); for (const p of C.lotLamps || []) lamp(...p); lampTex();
   const tx = squeeze(A.c, { srgb: true, aniso: 8 }) || free(new THREE.CanvasTexture(A.c)); tx.colorSpace = THREE.SRGBColorSpace; tx.flipY = false; tx.anisotropy = 8; const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), a = attribute('pc', 'vec4'), b = attribute('pu', 'vec2'), k = a.w.add(.5).toInt(), is = v => k.equal(v), sg = is(5).or(is(6)); m.colorNode = vec4(select(is(3), texture(tx, b).rgb, select(sg, select(is(5), a.rgb.mul(.05).add(.012), vec3(.014)), a.rgb.mul(select(is(0), mx_noise_float(positionWorld.mul(vec3(5, .7, 5))).mul(.25).add(1), float(1))))), 1); m.roughnessNode = select(is(5), float(.12), select(is(1), float(.45), select(is(3), float(.4), float(.9)))); m.metalnessNode = select(is(1), float(.35), float(0)); m.opacityNode = float(1);
   // vehicle lamps are fields of LEDs; the pedestrian signal shows the man, or the hand (flashing) with the seconds left

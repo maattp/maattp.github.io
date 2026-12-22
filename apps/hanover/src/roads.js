@@ -6,7 +6,7 @@ import { C as TOWN, buildingsNear, inW } from './city.js';
 import { waterY } from './water.js';
 import { AIR, buildAirport } from './airport.js';
 import { SF, RG, loadSurf, setRings, setLots, field } from './field.js';
-import { LN, loadLanes, binLanes, farLanes, laneAt } from './lanes.js';
+import { LN, loadLanes, binLanes, farLanes, laneAt } from './farmlanes.js';
 import { chunked } from './chunks.js'; import { lanePaint, OWN, ours } from './lanepaint.js';
 import { roadMaterial } from './roadmat.js';
 import { loadGroundTex } from './gtex.js';

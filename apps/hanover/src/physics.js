@@ -3,7 +3,7 @@ import { ENGINE, REV } from './engines.js'; import { THREE, U, clamp, lerp } fro
 import { slabY } from './slabs.js';
 import { height, klass } from './ground.js';
 import { surface, roadAt } from './roads.js';
-import { laneAt } from './lanes.js';
+import { laneAt } from './farmlanes.js';
 import { buildingsNear } from './city.js';
 import { trunks } from './trees.js';
 import { airSurface } from './airport.js';

@@ -2,7 +2,7 @@
 import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze, drop, PHONE } from './core.js';
 import { height, pavedAt } from './ground.js';
 import { R as RD, roadAt } from './roads.js';
-import { lanesBy } from './lanes.js';
+import { lanesBy } from './farmlanes.js';
 import { scan, scanN } from './terrain.js';
 import { skyLookup } from './sky.js';
 import { Fn, vec2, vec3, vec4, float, int, attribute, positionWorld, normalWorld, mix, smoothstep, abs, fract, step, max, min, select, length, cameraViewMatrix, normalize, fwidth, mx_noise_float, If, dot, floor, sin, cross, texture, clamp as tcl, reflect, pow, atan, sign, dFdx, dFdy, uniform as own } from 'three/tsl';
