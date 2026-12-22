@@ -86,3 +86,12 @@ Invented: walls, windows, doors and signs of the snack bar and projection booth,
 - Ordinary buildings replaced: 968 (barn, snack bar) and 2552 (shop, screen tower).
 - Film: one quad with a 1536 x 768 atlas (half on phones), hidden by `userData.d` by day and beyond 2.6 km; `stepFilm(dt)` in main.js moves it on.
 - `corral()` in strip.js switches off the stalls it stands on. `it()` knows only 'N' and 'S'; use `ew()` for 'W' and 'E'.
+
+## Parking lots
+- Rows of Grant's, Giant Tiger, Canadian Tire, Walmart, LCBO, Home Hardware and the two rows at (386..456, -30..-13) are after the aerial photo. `ROWS` in strip.js lists every painted row.
+- `node lots.mjs [lot]`: aisle width before each row (6 m wanted), then the Ram and the highway tractor along fixed routes through entrances and aisles, with what they touch. Parked cars and traffic are not in that test. Run it after moving anything in a lot.
+- How full: `share(tod, late)` in strip.js (half on phones), against a rank per stall that `rankStalls` gives by distance to the nearest store door (`DOORAT`). Stalls with `h` keep their own hours.
+- Not as in the photo: an opening from the boulevard to the Giant Tiger side at v -25, where there is a kerb in reality; square island noses.
+
+## Walk-in stores (Independent, Food Basics, Walmart)
+Rooms in mart.js, plans in `independent`, `walmart` (bigstores.js) and `basics` (plaza.js). Departments, order and goods are invented; no real packaging is drawn. Ground that shows through a floor is cured with a `LEVEL` box a little larger than the building.
