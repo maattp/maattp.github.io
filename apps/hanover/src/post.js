@@ -59,7 +59,7 @@ export function makePost(renderer, scene, camera) {
     }).Else(() => {
       const a1 = aoT.sample(p).x, q = vec2(1).div(u.res).mul(1.5), a = a1.mul(2).add(aoT.sample(p.add(q)).x).add(aoT.sample(p.sub(q)).x).add(aoT.sample(p.add(vec2(q.x, q.y.negate()))).x).add(aoT.sample(p.add(vec2(q.x.negate(), q.y))).x).div(6); c.mulAssign(mix(vec3(a), vec3(1), c.mul(.06).min(.35)));
       If(U.night.greaterThan(.04), () => {
-        const n = textureLoad(main.textures[1], px).xyz.mul(2).sub(1), wn = u.view.transpose().mul(vec4(n, 0)).xyz, gy = LAMPY(w.xz), E = vec3(1, .80, .52).mul(texture(LM.tex, w.xz.add(HALF).div(SIZE)).level(0).x.mul(5.2)).mul(smoothstep(9.5, 5.5, w.y.sub(gy))).mul(wn.y.mul(.55).add(.45)).toVar();
+        const n = textureLoad(main.textures[1], px).xyz.mul(2).sub(1), wn = u.view.transpose().mul(vec4(n, 0)).xyz, gy = LAMPY(w.xz), E = vec3(1, .80, .52).mul(texture(LM.tex, w.xz.add(HALF).div(SIZE)).level(0).x.mul(5.2)).mul(smoothstep(9.5, 5.5, w.y.sub(gy))).mul(wn.y.mul(.55).add(.45).max(.20)).toVar();
         Loop({ start: int(0), end: hlN, name: 'h', type: 'int' }, ({ h }) => { const p0 = hlP.element(h), dv = hlD.element(h), L = w.sub(p0.xyz), l = length(L), D2 = L.div(max(l, .01)), c0 = dot(D2, dv.xyz), side = abs(dot(D2, vec3(dv.z.negate(), 0, dv.x))), up2 = D2.y.add(.012), beam = smoothstep(.55, .0, side).mul(smoothstep(.02, -.03, up2)).mul(smoothstep(.72, .9, c0)); E.addAssign(vec3(1, .93, .82).mul(beam.mul(p0.w).mul(620).div(l.mul(l).add(16))).mul(max(dot(wn, D2.negate()), 0).mul(.75).add(.25))); });
         c.addAssign(c.mul(vec3(1.45, 1, .62)).mul(E).mul(U.night).mul(4.6));
       });

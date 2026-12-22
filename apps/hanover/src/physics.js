@@ -1,5 +1,6 @@
 // Rigid bodies on ray-cast suspension with a friction-circle tyre, and aircraft with real stability derivatives. Nose is -z.
 import { ENGINE, REV } from './engines.js'; import { THREE, U, clamp, lerp } from './core.js';
+import { slabY } from './slabs.js';
 import { height, klass } from './ground.js';
 import { surface, roadAt } from './roads.js';
 import { buildingsNear } from './city.js';
@@ -7,7 +8,7 @@ import { trunks } from './trees.js';
 import { airSurface } from './airport.js';
 import { waterY } from './water.js';
 const V = THREE.Vector3, v3 = (x, y, z) => new V(x, y, z), G = 9.81;
-export const groundY = (x, z, y) => airSurface(x, z) ?? surface(x, z, y);
+export const groundY = (x, z, y) => airSurface(x, z) ?? slabY(x, z) ?? surface(x, z, y);
 // mass kg, power kW, top speed km/h, tyre grip, cg height, driven axles, label
 const T = (n, m, p, v, g = 1, c = .55, d = 'f') => ({ n, m, p, v, g, c, d });
 export const SPEC = { f150: T('Ford F-150', 2150, 290, 175, .95, .68, 'r'), ram: T('Dodge Ram 1500', 2300, 180, 165, .9, .72, 'r'), pickup90: T('GMC Sierra', 2000, 150, 160, .9, .68, 'r'), model3: T('Tesla Model 3', 1760, 220, 225, 1.1, .45, '4'), civic: T('Honda Civic', 1300, 118, 200, 1, .52), tucson: T('Hyundai Tucson', 1600, 135, 185, .98, .62), q7: T('Audi Q7', 2150, 250, 235, 1.05, .64, '4'), bronco: T('Ford Bronco', 2050, 224, 170, .95, .75, '4'), suburban: T('Chevrolet Suburban', 2550, 240, 180, .92, .74, 'r'), compass: T('Jeep Compass', 1500, 134, 180, .98, .62), passat: T('Volkswagen Passat', 1500, 130, 210, 1, .54), camaro: T('Chevrolet Camaro SS', 1750, 318, 250, 1.12, .48, 'r'), corvette: T('Corvette C8', 1650, 369, 300, 1.3, .42, 'r'), cruze: T('Chevrolet Cruze', 1400, 103, 190, 1, .53), mustang: T('Ford Mustang GT', 1770, 338, 250, 1.14, .47, 'r'), sprinter: T('Mercedes Sprinter', 2700, 140, 155, .88, .92, 'r'), cascadia: T('Freightliner Cascadia', 8200, 350, 120, .8, 1.05, 'r'), dump: T('Dump truck', 9500, 280, 105, .8, 1.15, 'r'), crownvic: T('Crown Victoria police', 1900, 190, 210, 1.05, .54, 'r'), explorer: T('Explorer police', 2100, 270, 220, 1.05, .65, '4'), tractor: T('Farm tractor', 3600, 70, 40, .9, 1, 'r'), sedan10: T('Sedan', 1450, 130, 195, 1, .53), suvgen: T('Crossover', 1700, 150, 185, .97, .64), schoolbus: T('School bus', 7600, 190, 105, .8, 1.15, 'r'), firetruck: T('Hanover Fire pumper', 14500, 370, 115, .82, 1.25, 'r'), ambulance: T('Ambulance', 4300, 230, 150, .9, 1, 'r'), garbage: T('Garbage truck', 12000, 260, 100, .8, 1.3, 'r'), towtruck: T('Tow truck', 6200, 190, 120, .85, .95, 'r'), postvan: T('Delivery van', 2600, 150, 150, .9, .85, 'r'), service: T('Service truck', 2800, 220, 160, .92, .78, 'r'), minivan: T('Minivan', 1950, 200, 185, .98, .62), hatch: T('Hatchback', 1150, 82, 180, 1, .52), compact: T('Compact', 1200, 95, 185, 1, .52), harley: T('Harley-Davidson', 380, 60, 180, 1, .4, 'r'), cessna: T('Cessna 172', 1040, 120, 300, .9, 1.05), piper: T('Piper Cherokee', 1070, 134, 300, .9, .95) };
