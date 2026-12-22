@@ -1,5 +1,6 @@
 // 1.9 million surveyed trees. Models grown offline (tools/hanover/grow_trees.py) are thinned continuously with distance, then handed over to
 // octahedral impostors baked at boot from the same models. One compute pass sorts every tree into indirect draws for the view and for each shadow cascade.
+import { hidden } from './occ.js';
 import { QL } from './quality.js';
 import { THREE, gz, U, HALF, clamp, bitmap, PHONE, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
 import { height, klass, pavedAt } from './ground.js';
@@ -159,7 +160,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
     If(p.y.greaterThan(-100), () => {
       const k = float(1e9).toVar(); for (let i = 0; i < 4; i++) k.assign(min(k, dot(pl.element(i).xyz, c).add(pl.element(i).w)));
       const sd = m.shiftRight(8).bitAnd(255).toFloat().div(255), inW = m.shiftRight(21).bitAnd(1).equal(uint(1)), keep = stay(inW, d), s = tcl(p.w.div(14), .32, 1.35).mul(zoom), e = d.div(s);
-      If(k.greaterThan(R.negate()).and(sd.lessThanEqual(keep)), () => { bC.element(instanceIndex).assign(cloudShadow(c)); If(e.lessThan(D2), () => { put(select(e.lessThan(D0), uint(0), select(e.lessThan(D1), uint(1), uint(2))).mul(NM).add(sp), instanceIndex); }); If(e.greaterThan(D2 * .84), () => { put(uint(NM * 5), instanceIndex); }); });
+      If(k.greaterThan(R.negate()).and(sd.lessThanEqual(keep)).and(hidden(c, R.mul(1.15).add(.5)).lessThan(.5)), () => { bC.element(instanceIndex).assign(cloudShadow(c)); If(e.lessThan(D2), () => { put(select(e.lessThan(D0), uint(0), select(e.lessThan(D1), uint(1), uint(2))).mul(NM).add(sp), instanceIndex); }); If(e.greaterThan(D2 * .84), () => { put(uint(NM * 5), instanceIndex); }); });
       If(d.lessThan(1500), () => { for (let i = 0; i < 4; i++) { const S = cs.element(i), v = c.sub(S.xyz), a = dot(v, sun), pr = length(v.sub(sun.mul(a))); If(pr.lessThan(S.w.add(R)).and(a.greaterThan(S.w.add(R).negate())).and(a.lessThan(S.w.add(float(34).div(max(sun.y, .06))))), () => { put(i < 2 ? uint((3 + i) * NM).add(sp) : uint(NM * 5 + i - 1), instanceIndex); }); } });
     });
   })().compute(N);
