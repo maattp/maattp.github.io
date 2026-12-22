@@ -20,7 +20,7 @@ export const QL = { ...T.high, want, rung: PHONE ? 0 : 1, changed: null };
 // cap: pictures a second. The last step for a phone that cannot hold 60 at Low: a steady 30 and a better picture
 export function apply(level, scale, out = 1, cap = 0, pic = null) { let t = T[level]; if (pic) { t = { ...t }; for (const p of PIC) t[p] = pic[p]; } QL.sharp = null; Object.assign(QL, { glow: 1 }, t, { level, cap }); QL.scale = scale || t.scale; QL.out = t.out * out; U.plant.value = t.plant; U.thick.value = t.thick; U.wood.value = t.wood; QL.changed?.(); }
 // sharp (computers, on Auto): where the scripts are what holds the game up (Chrome without its JavaScript compiler), a smaller picture gains nothing. Then the rung only says how much there is in the world, and the picture comes from this level
-const PIC = ['scale', 'out', 'shadow', 'ao', 'blur'], SHARP = ['low', 'medium', 'high', 'ultra'], WORLD = [1, 3, 5];
+const PIC = ['scale', 'out', 'shadow', 'ao', 'blur', 'plant', 'thick'], SHARP = ['low', 'medium', 'high', 'ultra'], WORLD = [1, 3, 5];
 export const rung = (k, sharp = null) => { QL.rung = k; const [l, s, o, c] = LADDER[k]; if (!sharp) { QL.sharp = null; return apply(l, s, o, c); } apply(l, 0, 1, 0, T[sharp]); QL.sharp = sharp; };
 // one step down: less world when the scripts are slow, a smaller picture when the graphics chip is. false: nothing left to take away
 export function down(script) {

@@ -18,9 +18,9 @@ def step(a, b, t): u = np.clip((t - a) / (b - a), 0, 1); return u * u * u * (10 
 bell = lambda t: np.exp(-t * t)
 # ---- the lines of the car
 ROOF = sm(3e-4, (-1.40, .845), (-1.25, .930), (-1.11, 1.012), (-1.0, 1.077), (-.89, 1.142), (-.742, 1.228), (-.594, 1.303), (-.446, 1.361), (-.298, 1.405), (-.15, 1.434), (.058, 1.457), (.309, 1.467), (.442, 1.468), (.59, 1.465), (.738, 1.458), (.886, 1.444), (1.0, 1.426), (1.094, 1.398), (1.182, 1.361), (1.33, 1.300), (1.478, 1.236), (1.626, 1.170), (1.774, 1.100), (1.95, 1.015))
-DECK = sm(2e-4, (-2.3, .70), (-2.185, .735), (-2.09, .783), (-2.029, .808), (-1.926, .849), (-1.778, .899), (-1.63, .936), (-1.482, .965), (-1.334, .988), (-1.2, 1.006), (-1.0, 1.05), (-.6, 1.12), (0., 1.16), (1.0, 1.16), (1.5, 1.135), (1.7, 1.113), (1.85, 1.097), (1.98, 1.084), (2.10, 1.071), (2.2, 1.055), (2.35, 1.02))
+DECK = sm(2e-4, (-2.3, .70), (-2.185, .735), (-2.09, .783), (-2.029, .808), (-1.926, .849), (-1.778, .899), (-1.63, .936), (-1.482, .965), (-1.334, .988), (-1.2, 1.006), (-1.0, 1.05), (-.6, 1.12), (0., 1.16), (1.0, 1.16), (1.5, 1.135), (1.7, 1.113), (1.85, 1.097), (1.98, 1.088), (2.10, 1.081), (2.2, 1.076), (2.35, 1.068))
 NOSE = sm(2e-6, (.10, -2.165), (.17, -2.190), (.235, -2.208), (.353, -2.226), (.46, -2.220), (.56, -2.178), (.641, -2.134), (.73, -2.088), (.82, -2.032))
-TAIL_ = sm(1e-6, (.10, 2.235), (.20, 2.262), (.30, 2.297), (.40, 2.316), (.50, 2.316), (.58, 2.292), (.64, 2.250), (.70, 2.215), (.80, 2.205), (.92, 2.198), (1.0, 2.182), (1.10, 2.150))
+TAIL_ = sm(1e-7, (.10, 2.235), (.20, 2.262), (.30, 2.297), (.40, 2.315), (.50, 2.320), (.57, 2.313), (.615, 2.294), (.65, 2.256), (.68, 2.224), (.72, 2.212), (.80, 2.206), (.90, 2.200), (1.0, 2.192), (1.10, 2.182))
 HALF = cs((-2.3, .835), (-1.9, .860), (-1.3, .872), (-.9, .872), (-.2, .876), (.6, .878), (1.3, .872), (1.6, .850), (1.9, .818), (2.3, .768))
 SIDE = sm(6e-9, (.12, .030), (.20, .010), (.27, .006), (.34, .014), (.44, .013), (.56, .003), (.66, .000), (.75, .010), (.82, .027), (.88, .048), (.93, .066), (.965, .086), (1.0, .120), (1.05, .19), (1.10, .28))
 BASE = pc((-2.3, .235), (-2.1, .225), (-1.6, .215), (-.9, .200), (.9, .205), (1.7, .235), (2.0, .265), (2.3, .300))
@@ -31,9 +31,9 @@ def body0(P):
     rf, rr = np.hypot(z + ZW, y - .315), np.hypot(z - ZW + .012, y - .335)
     flare = .013 * bell((rf - .405) / .045) * step(.2, .42, y) + .013 * bell((rr - .405) / .050) * step(.2, .45, y)
     side = x - (HALF(z) - SIDE(y - belt(z) * step(.45, .85, y)) + flare)
-    top = (y - (DECK(z) - CROWN(z) * x2)) * .95
+    bt = step(1.45, 2.0, z); top = (y - (DECK(z) - CROWN(z) * (1 - bt) * x2 - bt * (.062 * x2 + .36 * x2 * x2))) * .95      # the boot lid is flat across and falls away at its sides
     front = (NOSE(y) + .37 * x2 + .19 * x2 ** 3 - z) * .93; back = z - (TAIL_(y) - .17 * x2 - .26 * x2 ** 3)
-    low = smax(side, top, .11); low = smax(low, front, .12 + .06 * step(.55, .85, x)); low = smax(low, back, .10 + .06 * step(.5, .8, x)); low = smax(low, BASE(z) - y, .03)
+    low = smax(side, top, .11); low = smax(low, front, .12 + .06 * step(.55, .85, x)); low = smax(low, back, .10 + .06 * step(.5, .8, x) - .072 * step(.90, 1.0, y) * step(.66, .52, x)); low = smax(low, BASE(z) - y, .03)
     k = .05 * step(-.1, -.9, z) - .13 * step(.6, 1.2, z); zz = z - k * x2; roof = (y - (ROOF(zz) - .45 * step(1.75, 2.15, z) - .085 * x2 - .12 * x2 * x2)) * .90
     d = smax(y - .965, 0 * y, .04); w = GLASSW(z) - .36 * d - .45 * d * d; wall = (x - w) * .93
     cab = smax(smax(roof, wall, .045 + .04 * step(-.7, -.1, z)), .86 - y, .05); return smin(low, cab, .035 + .10 * step(1.0, 1.5, z) + .05 * step(-.85, -1.15, z))
@@ -138,7 +138,7 @@ S['fog'] = Shape([(.649, .321), None, (.672, .356), (.702, .393), (.733, .420), 
 R_ = lambda x, z: (x - z) * .7071
 S['tail'] = Shape([(R_(x, z), y) for x, y, z in ((.789, .927, 1.876), (.779, .940, 1.896), (.747, .954, 1.975), (.683, .960, 2.061), (.597, .963, 2.113))] + [None] + [(R_(x, z), y) for x, y, z in ((.527, .963, 2.134), (.502, .947, 2.145), (.470, .904, 2.160), (.430, .828, 2.172), (.400, .785, 2.177))] + [None] + [(R_(x, z), y) for x, y, z in ((.474, .764, 2.163), (.573, .768, 2.139), (.620, .774, 2.124), (.664, .789, 2.106), (.701, .806, 2.081), (.748, .819, 2.032), (.780, .826, 1.977), (.792, .835, 1.945), (.795, .877, 1.909))] + [None], 'lampr', .012)
 ell = lambda x, y, rx, ry, view: Shape(None, view, raw=sg.Polygon([(x + rx * math.cos(a), y + ry * math.sin(a)) for a in np.linspace(0, 2 * pi, 40)[:-1]]))
-S['amberR'] = ell(.636, .8665, .024, .029, 'rear'); S['rev'] = ell(.4985, .847, .031, .0285, 'rear')
+S['amberR'] = ell(.640, .868, .035, .045, 'rear'); S['rev'] = ell(.503, .850, .042, .040, 'rear')
 S['bowlF'] = ell(.075, .873, .062, .043, 'side'); S['bowlR'] = ell(1.022, .917, .062, .043, 'side'); S['dimple'] = ell(.664, .463, .048, .046, 'rear')
 S['pocket'] = Shape([(-o, .951), (0, .951), (.370, .951), None, (.322, .850), None, (.278, .748), None, (0, .748), (-o, .748), None], 'rear', .008)
 HOODX = pc((-1.95, .572), (-1.915, .600), (-1.86, .652), (-1.819, .690), (-1.736, .738), (-1.64, .770), (-1.52, .787), (-1.43, .791), (-1.339, .785), (-1.26, .772), (-1.20, .752), (-1.152, .730), (-1.088, .698), (-.9, .68))
@@ -387,7 +387,7 @@ def outside(m, M, l):
         F = proud(lambda x, y, z: -.004 - .030 * step(0, .035, -S['fog'](np.stack([x, y, z], -1)))); sheet(m, M, 'fog', F, .002, GEN, (.024, .024, .026), ro=.5)
         def fog(m): c = V3(.748, .383, -1.948); ax = V3(.40, 0, -1); polar(m, c, ax, [(-.03, .046), (.010, .042), (.012, .038), (.004, .036)], 22, k=GEN, col=(.05, .05, .053), ro=.35); disc(m, c + unit(ax) * .002, ax, .036, 20, HEAD, (.55, .55, .57), 2, .010)
         twin(m, fog)
-        word(m, 'COROLLA', -.555, 1.004, .021, 'rear', .0042, wide=1.25, gap=.20, slant=.12); word(m, 'S', .535, 1.002, .028, 'rear', .0055, slant=.2)
+        word(m, 'COROLLA', -.548, 1.000, .024, 'rear', .0058, wide=1.25, gap=.20, slant=.12, k=GEN, col=(.66, .66, .67), me=.55, ro=.38); word(m, 'S', .500, 1.000, .030, 'rear', .0062, slant=.2, k=GEN, col=(.66, .66, .67), me=.55, ro=.38)
         q = cast('rear', [(0, 1.018)])[0]; emblem(m, q + normal(q[None])[0] * .001, normal(q[None])[0], .062)
         for q, w in (('amberR', .007), ('rev', .006)): twin(m, lambda m: decal(m, S[q].g.buffer(w).difference(S[q].g), 'rear', .0012, GEN, (.50, .50, .52), .003, seg=.02, me=.95, ro=.14))
     def lamps2(m):                                                          # farther away a lamp is painted on
@@ -421,12 +421,21 @@ def outside(m, M, l):
         m.loft([(-.800, .957, .010, .010, 2.5, .800), (-.785, .957, .055, .016, 2.5, .838), (-.735, .955, .055, .016, 2.5, .840), (-.715, .955, .010, .010, 2.5, .815)], col=(.018, .018, .019), ro=.5)
     twin(m, side)
     # boot wing of the S
-    n = [33, 11, 5][l]; xs = np.linspace(-.655, .655, n); a = np.linspace(0, 2 * pi, [17, 9, 6][l]); G = []
+    # a thick flat blade over a slim gap, solid feet from .42 to .56 out, and beyond them a flat fin that runs forward and outward to a point over the wing
+    d56 = cast('top', [(.56, 2.05)])[0][1]; half = [np.r_[np.linspace(0, .38, 9), np.linspace(.405, .60, 14), np.linspace(.615, .712, 7)], np.r_[0, .25, .40, .45, .50, .55, .60, .712], np.r_[0, .45, .56, .712]][l]; xs = np.r_[-half[:0:-1], half]; G = []
     for x in xs:
-        u = abs(x); e = float(step(.50, .635, u)); zc = 2.085 - .17 * u * u - .02 * e; dk = cast('top', [(x, zc)])[0][1]; top = 1.128 - .010 * u * u - .030 * e; bot = (top - .026) * (1 - e) + (dk - .010) * e; h = max((top - bot) / 2, .004); cy = (top + bot) / 2; L = .088 - .030 * float(step(.60, .655, u)); cs_, sn = np.cos(a), np.sin(a); tz = zc + L * np.sign(cs_) * np.abs(cs_) ** .9; ty = cy + h * np.sign(sn) * np.abs(sn) ** .75 * (.55 + .45 * (cs_ + 1) / 2 if e < .5 else 1) + .016 * cs_ * (1 - e); G.append(np.stack([np.full(len(a), x), ty, tz], 1))
-    m.grid(np.array(G), PAINT, (1, 1, 1), closed=True); 
+        u = abs(x); f = float(step(.475, .575, u)); g = float(step(.400, .445, u)); zl = 2.012 - .16 * u * u - .035 * float(step(.50, .71, u)); ed = 2.190 - .17 * u * u - .26 * u ** 6; zt = ed + .004 - .030 * g - .175 * max(0, (u - .555) / .157); zt = max(zt, zl + .012)
+        dk = lambda z: cast('top', [(x, min(z, ed - .050))])[0][1]
+        yt, yl = (1.127 - .012 * u * u) * (1 - f) + (dk(zt) + .015) * f, dk(zl) + .032 * (1 - f) + .010 * f; zb, zm = zt - .013 * (1 - f) - .003 * f, (zl + zt) / 2; bt, bl = (yt - .031) * (1 - g) + (dk(zb) - .006) * g, (yl - .013) * (1 - g) + (dk(zl) - .006) * g
+        w = float(step(.555, .61, u)); fin = max(d56 + .016 - .17 * (u - .56), dk(zm) + .008); yt, yl = yt * (1 - w) + fin * w, yl * (1 - w) + (fin - .002) * w; bt, bl = bt * (1 - w) + (yt - .010) * w, bl * (1 - w) + (yl - .009) * w; ym = (yl + yt) / 2 + .004 - .002 * w; r = .0035; loop = [(zl, (yl + bl) / 2), (zl + r, yl - .0008), (zl + 3 * r, yl + .0006), (zm, ym), (zt - 3 * r, yt - .0003), (zt - r, yt), (zt, yt - r), (zt - .0015, yt - 2.4 * r), (zb, bt + r), (zb - r, bt), (zm, (bt + bl) / 2 if g < .5 else (min(dk(zm) - .006, (bt + bl) / 2) * (1 - w) + (bt + bl) / 2 * w)), (zl + 2 * r, bl), (zl, (yl + bl) / 2)]; G.append(np.array([(x, y, z) for z, y in loop]))
+    m.grid(np.array(G), PAINT, (1, 1, 1), closed=True)
     for q, s in ((G[0], -1), (G[-1], 1)): m.fan(q[:-1], V3(s, 0, 0), k=PAINT, col=(1, 1, 1))
-    m.box((0, 1.129, 2.1715), (.125, .0065, .004), TAIL, (.30, .006, .006), 0, me=1., ro=.2)
+    # the bar over the plate, in the car's colour
+    n = [25, 9, 5][l]; xs = np.linspace(-.385, .385, n); a = np.linspace(-pi / 2, pi / 2, [9, 5, 3][l]); G = []
+    for x in xs:
+        w = 1 - float(step(.34, .385, abs(x))); r = cast('rear', [(x, .962)])[0]; G.append(np.stack([np.full(len(a), x), .962 + .0125 * np.sin(a) * (.5 + .5 * w), r[2] - .004 + (.003 + .019 * w) * np.maximum(np.cos(a), 0) ** .6], 1))
+    m.grid(np.array(G), PAINT, (1, 1, 1))
+    m.box((0, 1.1105, 2.1865), (.112, .0085, .0035), TAIL, (.30, .006, .006), 0, me=1., ro=.2)
     if l < 2:
         x = .545; ax = V3(0, -.06, 1); m.tube([V3(x, .300, 2.02), V3(x, .285, 2.262)], .031, seg=[20, 8][l], cap=False, **CHR); m.tube([V3(x, .286, 2.255), V3(x, .300, 2.02)], .027, col=(.012, .011, .011), seg=[20, 8][l], cap=False, ro=.9); m.fan([(x + .027 * math.cos(t), .299 + .027 * math.sin(t), 2.05) for t in np.linspace(0, 2 * pi, 9)[:-1]], V3(0, 0, 1), col=(.006, .006, .006))
     if l == 0: m.loft([(.915, 1.440, .010, .010, 2.4, 0), (.945, 1.452, .015, .018, 2.4, 0), (1.0, 1.440, .012, .018, 2.4, 0), (1.03, 1.424, .004, .008, 2.4, 0)], PAINT, (1, 1, 1))
@@ -437,7 +446,7 @@ def shell(m, M, l):
     for q, (V, N, T, _) in O.items():
         if q == 'fog' and l == 0: continue
         uv = np.zeros((len(V), 2))
-        if q in ('lamp', 'tail', 'tailL', 'amberR', 'rev'): u, v = S['lamp' if q == 'lamp' else 'tail'].uv(V); uv = np.stack([u, v], 1); uv = (uv - uv.min(0)) / (np.ptp(uv, 0) + 1e-9); uv = uv * 0 + [.53125, .9375 if q == 'tail' else .8125] if q in ('tail', 'tailL') else (.5 + (np.stack([u, v], 1) - [-.838, .698]) / .30).clip(0, 1) if q == 'lamp' else uv      # the shader draws a row of LEDs from uv; one value for the whole lamp gives an even glow
+        if q in ('lamp', 'tail', 'tailL', 'amberR', 'rev'): u, v = S['lamp' if q == 'lamp' else 'tail'].uv(V); uv = np.stack([u, v], 1); uv = (uv - uv.min(0)) / (np.ptp(uv, 0) + 1e-9); uv = uv * 0 + [.53125, .9375 if q == 'tail' else .8125] if q in ('tail', 'tailL') else uv * 0 + [.5 / 12, .5 / 6] if q == 'amberR' else uv * 0 if q == 'rev' else (.5 + (np.stack([u, v], 1) - [-.838, .698]) / .30).clip(0, 1) if q == 'lamp' else uv      # the shader draws a row of LEDs from uv; one value for the whole lamp gives an even glow
         for s in both: m.tri((V * [s, 1, 1])[T], (N * [s, 1, 1])[T], uv[T], **look[q])
     for q, p, n, pt in ST:
         p, n = np.array(p), np.array(n); c = look[q]; o_ = dict(k=PAINT, col=(1, 1, 1)) if pt and c['k'] == PAINT else dict(k=GEN, col=c['col'] if c['k'] not in (PAINT, GLASS, LENS, TAIL) and pt else DARK, ro=.5)

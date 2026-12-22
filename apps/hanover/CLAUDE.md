@@ -100,3 +100,10 @@ Raw data is gitignored in `data/`.
 - Some work computers switch the compiler off; scripts then take 5 to 10 times as long and hold the game up while the graphics chip waits. `JSFLAGS=--jitless` plays that with shot.mjs, cpu.mjs (profile while playing) and bootprof.mjs (profile of the start; about 75 s there, spread over many loops).
 - Auto on computers decides two things (`judge`, `down` in quality.js): the rung says how much world there is, `QL.sharp` which level the picture comes from. When scripts are the limit only the world shrinks, the picture stays sharp. Phones have the rung only.
 - Loops that run every frame are written out flat (`inside` in chunks.js) and `fill` in field.js drops the segments that cannot be nearest before it looks at each point. Results are the same to the bit.
+
+## Verges, dashboards, farm fences (v37)
+
+- Grass rings: the blades' fade distances (`F` in bladeGeometry) are for full range; `bladeMaterial` divides by `U.plant * NEARER`. A ring that is cut off (`R1`) before it has faded leaves bare ground that fills in as one drives. Tall plants: one in four (`herbC` pass 2) reaches twice as far.
+- `plant` and `thick` follow the picture (`PIC` in quality.js), not the world: they cost the graphics chip, not scripts.
+- cockpit.js: `STYLE` says what fills the middle of a dash ('fj', 'corolla', 'old' = plain radio, nothing = screen). Kind 7 is the vehicle's paint.
+- farmkit.js: everything the kit places goes through `offRoad`, because positions come from the photo and the drawn road can lie elsewhere.
