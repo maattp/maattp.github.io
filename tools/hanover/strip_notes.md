@@ -68,3 +68,11 @@ Frame M: origin (-200, 735), turned -0.1676 rad; s east, v south. N is the same 
 - 7th Avenue is 13 m with three lanes, 5th Street crosses it at one set of lights (road10.py AVE, cross5; roads.js controls). In reality the two arms are 17 m apart.
 - `lawn` cuts holes in the OpenStreetMap parking areas (field.js GREEN); without that, asphalt is painted over it.
 - Ordinary buildings replaced: 3, 104, 1193.
+
+## Hanover Raceway and the casino (raceway.js, trotters.js)
+- Frame RW: s along the home stretch, v = 0 at the outer rail, away from the stand is positive. Outlines OUT and INN are traced from the aerial photo; lidar heights already hold the banking.
+- The ground is repainted in COVER.fix: GROUND lists outlines (0 grass, 1 asphalt, 2 stone dust). Paving with 'soil' 255 inside the box RWY of land.js is drawn as stone dust, harrowed along the edge.
+- Ordinary buildings replaced: 152, 93, 415, 6066, 7063 (barns and sheds), 12520 (a false shed). Automatic stall paint is off there (`ours` in lanepaint.js).
+- Lot rows and lamp posts follow the photo. The map's service lanes south and east of the stand predate the present casino and run through it: 1590, 1606, 1607, 1608. AI traffic does not use them.
+- trotters.js: one instanced mesh, pose in a uniform array (this frame and the last). A mesh in the shops' group needs userData.d (metres seen) or it is hidden.
+- Not confirmed from photos: tote board, seat colour, finish line, track side of the casino in detail.
