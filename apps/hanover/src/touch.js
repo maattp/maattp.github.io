@@ -59,7 +59,7 @@ const put = (n, k, v) => { const id = n + k; if (last[id] === v) return; last[id
 export function showTouch(dt, s) {
   if (!root) return; if (s.set !== set) { for (const [i, f] of [...F]) if (f.k !== 'stick') { if (f.b) mark(f.b, false); F.delete(i); } else { f.x0 = f.x; f.y0 = f.y; } runLock = false; set = s.set; root.dataset.set = set; for (const [n, q] of B) el[n].classList.toggle('in', q.includes(set)); measure(); sum(); }
   T.thr += clamp(gas - T.thr, -dt * 9, dt * 5); T.brk += clamp(brk - T.brk, -dt * 10, dt * 5);
-  if (set === 'f') { const on = [...F.values()].some(f => f.b === 'use'); if (!on) put('use', 'hidden', !s.near); if (s.near && !on) { put('use', 'span', s.near.fly ? 'Fly' : 'Drive'); put('use', 'b', s.near.name); } put('run', 'on', T.run); }
+  if (set === 'f') { const on = [...F.values()].some(f => f.b === 'use'); if (!on) put('use', 'hidden', !s.near); if (s.near && !on) { put('use', 'span', s.near.verb); put('use', 'b', s.near.name); } put('run', 'on', T.run); }
   else { put('exit', 'hidden', !s.exit); put('lights', 'on', s.lights); }
   if (set === 'c') { put('gas', 'p', T.thr.toFixed(2)); put('brk', 'p', T.brk.toFixed(2)); put('brk', 'span', s.rev ? 'Reverse' : 'Brake'); put('reset', 'hidden', !s.tipped); }
   if (set === 'p') { put('lever', 'p', s.power.toFixed(3)); put('lever', 'b', Math.round(s.power * 100) + '%'); put('flaps', 'span', `Flaps ${s.flap * 40}°`); put('flaps', 'on', s.flap > 0); put('wbrk', 'hidden', !s.ground); }
