@@ -6,7 +6,7 @@ import { updateSky, sunLight, lightDir } from './sky.js';
 import { loadRoads, shapeGround, clearTrees, buildRoads, R, roadAt } from './roads.js';
 import { loadCity, buildCity, makeDriveways, C, SignAtlas } from './city.js';
 import { at, claimDowntown, buildDowntown, finishDowntown } from './downtown.js';
-import './midtown.js'; import { BEDS, clearStreet } from './westend.js'; import { fenceWalls } from './strip.js'; import './bigstores.js'; import './plaza.js'; import './raceway.js';
+import './midtown.js'; import { BEDS, clearStreet } from './westend.js'; import { fenceWalls } from './strip.js'; import './bigstores.js'; import './plaza.js'; import './raceway.js'; import { stepTrot } from './trotters.js';
 import { loadTrees, makeTrees, T } from './trees.js';
 import { loadGrass, makeGrass } from './grass.js';
 import { loadCrops, makeCrops, mergeCrops, fieldAt, trample } from './crops.js';
@@ -60,7 +60,7 @@ async function boot() {
   const frame = H.frame = now => {
     if (Play.resting(n)) return;
     const begun = performance.now();
-    const dt = Math.min((now - last) / 1000, .1); last = now; U.time.value += dt; U.dt.value = dt; CU.wind.value.set(-U.time.value * 7, -U.time.value * 2.5); stepWeather(dt); if (!H.pause && !P.paused) { S.tod = (S.tod + dt / 180) % 24; if (!H.free) { Play.stepPlay(dt, camera); } Tr.stepTraffic(dt, camera, H.free ? null : P); if (!H.free) { Play.camera(dt, camera); Play.hud(dt, camera); stepAudio(dt, P, Tr, camera); } } post.begin(); updateSky(renderer, scene, now / 1000, n === 0);
+    const dt = Math.min((now - last) / 1000, .1); last = now; U.time.value += dt; U.dt.value = dt; CU.wind.value.set(-U.time.value * 7, -U.time.value * 2.5); stepWeather(dt); if (!H.pause && !P.paused) { S.tod = (S.tod + dt / 180) % 24; if (!H.free) { Play.stepPlay(dt, camera); } Tr.stepTraffic(dt, camera, H.free ? null : P); if (!H.free) { Play.camera(dt, camera); Play.hud(dt, camera); stepAudio(dt, P, Tr, camera); } } stepTrot(H.pause || P.paused ? 0 : dt, camera, H.free ? null : P); post.begin(); updateSky(renderer, scene, now / 1000, n === 0);
     sunLight.position.copy(camera.position).addScaledVector(lightDir, 500); sunLight.target.position.copy(camera.position); sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld();
     const y = U.sunDir.value.y; post.u.expo.value = y > 0 ? lerp(1.5, .52, clamp(Math.pow(y, .45) * 1.05, 0, 1)) : lerp(.62, 5, clamp(-y / .15, 0, 1));
     updateField(renderer, camera.position); terrain.userData.update(camera); H.roads.userData.update(camera); H.water.userData.update(camera); city.userData.update(camera); H.shops.userData.update(camera); trees.userData.update(camera); grass.userData.update(camera); crops.userData.update(camera); trample(P.car); props.userData.update(camera); contacts.userData.update(camera); post.lights(Tr, P, camera); settle(scene); post.render(() => Cars.drawCars(camera)); meter(now, performance.now() - begun, H.lag); H.ft.push(performance.now() - begun); if (H.ft.length > 200) H.ft.shift(); n++; H.frames = n;
