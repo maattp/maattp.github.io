@@ -97,15 +97,16 @@ export function makePost(renderer, scene, camera) {
       const T = exp(vec3(1.15e-5, 2.0e-5, 4.1e-5).mul(1.35).add(1.9e-5).mul(od).negate()), hz = vec3(dir.x, max(dir.y, .015), dir.z).normalize(), S1 = skyLookup(hz), g = pow(max(dot(dir, U.sunDir), 0), 8).mul(.25).add(.92); c.assign(c.mul(T).add(S1.mul(g).mul(vec3(1).sub(T))));
     }); If(d.lessThan(1e-7).or(U.cam.y.greaterThan(CU.base)), () => { const k = cloudT.sample(p); c.assign(c.mul(k.a.min(1)).add(k.rgb)); }); return vec4(max(c, 0), 1);
   })());
+  const CROSS = (Q.get('taps') || (PHONE ? '5' : '9')) === '5', TAPS = CROSS ? 5 : 9;
   // --- temporal upscale
   const ci = texture(comp.texture), hi = texture(hist[0].texture), YC = c => vec3(dot(c, vec3(.25, .5, .25)), dot(c, vec3(.5, 0, -.5)), dot(c, vec3(-.25, .5, -.25))), RGB = c => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z)), tm = c => c.div(lum(c).add(1)), itm = c => c.div(max(float(1).sub(lum(c)), .002));
   const taa = quad(Fn(() => {
     const p = uv(), pos = p.mul(u.res), base = floor(pos), m1 = vec3(0).toVar(), m2 = vec3(0).toVar(), acc = vec3(0).toVar(), ws = float(0).toVar(), wm = float(0).toVar(), bd = float(-1).toVar(), bp = ivec2(base).toVar();
-    Loop({ start: int(-1), end: int(1), name: 'y', type: 'int', condition: '<=' }, ({ y }) => Loop({ start: int(-1), end: int(1), name: 'x', type: 'int', condition: '<=' }, ({ x }) => {
-      const q = clamp(ivec2(base).add(ivec2(x, y)), ivec2(0), ivec2(u.res).sub(1)), c = YC(tm(textureLoad(comp.texture, q).rgb)), o = vec2(q).add(.5).sub(u.jit).sub(pos), w = exp(dot(o, o).mul(-2.6)); acc.addAssign(c.mul(w)); ws.addAssign(w); wm.assign(max(wm, w)); m1.addAssign(c); m2.addAssign(c.mul(c));
-      const d = D(q); If(d.greaterThan(bd), () => { bd.assign(d); bp.assign(q); });
-    }));
-    const cur = acc.div(max(ws, 1e-4)), mu = m1.div(9), sd = sqrt(max(m2.div(9).sub(mu.mul(mu)), 0)), vv = textureLoad(main.textures[2], bp), wp = worldAt(p, max(bd, 1e-7)), pc = u.prev.mul(vec4(wp, 1)), puv0 = vec2(pc.x.div(pc.w).mul(.5).add(.5), pc.y.div(pc.w).mul(-.5).add(.5)), puv = select(vv.a.greaterThan(.5), p.sub(vv.xy), puv0);
+    // the pixel and its neighbours: all nine, or on phones the five that form a cross
+    const tap = (x, y) => { const q = clamp(ivec2(base).add(ivec2(x, y)), ivec2(0), ivec2(u.res).sub(1)), c = YC(tm(textureLoad(comp.texture, q).rgb)), o = vec2(q).add(.5).sub(u.jit).sub(pos), w = exp(dot(o, o).mul(-2.6)); acc.addAssign(c.mul(w)); ws.addAssign(w); wm.assign(max(wm, w)); m1.addAssign(c); m2.addAssign(c.mul(c));
+      const d = D(q); If(d.greaterThan(bd), () => { bd.assign(d); bp.assign(q); }); };
+    if (CROSS) for (const [x, y] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) tap(int(x), int(y)); else Loop({ start: int(-1), end: int(1), name: 'y', type: 'int', condition: '<=' }, ({ y }) => Loop({ start: int(-1), end: int(1), name: 'x', type: 'int', condition: '<=' }, ({ x }) => tap(x, y)));
+    const cur = acc.div(max(ws, 1e-4)), mu = m1.div(TAPS), sd = sqrt(max(m2.div(TAPS).sub(mu.mul(mu)), 0)), vv = textureLoad(main.textures[2], bp), wp = worldAt(p, max(bd, 1e-7)), pc = u.prev.mul(vec4(wp, 1)), puv0 = vec2(pc.x.div(pc.w).mul(.5).add(.5), pc.y.div(pc.w).mul(-.5).add(.5)), puv = select(vv.a.greaterThan(.5), p.sub(vv.xy), puv0);
     // 5-tap Catmull-Rom history
     const sp = puv.mul(u.out), t1 = floor(sp.sub(.5)).add(.5), f = sp.sub(t1), w0 = f.mul(f.mul(f.mul(-.5).add(1)).sub(.5)), w1 = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1), w2 = f.mul(f.mul(f.mul(-1.5).add(2)).add(.5)), w3 = f.mul(f).mul(f.mul(.5).sub(.5)), w12 = w1.add(w2), t0 = t1.sub(1).div(u.out), t3 = t1.add(2).div(u.out), t12 = t1.add(w2.div(w12)).div(u.out), hs = (x, y) => hi.sample(vec2(x, y)).level(0);
     const a = w12.x.mul(w0.y), b = w0.x.mul(w12.y), c = w12.x.mul(w12.y), d = w3.x.mul(w12.y), e = w12.x.mul(w3.y), h = hs(t12.x, t0.y).mul(a).add(hs(t0.x, t12.y).mul(b)).add(hs(t12.x, t12.y).mul(c)).add(hs(t3.x, t12.y).mul(d)).add(hs(t12.x, t3.y).mul(e)).div(a.add(b).add(c).add(d).add(e));
