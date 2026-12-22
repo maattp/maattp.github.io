@@ -60,3 +60,11 @@ Water tower: s 630.8 v -537, tank radius 13 m, top about 38 m.
 
 ## Not read on a sign, so guessed
 The plaza by 18th Avenue: Headlines and Central Beauty Supply were read, the other four names are fillers. In the Andy's strip the "wealth" office and the hair studio are partly fillers. Auto Repair at s -25 v -168. Menu boards, posters, letter boards, prices and window displays are invented. Backs of buildings are simple.
+
+## Food Basics plaza (plaza.js)
+Frame M: origin (-200, 735), turned -0.1676 rad; s east, v south. N is the same ground turned a quarter. Read off Street View (August 2024) and the aerial photo.
+- Food Basics s -5..57, v -1..43 (floor level 277.36); Dollarama and Randy's s -29..26, v -46..-1; low row with Cravings s -26..-1, v 43..66; Smitty's s -13..44, v 68..102; motel s -4..116, v -75..-59; Tim Hortons s 112..136, v 33..43; sign at 145, -1.
+- Not confirmed: where gbsd sits (it is only on the road sign; placed in the low row); the unit beside it is shown as for lease; the motel's name is only in OpenStreetMap, so it carries no name.
+- 7th Avenue is 13 m with three lanes, 5th Street crosses it at one set of lights (road10.py AVE, cross5; roads.js controls). In reality the two arms are 17 m apart.
+- `lawn` cuts holes in the OpenStreetMap parking areas (field.js GREEN); without that, asphalt is painted over it.
+- Ordinary buildings replaced: 3, 104, 1193.

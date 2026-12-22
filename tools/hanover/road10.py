@@ -10,9 +10,18 @@ MID = np.array([(-600, .5), (-480, .75), (-240, .65), (-190, .5), (-30, .3), (60
 RUN = [(-600, -231, 13.7, 2, 2.3, 1), (-231, 890, 13.9, 4, 0, 1), (890, 1040, 13.4, 4, 0, 1), (1040, 1296, 7.6, 2, 0, 0), (1296, 1781, 10.5, 3, 0, 0)]
 CUT = [(908, 1296)]                              # edges to divide, and at which s
 LEG = {829: (11.6, 2, 0), 39: (11, 2, 1), 188: (12.4, 3, 1), 946: (9.6, 2, 1), 498: (9.6, 2, 1)}      # side streets at the lights: width, lanes, town
+AVE = {i: (13, 3, 1) for i in (65, 189, 190, 191, 192, 193, 363, 364)}         # 7th Avenue past the Hanover Mall: a lane each way and turn lanes between, kerbs and sidewalks (aerial photo)
 def split(N, E, i, t):                       # the far part becomes a new edge at the end of the list; t metres from a
     e = E[i]; p = np.array(e['p'], float); S = np.r_[0, np.cumsum(np.hypot(*np.diff(p[:, [0, 2]], axis=0).T))]; k = int(np.searchsorted(S, t)); q = [float(np.interp(t, S, p[:, c])) for c in range(3)]
     N.append([q[0], q[1], q[2], '']); n = len(N) - 1; f = dict(e); f['a'] = n; f['p'] = [q] + e['p'][k:]; e['p'] = e['p'][:k] + [q]; e['b'] = n; E.append(f); return len(E) - 1
+def cross5(N, E):
+    """5th Street meets 7th Avenue at one set of lights (roads.js, controls) with its two arms 17 m apart. As two junctions the piece between is too short for a truck to wait in, so both arms go to one point; the node left over moves south along the avenue."""
+    a, b, c = E[189]['a'], E[189]['b'], E[190]['b']; P = lambda n: np.array(N[n][:3], float); p, q, r = P(a), P(b), P(c); J = (p + q) / 2; M = q + (r - q) * .55
+    for n, x in ((a, J), (b, M)): N[n][:3] = [round(float(v), 2) for v in x]
+    J, M = list(N[a][:3]), list(N[b][:3]); E[65]['p' ][0 if E[65]['a'] == a else -1] = J; E[189]['p'] = [J, M]; E[190]['p'] = [M, list(N[c][:3])]
+    for i in (160, 975):
+        e = E[i]; k = 'a' if e['a'] in (a, b) else 'b'; e[k] = a; g = e['p'] if k == 'a' else e['p'][::-1]; h = g[0]; g = [J] + [u for u in g[1:] if np.hypot(u[0] - h[0], u[2] - h[2]) > 24]; e['p'] = g if k == 'a' else g[::-1]
+    print('5th Street lights at', J, flush=True)
 def prep(N, E):
     """Lanes and widths. Call before anything is measured; returns {edge: (width, parking)}"""
     main = lambda e: ('10th Street' in e['n'] or 'Grey' in e['n'] and '4' in e['n']) and e['c'] == 1; W = {}; P = lambda n: [N[n][0], N[n][2]]
@@ -25,6 +34,8 @@ def prep(N, E):
         if main(e) and abs(a[1]) < 9 and abs(b[1]) < 9:
             for s0, s1, w, l, pk, u in RUN:
                 if s0 < m < s1 and N[e['a']][0] + N[e['b']][0] > 690: W[i] = (w, pk); e['l'], e['u'] = l, u; e['main'] = 1
+    LEG.update(AVE); LEG.update({160: (11, 2, 1), 161: (9.4, 2, 1), 162: (9.4, 2, 1)}); cross5(N, E)      # 5th Street east of the avenue is asphalt with kerbs, not gravel
+    for i in (160, 161, 162): E[i]['g'] = 0
     for i, (w, l, u) in LEG.items(): W[i] = (w, 0); E[i]['l'], E[i]['u'] = l, u
     for i, e in enumerate(E):                    # more points, so the middle can bend
         if not e.get('main'): continue

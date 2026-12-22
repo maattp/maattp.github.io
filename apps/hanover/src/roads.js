@@ -27,8 +27,9 @@ export async function loadRoads() {
   }
 }
 export const shapeGround = () => { setRings((x, z) => pave(x, z)?.y ?? height(x, z)); setLots(); };      // once roads and heights are both in
-// lidar trees that would stand in the road or in the river
-export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CN; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < .45 || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
+// lidar trees that would stand in the road, so close that a car would clip them, or in the river
+const DRIVEN = e => e.c < 6;
+export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CN; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < 1.3 || roadAt(x, z, DRIVEN, 1.3) || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
 // straight frames along 10th Street downtown, the same as downtown.js: s metres along, v metres to the right
 const fr2 = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L; return { x0, z0, ux, uz, at: (s, v) => [x0 + ux * s - uz * v, z0 + uz * s + ux * v] }; };
 export const DT = { A: fr2(-150, 6, 300, -92.6), W: fr2(-330, 17.4, -190, 14.2) };
@@ -91,7 +92,8 @@ export const away = (n, e) => { const s = R.nodes[e.a] === n ? 0 : e.n - 1, t = 
 export function controls() {
   const drivable = e => e.c < 4; for (const n of R.nodes) { n.E = n.e.filter(drivable); n.sig = 0; } for (const e of R.edges) e.stopA = e.stopB = false;
   const near = (x, z, r) => { let b = null, bd = r; for (const n of R.nodes) if (n.E.length > 2) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; b = n; } } return b; };
-  for (const [x, z, k] of AIR.ctl) { if (k === 1) { const n = near(x, z, 32); if (n) n.sig = 1; } else if (k < 4) { const h = roadAt(x, z, drivable, 6); if (!h) continue; const e = h.e, end = h.s < e.L / 2; if (R.nodes[end ? e.a : e.b].E.length > 2) { if (end) e.stopA = true; else e.stopB = true; } } }
+  for (const [x, z, k] of [...AIR.ctl, [-59.2, 632.8, 1]]) {      // and the lights at 7th Avenue and 5th Street, which OpenStreetMap lacks
+    if (k === 1) { const n = near(x, z, 32); if (n) n.sig = 1; } else if (k < 4) { const h = roadAt(x, z, drivable, 6); if (!h) continue; const e = h.e, end = h.s < e.L / 2; if (R.nodes[end ? e.a : e.b].E.length > 2) { if (end) e.stopA = true; else e.stopB = true; } } }
   for (const n of R.nodes) if (n.E.length > 2 && !n.sig) { const cls = e => e.c + (e.u ? 0 : -.1), best = Math.min(...n.E.map(cls)), st = e => R.nodes[e.a] === n ? e.stopA : e.stopB; if (n.E.some(st)) continue; const minor = n.E.filter(e => cls(e) > best); let list = minor;
     if (!minor.length) { let pr = null, pb = -2; for (const a of n.E) for (const b of n.E) if (a.i < b.i) { const A = away(n, a), B = away(n, b), s = -(A[0] * B[0] + A[1] * B[1]) + (a.name === b.name ? .5 : 0); if (s > pb) { pb = s; pr = [a, b]; } } list = n.E.filter(e => !pr?.includes(e)); } for (const e of list) if (R.nodes[e.a] === n) e.stopA = true; else e.stopB = true; }
   for (const n of R.nodes) if (n.E.length > 2) for (const e of n.E) { const A = away(n, e); let w = 0; for (const q of n.E) if (q !== e) { const B = away(n, q), c = Math.abs(A[0] * B[1] - A[1] * B[0]); if (c > .35) w = Math.max(w, q.w / 2 / c); } n.w = Math.max(n.w || 0, w); const s = Math.min((w || e.w / 2) + (n.sig ? 6.1 : e.u ? 2.6 : 2), e.L * .42); if (R.nodes[e.a] === n) e.sa = s; else e.sb = s; }
