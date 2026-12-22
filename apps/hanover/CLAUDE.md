@@ -27,7 +27,7 @@ Ground: roads (geometry from surveyed outlines, markings, gates, culverts) · ro
 - Nothing static is re-examined per frame (`fast.js`: `settle` marks meshes static, drops their CPU copies, shares one uniform group). Code that edits a static mesh's buffers must set `mesh.userData.dirty = 4`, or the edit is not uploaded: houses lost their doors and windows that way.
 - Far shadow layers are drawn 18% oversize and only every 3rd/6th frame; a turning view must not force them all to redraw at once (`Cascades`).
 - `contact.js` draws the dark patch under each vehicle; without it cars look as if they hover. The chase camera has its own vertical spring, so the body is seen to dive and squat.
-- From the driver's seat a vehicle's own pillars, roof and clean glass are cut away and `cockpit.js` draws them. Its mirrors are traced in the shader (own flank, six nearest vehicles as boxes, a road map drawn on the CPU); nothing is rendered twice.
+- From the driver's seat a vehicle's own pillars, roof and glass are cut away and `cockpit.js` draws them. Its mirrors are traced in the shader (own flank, six nearest vehicles as boxes, a road map drawn on the CPU); nothing is rendered twice.
 - `PHONE` (core.js, `?phone=1` to force) picks smaller textures, shadows and plant ranges. `meter.js` shows the frame rate and lowers the resolution when frames are slow.
 - Vendored three.js carries two edits marked `HANOVER PATCH` (three.nodes.js, three.webgpu.js); reapply them on any upgrade.
 
