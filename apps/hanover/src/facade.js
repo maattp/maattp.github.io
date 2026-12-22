@@ -2,12 +2,12 @@
 // Facade coordinates: t metres left to right as seen from the street, y up from the sidewalk, o outward from the wall.
 import { THREE, U, rng, clamp, PHONE, free, squeeze, Grow, attr, indexOf } from './core.js';
 import { pieces, sorted } from './chunks.js';
-import { K } from './city.js';
+import { K, nearer } from './city.js';
 import { send } from './fast.js';
 import { height } from './ground.js';
 import { skyLookup } from './sky.js';
 import { cloudShadow } from './clouds.js';
-import { attribute, texture, uv, vec3, vec4, float, mix, dot, pow, abs, normalize, normalWorld, positionWorld, max, cameraViewMatrix, smoothstep, length, mx_noise_float } from 'three/tsl';
+import { attribute, texture, uv, vec3, vec4, float, mix, dot, pow, abs, normalize, normalWorld, positionWorld, max, cameraViewMatrix, smoothstep, length, mx_noise_float, floor } from 'three/tsl';
 export const lin = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 class Mesh { constructor() { this.p = new Grow(); this.n = new Grow(); this.c = new Grow(); this.u = new Grow(Float32Array, 128); this.i = new Grow(Uint32Array, 96); }
   quad(a, b, c, d, n, col, x = 0, uvs) { const o = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); for (let i = 0; i < 4; i++) { this.n.push(...n); this.c.push(col[0], col[1], col[2], x); } this.u.push(...(uvs || [0, 1, 1, 1, 1, 0, 0, 0])); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
@@ -118,9 +118,10 @@ export class Fr {
 export function facadeMeshes(scene) {
   const T = squeeze(at.c, { srgb: true, aniso: 16 }) || free(new THREE.CanvasTexture(at.c)); T.colorSpace = THREE.SRGBColorSpace; T.flipY = false; T.anisotropy = 16; T.generateMipmaps = true; T.minFilter = THREE.LinearMipmapLinearFilter; const A = attribute('fc', 'vec4'), g = new THREE.Group(); g.name = 'shops';
   const s = new THREE.MeshStandardNodeMaterial(), t = texture(T, uv()); s.colorNode = vec4(t.rgb.mul(A.rgb).mul(.82), 1); s.roughnessNode = float(.45); s.emissiveNode = t.rgb.mul(A.w).mul(U.night.mul(.9).add(.05));
-  const c = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); c.colorNode = vec4(t.rgb.mul(A.rgb).mul(.82), 1); c.opacityNode = t.a; c.alphaTest = .45; c.roughnessNode = float(.6); c.normalNode = normalize(cameraViewMatrix.mul(vec4(attribute('normal', 'vec3'), 0)).xyz); c.emissiveNode = t.rgb.mul(A.w).mul(U.night.mul(.9).add(.05));
+  s.positionNode = nearer(float(3.3)); const c = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); c.positionNode = nearer(float(3.6)); c.colorNode = vec4(t.rgb.mul(A.rgb).mul(.82), 1); c.opacityNode = t.a; c.alphaTest = .45; c.roughnessNode = float(.6); c.normalNode = normalize(cameraViewMatrix.mul(vec4(attribute('normal', 'vec3'), 0)).xyz); c.emissiveNode = t.rgb.mul(A.w).mul(U.night.mul(.9).add(.05));
   const G = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false }), v = normalize(U.cam.sub(positionWorld)), f = pow(float(1).sub(abs(dot(normalWorld, v))), 4); G.colorNode = vec4(.012, .016, .016, 1); G.opacityNode = mix(float(.20), float(.97), f); G.roughnessNode = float(.035); G.metalnessNode = float(0); G.envMapIntensity = 2.2;
-  const R = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), amb = dot(skyLookup(vec3(0, 1, 0)), vec3(.33)).mul(.35).add(U.sunCol.g.mul(max(U.sunDir.y, 0)).mul(.03)), on = smoothstep(-.9, -.1, A.w), lamp = vec3(1, .86, .68).mul(on.mul(U.night.mul(-.55).add(.80)).add(.012)); R.colorNode = vec4(A.rgb.mul(vec3(amb).add(lamp)).add(A.rgb.mul(max(A.w, 0)).mul(1.6)), 1);
+  const R = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); R.positionNode = nearer(float(-4).sub(floor(A.r.mul(97).add(A.g.mul(57)).add(A.b.mul(31)).fract().mul(4)).div(4)));      // a room never shows through the wall it ends at
+  const amb = dot(skyLookup(vec3(0, 1, 0)), vec3(.33)).mul(.35).add(U.sunCol.g.mul(max(U.sunDir.y, 0)).mul(.03)), on = smoothstep(-.9, -.1, A.w), lamp = vec3(1, .86, .68).mul(on.mul(U.night.mul(-.55).add(.80)).add(.012)); R.colorNode = vec4(A.rgb.mul(vec3(amb).add(lamp)).add(A.rgb.mul(max(A.w, 0)).mul(1.6)), 1);
   // paint on the ground: worn, just clear of it, gone before it shimmers
   const P = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), q0 = attribute('position', 'vec3'), pd = length(positionWorld.sub(U.cam)); P.positionNode = q0.add(vec3(0, length(q0.sub(U.cam)).mul(.0016).min(3), 0)); P.colorNode = vec4(A.rgb, 1); P.roughnessNode = float(.8); P.opacityNode = t.a.mul(smoothstep(-.8, -.1, mx_noise_float(positionWorld.mul(1.7))).mul(.35).add(.55)).mul(smoothstep(330, 120, pd));
   for (const [k, m] of [['mark', P], ['sign', s], ['cut', c], ['room', R], ['glass', G]]) for (const q of X[k].values()) { if (!q.i.length) continue; const gq = q.geo(), o = pieces(new THREE.Mesh(gq, m), gq.pieces); o.matrixAutoUpdate = false; o.castShadow = false; o.receiveShadow = k !== 'room' && k !== 'glass'; o.renderOrder = k === 'glass' ? 2 : k === 'mark' ? 1 : 0; o.name = 'shop ' + k; o.userData.d = o.userData.lim = k === 'mark' ? 340 : k === 'cut' || k === 'sign' ? 900 : 700; g.add(o); }

@@ -11,6 +11,7 @@ import { PC, offer, checkRoads } from './pieces.js'; import { lanePaint, OWN, ou
 import { loadGroundTex } from './gtex.js';
 export const R = { nodes: [], edges: [], names: [] }; const CH = 704, NC = 32;
 const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+export const ROUND = [[5941, -572, 30]];      // Grey Road 4 and Grey Road 3, the only roundabout on the map: centre and reach
 export async function loadRoads() {
   const [buf] = await Promise.all([gz('data/roads.json.gz'), loadSurf(), loadGroundTex(), loadLanes()]), j = JSON.parse(new TextDecoder().decode(buf)); R.names = j.names;
   R.nodes = j.nodes.map((n, i) => ({ i, x: n[0] / 100, y: n[1] / 100, z: n[2] / 100, k: n[3], e: [], jt: SF.jt[i * 2] || SF.jt[i * 2 + 1] ? [SF.jt[i * 2] / 30000, SF.jt[i * 2 + 1] / 30000] : null }));
@@ -21,6 +22,8 @@ export async function loadRoads() {
     const h = Math.abs(Math.sin((e[3] + 1) * 12.9898 + (e[3] ? 0 : seedAt(P[0], P[2]) % 9973)) * 43758.5453) % 1; o.tone = SF.tone[i] ? clamp((SF.tone[i] - 92) / 84, 0, 1) : e[2] <= 1 ? .42 + h * .3 : .55 + h * .35;
     o.own = OWN(o, j.names[o.name] || ''); R.nodes[o.a].e.push(o); R.nodes[o.b].e.push(o); return o;
   });
+  // the ring is one lane, one way (drawn that way round in the map, which says so with its roundabout tag and not with oneway)
+  for (const [x, z, r] of ROUND) for (const e of R.edges) { const q = n => Math.hypot(R.nodes[n].x - x, R.nodes[n].z - z) < r, a = q(e.a), b = q(e.b); if (a && b) { e.ring = 1; e.o = 1; e.l = 1; e.v = 30; } else if (e.o && (a || b)) e.arm = b === e.o > 0 ? 1 : 2; }
   for (const e of R.edges) for (let k = 0; k < e.n - 1; k++) {      // segment hash, 32 m cells
     const x0 = e.P[k * 3], z0 = e.P[k * 3 + 2], x1 = e.P[k * 3 + 3], z1 = e.P[k * 3 + 5], r = e.w / 2 + 7;
     for (let gx = Math.floor((Math.min(x0, x1) - r) / 32); gx <= Math.floor((Math.max(x0, x1) + r) / 32); gx++) for (let gz2 = Math.floor((Math.min(z0, z1) - r) / 32); gz2 <= Math.floor((Math.max(z0, z1) + r) / 32); gz2++) { const q = gx * 4096 + gz2; let h = hash.get(q); if (!h) hash.set(q, h = []); h.push(e.i, k); }
@@ -29,7 +32,7 @@ export async function loadRoads() {
 export const shapeGround = () => { binLanes(); farLanes(); setRings((x, z) => pave(x, z)?.y ?? height(x, z)); setLots(); };      // once roads and heights are both in
 // lidar trees that would stand in the road, so close that a car would clip them, or in the river
 const DRIVEN = e => e.c < 6;
-export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CN; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < 1.3 || laneAt(x, z, 1.15) || roadAt(x, z, DRIVEN, 1.3) || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
+export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CN; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < 1.3 || ROUND.some(q => Math.hypot(q[0] - x, q[1] - z) < 24) || laneAt(x, z, 1.15) || roadAt(x, z, DRIVEN, 1.3) || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
 // straight frames along 10th Street downtown, the same as downtown.js: s metres along, v metres to the right
 const fr2 = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L; return { x0, z0, ux, uz, at: (s, v) => [x0 + ux * s - uz * v, z0 + uz * s + ux * v] }; };
 export const DT = { A: fr2(-150, 6, 300, -92.6), W: fr2(-330, 17.4, -190, 14.2) };
@@ -96,7 +99,9 @@ export function controls() {
     if (k === 1) { const n = near(x, z, 32); if (n) n.sig = 1; } else if (k < 4) { const h = roadAt(x, z, drivable, 6); if (!h) continue; const e = h.e, end = h.s < e.L / 2; if (R.nodes[end ? e.a : e.b].E.length > 2) { if (end) e.stopA = true; else e.stopB = true; } } }
   for (const n of R.nodes) if (n.E.length > 2 && !n.sig) { const cls = e => e.c + (e.u ? 0 : -.1), best = Math.min(...n.E.map(cls)), st = e => R.nodes[e.a] === n ? e.stopA : e.stopB; if (n.E.some(st)) continue; const minor = n.E.filter(e => cls(e) > best); let list = minor;
     if (!minor.length) { let pr = null, pb = -2; for (const a of n.E) for (const b of n.E) if (a.i < b.i) { const A = away(n, a), B = away(n, b), s = -(A[0] * B[0] + A[1] * B[1]) + (a.name === b.name ? .5 : 0); if (s > pb) { pb = s; pr = [a, b]; } } list = n.E.filter(e => !pr?.includes(e)); } for (const e of list) if (R.nodes[e.a] === n) e.stopA = true; else e.stopB = true; }
-  for (const n of R.nodes) if (n.E.length > 2) for (const e of n.E) { const A = away(n, e); let w = 0; for (const q of n.E) if (q !== e) { const B = away(n, q), c = Math.abs(A[0] * B[1] - A[1] * B[0]); if (c > .35) w = Math.max(w, q.w / 2 / c); } n.w = Math.max(n.w || 0, w); const s = Math.min((w || e.w / 2) + (n.sig ? 6.1 : e.u ? 2.6 : 2), e.L * .42); if (R.nodes[e.a] === n) e.sa = s; else e.sb = s; }
+  // nobody stops while driving away from a junction, nor where a road splits into its two directions; into a roundabout one gives way
+  for (const n of R.nodes) { const ring = n.E.some(e => e.ring), one = n.E.filter(e => e.o).length, split = n.E.length === 3 && one === 2 && !n.sig; for (const e of n.E) { const A = R.nodes[e.a] === n, out = e.o && e.o > 0 === A; if (ring || split || out) { if (A) e.stopA = false; else e.stopB = false; } if (ring && !e.ring && !out) { if (A) e.yieldA = true; else e.yieldB = true; } } }
+  for (const n of R.nodes) if (n.E.length > 2) for (const e of n.E) { const A = away(n, e); let w = 0; for (const q of n.E) if (q !== e) { const B = away(n, q), c = Math.abs(A[0] * B[1] - A[1] * B[0]); if (c > .35) w = Math.max(w, q.w / 2 / c); } n.w = Math.max(n.w || 0, w); const s = Math.min((w || e.w / 2) + (n.sig ? 6.1 : e.u ? 2.6 : 2), e.L * .42, e.arm === 1 && (R.nodes[e.a] === n ? e.yieldA : e.yieldB) ? 6.4 : 99); if (R.nodes[e.a] === n) e.sa = s; else e.sb = s; }
 }
 export function buildRoads(buildings) {
   controls(); const drives = buildings?.driveways || [], rect = [], ramps = [];
@@ -146,6 +151,7 @@ export function buildRoads(buildings) {
   for (const [n, e, A, s] of cw) { const m = s => spot(e, A ? s : e.L - s); for (const o of [-1.35, 1.35]) { const p = m(Math.max(.5, s + o)), l = across(p, -1), r = across(p, 1); line(p.x - p.nx * l, p.z - p.nz * l, p.x + p.nx * r, p.z + p.nz * r, .2); } }
   for (const n of R.nodes) if (n.E.length > 2) for (const e of n.E) { const A = R.nodes[e.a] === n, st = A ? e.stopA : e.stopB; if (e.g || e.L < 14 || !(n.sig || st && (e.c <= 2 || n.E.some(q => q.c <= 2) || e.i % 5 < 2)) || e.o && (e.o > 0) === A) continue; const s = A ? e.sa : e.sb, p = spot(e, A ? s : e.L - s), o = A ? -1 : 1, w = across(p, o), c = e.l === 3 ? -e.w / 6 + .1 : e.l === 4 || e.l === 2 ? .15 : -w; line(p.x + p.nx * o * c, p.z + p.nz * o * c, p.x + p.nx * o * w, p.z + p.nz * o * w, n.sig ? .45 : .4);
     if (e.l === 3 && n.sig && !e.own) for (const d of [7, 26]) if (e.L > s + d + 20) arrow(spot(e, A ? s + d : e.L - s - d), 0, A ? -1 : 1, 'l'); }
+  for (const e of R.edges) if (e.yieldA || e.yieldB) { const p = spot(e, e.yieldA ? e.sa : e.L - e.sb), w = e.w / 2 + .5; for (let u = -w; u < w; u += .9) line(p.x + p.nx * u, p.z + p.nz * u, p.x + p.nx * (u + .5), p.z + p.nz * (u + .5), .5); }      // a broken bar: give way
   for (const e of R.edges) if (e.c < 3 && !e.br && !e.g && !e.o && !e.pk && !e.own) for (const A of [1, 0]) { const j = A ? e.ja : e.jb, s = (A ? e.sa : e.sb) + .35, n = R.nodes[A ? e.a : e.b]; if (!(j > s) || n.E.length < 3 || !(n.sig || (A ? e.stopA : e.stopB))) continue; const off = e.l === 3 ? [e.w / 6, -e.w / 6] : e.u && e.l < 4 ? [0] : [.11, -.11], a = spot(e, A ? s : e.L - s), b = spot(e, A ? j : e.L - j); for (const o of off) line(a.x + a.nx * o, a.z + a.nz * o, b.x + b.nx * o, b.z + b.nz * o, .11, 2); }   // centre line on across the flare to the stop bar
   for (const e of R.edges) { if (e.c > 3 || e.br || e.g || !e.u) continue; const s0 = e.ja + 3, s1 = e.L - e.jb - 3, r = rng(seedAt(e.P[0], e.P[2])); 
     if (e.pk) for (const o of [-1, 1]) for (let s = Math.max(s0, (e.sa || 0) + 7); s < Math.min(s1, e.L - (e.sb || 0) - 7); s += 6.6) { const p = spot(e, s), u = o * (e.w / 2 - e.pk), g = spot(e, s + .01), tx = -p.nz * -1, tz = p.nx * -1, x = p.x + p.nx * u, z = p.z + p.nz * u, q = field(p.x + p.nx * o * (e.w / 2 + 1.5), p.z + p.nz * o * (e.w / 2 + 1.5)); if (q && q.ld < .5) continue; line(x - tx * .55, z - tz * .55, x + tx * .55, z + tz * .55, .11); line(x, z, x + p.nx * o * .75, z + p.nz * o * .75, .11); }

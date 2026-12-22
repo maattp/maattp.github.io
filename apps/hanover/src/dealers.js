@@ -3,7 +3,7 @@ import { PHONE } from './core.js';
 import { K } from './city.js';
 import { lin, txt, bg } from './facade.js';
 import { FRM, SIGN, put, T, poster, BLK, DK, WH, CON, ALU, TPO, GRV, HN, AV, GE, BR } from './downtown.js';
-import { within, ZONES, STALLS, it, ew, line, arrow, stalls, solid, glow, lens, bollard, light, island, tree, fence, two, dumps, cont, leaf, trees, yel, YEL, pyl, worn, pave, lawn, letters, bays, portal, rtu, gone, canopy } from './strip.js';
+import { within, ZONES, STALLS, it, ew, line, arrow, stalls, solid, glow, lens, bollard, light, island, stock, tree, fence, two, dumps, cont, leaf, trees, yel, YEL, pyl, worn, pave, lawn, letters, bays, portal, rtu, gone, canopy } from './strip.js';
 import { glaze, slider, downs, wbin, ice, propane, unit } from './bigstores.js';
 import './plaza.js';                                  // the frame M
 ZONES.push(['M', 55, 166, 112, 254], ['M', 150, 157, 57, 112]);
@@ -13,9 +13,6 @@ const PAN = [.50, .51, .52], WHP = [.64, .64, .63], RED = '#cc1f2b', RD = lin(RE
 const joints = (F, t0, t1, y0, y1, o, p, ys = []) => { if (PHONE) p *= 2; for (let t = t0 + p; t < t1 - .2; t += p) F.box(t - .012, t + .012, y0, y1, o, o + .006, K.trim, JN, 1); for (const y of ys) F.box(t0, t1, y - .012, y + .012, o, o + .006, K.trim, JN, 1); };
 const FLAG = (g, w, h) => { bg(g, w, h, '#fff'); g.fillStyle = '#d5202a'; g.fillRect(0, 0, w * .25, h); g.fillRect(w * .75, 0, w * .25, h); leaf(g, w / 2, h / 2, h * .34, '#d5202a'); };
 const pole = (s, v, h, fn, w = 2.6, d = 1.4) => ew(s, v, 'E', F => { F.col(0, 0, -.3, h, .06, K.metal, ALU, 8); two(F, .1, .1 + w, h - d - .15, h - .15, .03, fn, { lit: .1, c: WH }); solid(F, 0, 0, .15); });
-// a dealer's cars stand there day and night
-// a dealer's own cars stand there day and night. Few models: every model costs draw calls of its own
-const stock = (few, more, fn) => { const n = STALLS.length; fn(PHONE ? .24 : .6); for (let i = n; i < STALLS.length; i++) { STALLS[i].h = [-1, 25]; STALLS[i].m = PHONE ? few : [...few, ...few, ...more]; } };
 
 within('M', 'N', () => {
   // ==== Hallman Chevrolet: grey panels, blue tower, two service bays ====
@@ -35,7 +32,7 @@ within('M', 'N', () => {
   front('M', 86.6, 93.95, 76.5, 99.6, 6.2, K.metalRoof, [.46, .46, .45], () => { }, { rc: GRV, cap: PAN, left: G => { bays(G, [3.7], 3.6, 3.8, {}); }, back: G => { for (const t of [.5, 8, 15.5]) downs(G, t, 6); G.door(4, 1, 2.1, -.08, JN, { hole: 1, solid: 1 }); } });
   front('M', 82, 86.55, 90, 99.6, 3.6, K.siding, WHP, () => { }, { rc: TPO, cap: WHP, back: G => bays(G, [4.8], 3, 2.6, {}) });
   pave(74, 152, 59, 108); pave(92, 154.5, 123, 170.5); pave(56, 114, 173, 251); pave(114, 152, 191, 249);
-  stock(['suburban', 'cruze'], ['pickup90', 'suvgen', 'camaro'], f => { stalls('M', 79, 60.3, 109, 60.3, 5.1, { fill: f, c: 0, p: 3 }); stalls('M', 111, 60.3, 134, 60.3, 5.1, { fill: f * .7, c: 0, p: 3 }); stalls('M', 150.6, 64, 150.6, 106, 5.3, { fill: f * 1.3, c: 0 }); for (const [v, a] of [[129.9, 98], [148.4, 105]]) for (const e of [-1, 1]) stalls('M', a, v, 134, v, 5.4 * e, { fill: f * 1.2, c: 0 }); stalls('M', 94, 169.6, 134, 169.6, -5.4, { fill: f, c: 0 }); for (const e of [-1, 1]) stalls('M', 147.8, 138, 147.8, 166, 5.3 * e, { fill: f, c: 0 }); });
+  stock(['pickup90', 'cruze', 'suvgen'], ['suburban', 'suburban', 'camaro'], f => { stalls('M', 79, 60.3, 109, 60.3, 5.1, { fill: f, c: 0, p: 3 }); stalls('M', 111, 60.3, 134, 60.3, 5.1, { fill: f * .7, c: 0, p: 3 }); stalls('M', 150.6, 64, 150.6, 106, 5.3, { fill: f * 1.3, c: 0 }); for (const [v, a] of [[129.9, 98], [148.4, 105]]) for (const e of [-1, 1]) stalls('M', a, v, 134, v, 5.4 * e, { fill: f * 1.2, c: 0 }); stalls('M', 94, 169.6, 134, 169.6, -5.4, { fill: f, c: 0 }); for (const e of [-1, 1]) stalls('M', 147.8, 138, 147.8, 166, 5.3 * e, { fill: f, c: 0 }); });
   stalls('M', 111.4, 104.4, 119.6, 104.4, -5.2, { fill: .5 }); stalls('M', 119.8, 104.4, 133, 104.4, -5.2, { fill: .5, acc: [0] });
   worn(80, 150, 60, 106); worn(96, 152, 124, 168); cont(95, 138, 'E', [.45, .55, .56]); cont(95, 144.4, 'E', [.45, .55, .56]); cont(95, 152, 'E', [.36, .12, .08]);
   island('M', 141, 152, 128.6, 134.4, 'bed', { flowers: 1 }); island('M', 147.6, 151.2, 107, 109, 'bed'); for (const [s, v] of [[143.6, 70], [143.6, 90], [137.6, 130], [137.6, 158], [104, 158.8]]) light(s, v, { h: 9, along: 1, c: ALU }); pole(140, 64.5, 13, FLAG, 3.4, 1.8); dumps(78, 96, 'W', 1, lin('#1d5b34'), 0);

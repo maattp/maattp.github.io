@@ -14,11 +14,18 @@ class Engine {
 }
 let S = null; const B = {}, any = k => B[k + (Math.random() * COUNT[k] | 0)], COUNT = { step: 4, stepgrass: 4, stepgravel: 4, stepwater: 4, bump: 4, crash: 3, robin: 3, chickadee: 2, sparrow: 2, crow: 2 };
 const LOOPS = { asphalt: 1, soil: 1, grass: 1, crop: 1, gravel: 1, spray: 1, squeal: 1, wind: 1, rain: 0, roof: 0, leaves: 0, crickets: 0, horn: 0 };      // 1: heard through the body of the car when inside
-export function startAudio() {
-  if (A) { A.resume(); return; } A = new AudioContext(); const lim = A.createDynamicsCompressor(), out = N(), car = A.createBiquadFilter(); lim.threshold.value = -14; lim.ratio.value = 5; lim.attack.value = .004; lim.release.value = .18; out.gain.value = .75; out.connect(lim).connect(A.destination); car.type = 'lowpass'; car.frequency.value = 9000; car.Q.value = .3; car.connect(out);
+// An iPhone that has been to the home screen and back may say the sound is running while nothing is heard, or its clock stands still, and asking it to resume changes nothing.
+// So after the page has been hidden, or the clock has stopped, the first real touch throws the whole output away and builds a new one. The samples are kept.
+let born = 0, stale = false, clock = -1, since = 0;
+export const doubt = () => { if (A) stale = true; };
+export const sound = () => audible() && !stale;
+export function startAudio(touch = false) {
+  if (A && !(touch && (stale || A.state === 'closed' || A.state !== 'running' && performance.now() - born > 2500))) { if (A.state !== 'closed') A.resume().catch(() => {}); return; }
+  if (A) { const old = A; A = null; S = null; if (old.state !== 'closed') old.close().catch(() => {}); } stale = false; clock = -1; since = born = performance.now(); lastHit = lastBump = hold = 0; A = new AudioContext(); A.resume().catch(() => {}); const lim = A.createDynamicsCompressor(), out = N(), car = A.createBiquadFilter(); lim.threshold.value = -14; lim.ratio.value = 5; lim.attack.value = .004; lim.release.value = .18; out.gain.value = .75; out.connect(lim).connect(A.destination); car.type = 'lowpass'; car.frequency.value = 9000; car.Q.value = .3; car.connect(out);
   S = { out, car, b: noise(), own: new Engine(out), near: [0, 1, 2, 3].map(() => new Engine(out)), L: {}, next: 1, load: [0, 0, 0, 0], quiet: 0 };
-  gz('sound/world.bin').then(z => { const n = new DataView(z).getUint32(0, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(z, 4, n))), I = new Int16Array(z, 4 + n); for (const k in J) { const [o, m, loop] = J[k], b = A.createBuffer(1, m, 24000), c = b.getChannelData(0); for (let i = 0; i < m; i++) c[i] = I[o + i] / 32768; B[k] = b; if (loop && k in LOOPS) S.L[k] = start(b, LOOPS[k] ? car : out); } for (const e of S.near) { e.tyre = start(B.pass, e.pan); } }).catch(e => console.error('sounds', e));
+  if (B.pass) return loops(); if (asked) return; asked = true; gz('sound/world.bin').then(z => { const n = new DataView(z).getUint32(0, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(z, 4, n))), I = new Int16Array(z, 4 + n); for (const k in J) { const [o, m, loop] = J[k], b = A.createBuffer(1, m, 24000), c = b.getChannelData(0); for (let i = 0; i < m; i++) c[i] = I[o + i] / 32768; B[k] = b; if (loop && k in LOOPS) RING.push(k); } loops(); }).catch(e => { asked = false; console.error('sounds', e); });
 }
+let asked = false; const RING = [], loops = () => { for (const k of RING) S.L[k] = start(B[k], LOOPS[k] ? S.car : S.out); for (const e of S.near) e.tyre = start(B.pass, e.pan); };
 const start = (b, to) => { const s = A.createBufferSource(), g = N(); s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g).connect(to); s.start(0, Math.random() * b.duration); return { s, g }; };
 const play = (b, vol, { pan = 0, rate = 1, at = 0, dark = 0, to = S.out } = {}) => { if (!b || vol < .003) return; const s = A.createBufferSource(), g = N(), p = A.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol; p.pan.value = pan; let h = s; if (dark) { const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = dark; h = s.connect(f); } h.connect(g).connect(p).connect(to); s.start(A.currentTime + at); };
 export const audible = () => A?.state === 'running';
@@ -32,7 +39,8 @@ const MIX = [{ asphalt: 1 }, { gravel: 1, soil: .45 }, { grass: 1, soil: .8 }, {
 const SONG = [['robin', 5, 0], ['sparrow', 4, 0], ['chickadee', 3, 0], ['crow', 2, 1], ['dove', 2, 0], ['jay', 1.5, 0], ['blackbird', 3, 1]];
 let stp = 0, lastHit = 0, lastBump = 0, was = null, hold = 0, blink = 0;
 export function stepAudio(dt, P, Tr, cam) {
-  if (!A || A.state !== 'running' || !S.L.asphalt) return; const t = A.currentTime, c = P.car, L = S.L, to = (k, v, tc = .1) => L[k].g.gain.setTargetAtTime(v, t, tc), rate = (k, v) => L[k].s.playbackRate.setTargetAtTime(v, t, .12), sp = P.v.length(), inside = !!c && !c.quad && P.view > 0, open = !!c?.quad || !!c?.bike || !!c?.plane, kind_ = c && (ENGINE[c.h.n] || 'four');
+  if (!A || A.state !== 'running' || !S.L.asphalt) return; { const n = performance.now(); if (A.currentTime !== clock) { clock = A.currentTime; since = n; } else if (n - since > 1500) stale = true; }
+  const t = A.currentTime, c = P.car, L = S.L, to = (k, v, tc = .1) => L[k].g.gain.setTargetAtTime(v, t, tc), rate = (k, v) => L[k].s.playbackRate.setTargetAtTime(v, t, .12), sp = P.v.length(), inside = !!c && !c.quad && P.view > 0, open = !!c?.quad || !!c?.bike || !!c?.plane, kind_ = c && (ENGINE[c.h.n] || 'four');
   S.car.frequency.setTargetAtTime(inside ? 1100 : 9000, t, .15);
   if (c !== was) { if (c && !open) { play(B.dooropen, .35); play(B.doorshut, .6, { at: .5 }); if (!P.ran && kind_ !== 'electric') { play(B.starter, .55, { at: .8, rate: kind_ === 'diesel' ? .8 : 1 }); hold = t + 1.75; } } else if (!c && was && !was.quad && !was.bike) play(B.doorshut, .55, { at: .1 }); was = c; S.load.fill(0); }
   if (c) {

@@ -84,7 +84,7 @@ for w in ways:
         if c == 4: w2 = min(max(w2, 3.4), 6.4)
         sp = t.get('maxspeed', ''); v = int(sp) if sp.isdigit() else (50 if urban else 80) if c < 4 else 20
         edges.append(dict(a=node(s[0]), b=node(s[-1]), c=c, n=t.get('name', ''), r=t.get('ref', ''), w=round(w2, 2), l=lanes, g=int(gravel), u=int(urban), v=v,
-                          o={'yes': 1, '-1': -1}.get(t.get('oneway'), 0), br=int(t.get('bridge') not in (None, 'no')), s=t.get('service', ''), p=p, id=w['id']))
+                          o={'yes': 1, '-1': -1}.get(t.get('oneway'), 1 if t.get('junction') == 'roundabout' else 0), br=int(t.get('bridge') not in (None, 'no')), s=t.get('service', ''), p=p, id=w['id']))
 def resample(p, step):
     d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
     n = max(2, int(round(d[-1] / step)) + 1); s = np.linspace(0, d[-1], n)

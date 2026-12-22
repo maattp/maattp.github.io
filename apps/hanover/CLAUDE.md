@@ -153,3 +153,11 @@ Raw data is gitignored in `data/`.
   the times it was not enough (`short` in counts.js). Flat cards get a wide margin because they cost almost nothing.
 - It is faster too: about 1 ms of 7 in the country at High on phone settings.
 - `tools/hanover/jump.js` is the test: 30 jumps in the Safari engine, run it several times after any change to how plants are drawn.
+
+## v43: surfaces in one plane, the roundabout, dealers' stock, sound after the background
+- **Two faces in one plane flash.** `nearer(rank)` in `city.js` draws every building face a hair (1 to 6 mm) towards the eye by what it is: signs over glass and doors over trim over walls, then by colour; rooms behind shop windows go the other way. `tools/hanover/coplanar.mjs` lists the pairs that are left in the buildings (227 before, 42 small ones after, along 10th Street); `coplanar-kit.mjs` does the same for the instanced farm machinery. Give a thin box real thickness; never draw an inner skin in the plane of the outer one (that was the gravity wagon).
+- **Roundabout** (Grey Roads 4 and 3, `ROUND` in `roads.js`): `loadRoads` marks its ring edges (`ring`, one way, one lane, 30 km/h) and arms (`arm` 1 in, 2 out). Entries give way (`yieldA/B`), nothing stops on the ring; `gapInRing` in `traffic.js` lets a driver in, `choose` picks the way out. The importer now reads `junction=roundabout` as one way too. Islands and arrow boards are in `roundabout.js`.
+- Nobody has a stop sign when driving away from a junction on a one-way road, nor where a road splits into its two directions.
+- **Dealers' stock** (`stock` in `strip.js`): four lots, there day and night, clean (`sale`). A model the phone has not loaded is fetched when one of its cars comes near.
+- **Sound after the home screen**: an iPhone can report a running output that is silent. After the page was hidden, or when the sound clock stops for 1.5 s, the first real touch builds a new `AudioContext` (`startAudio(true)`); samples are kept. A controller press is not a touch, so a hint asks for one.
+- **Plates** (`kit` in `cars.js`): white with a raised rim, blue pressed characters, no G, I, O, Q or U.

@@ -10,6 +10,12 @@ export const C = { pools: [], list: [], driveways: [], signs: [], shrubs: [], so
 // material kinds
 export const K = { shingle: 0, metalRoof: 1, membrane: 2, redBrick: 3, yellowBrick: 4, siding: 5, metal: 6, board: 7, block: 8, trim: 9, glass: 10, garage: 11, door: 12, concrete: 13, sign: 14, shopGlass: 15, stone: 16, stucco: 17, shake: 18, board2: 19, shut: 20,
   rubble: 21, soffit: 22, deck: 23, lattice: 24, lamp: 25, louvre: 26, fabric: 27, pool: 28, mulch: 29, leaf: 30, steel: 31, plastic: 32, log: 33, digit: 34 };
+// Two faces in one plane flash: which one is nearer changes with every pixel. There are hundreds of such pairs (a sign board flush with a wall, trim over brick), so every face is drawn a hair nearer to the eye,
+// by an amount that depends on what it is: signs over doors and glass over trim over walls, and by its colour among equals. Along the line of sight, so nothing moves on the screen and no crack opens.
+// Kept under the 6 mm that real joints and boards stand out. tools/hanover/coplanar.mjs lists what is left.
+const OVER = (() => { const o = Array(40).fill(0); for (const k of [9, 20, 22, 24]) o[k] = 1; for (const k of [10, 11, 12, 15, 26, 27]) o[k] = 2; for (const k of [14, 25, 34]) o[k] = 3; return o; })(), tone = (r, g, b) => (r * 97 + g * 57 + b * 31) % 1 * 4;
+export const rank = (k, r, g, b) => (OVER[k] || 0) + Math.floor(tone(r, g, b)) / 4;
+export const nearer = w => { const p = attribute('position', 'vec3'), v = U.cam.sub(p), d = max(length(v), .3); return p.add(v.div(d).mul(d.mul(.00002).add(.0012)).mul(w)); };
 import { pieces, marked, morton, together, beyond, longer } from './chunks.js';
 import { send, Feed, retire } from './fast.js';
 import { TOWN, loadTown, checkTown, solidsAt, eachBox, eachHouse, extras as loadExtras, farList, farMesh, farDone, squares, records, farBytes, mostIn, allOf } from './town.js';
@@ -238,6 +244,7 @@ let digits = null; function digitTex() { if (digits) return digits; const c = ne
 const bounce = own(0).onObjectUpdate(({ object }) => object.userData.bounce || 0);
 function cityMaterial(atlas) {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide }), A = attribute('bU', 'vec4'), Cc = attribute('bC', 'vec4'), k = A.z.add(.5).toInt(), is = (...v) => v.slice(1).reduce((a, x) => a.or(k.equal(x)), k.equal(v[0])), uvm = A.xy, d = length(positionWorld.sub(U.cam)), V = normalize(positionWorld.sub(U.cam));
+  { const top = (...l) => l.reduce((a, x) => a.or(k.equal(x)), k.equal(-1)), w = select(top(14, 25, 34), float(3), select(top(10, 11, 12, 15, 26, 27), float(2), select(top(9, 20, 22, 24), float(1), float(0)))); m.positionNode = nearer(w.add(floor(Cc.r.mul(97).add(Cc.g.mul(57)).add(Cc.b.mul(31)).fract().mul(4)).div(4))); }
   const bump = vec2(0).toVar('wallBump'), o2 = vec4(.8, 0, 0, 1).toVar('surfB'), emi = vec3(0).toVar('surfE');   // roughness, metal, -, ambient occlusion
   const T = Fn(() => { const n = normalWorld, up = select(abs(n.y).greaterThan(.95), vec3(0, 0, -1), vec3(0, 1, 0)), t = normalize(cross(up, n)); return t; })();
   const col = Fn(() => {

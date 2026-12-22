@@ -3,7 +3,7 @@
 import { watch } from './counts.js';
 import { THREE, U, HALF, SIZE, bitmap, PHONE, squeeze, Grow, attr, indexOf } from './core.js';
 import { covT, NORR } from './land.js';
-import { laneFine } from './field.js';
+import { laneFine } from './field.js'; import { ROUND } from './roads.js';
 import { heightAt, klassAt, macroTex } from './terrain.js';
 import { LeafMaterial, gust, motion, PL } from './trees.js';
 import { cloudShadow } from './clouds.js';
@@ -120,7 +120,7 @@ export function makeGrass(renderer, scene, fieldAt) {
   const cls = uniformArray(CL.map(c => new THREE.Vector4(...c)), 'vec4'), K = Object.fromEntries(BK.map((n, i) => [n, uint(B0 + i)]));
   // height, share of ground covered, dryness, tint. The tints repeat terrain.js so blades and ground meet
   const cover = (p, r) => {
-    const j = vec2(mx_noise_float(vec3(p.mul(.31), 0)), mx_noise_float(vec3(p.mul(.31), 7))).mul(3.2), k = klassAt(p.add(j)).toVar(), c = cls.element(k).toVar(), M = maskAt(p).toVar(), n1 = mx_noise_float(vec3(p.mul(.045), 3)).toVar(), n2 = mx_noise_float(vec3(p.mul(.9), 1)).toVar(), n3 = mx_noise_float(vec3(p.mul(.21), 5)).toVar(), macro = texture(macroTex, p.add(HALF).div(SIZE)).level(0).rgb.mul(.5), h = c.x.toVar(), den = c.y.toVar(), dry = c.z.toVar(), lawn = c.w.greaterThan(.5), ld = M.x.oneMinus().mul(12).toVar(), fld = fieldAt(p.add(j.mul(.3))).toVar(), crop = fld.x.mul(255).add(.5).toInt().toVar();
+    const j = vec2(mx_noise_float(vec3(p.mul(.31), 0)), mx_noise_float(vec3(p.mul(.31), 7))).mul(3.2), k = klassAt(p.add(j)).toVar(), c = cls.element(k).toVar(), M = maskAt(p).toVar(), n1 = mx_noise_float(vec3(p.mul(.045), 3)).toVar(), n2 = mx_noise_float(vec3(p.mul(.9), 1)).toVar(), n3 = mx_noise_float(vec3(p.mul(.21), 5)).toVar(), macro = texture(macroTex, p.add(HALF).div(SIZE)).level(0).rgb.mul(.5), h = c.x.toVar(), den = c.y.toVar(), dry = c.z.toVar(), lawn = c.w.greaterThan(.5), ld = M.x.oneMinus().mul(12).toVar(), fld = fieldAt(p.add(j.mul(.3))).toVar(), crop = fld.x.mul(255).add(.5).toInt().toVar(); for (const [x, z] of ROUND) If(length(p.sub(vec2(x, z))).lessThan(17.4), () => { M.y.assign(1); });      // nothing grows through the island of the roundabout
     const tint = mix(macro, vec3(.057, .086, .024), .62).mul(n1.mul(.2).add(1)).toVar(); If(lawn, () => { tint.assign(mix(macro, mix(vec3(.066, .118, .024), vec3(.105, .128, .040), smoothstep(0, .55, n1.add(n2.mul(.35)))), .86)); h.mulAssign(n3.mul(.5).add(1)); }).Else(() => { h.mulAssign(n3.mul(.9).add(1.05)); den.mulAssign(clamp(n2.mul(.7).add(n3.mul(.5)).add(1.0), .25, 1)); });
     If(crop.greaterThan(0), () => { den.assign(0); If(crop.equal(5), () => { den.assign(1); h.assign(n3.mul(.12).add(.46)); dry.assign(.12); tint.assign(mix(macro, vec3(.072, .108, .030), .7)); }).ElseIf(crop.equal(6), () => { den.assign(.95); h.assign(.085); dry.assign(.24); tint.assign(mix(macro, vec3(.100, .142, .042), .8)); }); });
     const wild = float(0).toVar(); If(lawn.not().and(k.notEqual(int(1))).and(ld.lessThan(11.9)), () => { If(ld.lessThan(1.1), () => { h.assign(.08); den.assign(.16); dry.assign(.35); }).ElseIf(ld.lessThan(n3.mul(.8).add(2.9)), () => { h.assign(.15); den.assign(.85); }).ElseIf(crop.equal(0).or(ld.lessThan(8)), () => { h.assign(n3.mul(.22).add(.55)); den.assign(1); dry.assign(.2); wild.assign(1); }); }); If(M.z.greaterThan(.62), () => { h.assign(select(M.z.greaterThan(.97), n3.mul(.05).add(.12), h.min(.2))); wild.assign(0); If(crop.greaterThan(0), () => { den.assign(.9); }); }); den.mulAssign(smoothstep(.4, .6, M.y).oneMinus());

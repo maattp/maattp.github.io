@@ -11,7 +11,7 @@ import { Car, SPEC, groundY } from './physics.js';
 import { W } from './weather.js';
 import * as Tr from './traffic.js';
 import { seatAt, stepCockpit, pose } from './cockpit.js'; export const stepCock = () => stepCockpit(null);
-import { startAudio, muted, audible } from './audio.js';
+import { startAudio, muted, audible, sound, doubt } from './audio.js';
 import * as Pad from './pad.js';
 import { T, initTouch, showTouch, release, relayout } from './touch.js';
 import { next as nextQuality, title as quality } from './quality.js'; import * as Map2 from './bigmap.js'; export const Big = Map2.Big;
@@ -148,7 +148,7 @@ export function viewSize() {
 let sel = null; const menu = () => $('#pause'), select = b => { sel?.classList.remove('sel'); sel = b; b?.classList.add('sel'); b?.scrollIntoView({ block: 'nearest' }); }, pickItem = m => { const L = items(); select(L[(L.indexOf(sel) + m + L.length) % L.length]); }, back = () => menu().classList.contains('help') ? choose('help') : pause(false), items = () => [...menu().querySelectorAll('button')].filter(b => b.offsetParent), clock = () => { const h = Math.floor(S.tod), m = Math.floor(S.tod % 1 * 60); return `${(h + 11) % 12 + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
 function label() { const t = (a, v) => { const e = menu().querySelector(`[data-a=${a}] i`); if (e) e.textContent = v; }; t('quality', quality()); t('view', ['Behind', 'Inside', 'Bonnet', 'Front'][P.view]); t('time', clock()); t('weather', { fair: 'Fair', clear: 'Clear', broken: 'Broken cloud', overcast: 'Overcast', rain: 'Rain' }[W.now]); t('lights', P.lights ? 'On' : 'Auto'); t('full', document.fullscreenElement ? 'On' : 'Off'); menu().querySelector('[data-a=full]').hidden = PHONE || !document.fullscreenEnabled; t('invert', inv < 0 ? 'Up climbs' : 'Down climbs'); for (const a of ['view', 'lights', 'reset']) menu().querySelector(`[data-a=${a}]`).hidden = !P.car || a === 'reset' && P.car.plane; menu().querySelector('[data-a=invert]').hidden = !PHONE && !Pad.G.on; }
 export function pause(v) {
-  if (!P.on || v === P.paused) return; P.paused = v; keys.clear(); release(); Pad.G.down.clear(); I.honk = false; document.body.classList.toggle('paused', v); menu().classList.remove('help'); muted(v); if (v) { label(); P.wake = 2; select(items()[0]); document.exitPointerLock?.(); } else startAudio();
+  if (!P.on || v === P.paused) return; P.paused = v; keys.clear(); release(); Pad.G.down.clear(); I.honk = false; document.body.classList.toggle('paused', v); menu().classList.remove('help'); muted(v); if (v) { label(); P.wake = 2; select(items()[0]); document.exitPointerLock?.(); } else { startAudio(PHONE && !!navigator.userActivation?.isActive); if (PHONE && !sound()) setTimeout(() => { if (P.on && !P.paused && !sound()) say('No sound? Touch the screen once'); }, 900); }
 }
 function choose(a) {
   if (a === 'resume') { pause(false); if (P.mode === 'key' && !PHONE && !Q.has('test')) document.querySelector('#view canvas').requestPointerLock?.()?.catch?.(() => {}); return; }
@@ -160,8 +160,8 @@ function initShell(el) {
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && P.on && !P.paused && document.hasFocus()) pause(true); });      // Escape is swallowed by the browser while the mouse is captured
   if (!PHONE) return; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
   initTouch({ playing: () => P.on && !P.paused, act, used: () => setMode('touch'), power: () => P.thr, look: (x, y) => { const k = P.car ? .0062 : .0052; look(x * k, y * k * .8); } });
-  addEventListener('touchend', () => { if (P.on && !P.paused && !audible()) startAudio(); }, true);      // iOS only lets sound begin inside a real touch
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); pause(true); } else P.wake = 20; });
+  addEventListener('touchend', () => { if (P.on && !P.paused && !sound()) startAudio(true); }, true);      // iOS only lets sound begin inside a real touch
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { doubt(); release(); pause(true); } else P.wake = 20; });
   const size = () => { const u = upr(); if (u && P.on && !P.paused) { turned = true; pause(true); } else if (!u && turned) { turned = false; pause(false); } viewSize(); relayout(); P.wake = Math.max(P.wake, 40); }; size(); let was = [innerWidth, innerHeight] + ''; addEventListener('resize', () => { was = [innerWidth, innerHeight] + ''; size(); }); const again = () => { for (const t of [120, 450, 1100]) setTimeout(() => { if ([innerWidth, innerHeight] + '' !== was) dispatchEvent(new Event('resize')); }, t); }; again(); addEventListener('orientationchange', again); screen.orientation?.addEventListener?.('change', again);
 }
 let stickHeld = false;
