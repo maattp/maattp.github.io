@@ -194,6 +194,8 @@ export function pose(b, s) {                 // s: kmh, rpm, steer, and for airc
   if (h.n === 'model3') { if (fresh) { wait = 0; drawScreen.first = true; } drawScreen({ kmh: s.kmh, gear: s.gear, sig: b.lit >> 2 & 3 & (U.time.value * 1.45 % 1 > .5 ? 3 : 0), lamps: b.lit }); }
   mirrors(b, h); U.cabin.value = 1; glow.value = U.night.value > .02 || U.sunDir.value.y < .06 ? .35 : .04; const f = U.time.value * 1.45 % 1 > .5 ? 1 : 0; blink.value.set(b.lit & 4 ? f : 0, b.lit & 8 ? f : 0, 0, 0); mesh.visible = true; fresh = false; return true;
 }
+// before the start: the inside of the player's own vehicle, so that its shader is built with the rest (it was built for an empty shape, and again when first seen: seconds with a hole for a car)
+export function readyCockpit(h) { let q = built.get(h.n); if (q === undefined) built.set(h.n, q = build(h)); if (q) mesh.geometry = q.g; }
 export function stepCockpit(c, P) {
   if (!c) { if (mesh) mesh.visible = false; fresh = true; U.cabin.value = 0; aimRear(null, null, []); return; } const k = c.plane; pose(c.b, { kmh: Math.abs(c.fwd) * 3.6, rpm: c.rpm, gear: c.rev ? 'R' : 'D', steer: c.steer, knots: k ? c.fwd * 1.944 : 0, alt: (c.p.y - 4) * 3.281, vs: c.v.y * 196.85, hdg: Math.atan2(c.f.x, -c.f.z) - 9.5 * PI / 180, roll: Math.atan2(-c.r.y, c.u.y), pitch: Math.asin(clamp(c.f.y, -1, 1)), turn: -c.w.y, yoke: k ? c.ctl.a : 0, push: k ? -c.ctl.e : 0 });
 }

@@ -222,3 +222,7 @@ Raw data is gitignored in `data/`.
 ## v53: Walmart in one piece, icon
 - Walmart is two `put` blocks (bigstores.js). Where the front steps back 7 m between them, neither drew the side wall, so one looked into the shop and saw two buildings. `noL` / `noR` leave out the whole side: when two blocks do not line up, draw the piece that shows (`left` / `right`). Both have one height and one blue edge now.
 - The icon shows the C10 on 10th Street.
+
+## v54: roads missing after a long drive, the interior ready at once
+- The road buffers (`Arena` in pieces.js) had room in all but not in one stretch: after some drives the big square with Walkerton's bridge and main street was refused for good, so the ground, grass and river bed showed, and it was unpacked again every few frames. Now the best fitting gap is taken, pavement has 30 % spare, and what is farthest away makes way (`begin`). A refused square waits until something has gone; a damaged download is fetched again. Jumping to a place never shows this: test by driving a route with detours and count `PC.stats.full`.
+- `readyCockpit`: the interior's shader was prepared for an empty mesh and built again at the first look inside. A mesh that gets its geometry later must have the real one (or one with the same attributes) before `warmUp`.
