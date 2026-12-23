@@ -5,7 +5,7 @@ from multiprocessing import Pool
 from rasterio.windows import Window
 from scipy.ndimage import maximum_filter, gaussian_filter, map_coordinates
 from geo import *
-T = 1408; PAD = 16
+T = 1280 if FRAME == 'east' else 1408; PAD = 16
 def init():
     global kl, crops, s2, K, blds, rds
     kl = np.load(f'{MID}/klass.npy', mmap_mode='r'); crops = rasterio.open(f'{RAW}/crops.tif').read(1)

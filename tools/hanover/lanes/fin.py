@@ -8,8 +8,8 @@ def white(P):
 def runs(k): a=np.flatnonzero(np.diff(np.r_[0,k.astype(int),0])); return list(zip(a[::2],a[1::2]))
 GAPS=[]
 def clean(R,T):
-    f=np.frombuffer(gzip.decompress(open(f'{OUT}/field.bin','rb').read()),'u1').reshape(4,-1,2816); D=np.cumsum(f[1],axis=1,dtype='u1'); KL=np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(),'u1').reshape(-1,5632); n=dict(white=0,rows=0,guess=0)
-    def inside(P): i=((P+HALF)//8).astype(int).clip(0,2815); j=((P+HALF)//4).astype(int).clip(0,5631); return float(((D[i[:,1],i[:,0]]>13)&np.isin(KL[j[:,1],j[:,0]],(4,5,6,7))).mean())
+    f=np.frombuffer(gzip.decompress(open(f'{OUT}/field.bin','rb').read()),'u1').reshape(4,-1,SIZE//8); D=np.cumsum(f[1],axis=1,dtype='u1'); KL=np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(),'u1').reshape(-1,SIZE//4); n=dict(white=0,rows=0,guess=0)
+    def inside(P): i=((P+HALF)//8).astype(int).clip(0,SIZE//8-1); j=((P+HALF)//4).astype(int).clip(0,SIZE//4-1); return float(((D[i[:,1],i[:,0]]>13)&np.isin(KL[j[:,1],j[:,0]],(4,5,6,7))).mean())
     def cutw(l):
         P=resample(np.asarray(l['P'],float),2.)[0]
         if len(P)<3: return [l]
@@ -73,7 +73,7 @@ def clean(R,T):
     # water with no bridge is the end of a lane; a car's width is kept from every wall
     live=[Polygon(p).buffer(0) for b,p in zip(BL,BP) if not(len(b)>8 and b[8] and b[8].get('gone'))]; WT=STRtree([g.buffer(2.1,join_style=2) for g in live]); n.update(water=0,moved=0,spur=0)
     def dry(l):
-        P=resample(np.asarray(l['P'],float),2.)[0]; j=((P+HALF)//4).astype(int).clip(0,5631); k=np.isin(KL[j[:,1],j[:,0]],(2,12)); wet=np.zeros(len(k),bool)
+        P=resample(np.asarray(l['P'],float),2.)[0]; j=((P+HALF)//4).astype(int).clip(0,SIZE//4-1); k=np.isin(KL[j[:,1],j[:,0]],(2,12)); wet=np.zeros(len(k),bool)
         for a,b in runs(k):
             if (b-a)*2>=8: wet[a:b]=True
         if not wet.any(): return [l]

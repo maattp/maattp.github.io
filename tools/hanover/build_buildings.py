@@ -12,7 +12,7 @@ from geo import *
 nd = rasterio.open(f'{RAW}/ndsm.tif').read(1).astype('f4') / 100; hgt = np.load(f'{MID}/height.npy'); kl = np.load(f'{MID}/klass.npy')
 osm = json.load(open(f'{RAW}/osm.json'))['elements']; NN = {e['id']: ll2w(e['lon'], e['lat']) for e in osm if e['type'] == 'node' and 'lat' in e}
 roads = json.load(open(f'{MID}/roads.json'))
-def ground(x, z): return float(hgt[int(np.clip((z + HALF) / 4, 0, 5631)), int(np.clip((x + HALF) / 4, 0, 5631))])
+def ground(x, z): return float(hgt[int(np.clip((z + HALF) / 4, 0, len(hgt) - 1)), int(np.clip((x + HALF) / 4, 0, len(hgt) - 1))])
 def mainang(p):
     """Direction (rad) that best explains the polygon's edges modulo 90 degrees."""
     c = np.array(p.exterior.coords); d = np.diff(c, axis=0); L = np.hypot(*d.T); a = np.arctan2(d[:, 1], d[:, 0]); s = (L * np.exp(4j * a)).sum(); return float(np.angle(s) / 4)

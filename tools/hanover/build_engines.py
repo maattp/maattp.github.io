@@ -12,7 +12,6 @@ K = {
  'tractor':dict(ang=[0,180,360,540], bank=[0]*4, var=.2, pipe=[1.5], muf=800, body=[(58,3,1.0),(130,3,.9),(330,2.5,.5)], hiss=.34, tick=.06, knock=.65, width=52, rpms=[700,950,1250,1600,2000,2400]),
  'twin':   dict(ang=[0,315], bank=[0,1], var=.2, pipe=[1.3,1.55], muf=1300, body=[(75,3,1.2),(150,3,.8),(380,2,.5)], hiss=.34, tick=.06, knock=.05, width=70, rpms=[880,1300,1900,2700,3800,5200]),
  'single': dict(ang=[0], bank=[0], var=.18, pipe=[.95], muf=1700, body=[(110,3,1.0),(240,3,.8),(620,2,.5)], hiss=.38, tick=.08, knock=.03, width=78, rpms=[1400,2100,3100,4400,6000,7800]),
- 'plane':  dict(ang=[0,180,360,540], bank=[0,1,0,1], var=.10, pipe=[.75,.9], muf=1500, body=[(85,3,1.0),(180,3,.8),(420,2,.5)], hiss=.40, tick=.03, knock=0, width=80, prop=2, rpms=[650,1000,1400,1800,2200,2700]),
 }
 def res(f, body, muf):
     H = np.zeros(len(f), complex); s = 1j * f

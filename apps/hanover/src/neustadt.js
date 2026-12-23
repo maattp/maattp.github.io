@@ -69,7 +69,7 @@ export const fence = (f, s0, v0, s1, v1, h = 2, o = {}) => { const L = Math.hypo
 export const ground = (s, v, face, w, h, fn, o = {}) => facing(s, v, face, F => { const y = o.y ?? .7; for (const e of [-1, 1]) F.box(e * (w / 2 + .1) - .08, e * (w / 2 + .1) + .08, -.5, y + h + .12, -.08, .08, o.k ?? K.board2, o.c || WT); if (o.base) F.box(-w / 2, w / 2, -.5, y - .08, -.18, .18, o.base[0], o.base[1]); two(F, -w / 2, w / 2, y, y + h, .1, fn, { lit: o.lit ?? .4, c: WT }); for (let t = -w / 2; t <= w / 2; t += .7) solid(F, t, 0, .25); });
 // ground: yards and lanes in a frame's own metres, 'W' for world coordinates
 const P2 = (f, p) => f === 'W' ? p : p.map(q => at(f, ...q));
-export const yard = (f, p, m = GRAVEL) => addYard(P2(f, p), m), lane = (f, p, w = 3.2, m = GRAVEL, r0 = 0, r1 = 0) => addLane({ t: 0, m, w, g: 0, r0, r1, p: P2(f, p) });
+export const yard = (f, p, m = GRAVEL) => { addYard(P2(f, p), m).lot = 1; }, lane = (f, p, w = 3.2, m = GRAVEL, r0 = 0, r1 = 0) => addLane({ t: 0, m, w, g: 0, r0, r1, p: P2(f, p) });
 // a car at the kerb: world place, heading, model by chance
 export const kerb = (f, s, v, ds, dv) => { const a = at(f, 0, 0), b = at(f, ds, dv), p = at(f, s, v); STALLS.push({ x: p[0], z: p[1], yaw: Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])), i: STALLS.length }); };
 // a picnic table, with an umbrella

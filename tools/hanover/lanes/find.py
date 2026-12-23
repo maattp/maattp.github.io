@@ -12,8 +12,8 @@ def ptile(r,c):
     a=cv2.imread(f'{PD}/{r}_{c}.png'); return a
 def probs(x0,z0,w,h):
     o=np.zeros((h,w,3),'u1'); x0=int(x0)+HALF; z0=int(z0)+HALF
-    for r in range(max(z0//1024,0),min((z0+h-1)//1024,21)+1):
-        for c in range(max(x0//1024,0),min((x0+w-1)//1024,21)+1):
+    for r in range(max(z0//1024,0),min((z0+h-1)//1024,SIZE//1024-1)+1):
+        for c in range(max(x0//1024,0),min((x0+w-1)//1024,SIZE//1024-1)+1):
             t=ptile(r,c)
             if t is None: continue
             a,b=max(x0,c*1024),min(x0+w,c*1024+1024); p,q=max(z0,r*1024),min(z0+h,r*1024+1024); o[p-z0:q-z0,a-x0:b-x0]=t[p-r*1024:q-r*1024,a-c*1024:b-c*1024]
@@ -163,9 +163,9 @@ def sheet(R,k=2.,size=360,cols=5,out='x.jpg',plain=False):
     cv2.imwrite(out,np.vstack([np.hstack(T[i:i+cols]) for i in range(0,len(T),cols)]),[1,88])
 
 import shapely
-KL=np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(),'u1').reshape(-1,5632)
+KL=np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(),'u1').reshape(-1,SIZE//4)
 def water(x0,z0,w,h):                         # river, stream and pond cells with a margin
-    i=((np.arange(w)+x0+HALF)//4).clip(0,5631).astype(int); j=((np.arange(h)+z0+HALF)//4).clip(0,5631).astype(int); return cv2.dilate(np.isin(KL[j][:,i],(2,12)).astype('u1'),np.ones((9,9)))>0
+    i=((np.arange(w)+x0+HALF)//4).clip(0,SIZE//4-1).astype(int); j=((np.arange(h)+z0+HALF)//4).clip(0,SIZE//4-1).astype(int); return cv2.dilate(np.isin(KL[j][:,i],(2,12)).astype('u1'),np.ones((9,9)))>0
 LS=lambda P:LineString(P)
 def merge(R):                                 # neighbours share lanes: keep each stretch once
     R=sorted(R,key=lambda r:-sum(Polygon(BP[i]).area for i in r['g'])); acc=[]

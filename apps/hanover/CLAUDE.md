@@ -4,7 +4,7 @@ A realistic 1:1 open world of Hanover, Ontario and 11 km around it. Chrome or Sa
 Summer. Drive any vehicle, fly from the real airport, walk. Everything is written from scratch: no code from Auto.
 
 ## Frame of reference
-Metres, x east, z south, y elevation. Origin UTM 17N (497713, 4888721) = 44.1517, -81.0286. `HALF` = 11264, but the map reaches 3 km further south: x -HALF..HALF, z -HALF..`SOUTH` = 14336. Heightfield 5632 columns x 6400 rows (`HN`, `NZ`) at 4 m.
+Metres, x east, z south, y elevation. Origin UTM 17N (497713, 4888721) = 44.1517, -81.0286. `HALF` = 11264 is the edge in the west and north and the offset of every grid; the map reaches 3 km further south and 8 km further east: x -HALF..`EAST` = 19456, z -HALF..`SOUTH` = 14336. `SIZE` and `SIZEZ` are its width and height. Heightfield 7680 columns x 6400 rows (`HN`, `NZ`) at 4 m.
 Vehicles: nose at -z, x right, origin on the ground midway between axles.
 
 ## Modules (`src/`)
@@ -238,6 +238,12 @@ Raw data is gitignored in `data/`.
 - Corrections by hand, true coordinates: `lanes/edits_south.json` (also `wipe`, points, radius), `gone_south.json` (buildings that are not there), `added_south.json` (newer than the lidar), `silos_south.json`.
 - `edge.mjs` turns planes round at all sides; `steps.mjs` reports one step of 0.25 m where a road is cut at the south edge.
 
+## The strip to the east (Durham)
+- `tools/hanover/east.py` is south.py sideways: new columns and new records past x = `HALF`, everything older stays as it was (base: `data/east/base`, the game data before the strip). `FRAME=east` is a square of 25.6 km whose middle lies at (6656, 1536), working files in `data/east`. West of x = 9000 its buildings, photo and trees are left empty to save memory.
+- Order: `fetch_east.py` (dem, over, osm, crops, s2, ortho, town), `east.py prep`, `east.py all` (7 min), `FRAME=east lanes/maps.py`, `east.py frame`, `FRAME=east lanes/align_roads.py`, `lanes/east_lanes.py`, `east.py all`, `build_macro.py`, `build_map.py`, bake. **From now on east.py owns the game data**: a change to the southern strip means south.py, then a new `data/east/base`, then east.py.
+- By hand, true coordinates: `lanes/{edits,gone,added,silos,porch}_east.json`, and `SITES` in east.py: ground dug or filled after the lidar flew.
+- `height.bin`: each cell minus (west + north - northwest), in bands of 64 rows, unpacked while it arrives (`heights` in `ground.js`, `packed` in east.py). A quarter smaller than the difference to the west alone.
+- Trees: 2.9 million, but a frame looks only at the 1.9 million around the camera. For that they lie in columns of cells on the graphics chip (`strip` in `trees.js`); the script's own arrays keep the order of the file.
 ## v55: Mildmay, a hand-made street and a hand-made crescent
 - **Mildmay**: centre in `mildmay*.js` (see above), a hand-made street in `mildmay-street.js` (ground, trees, poles), `mildmay-homes.js` (its houses) and `mildmay-school.js` (the school that has since gone, as it stood in 2013). `mildmay-line.js` holds the street's middle; `toKerb` carries the drives to the real kerb. Houses are as in 2024.
 - **A hand-made crescent in Hanover**: `crescent.js`, `crescent-street.js`, `crescent-house.js`. `SHAPE` in roads.js moves a road, its kerbs and junctions onto a line by hand before anything is built from them.
@@ -254,3 +260,16 @@ Raw data is gitignored in `data/`.
 - Mildmay's grocery is Stewart's Market as until 2014 (`mildmay-public.js`): the last third of the hall is only a roof on posts. The skatepark (`SM8`) lies where the photo shows a pad; its ramps are a guess.
 - Stop signs are real octagons with a bare metal back (`sign()` in props.js). They are baked.
 - `mow` class 10 is bare gravel, not grass: lawns are 9 and 11.
+
+## v57: Durham, the voice of the aeroplanes, parachutes
+- **Aeroplane sound** (`build_plane_sound.py`, `flight()` and `voice()` in `audio.js`): two loops for each kind, the engine turning over (`plane`, `jet`) and the noise of its thrust (`planehi`, `jethi`). The lever moves the second far more. Loops are all of one loudness: every step has to come from `voice()`, and idle has to stay well below the limiter, which otherwise holds all settings at one loudness (that was the fault before v57). `node planesound.mjs [dir] [plane]` records five settings and fails if a step above 300 Hz, all that a phone plays, is under 0.8 dB.
+- **Leaving an aeroplane in the air** (`parachute.js`): `P.air` is set from the jump to the landing and `P.car` is null; `fall()` stands in for `walk()`. The canopy opens by itself at 150 m. Under 25 m, or off the surveyed map, one cannot jump. Feet slide over roofs and off their edge, so nobody has to walk on a roof. The canopy is one mesh whose two colours are uniforms: giving a drawn mesh another geometry broke its pipeline.
+- **The empty aeroplane** has `c.empty` and is flown by `pilotless()` in a slow descending turn; `stepEmpty()` puts it back on its stand (`c.stand`) when it is far from the player. `node jump.mjs` does the whole trip with each aeroplane.
+- The aeroplanes stay a secret: every text about jumping is in class `fl` or shown only in the air.
+- **Durham** (origin of the town about 16800, -2700): `durham.js` (Rockwood Terrace and the building site beside it), `durham-main.js` (Garafraxa Street and Lambton Street, frames GFA to GFI, the bridge), `durham-south.js` (Tim Hortons, Foodland, fuel, co-op), `durham-public.js`, `durham-churches.js`, `durham-schools.js` (also hospital, arena, curling club, memorial park), `durham-dams.js`. `dams.js` holds the river's levels at the three dams: the data slopes the water through them. Looks marked as guessed in the files are guesses. `node lots.mjs durham` drives the lots. Not built by hand: the Legion, the cemeteries, two soccer fields.
+- The strip east of x = 11264 was made by `fetch_east.py` and its build steps from the same public sources as the rest. Its road lines come from OSM alone until the aerial photos are in; roads elsewhere were moved onto the photo.
+- `mow(f, s0, s1, v0, v1, class, all)`: with `all` it also covers what the map calls a wood. `twin()` in `city.js` hides the windows of a wing whose wall lies in the plane of another wing's.
+- **Flashes while driving** had three causes. `node drivflash.mjs outdir [seconds]` (AT="x,z,yaw") drives and compares every picture with its neighbours; `OLD=1` puts the first fault back.
+  1. The exposure jumped to its goal whenever `U.frame` was under 2, and `U.frame` starts again every 64 pictures. `u.young` is the real first two pictures. `U.frame` is for noise patterns only.
+  2. The chase camera flew through lamp posts and flower baskets: `kerbside()` in `play.js` slides it towards the middle of the road.
+  3. It flew through branches: within `U.clear` metres of the camera leaves and twigs shrink to nothing in the vertex step (`open()` in `trees.js`), shadows stay.

@@ -2,7 +2,7 @@
 Reads data/mid/roads.json, data/mid/buildings.json and data/raw/osm.json; writes apps/hanover/data/surf.bin (gz).
 Pavement = union of the road strips, closed around every junction, so a kerb return is a true arc whatever the angle.
 Edges keep their strips (they carry lane coordinates) between ja and L - jb; the rest of the pavement is cut into pads.
-`build_surfaces.py pin`: the roads stay exactly where roads.json.gz has them (south.py put new ones at the end); only the outlines are made again.
+`build_surfaces.py pin`: the roads stay exactly where roads.json.gz has them (south.py put new ones at the end); only the outlines are made again. `pin east`: the same with the strip in the east (east.py).
 surf.bin: u32 header length, header JSON, then the arrays it lists (see add())."""
 import json, gzip, math, sys, zlib, numpy as np
 from collections import defaultdict
@@ -11,16 +11,18 @@ from shapely.ops import unary_union
 from shapely import STRtree, prepare, contains_xy, make_valid, set_precision
 import mapbox_earcut as earcut
 from geo import *
-PIN = 'pin' in sys.argv; r = json.load(open(f'{HERE}/data/mid/roads.json')); N = r['nodes']; E = r['edges']; BLD = json.load(open(f'{HERE}/data/mid/buildings.json'))
+PIN = 'pin' in sys.argv; ES = 'east' in sys.argv; r = json.load(open(f'{HERE}/data/mid/roads.json')); N = r['nodes']; E = r['edges']; BLD = json.load(open(f'{HERE}/data/mid/buildings.json'))
 if PIN:
     from south_osm import osm as _osm
-    osm = _osm(); BLD += json.load(open(f'{HERE}/data/south/mid/newb.json'))
+    if ES: from east_osm import whole as _osm
+    osm = _osm(); BLD += json.load(open(f'{HERE}/data/south/mid/newb.json')) + (json.load(open(f'{HERE}/data/east/mid/newb.json')) if ES else [])
 else: osm = json.load(open(f'{RAW}/osm.json'))['elements']
 XZ = {e['id']: ll2w(e['lon'], e['lat']) for e in osm if e['type'] == 'node' and 'lat' in e}
 h32 = lambda s: zlib.crc32(s.encode())
 # ---------------------------------------------------------------- widths
 import road10; FIXW = road10.prep(N, E); W0, PK = [], []            # 10th Street east of downtown, surveyed
 nOLD = len(E); E += json.load(open(f'{HERE}/data/south/mid/new.json'))['edges'] if PIN else []
+if ES: nOLD = len(E); E += json.load(open(f'{HERE}/data/east/mid/new.json'))['edges']      # the ones before are finished
 for i, e in enumerate(E):
     w, pk = e['w'], 0; P = e['P'] = np.round(np.array(e['p']), 2); e['X'] = P[:, [0, 2]]; e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]; m = e['X'][len(P) // 2]
     if e['u'] and not e['g'] and not e['br']:
@@ -78,7 +80,7 @@ if PIN:
         for n, k in ((e['a'], 0), (e['b'], -1)):
             if n in mov: e['P'][k] = mov[n]; e['X'] = e['P'][:, [0, 2]].copy(); e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]
 # a road tagged as a bridge for hundreds of metres, while the bare ground of the lidar lies above the deck: only a culvert there, so it is a road on the ground
-import rasterio; from scipy.ndimage import gaussian_filter1d as _g1; _dt = rasterio.open(f'{RAW}/dtm.tif').read(1); _dt = (np.r_[_dt, rasterio.open(f'{RAW}/south/dtm.tif').read(1)] if PIN else _dt).astype('f4') / 100
+import rasterio; from scipy.ndimage import gaussian_filter1d as _g1; _dt = rasterio.open(f'{RAW}/dtm.tif').read(1); _dt = np.r_[_dt, rasterio.open(f'{RAW}/south/dtm.tif').read(1)] if PIN else _dt; _dt = (np.c_[_dt, rasterio.open(f'{RAW}/east/dtm.tif').read(1)] if ES else _dt).astype('f4') / 100
 for i, e in enumerate(E):
     if not e['br'] or e['L'] < 60 or PIN and i < nOLD: continue
     q = np.r_[np.arange(0, e['L'] - 2, 4.), e['L']]; Z = np.c_[[np.interp(q, e['S'], e['P'][:, k]) for k in range(3)]].T; g = map_coordinates(_dt, [(Z[:, 2] + HALF) / 2 - .5, (Z[:, 0] + HALF) / 2 - .5], order=1, mode='nearest')
@@ -145,7 +147,7 @@ for n, l in inc.items():
     if len(l) >= 3:
         junc.add(n); wm = max(e['w'] for e in es) / 2; urb = sum(e['u'] for e in es) * 2 >= len(es); rr = (6 if any(PK[i] for i, _ in l) else 7.5) if urb else 12 if min(e['c'] for e in es) <= 2 else 9; reach = 2.6 * wm + 1.9 * rr
         d = Point(c).buffer(reach + 25); g = unary_union([ST[A[k]] for k in tree.query(d)]).intersection(d); q = close(g, rr).difference(g).intersection(Point(c).buffer(reach)); adds.append(q)
-    elif len(l) == 1 and es[0]['c'] == 3 and l[0][0] != 1807 and not es[0]['br'] and abs(c[0]) < HALF - 40 and -HALF + 40 < c[1] < (SOUTH if PIN else HALF) - 40:
+    elif len(l) == 1 and es[0]['c'] == 3 and l[0][0] != 1807 and not es[0]['br'] and 40 - HALF < c[0] < (EAST if ES else HALF) - 40 and -HALF + 40 < c[1] < (SOUTH if PIN else HALF) - 40:
         t = len(turn) and np.hypot(*(turn - c).T).min() < 12
         if es[0]['u'] and es[0]['L'] > 25 or t:
             near = BT.query(Point(c).buffer(16)); f = min([bl[k].distance(Point(c)) for k in near] + [20]); R = float(np.clip(f - 3.5, 0, 11.5 if es[0]['u'] else 9))
@@ -337,4 +339,4 @@ for q in ring_xy:
             for dx in (-9, 0, 9):
                 for dz in (-9, 0, 9): C.add((int((x + dx) // 16), int((z + dz) // 16)))
 print('fine tiles', len(C))
-import pickle; pickle.dump(dict(PV=PV, pads=pads, LOT=LOT, W=wk_xy, R=ring_xy, F=ring_f), open(f'{HERE}/data/mid/surf.pkl', 'wb'))
+import pickle; pickle.dump(dict(PV=PV, pads=pads, LOT=LOT, W=wk_xy, R=ring_xy, F=ring_f), open(f"{HERE}/data/{'east/' if ES else ''}mid/surf.pkl", 'wb'))

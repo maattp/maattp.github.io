@@ -3,8 +3,8 @@ In: apps/hanover/data/{klass,roads,buildings}. Out: apps/hanover/data/fields.bin
 u8 row angle (0..255 = half a turn) and u8 field hash per 8 m cell, u32 bale count, f32 x, z, angle per bale."""
 import gzip, json, os, numpy as np, cv2
 from scipy.ndimage import label, distance_transform_edt as edt, find_objects, binary_erosion
-from geo import HALF, SHIFT, OUT as D
-G = 5632; Z0 = SHIFT // 4 if os.environ.get('FRAME') else 0      # dice are thrown by the place on the whole map
+from geo import HALF, SIZE, MOVE, OUT as D
+G = SIZE // 4; X0, Z0 = ((m - HALF + 11264) // 4 for m in MOVE)      # dice are thrown by the place on the whole map
 rd = lambda n: gzip.open(f'{D}/{n}').read(); k = np.frombuffer(rd('klass.bin'), 'u1').reshape(G, G); rng = np.random.default_rng(7)
 px = lambda p: np.round((np.asarray(p) + HALF) / 4 * 16 - 8).astype('i4'); road = np.zeros((G, G), 'u1')
 for e in json.loads(rd('roads.json.gz'))['edges']:
@@ -17,7 +17,7 @@ for c in (4, 5, 6, 7):
     for i, s in enumerate(find_objects(L), 1):
         m = L[s] == i; a = m.sum()
         if a < 60: L[s][m] = 0; continue
-        z, x = np.nonzero(m); rng = np.random.default_rng([7, c, int(x.mean() + s[1].start) // 12, (int(z.mean() + s[0].start) + Z0) // 12]); q = np.array(cv2.findContours(m.astype('u1'), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0][0][:, 0], 'f4')
+        z, x = np.nonzero(m); rng = np.random.default_rng([7, c, (int(x.mean() + s[1].start) + X0) // 12, (int(z.mean() + s[0].start) + Z0) // 12]); q = np.array(cv2.findContours(m.astype('u1'), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0][0][:, 0], 'f4')
         ap = cv2.approxPolyDP(q[:, None].astype('f4'), 2.2, True)[:, 0]; d = np.roll(ap, -1, 0) - ap; l = np.hypot(*d.T); t = np.arctan2(d[:, 1], d[:, 0])          # long straight sides vote for the grid the farmer follows
         v = (l ** 1.5 * np.exp(4j * t)).sum(); t0 = np.angle(v) / 4; e = [np.ptp(x * np.cos(u) + z * np.sin(u)) for u in (t0, t0 + np.pi / 2)]; t0 = t0 if e[0] >= e[1] else t0 + np.pi / 2; r = rng.random()
         code = {4: 1, 5: 2, 6: 3 if r < .74 else 4, 7: 5 if r < .55 else 6}[c]; S = ang[s]; S[m] = int(round((t0 % np.pi) / np.pi * 255)) ; H = hsh[s]; H[m] = rng.integers(1, 256); K = crop[s]; K[m] = code; stat[code] = stat.get(code, 0) + a * 16 / 1e4

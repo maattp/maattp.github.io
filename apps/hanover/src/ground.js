@@ -1,5 +1,5 @@
 // CPU side of the land: height, land class and water level lookups. Everything that stands on the map asks here.
-import { gz, drop, Blocks, HALF, SOUTH, HN, NZ, CELL, clamp } from './core.js';
+import { gz, drop, Blocks, HALF, SOUTH, EAST, HN, NZ, CELL, clamp } from './core.js';
 export let H16, KL;                        // u16 cm above 200 m; land class in the low four bits, crop above them (whole grid only until it is on the GPU)
 let LC, PV, SO;                            // the same class and crop grid, and the two cover planes, in blocks
 // Town cover from the aerial photo, 5120 m square centred on the origin, 1 m cells, two planes: signed distance to paving (128 = edge, 16 per metre, more = paved), bare soil 0..255
@@ -13,30 +13,35 @@ export const coverHash = () => { let h = 7; for (const a of [PV.I, new Uint32Arr
 export function packLand(crop) { COVER.crops?.(KL, crop); for (let i = 0; i < KL.length; i++) KL[i] |= crop[i] << 4; LC = new Blocks(Uint8Array, HN, 3, KL, null, NZ); }
 export const dropLand = () => { KL = null; };
 let grounded; export const onGround = new Promise(r => { grounded = r; });      // heights and classes are there
+// Heights come as what is left of each when west + north - northwest is taken away, sign in the lowest bit, in bands of 64 rows (all low bytes, then all high ones; tools/hanover/east.py: packed). They are worked out as they arrive: whole, the bytes would be another 98 MB
+async function heights() {
+  const r = await fetch('data/height.bin'); if (!r.ok) throw new Error('height.bin ' + r.status); let S = r.body.getReader(), f = await S.read(); const packed = f.value?.[0] === 0x1f, first = f.value; let given = false;
+  const src = new ReadableStream({ async pull(c) { if (!given) { given = true; c.enqueue(first); return; } const q = await S.read(); if (q.done) c.close(); else c.enqueue(q.value); } }), rd = (packed ? src.pipeThrough(new DecompressionStream('gzip')) : src).getReader();
+  const o = new Uint16Array(HN * NZ), m = HN * 64, b = new Uint8Array(m * 2); let at = 0, i = 0;
+  const band = () => { for (let k = 0; k < m; k++, i++) { const v = b[k] | b[k + m] << 8, x = k % HN; o[i] = ((v >> 1) ^ -(v & 1)) + (i < HN ? x ? o[i - 1] : 0 : x ? o[i - 1] + o[i - HN] - o[i - HN - 1] : o[i - HN]); } at = 0; };
+  for (;;) { const { done, value } = await rd.read(); if (done) break; for (let p = 0; p < value.length;) { const n = Math.min(value.length - p, m * 2 - at); b.set(value.subarray(p, p + n), at); p += n; at += n; if (at === m * 2) band(); } }
+  if (i !== o.length) throw new Error('height.bin does not fit the map'); return o;
+}
 export async function loadGround(step) {
-  const [h, k, c] = await Promise.all([gz('data/height.bin'), gz('data/klass.bin'), gz('data/cover.bin.gz')]); COVER.data = new Uint8Array(c); COVER.fix?.(COVER.data); step?.();
-  const b = new Uint8Array(h), n = HN * NZ, o = H16 = new Uint16Array(n); KL = new Uint8Array(k);
-  for (let z = 0, i = 0; z < NZ; z++) {
-    let p = z ? o[(z - 1) * HN] : 0;
-    for (let x = 0; x < HN; x++, i++) { const v = b[i] | b[i + n] << 8; p = p + ((v >> 1) ^ -(v & 1)) & 65535; o[i] = p; }
-  }
-  COVER.land?.(o); drop(h); grounded();
+  const [h, k, c] = await Promise.all([heights(), gz('data/klass.bin'), gz('data/cover.bin.gz')]); COVER.data = new Uint8Array(c); COVER.fix?.(COVER.data); step?.();
+  H16 = h; KL = new Uint8Array(k); COVER.land?.(H16); grounded();
 }
 let fine = null; export const setFine = f => { fine = f; };      // metre-scale shape beside roads (field.js)
 export const height = (x, z) => fine?.(x, z) ?? coarse(x, z);
 export function coarse(x, z) {
-  if (x > HALF) x = 2 * HALF - x; else if (x < -HALF) x = -2 * HALF - x; if (z > SOUTH) z = 2 * SOUTH - z; else if (z < -HALF) z = -2 * HALF - z;      // beyond the edge: mirrored (outskirts.js)
+  if (x > EAST) x = 2 * EAST - x; else if (x < -HALF) x = -2 * HALF - x; if (z > SOUTH) z = 2 * SOUTH - z; else if (z < -HALF) z = -2 * HALF - z;      // beyond the edge: mirrored (outskirts.js)
   const u = clamp((x + HALF) / CELL - .5, 0, HN - 1.001), v = clamp((z + HALF) / CELL - .5, 0, NZ - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * HN + i;
   if (H8) return 200 + .01 * ((h8(i, j) * (1 - a) + h8(i + 1, j) * a) * (1 - b) + (h8(i, j + 1) * (1 - a) + h8(i + 1, j + 1) * a) * b);
   return 200 + .01 * ((H16[k] * (1 - a) + H16[k + 1] * a) * (1 - b) + (H16[k + HN] * (1 - a) + H16[k + HN + 1] * a) * b);
 }
-// the heights in half the space, once everything is placed: a byte a cell, counted from the lowest of its 8 x 8 cells. Where those span more than 2.55 m the steps are 2 or 4 cm and so on
-let H8 = null, HB, HS; const h8 = (i, j) => { const q = (j >> 3) * (HN >> 3) + (i >> 3); return HB[q] + (H8[j * HN + i] << HS[q]); };
+// the heights in little more than half the space, once everything is placed: a byte a cell, counted from the lowest of its 8 x 8 cells after their common slope (whole cm a cell) is taken away. Exact in 19 squares of 20; where one still spans more than 2.55 m the steps are 2 or 4 cm and so on
+let H8 = null, HB, HS, HX, HZ; const h8 = (i, j) => { const q = (j >> 3) * (HN >> 3) + (i >> 3); return HB[q] + HX[q] * (i & 7) + HZ[q] * (j & 7) + (H8[j * HN + i] << HS[q]); };
 export const heightIJ = (i, j) => H8 ? h8(i, j) : H16[j * HN + i];
 export function packHeights() {
-  const m = HN >> 3, k2 = m * (NZ >> 3), r = new Uint8Array(HN * NZ), lo = new Uint16Array(k2), sh = new Uint8Array(k2);
-  for (let q = 0; q < k2; q++) { const o = ((q / m | 0) * HN + q % m) * 8; let a = 65535, b = 0; for (let z = 0; z < 8; z++) for (let x = 0; x < 8; x++) { const v = H16[o + z * HN + x]; if (v < a) a = v; if (v > b) b = v; } let s = 0; while (b - a + (1 << s >> 1) >> s > 255) s++; lo[q] = a; sh[q] = s; for (let z = 0; z < 8; z++) for (let x = 0; x < 8; x++) { const k = o + z * HN + x; r[k] = H16[k] - a + (1 << s >> 1) >> s; } }
-  HB = lo; HS = sh; H8 = r; drop(H16); H16 = null;
+  const m = HN >> 3, k2 = m * (NZ >> 3), r = new Uint8Array(HN * NZ), lo = new Int32Array(k2), sh = new Uint8Array(k2), X = new Int16Array(k2), Z = new Int16Array(k2), v = new Int32Array(64);
+  for (let q = 0; q < k2; q++) { const o = ((q / m | 0) * HN + q % m) * 8; let gx = 0, gz = 0; for (let i = 0; i < 64; i++) { const h = v[i] = H16[o + (i >> 3) * HN + (i & 7)]; gx += i & 4 ? h : -h; gz += i & 32 ? h : -h; } gx = Math.round(gx / 128); gz = Math.round(gz / 128); let a = 1e9, b = -1e9; for (let i = 0; i < 64; i++) { const h = v[i] -= gx * (i & 7) + gz * (i >> 3); if (h < a) a = h; if (h > b) b = h; }
+    let s = 0; while (b - a + (1 << s >> 1) >> s > 255) s++; lo[q] = a; sh[q] = s; X[q] = gx; Z[q] = gz; for (let i = 0; i < 64; i++) r[o + (i >> 3) * HN + (i & 7)] = v[i] - a + (1 << s >> 1) >> s; }
+  HB = lo; HS = sh; HX = X; HZ = Z; H8 = r; drop(H16); H16 = null;
 }
 export function normal(x, z, out) { const e = 2, a = height(x - e, z) - height(x + e, z), b = height(x, z - e) - height(x, z + e); return out.set(a, 2 * e, b).normalize(); }
 let cell = null; export const setCell = f => { cell = f; };      // a finer grid over part of the map (block.js): -1 outside it

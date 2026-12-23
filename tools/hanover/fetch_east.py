@@ -1,4 +1,4 @@
-"""The strip east of the map (x HALF..EAST, z -HALF..HALF + 3072), with Durham: lidar, aerial photo, building outlines, roads, addresses, crops, OpenStreetMap.  python fetch_east.py dem|ortho|town|over|crops|osm
+"""The strip east of the map (x HALF..EAST, z -HALF..HALF + 3072), with Durham: lidar, aerial photo, building outlines, roads, addresses, crops, OpenStreetMap.  python fetch_east.py dem|ortho|town|over|crops|osm|s2
 Few, small requests to the provincial server: it stalls under parallel load. Done pieces stay on disk, so a run can be repeated."""
 import sys, io, os, time, json, re, requests, numpy as np, rasterio
 from PIL import Image
@@ -62,6 +62,26 @@ elif what == 'osm':
         r = requests.post('https://overpass-api.de/api/interpreter', data=dict(data=ql), headers={'User-Agent': 'map-import/1.0'}, timeout=180); print(r.status_code, len(r.content) // 1024, 'KB', flush=True)
         if r.ok and 'json' in r.headers.get('content-type', '') and not r.json().get('remark'): print(len(r.json()['elements'])); open(f'{D}/osm.json', 'w').write(r.text); break
         time.sleep(30 * (t + 1))
+elif what == 's2':      # summer colour and near infrared as in fetch_summer.py: raw/s2.tif ends with its tile, a little past the old edge. The same day if the neighbouring tile has it, or else the day that looks most like it where they overlap
+    FX, FZ, W, H = 9000, -11300, 1050, 2570; ENV = dict(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_HTTP_MAX_RETRY=4, GDAL_HTTP_RETRY_DELAY=2, AWS_NO_SIGN_REQUEST='YES'); it = {}; old = rasterio.open(f'{RAW}/s2.tif').read(window=((4096 + FZ // 10, 4096 + FZ // 10 + H), (4096 + FX // 10, 4096 + FX // 10 + 260))).astype('f4')
+    for z in (-9000, 12000):      # the strip may itself lie in two tiles
+        for y in (2026, 2025, 2024, 2023):
+            r = requests.post('https://earth-search.aws.element84.com/v1/search', headers={'User-Agent': 'map-import/1.0'}, json=dict(collections=['sentinel-2-l2a'], intersects=dict(type='Point', coordinates=[float(v) for v in w2ll(15400, z)]), datetime=f'{y}-07-05T00:00:00Z/{y}-08-10T00:00:00Z', limit=60, query={'eo:cloud_cover': {'lt': 12}}), timeout=40).json()['features']
+            for f in r: it.setdefault(f['id'].split('_')[2], {})[f['id']] = f
+    def band(F, b):
+        o = np.zeros((H, W), 'u2')
+        for f in F.values():
+            with rasterio.Env(**ENV), rasterio.open(f['assets'][b]['href']) as s, WarpedVRT(s, crs=CRS, transform=from_origin(E0 + FX, N0 - FZ, 10, 10), width=W, height=H, resampling=Resampling.bilinear) as v: a = v.read(1); o = np.where(o == 0, a, o)
+        return o
+    best = None
+    for tag, F in sorted(it.items(), key=lambda q: np.mean([f['properties']['eo:cloud_cover'] for f in q[1].values()]))[:12]:
+        a = band(F, 'red'); m = (a[:, :260] > 0) & (old[0] > 0); full = (a > 0).mean()
+        if full < .999 or m.sum() < 5000: print(tag, 'covers', round(float(full), 3)); continue
+        k = np.corrcoef(a[:, :260][m], old[0][m])[0, 1]; print(tag, len(F), 'tiles, like the old picture', round(float(k), 3), 'ratio', round(float(a[:, :260][m].mean() / old[0][m].mean()), 3), flush=True); best = max(best or (-1,), (k, tag))
+    F = it[best[1]]
+    with ThreadPoolExecutor(3) as p: a = np.stack(list(p.map(lambda b: band(F, b), ['red', 'green', 'blue', 'nir'])))
+    with rasterio.open(f'{D}/s2.tif', 'w', driver='GTiff', height=H, width=W, count=4, dtype='uint16', crs=CRS, transform=from_origin(E0 + FX, N0 - FZ, 10, 10), compress='deflate', tiled=True) as d: d.write(a)
+    print('s2', best, a.shape, [round(float(np.corrcoef(a[i, :, :260][old[i] > 0], old[i][old[i] > 0])[0, 1]), 3) for i in range(4)])
 elif what == 'crops':      # the pixels (22 m) of raw/crops.tif, from 1100 m west of the old edge
     for y in (2025, 2024, 2023):
         q = requests.get(f'https://agriculture.canada.ca/imagery-images/rest/services/annual_crop_inventory/{y}/ImageServer/exportImage', params=dict(bbox=f'{E0 + HALF - 1100},{N0 + HALF - 1188 * 22},{E0 + HALF - 1100 + 424 * 22},{N0 + HALF}', bboxSR=2958, imageSR=2958, size='424,1188', format='tiff', pixelType='U8', interpolation='RSP_NearestNeighbor', f='image'), timeout=60)

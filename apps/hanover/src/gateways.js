@@ -161,3 +161,5 @@ lot('XK', -9426.6, 2074, 12, f => {
   const o = { c: WHT, fill: .3 }; stalls(f, 32.6, -19, 37.4, -2, -5.2, { ...o, acc: [] }); stalls(f, 14.2, -29.5, 14.2, -14.5, 5.2, { ...o, fill: .35, acc: [] }); tree(f, 17.2, 6.2, 5.2, 1.5, 6); tree(f, 5.8, 7.6, 3.4, .7, 6); it0(f, .4, 8.4, F => bench(F)); it0(f, 4.2, 8.5, bin);
   facing(5.8, 7.6, 'S', F => { for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; F.box(Math.cos(a) * .42 - .012, Math.cos(a) * .42 + .012, 0, 1.35, Math.sin(a) * .42 - .012, Math.sin(a) * .42 + .012, K.metal, BLK); } F.col(0, 0, 1.28, 1.33, .44, K.metal, BLK, 12); F.col(0, 0, .3, .34, .44, K.metal, BLK, 12); solid(F, 0, 0, .45); });
 });
+// Durham: plain blue boards where the other three roads come in (its painted stone sign stands in durham-south.js)
+gate('GD1', 18028, -2947, 80, blue([['DURHAM', .5, .5]], 2.2, .6), 3, 4); gate('GD2', 16549, -3925, 350, blue([['Durham', .5, .5]], 2.2, .6), 3, 4); gate('GD3', 15399, -3208, 279, blue([['DURHAM', .5, .5]], 2.2, .6), 3, 4);

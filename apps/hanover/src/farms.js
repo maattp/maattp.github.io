@@ -1,7 +1,7 @@
 // What stands along farm lanes and in farmyards: the service line and the yard light, mailbox and number plate, gates and fences, wagons, tanks, wrapped bales, wood piles, a name board now and then.
 // The lanes themselves are in farmlanes.js. The line and the lights are worked out while loading (the lamp map needs them). Everything else is placed square by square as the player comes near
 // (always the same way), and drawn as instances, one call for each kind of thing, so it costs next to nothing in memory. No real names on anything.
-import { THREE, U, HALF, clamp, rng, seedAt, PHONE, gz } from './core.js';
+import { THREE, U, HALF, SIZE, clamp, rng, seedAt, PHONE, gz } from './core.js';
 import { pieces, marked, morton } from './chunks.js';
 import { height, klass, crop } from './ground.js';
 import { field } from './field.js';
@@ -11,7 +11,7 @@ import { C, buildingsNear, inW } from './city.js';
 import { waterY } from './water.js';
 import { T, trunks } from './trees.js';
 import { Fn, vec2, vec3, vec4, float, attribute, positionGeometry, normalGeometry, cameraViewMatrix, sin, cos, varying, texture, select, mix, smoothstep, fract, abs, max, min, length, positionWorld, screenCoordinate, dot, Discard, If, mrt, mx_noise_float } from 'three/tsl';
-const hyp = Math.hypot, SQ = 256, NS = 88, RAD = PHONE ? 260 : 420;
+const hyp = Math.hypot, SQ = 256, NS = SIZE / 256, RAD = PHONE ? 260 : 420;
 const along = (l, s) => { const S = l.s; let k = 1; while (k < S.length - 1 && S[k] < s) k++; const a = l.p[k - 1], b = l.p[k], L = S[k] - S[k - 1] || 1, t = (s - S[k - 1]) / L, ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L; return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, ux, uz }; };
 // open ground: off the road, off the lanes, in no building, clear of trunks and water
 let hit = false; const stop = () => { hit = true; };

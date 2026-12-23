@@ -9,7 +9,7 @@ import { SF, RG, loadSurf, setRings, setLots, field } from './field.js';
 import { LN, loadLanes, binLanes, farLanes, laneAt } from './farmlanes.js';
 import { PC, offer, checkRoads } from './pieces.js'; import { lanePaint, OWN, ours } from './lanepaint.js';
 import { loadGroundTex } from './gtex.js';
-export const R = { nodes: [], edges: [], names: [] }; const CH = 704, NC = 32;
+export const R = { nodes: [], edges: [], names: [] }; const CH = 704;
 const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const ROUND = [[5941, -572, 30]];      // Grey Road 4 and Grey Road 3, the only roundabout on the map: centre and reach
 export const SHAPE = [];

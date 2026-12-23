@@ -21,20 +21,20 @@ for a, b in {147: 4, 158: 5, 145: 6, 146: 6, 133: 6, 136: 6, 137: 6, 138: 6, 139
 crop = cv2.resize(cv2.medianBlur(lut[cr], 5), (G, G), interpolation=cv2.INTER_NEAREST)
 # mown yards round houses that are not there (clear_phantoms.py) go back to what the crop map says
 GN = set(json.load(open(f'{HERE}/lanes/gone.json'))); MB = json.load(open(f'{MID}/buildings.json'))
-if os.environ.get('FRAME'): P = np.array(json.load(open(f'{HERE}/lanes/gone_south.json'))) - [0, SHIFT]; GN = {i for i, b in enumerate(MB) if np.hypot(*(P - np.mean(b['p'], 0)).T).min() < 2.5}
+if FRAME: P = np.array(json.load(open(f'{HERE}/lanes/gone_{FRAME}.json')) or [[1e9, 1e9]]) - MOVE; GN = {i for i, b in enumerate(MB) if np.hypot(*(P - np.mean(b['p'], 0)).T).min() < 2.5}
 yard = [np.zeros((G, G), 'u1') for _ in 'ab']
 for i, b in enumerate(MB):
     if b['k'] in ('house', 'shop', 'church', 'school', 'apartment'): cv2.fillPoly(yard[i in GN], [np.round((np.array(Polygon(b['p']).buffer(24 if b['k'] == 'house' else 12).exterior.coords) + HALF) / 4 * 16 - 8).astype('i4')], 1, shift=4)
 m = (yard[1] > 0) & (yard[0] == 0) & (old == 9); old = old.copy(); old[m] = np.where(np.isin(crop[m], (9, 2)), 0, crop[m]); print('phantom yards cleared', int(m.sum()) * 16 / 1e4, 'ha')
 # farmyard outlines in the map data take in whole lots: only what lies by a traced yard or a building, or is gravel in the photo, is yard (lanes/build_lanes.py; the lanes of the last run do)
-if os.path.exists(f'{OUT}/lanes.json.gz'):
+if os.path.exists(f'{OUT}/lanes.json.gz') and os.path.exists(f'{RAW}/ortho1.tif'):
     LJ = json.loads(gzip.open(f'{OUT}/lanes.json.gz').read()); by = np.zeros((G, G), 'u1'); px4 = lambda p: np.round((np.asarray(p) + HALF) / 4 * 16 - 8).astype('i4'); q = lambda a: np.array(a, float).reshape(-1, 2).cumsum(0) / 10
     for y in LJ['yards']: cv2.fillPoly(by, [px4(q(y[1:]))], 1, shift=4)
     for i, b in enumerate(MB):
         if i not in GN: cv2.fillPoly(by, [px4(b['p'])], 1, shift=4)
     by = cv2.dilate(by, np.ones((3, 3), 'u1')); ph = np.zeros((G, G), 'f4')
     with rasterio.open(f'{RAW}/ortho1.tif') as f: ph = f.read(out_shape=(f.count, G, G), resampling=rasterio.enums.Resampling.average)[:3].astype('f4')
-    pale = gaussian_filter(ph.mean(0), 1) > 172; pale &= gaussian_filter(ph.max(0) - ph.min(0), 1) < 42; t = np.zeros((G, G), bool); c0 = (HALF - 2560) // 4; t[c0:-c0, c0:-c0] = True
+    pale = gaussian_filter(ph.mean(0), 1) > 172; pale &= gaussian_filter(ph.max(0) - ph.min(0), 1) < 42; t = np.zeros((G, G), bool); c0 = (HALF - 2560) // 4; t[c0:-c0, c0:-c0] = FRAME != 'east'
     m = (old == 13) & (by == 0) & ~pale & ~t; old[m] = np.where(np.isin(crop[m], (4, 5, 6, 7, 8)), crop[m], 0); print('farmyard given back', int(m.sum()) * 16 / 1e4, 'ha of', int((old == 13).sum() + m.sum()) * 16 / 1e4); del ph
 # ---- what separates fields: canopy, roads, streams, yards, water
 canopy = gaussian_filter((nd > 1.6).astype('f4'), 1.6); bar = np.zeros((G, G), 'u1')

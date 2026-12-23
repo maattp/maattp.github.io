@@ -4,10 +4,10 @@ import { uniform, drop, R3 } from './fast.js';
 import { squeeze } from './bc.js'; import { vec2 } from 'three/tsl';
 export { drop, squeeze };
 export { THREE };
-// The map is not square: x from -HALF to HALF, z from -HALF (north) to SOUTH. Grids have HN cells to a row and NZ rows, row 0 in the north, so a cell is always row * HN + column.
-export const HALF = 11264, SOUTH = 14336, SIZE = 2 * HALF, SIZEZ = HALF + SOUTH, CELL = 4, HN = SIZE / CELL, NZ = SIZEZ / CELL;
+// The map is not square and does not have its origin in the middle: x from -HALF to EAST, z from -HALF (north) to SOUTH. SIZE is its width, SIZEZ its height. Grids have HN cells to a row and NZ rows, row 0 in the north, so a cell is always row * HN + column.
+export const HALF = 11264, SOUTH = 14336, EAST = 19456, SIZE = HALF + EAST, SIZEZ = HALF + SOUTH, CELL = 4, HN = SIZE / CELL, NZ = SIZEZ / CELL;
 // how far a place lies inside the map's edge (negative: outside), and where it is on a picture of the whole map (shader)
-export const inEdge = (x, z) => Math.min(HALF - Math.abs(x), z + HALF, SOUTH - z), mapUV = w => w.add(HALF).div(vec2(SIZE, SIZEZ));
+export const inEdge = (x, z) => Math.min(x + HALF, EAST - x, z + HALF, SOUTH - z), mapUV = w => w.add(HALF).div(vec2(SIZE, SIZEZ));
 export const Q = new URLSearchParams(location.search);
 export const PHONE = Q.has('phone') ? Q.get('phone') !== '0' : /iPhone|iPad|Android/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches;   // smaller buffers, shorter ranges, touch controls
 // phones with 6 GB or less, where a page may hold about 1.5 GB: iPhones up to the 15 Plus, told by their screen (Safari does not say how much memory there is; the 15 Pro and the 16 share a size with the 15), Androids by what the browser says
@@ -18,6 +18,7 @@ export const U = {
   time: uniform(0), dt: uniform(0.016), frame: uniform(0),
   sunDir: uniform(new THREE.Vector3(0.4, 0.7, 0.3).normalize()), sunCol: uniform(new THREE.Color(1, 1, 1)),
   cam: uniform(new THREE.Vector3()), night: uniform(0), wet: uniform(0), wind: uniform(1), cloud: uniform(0.2), haze: uniform(1), plant: uniform(1), thick: uniform(1), wood: uniform(1), cabin: uniform(0),
+  clear: uniform(0),      // behind a vehicle: leaves and twigs closer to the camera than this many metres shrink away
 };
 export const S = { tod: 15.2, player: null, vehicle: null, quality: 1 };   // time of day in hours, live game state
 export const resize = (a, n) => { const b = a.buffer, T = a.constructor; if (b.transfer && a.byteOffset === 0) return new T(b.transfer(n * T.BYTES_PER_ELEMENT)); const c = new T(n); c.set(n < a.length ? a.subarray(0, n) : a); return c; };

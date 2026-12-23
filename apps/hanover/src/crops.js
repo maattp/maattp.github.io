@@ -5,7 +5,7 @@ import { height, klass, crop, cropIJ, packLand } from './ground.js';
 import { laneAt } from './farmlanes.js';
 import { loadBlock, blockBales, inside, cellOf } from './block.js';
 import { heightAt } from './terrain.js';
-import { GR, cropGrid } from './grids.js';
+import { GR, cropGrid, fieldGrid } from './grids.js';
 import { LeafMaterial, gust, motion, T } from './trees.js';
 import { Cards, cardMaterial, scatter, inView, rand4, rowTex, maskAt, pressAt, herbTex, flatten, pack } from './grass.js';
 import { cloudShadow } from './clouds.js';
@@ -19,7 +19,7 @@ export async function loadCrops() {
 // 0 none, 1 corn, 2 soybeans, 3 ripe wheat, 4 stubble, 5 standing hay, 6 cut hay
 export const mergeCrops = () => { packLand(F.crop); drop(F.crop); F.crop = null; };      // crop and land class share one grid
 export const cropAt = crop;
-export const fieldAt = p => { const i = ivec2(floor(p.add(HALF).div(8))); return vec3(cellOf(p).shiftRight(int(4)).toFloat().div(255), GR.on ? cropGrid(i) : textureLoad(ahT, i).xy); };
+export const fieldAt = p => { const i = ivec2(floor(p.add(HALF).div(8))); return vec3(cellOf(p).shiftRight(int(4)).toFloat().div(255), GR.on ? vec2(fieldGrid(i).x, cropGrid(i)) : textureLoad(ahT, i).xy); };
 // plants stand on the ridges land.js draws: rows(x, z)[0] is how a field is worked there
 export const alongRows = rows => { const n = H2 * Z2, a = F.ah; for (let i = 0; i < n; i++) { const x = i % H2, z = i / H2 | 0; if (cropIJ(x * 2, z * 2) || cropIJ(x * 2 + 1, z * 2 + 1)) { const wx = x * 8 - HALF + 4, wz = z * 8 - HALF + 4, r = rows(wx, wz); a[i * 2] = r[0] / Math.PI * 255 + .5 | 0; if (inside(wx, wz)) a[i * 2 + 1] = r[2]; } } return a; };
 // the ground under and beyond the plants, used by terrain.js: rgb and how much of it to take

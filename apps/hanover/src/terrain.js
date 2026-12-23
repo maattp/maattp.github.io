@@ -1,4 +1,4 @@
-// Continuous-LOD terrain over a 22.5 x 25.6 km heightfield, shaded from land class + aerial colour + scanned detail.
+// Continuous-LOD terrain over a 30.7 x 25.6 km heightfield, shaded from land class + aerial colour + scanned detail.
 import { Q, PHONE, THREE, U, HALF, SOUTH, HN, NZ, CELL, SIZE, SIZEZ, texC, texN, texMean, bitmap, free, squeeze, upload } from './core.js';
 import { H16, KL, packCover, dropLand } from './ground.js';
 import { fineAt, fineH } from './field.js';
@@ -52,15 +52,15 @@ export async function makeTerrain(scene) {
   m.normalNode = Fn(() => { const z = shade.x.mul(0), e = clamp(dist.mul(.006), .7, 24), n = vec3(0, 1, 0).toVar(); If(bump.w.greaterThan(.5), () => { n.assign(groundNormal(wxz, e)); }).Else(() => { n.assign(coarseNormal(wxz, max(e, 1.5))); }); return cameraViewMatrix.mul(vec4(normalize(vec3(n.x.add(bump.x.mul(.75)).add(z), n.y, n.z.sub(bump.y.mul(.75)))), 0)).xyz.normalize(); })();
   const mesh = new THREE.Mesh(ig, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.name = 'terrain'; mesh.renderOrder = .5; scene.add(mesh);      // after what stands on it: hidden ground is not shaded
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), box = new THREE.Box3(); let lo = [], hi = [];
-  for (let l = 0; l < LV; l++) {             // min/max height pyramid for culling
-    const s = LEAF << l, n = Math.ceil(SIZE / s), nz = Math.ceil(SIZEZ / s), a = lo[l] = new Float32Array(n * nz).fill(1e9), b = hi[l] = new Float32Array(n * nz).fill(-1e9), c = s / CELL;
-    if (!l) { for (let z = 0; z < NZ; z++) for (let x = 0; x < HN; x++) { const i = (z / c | 0) * n + (x / c | 0), v = 200 + H16[z * HN + x] * .01; if (v < a[i]) a[i] = v; if (v > b[i]) b[i] = v; } }
+  for (let l = 0; l < LV; l++) {             // min/max height pyramid for culling, cm above 200 m
+    const s = LEAF << l, n = Math.ceil(SIZE / s), nz = Math.ceil(SIZEZ / s), a = lo[l] = new Uint16Array(n * nz).fill(65535), b = hi[l] = new Uint16Array(n * nz), c = s / CELL;
+    if (!l) { for (let z = 0; z < NZ; z++) for (let x = 0; x < HN; x++) { const i = (z / c | 0) * n + (x / c | 0), v = H16[z * HN + x]; if (v < a[i]) a[i] = v; if (v > b[i]) b[i] = v; } }
     else { const p = Math.ceil(SIZE / (s / 2)), pz = Math.ceil(SIZEZ / (s / 2)); for (let z = 0; z < pz; z++) for (let x = 0; x < p; x++) { const i = (z >> 1) * n + (x >> 1), q = z * p + x; a[i] = Math.min(a[i], lo[l - 1][q]); b[i] = Math.max(b[i], hi[l - 1][q]); } }
   }
   mesh.userData.update = (cam) => {
     pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm, cam.coordinateSystem, cam.reversedDepth); let n = 0; const c = cam.position;
     const visit = (l, x, z) => {
-      const s = LEAF << l, w = Math.ceil(SIZE / s); if (x >= w || z >= Math.ceil(SIZEZ / s)) return; const i = z * w + x, x0 = x * s - HALF, z0 = z * s - HALF, y0 = lo[l][i], y1 = hi[l][i]; if (y0 > y1) return;
+      const s = LEAF << l, w = Math.ceil(SIZE / s); if (x >= w || z >= Math.ceil(SIZEZ / s)) return; const i = z * w + x, x0 = x * s - HALF, z0 = z * s - HALF, y0 = 200 + lo[l][i] * .01, y1 = 200 + hi[l][i] * .01; if (y0 > y1) return;
       box.min.set(x0, y0 - 2, z0); box.max.set(x0 + s, y1 + 6, z0 + s); if (!fr.intersectsBox(box)) return;
       const dx = Math.max(x0 - c.x, 0, c.x - x0 - s), dy = Math.max(y0 - c.y, 0, c.y - y1), dz = Math.max(z0 - c.z, 0, c.z - z0 - s), d = Math.hypot(dx, dy, dz);
       if (l && (d < (s / 2) * RANGE || z0 + s > SOUTH)) {      /* the largest squares do not come out even in the south: one that reaches past the edge is always divided */ for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); return; }

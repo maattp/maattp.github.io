@@ -1,4 +1,4 @@
-import sys,os; LANES=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,os.path.dirname(LANES)); os.environ.get('FRAME') and os.makedirs(os.path.join(os.path.dirname(LANES),'data/south/farms'),exist_ok=True); WORK=os.path.join(os.path.dirname(LANES),'data/south/farms' if os.environ.get('FRAME') else 'shots-farms')   # pictures and working files, not committed
+import sys,os; LANES=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,os.path.dirname(LANES)); _F=os.environ.get('FRAME'); _F and os.makedirs(os.path.join(os.path.dirname(LANES),f'data/{_F}/farms'),exist_ok=True); WORK=os.path.join(os.path.dirname(LANES),f'data/{_F}/farms' if _F else 'shots-farms')   # pictures and working files, not committed
 from geo import *
 import json,gzip,numpy as np,os,cv2,rasterio
 from functools import lru_cache

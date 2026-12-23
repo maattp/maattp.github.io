@@ -1,15 +1,15 @@
 // The big map: drag to move, wheel or pinch to zoom, pick a point and go there. A plain 2D canvas over the paused game; it draws only when something changes.
 // The land is a picture (tools/hanover/build_map.py); roads, houses and names are drawn over it, sharp at any zoom.
-import { HALF, SOUTH, SIZE, SIZEZ, PHONE, clamp } from './core.js';
+import { HALF, SOUTH, EAST, SIZE, SIZEZ, PHONE, clamp } from './core.js';
 import { R, roadAt } from './roads.js';
 import { boxes } from './city.js';
 import { AIR } from './airport.js';
-const TOWN = [['Hanover', 60, 20, 3], ['Walkerton', -9600, 2300, 3], ['Neustadt', 2234, 8205, 2], ['Ayton', 8120, 10800, 2], ['Mildmay', -7150, 12100, 2], ['Elmwood', -2185, -9966, 2], ['Allan Park', 7780, -1731, 1]];
+const TOWN = [['Hanover', 60, 20, 3], ['Walkerton', -9600, 2300, 3], ['Neustadt', 2234, 8205, 2], ['Ayton', 8120, 10800, 2], ['Mildmay', -7150, 12100, 2], ['Elmwood', -2185, -9966, 2], ['Allan Park', 7780, -1731, 1], ['Durham', 16795, -2772, 3]];
 const SPOT = [['Airport', -2640, -738, 0], ['Drive-in', 2040, 95, 0], ['Raceway and casino', 150, 650, 0], ['Hospital', -75, 1101, 1], ['P&H Centre', 0, 0, 9], ['Walmart', 2457, -788, 1], ['Canadian Tire', 1858, -557, 2], ['Independent', 1626, -480, 2], ['Food Basics', -157, 749, 2], ['Library', 210, -38, 2], ['Town Park', -536, -914, 1], ['Marl Lake', -2003, -1402, 1], ['Ruhl Lake', -3088, -2129, 1], ['Pearl Lake', -2408, -5661, 1], ["Westfall's Lake", 2276, -3631, 1], ['Habermehl Lake', 132, -6947, 1], ['McDonald Lake', 6601, -8997, 1]].filter(s => s[3] < 9);
 const COL = ['#f6c55b', '#fbe6a4', '#ffffff', '#ffffff', '#ffffff', '#b99d6c', '#b99d6c'], EDGE = ['#b9862a', '#bda45e', '#a9a698', '#aeab9e', '#bdbab0'], LEAST = [2.6, 2.2, 1.7, 1.1, .8, .8, .7], FROM = [0, 0, 0, .022, .16, .1, .3], NT = 12, TS = SIZE / NT, NR = Math.ceil(SIZEZ / TS);
 let el, cv, g, img = null, tiles = null, houses = null, names = null, D = 1, W = 1, H = 1, cx = 0, cz = 0, s = .1, pin = null, me = null, queued = 0, api, F = new Map(), moved = 0, was = 0, last = null, fly = null;
 export const Big = { open: false, view: () => ({ cx, cz, k: s / D, pin }), to: (x, z, k) => { cx = x; cz = z; s = k * D; hold(); redraw(); } };
-const least = () => Math.min(W / SIZE, H / SIZEZ), hold = () => { s = clamp(s, least(), 6 * D); const a = W / 2 / s, b = H / 2 / s; cx = a > HALF ? 0 : clamp(cx, a - HALF, HALF - a); cz = b > SIZEZ / 2 ? (SOUTH - HALF) / 2 : clamp(cz, b - HALF, SOUTH - b); };
+const least = () => Math.min(W / SIZE, H / SIZEZ), hold = () => { s = clamp(s, least(), 6 * D); const a = W / 2 / s, b = H / 2 / s; cx = a > SIZE / 2 ? (EAST - HALF) / 2 : clamp(cx, a - HALF, EAST - a); cz = b > SIZEZ / 2 ? (SOUTH - HALF) / 2 : clamp(cz, b - HALF, SOUTH - b); };
 const world = (x, y) => [cx + (x * D - W / 2) / s, cz + (y * D - H / 2) / s], redraw = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; if (Big.open) draw(); }); };
 const zoom = (k, x = W / D / 2, y = H / D / 2) => { const [a, b] = world(x, y); s *= k; s = clamp(s, least(), 6 * D); cx = a - (x * D - W / 2) / s; cz = b - (y * D - H / 2) / s; hold(); redraw(); };
 function prepare() {
@@ -39,11 +39,11 @@ const $ = q => el.querySelector(q);
 function label(x, z) {
   const near = [...SPOT, ...TOWN].map(t => [Math.hypot(t[1] - x, t[2] - z), t[0]]).sort((a, b) => a[0] - b[0])[0], h = roadAt(x, z, e => e.name >= 0 && e.c < 5, 160), r = h && R.names[h.e.name]; if (near[0] < 130) return near[1]; if (r) return Math.abs(h.d) > 25 ? 'Near ' + r : r; const t = TOWN.map(t => [Math.hypot(t[1] - x, t[2] - z), t]).sort((a, b) => a[0] - b[0])[0], a = Math.atan2(x - t[1][1], -(z - t[1][2])), dir = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(a / Math.PI * 4 + 8) % 8]; return `${(t[0] / 1000).toFixed(1)} km ${dir} of ${t[1][0]}`;
 }
-function put(x, z) { pin = [clamp(x, 80 - HALF, HALF - 80), clamp(z, 80 - HALF, SOUTH - 80)]; $('#mname').textContent = label(...pin); $('#mgo').classList.add('on'); redraw(); }
+function put(x, z) { pin = [clamp(x, 80 - HALF, EAST - 80), clamp(z, 80 - HALF, SOUTH - 80)]; $('#mname').textContent = label(...pin); $('#mgo').classList.add('on'); redraw(); }
 const go = () => { if (!pin) return; const p = pin; close(); api.go(p[0], p[1]); };
 export function open() {
   if (Big.open) return; if (!el) build(); Big.open = last = true; me = api.me(); pin = null; $('#mgo').classList.remove('on'); $('#mhint').textContent = api.mode() === 'pad' ? 'Left stick moves, triggers zoom, A picks a place, B closes' : PHONE ? 'Tap a place to go there' : 'Click a place to go there'; document.body.classList.add('mapped'); size(); cx = me.x; cz = me.z; s = clamp(s, .12 * D, 1.2 * D); if (!open.once) { open.once = 1; s = .22 * D; } hold(); draw();
-  if (!img) fetch('data/map.webp').then(r => r.blob()).then(b => createImageBitmap(b, PHONE ? { resizeWidth: 2048, resizeHeight: Math.round(2048 * SIZEZ / SIZE), resizeQuality: 'high' } : {})).then(b => { if (Big.open) { img = b; redraw(); } else b.close(); });
+  if (!img) fetch('data/map.webp').then(r => r.blob()).then(b => createImageBitmap(b, PHONE ? { resizeWidth: SIZE / 11, resizeHeight: SIZEZ / 11, resizeQuality: 'high' } : {})).then(b => { if (Big.open) { img = b; redraw(); } else b.close(); });
 }
 export function close() { if (!Big.open) return; Big.open = false; F.clear(); document.body.classList.remove('mapped'); img?.close(); img = null; cv.width = cv.height = 1; api.closed(); }      // the picture is 64 MB: not kept while playing
 const size = () => { if (!Big.open) return; const [w, h] = api.size(); D = Math.min(devicePixelRatio, 2); const k = D; W = cv.width = w * D | 0; H = cv.height = h * D | 0; hold(); redraw(); };

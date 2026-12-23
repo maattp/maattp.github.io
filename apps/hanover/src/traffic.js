@@ -7,7 +7,7 @@ import { waterY } from './water.js';
 import { T, trunks } from './trees.js';
 import { cropAt } from './crops.js';
 import { laneAt } from './farmlanes.js';
-import { flatten } from './grass.js';
+import { flatten } from './grass.js'; import { pilotless } from './parachute.js';
 import { AIR } from './airport.js';
 import { Body, loadModel, LIT, M, CAMO } from './cars.js';
 import { Car, overlap, bump, groundY, SPEC } from './physics.js';
@@ -105,7 +105,7 @@ export function stepTraffic(dt, cam, player, want = PHONE ? 45 : 90) {
   // contact: a driver struck by the player's car or by a loose body becomes a loose body
   const dyn = player?.car ? [player.car, ...loose] : loose; for (const a of [...dyn]) { if (a.v.length() < .3 && a !== player?.car) continue; for (const d of cars) { if (d.crash || Math.abs(d.b.pos.x - a.p.x) + Math.abs(d.b.pos.z - a.p.z) > 20) continue; d.f = d.fk || (d.fk = d.f); const h = overlap(a, { b: d.b, f: d.fv, hw: d.hw, zf: d.zf, zb: d.zb, top: d.top }); if (h) { const c = release(d); if (c) bump(a, c, h); } }
     for (const [k, p] of parked) { if (!p || !p.b.model || Math.abs(p.b.pos.x - a.p.x) + Math.abs(p.b.pos.z - a.p.z) > 20) continue; const H = p.b.model.h, h = overlap(a, { b: p.b, f: p.f, hw: H.hi[0], zf: H.lo[2], zb: H.hi[2], top: H.hi[1] }); if (h) { const c = new Car(p.b, H, p.yaw); c.parked = true; loose.push(c); parked.set(k, null); bump(a, c, h); } } }
-  for (let i = 0; i < loose.length; i++) { const a = loose[i]; for (let j = i + 1; j < loose.length; j++) { const h = overlap(a, loose[j]); if (h) bump(a, loose[j], h); } if (player?.car && a !== player.car) { const h = overlap(player.car, a); if (h) bump(player.car, a, h); } if (a.v.length() > .08 || a.w.length() > .05 || !a.rest) { a.step(dt, { thr: 0, brk: a.plane ? .3 : .55, steer: 0, hb: false, park: a.v.length() < 1, pitch: 0, roll: 0, yaw: 0 }); a.still = a.v.length() < .06 ? (a.still || 0) + dt : 0; a.rest = a.still > .5; } if (a.drv) { a.knock = Math.max(a.knock, a.hit); if (a.rest && (a.pause = (a.pause || 0) + dt) > 4 && resume(a)) { loose.splice(i--, 1); continue; } } a.age = (a.age || 0) + dt; if (!a.keep && a.age > 20 && a.b.pos.distanceTo(eye) > 260) { a.b.free(); loose.splice(i--, 1); } }
+  for (let i = 0; i < loose.length; i++) { const a = loose[i]; for (let j = i + 1; j < loose.length; j++) { const h = overlap(a, loose[j]); if (h) bump(a, loose[j], h); } if (player?.car && a !== player.car) { const h = overlap(player.car, a); if (h) bump(player.car, a, h); } if (a.v.length() > .08 || a.w.length() > .05 || !a.rest) { a.step(dt, a.empty ? pilotless(a) : { thr: 0, brk: a.plane ? .3 : .55, steer: 0, hb: false, park: a.v.length() < 1, pitch: 0, roll: 0, yaw: 0 }); a.still = a.v.length() < .06 ? (a.still || 0) + dt : 0; a.rest = a.still > .5; } if (a.drv) { a.knock = Math.max(a.knock, a.hit); if (a.rest && (a.pause = (a.pause || 0) + dt) > 4 && resume(a)) { loose.splice(i--, 1); continue; } } a.age = (a.age || 0) + dt; if (!a.keep && a.age > 20 && a.b.pos.distanceTo(eye) > 260) { a.b.free(); loose.splice(i--, 1); } }
   for (let i = cars.length - 1; i >= 0; i--) { const d = cars[i], far = Math.hypot(d.b.pos.x - eye.x, d.b.pos.z - eye.z); if (d.crash || d.done || !(far <= 1150)) { if (!d.crash) d.b.free(); cars.splice(i, 1); } }
   plan(); if (cars.length < want && M.get('civic')?.h) for (let t = 0; t < (seen ? 4 : 400) && cars.length < want; t++) spawn(cam, !seen); seen = true;
   park(eye); parkLots(eye); parkQuads(eye);

@@ -333,7 +333,7 @@ const YARDS = [[[4225, 1247], [4231, 1243.4], [4241, 1243.6], [4247, 1246.8], [4
 const CUT = (x, z) => x > 4884 && x < 4978 && z > 1897 && z < 2003;
 export function farmLanes() {
   const old = LN.list.splice(0); for (const l of old) { let run = []; const put = () => { if (run.length > 1) addLane({ ...l, p: run, r0: l.r0 && run[0] === l.p[0] ? 1 : 0, r1: l.r1 && run[run.length - 1] === l.p[l.p.length - 1] ? 1 : 0 }); run = []; }; for (const q of l.p) if (CUT(q[0], q[1])) put(); else run.push(q); put(); }
-  const oy = LN.yards.splice(0); for (const y of oy) if (!CUT(y.p.reduce((a, q) => a + q[0], 0) / y.p.length, y.p.reduce((a, q) => a + q[1], 0) / y.p.length)) addYard(y.p, y.m);
+  const oy = LN.yards.splice(0); for (const y of oy) if (!CUT(y.p.reduce((a, q) => a + q[0], 0) / y.p.length, y.p.reduce((a, q) => a + q[1], 0) / y.p.length)) addYard(y.p, y.m).lot = y.lot;
   for (const [p, w, m, r0] of LANES) addLane({ t: 0, m, w, g: 0, r0, r1: 0, p }); for (const p of YARDS) addYard(p, 0);
 }
 // roofs of the neighbours across the roads: index in buildings.json, median colour on the aerial photo

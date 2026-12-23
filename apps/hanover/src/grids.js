@@ -1,6 +1,6 @@
-// The maps the ground shaders read, on a phone: fine around the camera, coarse everywhere else. Whole, at full size, they are 143 MB; so they are 23.
+// The maps the ground shaders read, on a phone: fine around the camera, coarse everywhere else. Whole, at full size, they are 195 MB; so they are 25.
 // Each is one texture with two parts: the whole map in big cells, and below it a window of small ones that follows the camera. The window wraps round: moving on writes only the strip that came into it.
-//   height  4 m to 2 km, then 16 m        land class and crop  4 m to 4 km, then 16 m        field map and crop map (row direction, edge, number, wetness; direction, height)  8 m to 3.5 km, then 32 m
+//   height  4 m to 2 km, then 16 m        land class and crop  4 m to 4 km, then 16 m        field map and crop map (row direction, edge, number, wetness; height)  8 m to 3.5 km, then 32 m
 // The script's own heights stay whole: physics and everything that is placed on the map use those.
 import { THREE, HALF, HN, NZ, PHONE, Q, clamp, upload, free } from './core.js';
 import { H16, KL, land8, heightIJ } from './ground.js';
@@ -34,9 +34,9 @@ export function buildGrids() {
 // data/land/fields.bin: the field map and the crop map in squares of 1024 m, and once more in 32 m cells
 export async function loadFields() {
   const r = await fetch('data/land/fields.bin'); if (!r.ok) throw new Error('fields.bin ' + r.status); const b = await r.arrayBuffer(), n = new Uint32Array(b, 0, 1)[0]; index = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); body = new Uint8Array(b, 4 + n);
-  const m = FN / 4, mz = FZ / 4, M = m * mz, f = sums(await unzip(...index.far), m), A = new Uint8Array(M * 4), B = new Uint8Array(M * 2); for (let i = 0; i < M; i++) { for (let c = 0; c < 4; c++) A[i * 4 + c] = f[c * M + i]; for (let c = 0; c < 2; c++) B[i * 2 + c] = f[(c + 4) * M + i]; }
+  const m = FN / 4, mz = FZ / 4, M = m * mz, f = sums(await unzip(...index.far), m), A = new Uint8Array(M * 4), B = f.subarray(5 * M, 6 * M); for (let i = 0; i < M; i++) { for (let c = 0; c < 4; c++) A[i * 4 + c] = f[c * M + i]; }
   const from = (c0, nc) => (i, j, w, H, out) => { for (let z = 0, o = 0; z < H; z++) { const gz = clamp(j + z, 0, FZ - 1); for (let x = 0; x < w; x++) { const gx = clamp(i + x, 0, FN - 1), t = tiles.get((gz >> 7) * NT + (gx >> 7)), q = (gz & 127) * TILE + (gx & 127); for (let c = 0; c < nc; c++) out[o++] = t[(c + c0) * TILE * TILE + q]; } } };
-  W.f = new Window(two(A, m, mz, 1024, 4, THREE.RGBAFormat), 1024, rowsOf(m, mz, 1024), TILE, 8, 4, from(0, 4)); W.a = new Window(two(B, m, mz, 1024, 2, THREE.RGFormat), 1024, rowsOf(m, mz, 1024), TILE, 8, 2, from(4, 2));
+  W.f = new Window(two(A, m, mz, 1024, 4, THREE.RGBAFormat), 1024, rowsOf(m, mz, 1024), TILE, 8, 4, from(0, 4)); W.a = new Window(two(B, m, mz, 1024, 1, THREE.RedFormat), 1024, rowsOf(m, mz, 1024), TILE, 8, 1, from(5, 1));      // the direction of a crop is that of its field, already in the other map
 }
 const tiles = new Map();
 async function fields(p) {      // the squares of the new window first, then the move
@@ -55,7 +55,7 @@ export const heightGrid = Fn(([w]) => {
 const dot2 = v => v.x.mul(255).add(v.y.mul(65280));
 // one value of a nearest-cell map: i is a cell of the fine map
 const cell = (name, c, n, nz, k, take) => Fn(([i0]) => { const m = W[name], i = cl(i0, ivec2(0), ivec2(n - 1, nz - 1)).toVar(), d = off(vec2(i).add(.5).mul(c).sub(HALF), m), o = vec4(0).toVar(); If(d.lessThan(m.size / 2 * c), () => { o.assign(textureLoad(m.tex, wrap(i, m))); }).Else(() => { o.assign(textureLoad(m.tex, fold(i.div(int(k)), n / k, m))); }); return take(o); });
-export const classGrid = cell('k', 4, HN, NZ, 4, o => o.x), fieldGrid = cell('f', 8, FN, FZ, 4, o => o), cropGrid = cell('a', 8, FN, FZ, 4, o => o.xy);
+export const classGrid = cell('k', 4, HN, NZ, 4, o => o.x), fieldGrid = cell('f', 8, FN, FZ, 4, o => o), cropGrid = cell('a', 8, FN, FZ, 4, o => o.x);
 // ================ the other side (bake.mjs, ?bake=land): the two maps as the game has them, FLD four bytes to a cell, ah two
 export async function bakeFields(FLD, ah) {
   const gzip = async a => new Uint8Array(await new Response(new Response(a).body.pipeThrough(new CompressionStream('gzip'))).arrayBuffer()), parts = [], head = { t: [] }; let off = 0;

@@ -6,7 +6,7 @@ import { lanesBy } from './farmlanes.js';
 import { scan, scanN } from './terrain.js';
 import { skyLookup } from './sky.js';
 import { Fn, vec2, vec3, vec4, float, int, attribute, positionWorld, normalWorld, mix, smoothstep, abs, fract, step, max, min, select, length, cameraViewMatrix, normalize, fwidth, mx_noise_float, If, dot, floor, sin, cross, texture, clamp as tcl, reflect, pow, atan, sign, dFdx, dFdy, uniform as own } from 'three/tsl';
-export const C = { pools: [], list: [], driveways: [], signs: [], shrubs: [], solids: new Map() }; const CH = 512, NC = 44;
+export const C = { pools: [], list: [], driveways: [], signs: [], shrubs: [], solids: new Map() }; const CH = 512;
 // material kinds
 export const K = { shingle: 0, metalRoof: 1, membrane: 2, redBrick: 3, yellowBrick: 4, siding: 5, metal: 6, board: 7, block: 8, trim: 9, glass: 10, garage: 11, door: 12, concrete: 13, sign: 14, shopGlass: 15, stone: 16, stucco: 17, shake: 18, board2: 19, shut: 20,
   rubble: 21, soffit: 22, deck: 23, lattice: 24, lamp: 25, louvre: 26, fabric: 27, pool: 28, mulch: 29, leaf: 30, steel: 31, plastic: 32, log: 33, digit: 34 };
@@ -110,7 +110,7 @@ export function streamTown(g, big, show, st, atlas) {
   const S = streamTown.stats = { tiles, F, work: 0, why: '' }, clock = (why, f) => { const a = now(), r = f(), d = now() - a; S.work += d; if (d > 2) S.why = why + ' ' + d.toFixed(1); return r; };
   // a mesh object that has been drawn before costs the renderer nothing to draw again with another shape; a new one does
   const put = (geo, d) => { const o = shells.pop(); if (!o) return show(geo, d); pieces(o, geo.pieces); o.geometry = geo; o.userData.c = geo.boundingSphere.center; o.userData.dirty = 4; g.add(o); return o; }, take = o => { g.remove(o); retire(o.geometry); shells.push(o); };
-  const bring = async (e, wait, mark = wait) => { const d = farMesh(e.f, await farBytes(e.f)); if (wait) while (!d.step()) await wait(); else d.step(1e9); e.mesh = show(d.g, 1e9); big.push(e.mesh); if (mark) for (const t of tiles) for (const b of t.list || []) if (b.off) for (const q of b.at) if (q[0] === e) hideRange(q, true); };
+  const bring = async (e, wait, mark = wait) => { const d = farMesh(e.f, await farBytes(e.f)); if (wait) while (!d.step()) await wait(); else d.step(1e9); e.mesh = show(d.g, 13000); big.push(e.mesh); if (mark) for (const t of tiles) for (const b of t.list || []) if (b.off) for (const q of b.at) if (q[0] === e) hideRange(q, true); };
   // a phone with little memory holds the distant meshes of the land around it only: they come and go one at a time, but after a jump on the map all within 3 km come at once, or windows and doors hang in the air
   const FAR = LEAN ? 5600 : PHONE ? 7500 : 1e9, away = (e, p) => Math.hypot(e.f.p[0] / 1024 - p.x, e.f.p[2] / 1024 - p.z); let moving = false, turn = 0, leap = false; const shift = async (p, jump) => { if (moving) return; moving = true; try { for (const e of F) if (e.mesh && away(e, p) > FAR + 1500) { const o = e.mesh; big.splice(big.indexOf(o), 1); g.remove(o); e.mesh = null; retire(o.geometry); } if (jump) for (const e of F.filter(e => !e.mesh && away(e, p) < 3000).sort((a, b) => away(a, p) - away(b, p))) await bring(e, null, true); let n = null; for (const e of F) if (!e.mesh && away(e, p) < FAR && (!n || away(e, p) < away(n, p))) n = e; if (n) await bring(n, () => new Promise(requestAnimationFrame)); } finally { moving = false; } };
   const free = t => { if (t.list) { st.remove(t.list.filter(house)); t.list = t.at = null; } t.text = null; if (t.feed) { retire(t.feed.g); t.feed = null; } if (t.buf) { t.buf.nv = t.buf.ni = 0; t.buf.M = null; if (!stores.length) stores.push(t.buf); t.buf = null; } if (t.mesh) { take(t.mesh); t.mesh = null; } t.n = t.o = t.state = 0; };
@@ -166,7 +166,8 @@ export function one(b, B, D, atlas) {
   let best = null; for (const w of b.W) for (let q = 0; q < 4; q++) { const L = q & 1 ? w.d : w.w, h = (q & 1 ? w.w : w.d) / 2, sx = q & 1 ? (q === 1 ? 1 : -1) : 0, sz = q & 1 ? 0 : (q === 0 ? 1 : -1), nx = sx * w.c - sz * w.s, nz = sx * w.s + sz * w.c, mx = w.x + nx * h, mz = w.z + nz * h; const sc = front(nx, nz) * 10 + (mx - b.x) * Math.cos(b.f) + (mz - b.z) * Math.sin(b.f) + Math.min(L, 14) * .25 - (b.W.some(o => o !== w && inW(o, mx + nx * .5, mz + nz * .5)) ? 30 : 0); if (b.fs && b.fs.length && !b.fs.some(f => b.W[f[0]] === w && f[1] === q)) continue; if (!best || sc > best.sc) best = { sc, w, q, nx, nz, mx, mz, L }; }
   const newGarage = house && (b.nw || (b.u && b.dr < 60 && r() < .5 && best.L > 9.5)), garSide = r() < .5 ? -1 : 1;
   b.W.forEach((w, wi) => {
-    const E = gy + w.e, RY = gy + w.r, hw = w.w / 2, hd = w.d / 2, P = (u, v) => [w.x + u * w.c - v * w.s, w.z + u * w.s + v * w.c], ov = w.t ? (house ? .45 : b.k === 'barn' ? .3 : .35) : 0, hid = (x, z, y) => b.W.some((o, oi) => oi !== wi && inW(o, x, z, -.05) && gy + o.e > y - .2), parapet = !w.t && !house ? .55 : .12;
+    const E = gy + w.e, RY = gy + w.r, hw = w.w / 2, hd = w.d / 2, P = (u, v) => [w.x + u * w.c - v * w.s, w.z + u * w.s + v * w.c], ov = w.t ? (house ? .45 : b.k === 'barn' ? .3 : .35) : 0, hid = (x, z, y) => b.W.some((o, oi) => oi !== wi && inW(o, x, z, -.05) && gy + o.e > y - .2), parapet = !w.t && !house ? .55 : .12, mine = (o, oi) => (o === best?.w ? -1 : oi),
+      twin = (x, z, nx, nz, y) => b.W.some((o, oi) => oi !== wi && mine(o, oi) < mine(w, wi) && gy + o.e > y - .2 && inW(o, x - nx * .2, z - nz * .2) && !inW(o, x + nx * .3, z + nz * .3));      // two wings that end in one plane
     const sides = [[[-hw, hd], [hw, hd], 0, 1, w.w], [[hw, hd], [hw, -hd], 1, 0, w.d], [[hw, -hd], [-hw, -hd], 0, -1, w.w], [[-hw, -hd], [-hw, hd], -1, 0, w.d]];
     sides.forEach(([p, q, su, sv, L], qi) => {
       const [ax, az] = P(...p), [bx, bz] = P(...q), nx = su * w.c - sv * w.s, nz = su * w.s + sv * w.c, top = E + (w.t ? 0 : parapet), isF = best.w === w && best.q === [0, 1, 2, 3][qi], n = [nx, 0, nz], gable = w.t === 1 && (qi & 1), ux = (bx - ax) / L, uz = (bz - az) / L;
@@ -176,7 +177,7 @@ export function one(b, B, D, atlas) {
       if (house) D.box((ax + bx) / 2 + nx * .02, gy + .02, (az + bz) / 2 + nz * .02, ux, uz, L / 2 + .02, .22, .03, K.concrete, [.36, .35, .32], 1 | 2 | 16);
       if (gable) { B.tri([ax, top, az], [bx, top, bz], [(ax + bx) / 2, RY, (az + bz) / 2], n, [0, w.e, L, w.e, L / 2, w.r], b.k === 'barn' || wall !== K.redBrick && wall !== K.yellowBrick || r() < .5 ? (b.nw ? K.siding : wall) : K.siding, b.nw ? [.5, .49, .46] : wc, L); if (house && w.r - w.e > 2) win(D, (ax + bx) / 2, gy + w.e + (w.r - w.e) * .3, (az + bz) / 2, ux, uz, nx, nz, .7, .9, r); }
       if (b.k === 'shed') { if (isF) D.box((ax + bx) / 2 + nx * .03, gy + 1.0, (az + bz) / 2 + nz * .03, ux, uz, Math.min(.9, L * .3), 1.0, .04, K.door, [.45, .43, .4], 21 | 8); return; }
-      openings(b, w, D, { ax, az, ux, uz, nx, nz, L, isF, gable, qi, st: isF || !!b.fs?.some(f => f[0] === wi && f[1] === qi) }, { gy, E, r, house, hid, wall, newGarage, garSide, top, atlas });
+      openings(b, w, D, { ax, az, ux, uz, nx, nz, L, isF, gable, qi, st: isF || !!b.fs?.some(f => f[0] === wi && f[1] === qi) }, { gy, E, r, house, hid, twin, wall, newGarage, garSide, top, atlas });
     });
     roof(b, w, B, D, { P, E, RY, hw, hd, ov, roofK, rc, parapet, r, house, gy, wall, wc });
   });
@@ -187,7 +188,7 @@ function win(D, x, y, z, ux, uz, nx, nz, w, h, r, k = K.glass, fc = TRIM) {   //
 }
 function openings(b, w, D, F, o) {
   const { ax, az, ux, uz, nx, nz, L, isF, gable, st } = F, { gy, r, house, hid, atlas } = o, at = s => [ax + ux * s, az + uz * s], H = w.e; if (L < 2.2) return;
-  const bad = (s, y) => { const [x, z] = at(s); return hid(x + nx * .3, z + nz * .3, y); };
+  const bad = (s, y) => { const [x, z] = at(s); return hid(x + nx * .3, z + nz * .3, y) || o.twin && [-.6, 0, .6].some(e => o.twin(...at(s + e), nx, nz, y)); };      // or in the front of another wing that has its own windows here
   if (house) {
     const fl = H > 7.4 ? 3 : H > 4.7 ? 2 : 1, used = [];
     if (isF) {
@@ -214,6 +215,7 @@ function openings(b, w, D, F, o) {
   for (let f = 0; f < fl; f++) {
     if (!f && shop && isF) {
       const bays = Math.max(1, Math.round(L / 4.2)), bw = L / bays, gh = Math.min(2.75, fh - .9); for (let i = 0; i < bays; i++) { const s = bw * (i + .5), [x, z] = at(s); if (bad(s, gy + 1)) continue; win(D, x, gy + .35, z, ux, uz, nx, nz, bw - .55, gh, r, K.shopGlass, b.dt ? [[.08, .08, .08], [.1, .16, .12], [.3, .29, .27], [.22, .1, .06]][b.i & 3] : [.25, .25, .25]); }
+      { const m = [...Array(bays).keys()].filter(i => !bad(bw * (i + .5), gy + 1)).sort((p, q) => Math.abs(p - (bays >> 1)) - Math.abs(q - (bays >> 1)))[0], ds = bw * (m + .5), [x, z] = m == null ? [] : at(ds), h = Math.min(2.15, gh + .2), c = [.05, .05, .055]; if (m != null) { for (const [u, y, a, b] of [[-.52, h / 2, .05, h / 2], [.52, h / 2, .05, h / 2], [0, h, .57, .05], [0, .1, .47, .1], [0, 1.02, .47, .035]]) D.box(x + ux * u + nx * .10, gy + .04 + y, z + uz * u + nz * .10, ux, uz, a, b, .06, K.trim, c, 1 | 16 | 32); D.box(x + ux * .36 + nx * .20, gy + 1.15, z + uz * .36 + nz * .20, ux, uz, .018, .22, .018, K.metal, [.55, .55, .55], 1 | 16 | 32); D.box(x + nx * .5, gy + .0, z + nz * .5, ux, uz, .8, .06, .5, K.concrete, [.42, .40, .36], 29); } }      // the way in: a glazed door in a dark frame
       const names = (b.shops || []).map(s => s[0]); if (!names.length && b.n) names.push(b.n); const sy = gy + .35 + gh + .5, sh = Math.min(.38, (fh - gh - .4) / 2 + .1);
       if (names.length || b.dt) { D.box(ax + ux * L / 2 + nx * .1, sy, az + uz * L / 2 + nz * .1, ux, uz, L / 2 - .15, sh, .1, K.trim, b.dt ? [[.10, .13, .11], [.35, .33, .29], [.07, .07, .08], [.28, .08, .06]][b.i & 3] : [.6, .59, .56], 61); }
       names.slice(0, Math.max(1, L / 5 | 0)).forEach((t, i, a) => { const id = atlas?.add(t), s = L * (i + .5) / a.length, sw = Math.min(L / a.length - .6, sh * 2 * 6), h = sw / 6; if (id == null) return; const [x, z] = at(s), q = (d, y) => [x + nx * .215 + ux * d, sy + y, z + nz * .215 + uz * d]; D.quad(q(-sw / 2, -h / 2), q(sw / 2, -h / 2), q(sw / 2, h / 2), q(-sw / 2, h / 2), [nx, 0, nz], [0, 0, 1, 1], K.sign, [id, 1, 1], id); });
