@@ -28,7 +28,7 @@ export function initTraffic() {
   for (const e of R.edges) { if (!drivable(e)) continue; e.ta = Math.min(R.nodes[e.a].E.length > 2 ? (e.sa ?? 5) + .5 : .4, e.L * .42); e.tb = Math.min(R.nodes[e.b].E.length > 2 ? (e.sb ?? 5) + .5 : .4, e.L * .42);
     e.vk = new Float32Array(e.n).fill(99); for (let k = 1; k < e.n - 1; k++) { const P = e.P, a = Math.atan2(P[k * 3 + 2] - P[k * 3 - 1], P[k * 3] - P[k * 3 - 3]), b = Math.atan2(P[k * 3 + 5] - P[k * 3 + 2], P[k * 3 + 3] - P[k * 3]), d = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))), l = (e.S[k + 1] - e.S[k - 1]) / 2; e.vk[k] = Math.sqrt(2.3 * Math.max(l, 6) / Math.max(d, .002)); } }
   prepLanes(laneOff);
-  signals = R.nodes.filter(n => n.sig); for (const n of signals) { const a = away(n, n.E[0]); n.ax = a; n.off = (n.x * .37 + n.z * .11) % 60; }
+  signals = R.nodes.filter(n => n.sig); for (const n of signals) { const a = away(n, n.E[0]); n.ax = a; n.off = (n.x * .37 + n.z * .11) % 60; } for (const n of signals) if (n.twin && n.i < n.twin.i) { n.twin.ax = n.ax; n.twin.off = n.off; }
   // a phone gets a dozen kinds, one at a time (warm.js): all of them at once is what closed it
   if (PHONE) { const keep = new Set(['f150', 'pickup90', 'civic', 'minivan', 'suvgen', 'tucson', 'cruze', 'corolla', 'fj', 'c10', 'hatch', 'sprinter', 'cascadia', 'schoolbus']); for (const L of [MIX, WORK]) L.splice(0, L.length, ...L.filter(([n]) => keep.has(n))); }
   else fetchKinds();
@@ -39,7 +39,7 @@ export async function fetchKinds() { for (const [n] of [...MIX, ...WORK]) { cons
 const away = (n, e) => { const s = R.nodes[e.a] === n ? 0 : e.n - 1, t = s ? e.n - 2 : 1, dx = e.P[t * 3] - e.P[s * 3], dz = e.P[t * 3 + 2] - e.P[s * 3 + 2], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
 // seconds of green left on this road, or -1
 export const sigTime = (n, e) => { const a = away(n, e), main = Math.abs(a[0] * n.ax[0] + a[1] * n.ax[1]) > .7, t = (((U.time.value + n.off) % 56) + 56) % 56, q = main ? t : (t + 28) % 56; return q < 22 ? 22 - q : -1; };
-export const sigState = (n, e) => { const a = away(n, e), main = Math.abs(a[0] * n.ax[0] + a[1] * n.ax[1]) > .7, t = (((U.time.value + n.off) % 56) + 56) % 56, q = main ? t : (t + 28) % 56; return q < 22 ? 0 : q < 25.5 ? 1 : 2; };   // 0 green 1 amber 2 red
+export const sigState = (n, e) => { if (e.link) return 0; const a = away(n, e), main = Math.abs(a[0] * n.ax[0] + a[1] * n.ax[1]) > .7, t = (((U.time.value + n.off) % 56) + 56) % 56, q = main ? t : (t + 28) % 56; return q < 22 ? 0 : q < 25.5 ? 1 : 2; };   // 0 green 1 amber 2 red
 const stopAt = (e, node) => R.nodes[e.a] === node ? e.stopA : e.stopB;
 const laneOff = (e, dir, lane) => e.pk ? dir * 2.3 : e.o ? (lane ? 1 : -1) * (e.l > 1 ? e.w / 4 : 0) : dir * (e.l === 3 ? e.w / 3 : e.l >= 4 ? e.w / 4 * (lane ? 1.5 : .5) : e.w / 4 + (e.w > 9 ? .3 : 0));
 export function edgeSeg(e, dir, lane, ride) {

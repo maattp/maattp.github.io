@@ -215,3 +215,6 @@ Raw data is gitignored in `data/`.
 - **Cedars** (`conifer` in `grow_trees.py`) had their sprays scattered in the air, up to 1.8 m from any wood, and each spray had the outline of one big maple leaf. Now every spray sits on a limb. Models also dropped all twigs thinner than 11 mm at the nearest level (`readModels`, now 0), which left leaves hanging in every broadleaf tree. More sprays than now (2,700) cost .4 ms in the country.
 - **`banks` in water.js**: the surveyed water surface runs 12 m past each shore to end inside the bank; where the bank is low it lay on lawns. The first 4 m of bank are raised to the water, beyond that there is none. `LAWN`: four map ponds that are back yards. `FILL`: ground under a corner of a building. It changes heights, so bake afterwards.
 - **`weed` and `inLane` in traffic.js**: no stall or driveway car stands in a driving lane or on another car. Kerb places set by hand are exempt (stalls from `stalls()` carry `lot`).
+
+## v52: one crossing with two halves
+- Where a divided road crosses another, the map has two junctions a few metres apart (Walkerton, −9624, 3987, the only pair with lights). `controls` marks the piece between (`e.link`) and the two nodes (`n.twin`): the same timing, no stop on the link, poles and crosswalks only for the arms that lead in. Before, each half had its own clock and cars queued up to 86 s.

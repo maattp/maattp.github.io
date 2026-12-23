@@ -1,6 +1,6 @@
 // Traffic signals as they stand in Hanover: galvanised pole with a street lamp, a curved arm with one big yellow-backed head at its tip,
 // a second head on the far left corner, pedestrian signals that count down, push buttons and a control cabinet. props.js draws what this builds.
-import { sigState, sigTime } from './traffic.js'; import { height } from './ground.js'; import { field } from './field.js'; import { R } from './roads.js';
+import { sigState, sigTime } from './traffic.js'; import { height } from './ground.js'; import { field } from './field.js'; import { R, leaves } from './roads.js';
 const GAL = [.40, .42, .43], YEL = [.80, .40, .015], DK = [.016, .016, .016], ALU = [.50, .52, .53], COL = [[1, .035, .02], [1, .42, .015], [.0, .80, .26]], TAU = 6.2832;
 // material kinds in props.js: 0 rough, 1 painted or metal, 2 lamp at night, 5 signal lens (pu = state slot, which light), 6 pedestrian signal (pu = state slot, 0 man, 1 hand, 10 + digit * 7 + segment)
 export const GLOW = [];                             // [x, y, z, facing x, facing z, state slot] of every head, for the light it throws at night
@@ -30,7 +30,8 @@ function ped(c, x, y, z, ax, az, si) {
 // S: state slots (two approaches each hold: light, pedestrian), at: the buffer for a place, H: helpers from props
 export function buildSignal(n, S, heads, at, { post, lamp, bladeSign }) {
   const si = S.push(2, -2, 2, -2) - 4; heads.push([n, si]); const poles = [], E = n.E.map(e => { const A0 = R.nodes[e.a] === n, P = e.P, i = A0 ? 0 : e.n - 1, j = A0 ? Math.min(2, e.n - 1) : Math.max(0, e.n - 3), dx = P[j * 3] - P[i * 3], dz = P[j * 3 + 2] - P[i * 3 + 2], l = Math.hypot(dx, dz) || 1; return { e, ax: dx / l, az: dz / l }; });
-  for (const a of E) { const { e, ax, az } = a, hx = -ax, hz = -az, RX = -hz, RZ = hx, wide = Math.max(...n.E.filter(v => v !== e).map(v => v.w)) / 2 + 2.6, main = Math.abs(ax * n.ax[0] + az * n.ax[1]) > .7 ? 0 : 1; a.si = si + main * 2;
+  if (n.twin) for (let i = E.length; i--;) if (E[i].e.link || leaves(n, E[i].e)) E.splice(i, 1);
+  for (const a of E) { const { e, ax, az } = a, hx = -ax, hz = -az, RX = -hz, RZ = hx, wide = Math.max(...n.E.filter(v => v !== e).map(v => v.w)) / 2 + 2.6 + (n.twin ? Math.max(0, hx * (n.twin.x - n.x) + hz * (n.twin.z - n.z)) : 0), main = Math.abs(ax * n.ax[0] + az * n.ax[1]) > .7 ? 0 : 1; a.si = si + main * 2;
     const spot = s => { let best = null; for (let k = 0; k < 10; k++) { const fx = n.x + hx * (wide + k), fz = n.z + hz * (wide + k), off = l => field(fx + RX * l * s, fz + RZ * l * s)?.d ?? 9; let l = e.w / 2 + 1.7; while (l < 16 && off(l) < .9) l += .3; best ??= [fx + RX * l * s, fz + RZ * l * s, l]; if (off(l) >= .9) return [fx + RX * l * s, fz + RZ * l * s, l]; } return best; }; /* further along where the crossing road leaves at an angle */ a.far = spot(1); a.left = spot(-1); Object.assign(a, { hx, hz, RX, RZ }); }
   for (const a of E) {
     const { e, ax, az, hx, hz, RX, RZ } = a, [x, z, L0] = a.far, y = height(x, z), c = at(x, z); poles.push([x, z, y]); post(x, z, .17);
