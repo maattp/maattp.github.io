@@ -48,9 +48,21 @@ export function setSun(tod) {                // mid-July at 44.15 N; tod is loca
   if (d.y < 0) { sunLight.color.setRGB(.085, .105, .15).multiplyScalar(U.night.value * 1.3); }
 }
 export const lightDir = new THREE.Vector3();
+// Blurring the reflections takes 36 passes (6 faces, 6 levels). Done in one picture, every three seconds as the sun moved on, that picture took twice as long and the game stuttered. Now a second map is made, one face a picture, and copied over when it is whole.
+// Everything at once only at the start and after a leap in time or weather.
+let G = null, A = null, B = null, job = -1;
+function bake(renderer) { const rt = renderer.getRenderTarget(); renderer.setRenderTarget(skyRT); bakeSky.render(renderer); renderer.setRenderTarget(envRT); bakeEnv.render(renderer); renderer.setRenderTarget(rt); }
+function blurStep(renderer) {
+  const k = job++, top = A.texture.mipmaps.length - 1, C = G._cubeMapGenerator;
+  if (k === 0) { G._setSize(envRT.width / 4); if (!B) { B = G._allocateTarget(); B.texture.name = 'PMREM next'; } C.fromTexture(envRT.texture, G._getSourceTarget()); return; }
+  const n = k - 1, lod = Math.floor(n / 6); if (lod <= top) { const rt = renderer.getRenderTarget(); C._boxMesh.material = G.HANOVER_material(lod, top); renderer.setRenderTarget(B, n % 6, lod); renderer.render(C._boxMesh, C._cubeCamera.children[n % 6]); renderer.setRenderTarget(rt); return; }
+  const b = renderer.backend, src = b.get(B.texture).texture, dst = b.get(A.texture).texture, e = b.device.createCommandEncoder(); A.texture.mipmaps.forEach((m, l) => e.copyTextureToTexture({ texture: src, mipLevel: l }, { texture: dst, mipLevel: l }, [m.width, m.height, 6])); b.device.queue.submit([e.finish()]); job = -1;
+}
 export function updateSky(renderer, scene, now, force) {
   setSun(S.tod); const d = U.sunDir.value; lightDir.copy(d); if (d.y < -.02) lightDir.set(-.4, .75, .35).normalize(); else lightDir.y = Math.max(lightDir.y, .03);
-  if (!force && last && (last.angleTo(d) < .004 && Math.abs(U.cloud.value - lastC) < .01 || now - lastT < .25)) return; last = d.clone(); lastT = now; lastC = U.cloud.value;
-  const rt = renderer.getRenderTarget(); renderer.setRenderTarget(skyRT); bakeSky.render(renderer); renderer.setRenderTarget(envRT); bakeEnv.render(renderer); renderer.setRenderTarget(rt);
-  envRT.texture.needsPMREMUpdate = true; if (scene.environment !== envRT.texture) scene.environment = envRT.texture;
+  if (!G) { G = renderer.getPMREMGenerator(); const f = G.fromEquirectangular; G.fromEquirectangular = function (t, r) { const o = f.call(this, t, r); if (t === envRT.texture) A = o; return o; }; }
+  const leap = force || !last || !A || last.angleTo(d) > .06 || Math.abs(U.cloud.value - lastC) > .12;
+  if (!leap && job >= 0) return blurStep(renderer);
+  if (!leap && (last.angleTo(d) < .004 && Math.abs(U.cloud.value - lastC) < .01 || now - lastT < .25)) return; last = d.clone(); lastT = now; lastC = U.cloud.value; bake(renderer);
+  if (leap) { job = -1; envRT.texture.needsPMREMUpdate = true; } else job = 0; if (scene.environment !== envRT.texture) scene.environment = envRT.texture;
 }

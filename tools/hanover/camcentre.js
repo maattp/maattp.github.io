@@ -1,0 +1,5 @@
+// How far the car is from the middle of the picture while driving: JSF=camcentre.js node phonecost.mjs
+const h=__h,P=h.P,c=P.home,q=h.renderer.backend.device.queue,V=new h.THREE.Vector3();h.renderer.setAnimationLoop(null);h.free=false;h.pause=false;let T=performance.now()+1000;const step=async i=>{T+=1000/60;h.frame(T);if(i%4===3)await q.onSubmittedWorkDone()};
+if(P.car)h.Play.exit();h.Play.enter({car:c});P.idle=-1e9;const o=[],near=[];let turn=0;
+for(const p of [[-300,300],[0,-26],[-420,-26],[300,200]]){h.Play.goTo(p[0],p[1]);P.auto=()=>({thr:0,brk:1,steer:0});for(let i=0;i<60;i++)await step(i);for(let i=0;i<360;i++){const u=i%180;P.auto=()=>({thr:c.fwd<11?.5:0,brk:0,steer:u>90&&u<150?.5:u>150?-.3:0});await step(i);const a=h.camera;V.set(0,.7,(c.h?.hi[2]+c.h?.lo[2])/2||0).applyQuaternion(c.b.quat).add(c.b.pos).project(a);o.push(Math.abs(V.x)*50)}}
+o.sort((x,y)=>x-y);out('CENTRE car off the middle, % of the width: median '+o[o.length>>1].toFixed(2)+' 90% '+o[o.length*.9|0].toFixed(2)+' most '+o.at(-1).toFixed(2));

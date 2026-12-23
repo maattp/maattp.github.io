@@ -24000,6 +24000,22 @@ class PMREMGenerator {
 
 	}
 
+	// HANOVER PATCH: the material of one level, set up as in _applyPMREM, so that the game can spread the levels over many pictures (see src/sky.js)
+	HANOVER_material( lod, maxLod ) {
+
+		const size = this._cubeSize, roughness = PMREMGenerator.lodToRoughness( lod, maxLod ), rough = lod > maxLod - INTEGRATION_LEVELS;
+		const material = rough ? this._integrationMaterial : this._ggxMaterial, u = getUniforms( material );
+
+		u.envMap.value = this._sourceTarget.texture;
+		u.roughness.value = roughness;
+
+		if ( rough ) u.sourceLod.value = Math.log2( size / INTEGRATION_SIZE );
+		else u.lodBias.value = roughness > 0 ? Math.log2( size ) + 0.5 * Math.log2( 6 / ( GGX_SAMPLES * Math.pow( roughness, 4 ) ) ) + 0.5 : 0;
+
+		return material;
+
+	}
+
 	/**
 	 * Applies the initial fromScene() blur in two passes using a golden-angle
 	 * spiral kernel. Level 0 of the PMREM serves as the intermediate target.

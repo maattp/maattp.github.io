@@ -273,7 +273,7 @@ Raw data is gitignored in `data/`.
 - `mow(f, s0, s1, v0, v1, class, all)`: with `all` it also covers what the map calls a wood. `twin()` in `city.js` hides the windows of a wing whose wall lies in the plane of another wing's.
 - **Flashes while driving** had three causes. `node drivflash.mjs outdir [seconds]` (AT="x,z,yaw") drives and compares every picture with its neighbours; `OLD=1` puts the first fault back.
   1. The exposure jumped to its goal whenever `U.frame` was under 2, and `U.frame` starts again every 64 pictures. `u.young` is the real first two pictures. `U.frame` is for noise patterns only.
-  2. The chase camera flew through lamp posts and flower baskets: `kerbside()` in `play.js` slides it towards the middle of the road.
+  2. The chase camera flew through lamp posts and flower baskets: `kerbside()` in `play.js` slid it towards the middle of the road. Removed in v61: the car was up to a tenth of the picture off centre.
   3. It flew through branches: within `U.clear` metres of the camera leaves and twigs shrink to nothing in the vertex step (`open()` in `trees.js`), shadows stay.
 
 ## v58: less repeated work, 30 pictures a second on request
@@ -286,7 +286,7 @@ Raw data is gitignored in `data/`.
 
 ## v59: all distant trees gone for a picture
 - Every few seconds of driving, all distant trees vanished for one to a few pictures, on the iPhone. The picture count (`tick`) started again after 1024 pictures, and a tree hidden that long looked just seen: 50 000 hidden trees came back at once instead of 2000. Safari draws from counts that are two or three pictures old (`counts.js`), so there was no room and the visible trees fell out. Now a tree that stays hidden keeps the age `HOLD`, and the count starts again at 16384.
-- Moving off after a stop makes the list six times as long within two pictures. While the camera moves, the draw of the distant trees asks for at least 45 000 (`least` in `watch()`).
+- Moving off after a stop makes the list six times as long within two pictures. For 14 pictures after moving off and 6 after a quick turn, the draw of the distant trees asks for at least 45 000 (`least` in `watch()`); not all the time while moving, which cost time for nothing.
 - `stillflash.mjs` stands still and counts pictures that differ (must be 0; `TICK=15500` runs over the restart). `truth.mjs` drives in Safari's engine, then goes the same way again waiting at every place, and saves pictures where the two differ. "too few in pictures" must stay empty. People keep walking in it: a square with a person is no fault.
 - Controller: A starts and stops FSD in the Model 3, D-pad down is the weather everywhere, D-pad up only the jet's smoke, the view changes with View alone. One button, one meaning.
 
@@ -302,3 +302,10 @@ Raw data is gitignored in `data/`.
 - `node bench.mjs` drives the real physics on a test track without a browser, `node studio.mjs out.jpg "script"` photographs vehicles without the world in seconds; both take `APP=` another copy to compare.
 - Marks (`skids`): their mesh changes while playing, so `settle()` in `fast.js` must know its name; every named mesh it does not know is taken as never changing and stays empty. They lie at `w.see` under the wheel, not at the height of the body, which dives under the brakes. They are black and only take light away: a colour of their own shone at night.
 - `WET=1 node fsd.mjs 2` drives the Model 3 on a wet road (18 % less grip).
+
+## v61
+- The start screen's help grows by several lines once a plane has been flown (`.fl`) and pushed the title off the top of a phone. After any change to it run `node titlefit.mjs out.jpg`: six phone sizes, with and without the flying lines.
+- **The chase camera keeps the car in the middle.** `camcentre.js` (run with `JSF=`) measures how far off it is while driving: 0.1 % of the width, before 8 %.
+- **Sky reflections are renewed in steps.** As the sun moves, the blurred reflection maps were rebuilt in one picture every 3 s, 69 submits instead of 24 and two to three times as long. `sky.js` now makes one face of one level per picture in a second map and copies it over when complete (`HANOVER_material` in the vendored three). All at once only at the start and after a leap in time or weather. Costs 4 MB.
+- **Measure speed while driving, not standing** (`drivecost.js`): some costs do not show when standing. Two runs of the same build differ by up to 1 ms, so whole runs cannot tell apart anything smaller: take the thing away and put it back within one run. Measured so, all vehicles together cost 0.7 ms with the drawing of v59 and 1.0 with that of v60; skipping the wheel sums for points of the body saved nothing.
+- **Debug info** in the pause menu (`src/debug.js`): a clock and numbers on the screen, and a report to copy: every second, every slow picture with what it did, and what slow pictures have in common. The clock on the screen is the clock of the report, so a time read off a video can be looked up. Off, it costs a few empty calls. A slow picture shows in the gap after it, so the report lists the work of the picture before. Safari's clock has steps of 1 ms. Every step of `H.frame` should end in a `DB.m('name')`. Test: `touch.mjs - shell`.
