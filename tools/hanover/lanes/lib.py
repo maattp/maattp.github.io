@@ -11,8 +11,8 @@ def tile(r,c):
     return a
 def photo(x0,z0,w,h):
     o=np.zeros((h,w,3),'u1'); x0=int(x0)+HALF; z0=int(z0)+HALF
-    for r in range(max(z0//1024,0),min((z0+h-1)//1024,21)+1):
-        for c in range(max(x0//1024,0),min((x0+w-1)//1024,21)+1):
+    for r in range(max(z0//1024,0),min((z0+h-1)//1024,SIZE//1024-1)+1):
+        for c in range(max(x0//1024,0),min((x0+w-1)//1024,SIZE//1024-1)+1):
             t=tile(r,c)
             if t is None: continue
             a,b=max(x0,c*1024),min(x0+w,c*1024+1024); p,q=max(z0,r*1024),min(z0+h,r*1024+1024)

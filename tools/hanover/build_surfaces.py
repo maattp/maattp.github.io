@@ -29,6 +29,7 @@ for i, e in enumerate(E):
         if e['c'] <= 2 and e['l'] == 2: w = 9.6
         if e['n'] == '10th Street' and -330 < m[0] < 345 and abs(m[1]) < 260: w, pk = 13.2, 2.3       # downtown: a parking lane on each side
         elif e['n'] == 'Elora Street' and -7345 < m[0] < -7060 and 12030 < m[1] < 12290: w, pk = 14.7, 2.4       # Mildmay's main street: the same, kerbs measured on the photo
+        elif e['n'].startswith('Garafraxa Street') and m[0] > 16700 and -2836 < m[1] < -2220: w, pk = 12.4, 2.2 if m[1] < -2540 else 0       # Durham's main street, from the photo: walls 18.7 m apart, walks of 3 m, cars along both sides between the shops
         elif e['c'] <= 2 and e['l'] == 3: w = 11.4
     if e['c'] == 5: w = max(w, 2.6)
     if e['c'] == 3 and e['l'] == 1 and not e['u'] and w < 4: w = 5.4 if e['br'] else 6.2       # a one-lane tag out here is a gravel road two cars can pass on; measured on the photo

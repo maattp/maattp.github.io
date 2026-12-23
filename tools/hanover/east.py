@@ -284,21 +284,23 @@ def land():
             if (x, z) not in had and HALF - 1500 < x < EAST and -HALF < z < SOUTH: J['ctl'].append([x, z, KIND[e['tags']['highway']]])
     open(f'{OUT}/air.json', 'w').write(json.dumps(J, separators=(',', ':'))); print('signs and signals', n, '->', len(J['ctl']))
 def roofs():
-    """Roof colours of the new buildings, from the 20 cm photo of Durham where it reaches; 0 = not measured, as everywhere outside the towns"""
+    """Roof colours of the new buildings, from the 20 cm photo of Durham, or the 1 m one as long as that is not there; 0 = not measured, as everywhere outside the towns"""
     import cv2, rasterio; from rasterio.windows import Window
     n0 = len(json.loads(base('buildings.json.gz'))); B = json.loads(gzip.open(f'{OUT}/buildings.json.gz').read()); o = np.zeros((len(B), 4), 'u1'); o[:n0] = np.frombuffer(open(f'{BASE}/roofs.bin', 'rb').read(), 'u1').reshape(-1, 4)
-    if os.path.exists(f'{RAW}/east/town.tif'):
-        f = rasterio.open(f'{RAW}/east/town.tif'); S = 5; x0, z0 = 15200, -5000
+    fine = os.path.exists(f'{RAW}/east/town.tif')
+    if fine or os.path.exists(f'{RAW}/east/ortho.tif'):
+        f = rasterio.open(f"{RAW}/east/{'town' if fine else 'ortho'}.tif"); S = 5 if fine else 1; x0, z0 = (15200, -5000) if fine else (HALF, -HALF); print('roofs from the', 'town photo' if fine else '1 m photo')
         for i, b in enumerate(B[n0:], n0):
             px = []
+            if any(not (15200 < w[0] / 100 < 18880 and -5000 < w[1] / 100 < -910) for w in b[6]): continue
             for w in b[6]:
                 x, z, ww, d, a = w[0] / 100, w[1] / 100, w[2] / 100, w[3] / 100, w[4] / 1e4; r = math.hypot(ww, d) / 2 + 1; u, v, m = int((x - r - x0) * S), int((z - r - z0) * S), int(2 * r * S)
                 if u < 0 or v < 0 or u + m > f.width or v + m > f.height: continue
                 k = np.zeros((m, m), 'u1'); cv2.fillPoly(k, [cv2.boxPoints((((x - x0) * S - u, (z - z0) * S - v), (max(1, ww - 1.6) * S, max(1, d - 1.6) * S), math.degrees(a))).astype('i4')], 1); px.append(f.read(window=Window(u, v, m, m)).transpose(1, 2, 0)[k > 0])
             p = np.concatenate(px).astype('f4') if px else []
-            if len(p) < 40: continue
+            if len(p) < (40 if fine else 12): continue
             l = p.sum(1); lo, hi = np.percentile(l, [45, 88]); o[i, :3] = np.median(p[(l >= lo) & (l <= hi)], 0); o[i, 3] = 1
-    else: print('no photo of the town yet')
+    else: print('no photo yet')
     o.tofile(f'{OUT}/roofs.bin'); print('roofs measured', int(o[n0:, 3].sum()), 'of', len(B) - n0)
 def builders(*l):
     import subprocess
