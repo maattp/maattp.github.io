@@ -16,7 +16,7 @@ import { rows, landDone, FLD } from './land.js';
 import { updateField } from './field.js';
 import { makeFarms, farmParking, loadFarms } from './farms.js';
 import { loadWater, buildWater } from './water.js';
-import { loadBlock, applyBlock } from './block.js'; import { claimFarm, farmLanes } from './farmblock.js'; import './mildmay-homes.js'; import './mildmay-school.js'; import { mildmayTrees, claimMildmay } from './mildmay-street.js'; import { claimHouse, clearHouse } from './crescent-house.js'; import { claimCrescent, clearCrescent } from './crescent-street.js';
+import { loadBlock, applyBlock } from './block.js'; import { claimFarm, farmLanes } from './farmblock.js'; import './gateways.js'; import './mildmay-homes.js'; import './mildmay-school.js'; import { mildmayTrees, claimMildmay } from './mildmay-street.js'; import { claimHouse, clearHouse } from './crescent-house.js'; import { claimCrescent, clearCrescent } from './crescent-street.js';
 import { positionWorld } from 'three/tsl';
 import { groundY } from './physics.js';
 import { AIR, loadAirport } from './airport.js';

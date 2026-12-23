@@ -67,9 +67,20 @@ function garden(h) {
   h.rock(-3.72, 1.98, .36, rgb(168, 168, 162)); h.rock(-4.05, 2.2, .1); h.rock(-5.3, 2.75, .09);
   // hydrangea grown as a small tree, in full flower
   { const x = -4.5, z = 1.35, g = h.gy(x, z); h.stem(x, z, .85, .055); h.nr(() => { const heads = [], R = h.r; for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + R(), r = .35 + R() * .5; h.bar([x, g + .8, z], [x + Math.cos(a) * r, g + 1.3 + R() * .5, z + Math.sin(a) * r], .022, K.log, rgb(96, 78, 62), 5, .01); } for (let i = 0; i < 150; i++) { const a = R() * 6.283, u = R() * 1.45 - .45, q = Math.sqrt(1 - u * u); heads.push([x + .25 + Math.cos(a) * q * 1.22, g + 1.6 + u * 1.0 - (Math.cos(a) * q > .5 ? .22 : 0), z + Math.sin(a) * q * 1.0]); } h.slice = 0; h.plant(x + .25, z, 1.75, 1.15, GREEN, { y: g + .72, n: 1100, s: .07 }); for (const p of heads) { const g = .8 + R() * .3, c = CREAM.map((v, i) => i < 3 ? v * g : v), H = .2 + R() * .1, t = [(R() - .5) * .1, (R() - .5) * .1]; h.bar(p, [p[0] + t[0], p[1] + H, p[2] + t[1]], .1, K.leaf, shade(c, .8), 6, .015, 1); h.plant(p[0], p[2], H * 1.1, .13, c, { y: p[1] - .02, n: 44, s: .03, cone: 1 }); } }); }
+  patch(h, -6.7, 9.2, -30.2, -14);
   { const x = -.26, z = 11.2, g = h.gy(x, z); h.bar([x, g - .1, z], [x, g + 1.15, z], .02, K.steel, rgb(62, 118, 100), 6, .02, 2); }
 }
 
+// a potato patch: dark soil, hilled rows, each a green hedge of leaves with a few flowers; trodden paths between them
+function patch(h, x0, x1, z0, z1) {
+  const S = rgb(74, 55, 42), S2 = rgb(92, 70, 54), LV = rgb(76, 112, 50), DKG = rgb(58, 86, 40), up = (P, k, c, s = 1) => { const a = P[1].map((v, i) => v - P[0][i]), b = P[2].map((v, i) => v - P[0][i]); if (a[2] * b[0] - a[0] * b[2] < 0) P.reverse(); h.f(P, P.flatMap(p => [p[0] * s, p[2] * s]), k, c); }, Y = (x, z, u) => h.gy(x, z) + u, nx = 5, nz = 5;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const a = x0 + (x1 - x0) * i / nx, b = x0 + (x1 - x0) * (i + 1) / nx, c = z0 + (z1 - z0) * j / nz, d = z0 + (z1 - z0) * (j + 1) / nz; up([[a, Y(a, c, .035), c], [b, Y(b, c, .035), c], [b, Y(b, d, .035), d], [a, Y(a, d, .035), d]], K.mulch, S); }
+  const rows = Math.round((x1 - x0 - .5) / .92);
+  for (let r = 0; r < rows; r++) { const x = x0 + .6 + r * (x1 - x0 - 1.2) / (rows - 1), seg = 6, young = r > rows - 3, H = young ? .16 : .3; for (let j = 0; j < seg; j++) { const a = z0 + .45 + (z1 - z0 - .9) * j / seg, b = z0 + .45 + (z1 - z0 - .9) * (j + 1) / seg; for (const e of [-1, 1]) { up([[x + e * .34, Y(x, a, .03), a], [x + e * .34, Y(x, b, .03), b], [x + e * .1, Y(x, b, .2), b], [x + e * .1, Y(x, a, .2), a]], K.mulch, S2); up([[x + e * .22, Y(x, a, .16), a], [x + e * .22, Y(x, b, .16), b], [x, Y(x, b, .18 + H), b], [x, Y(x, a, .18 + H), a]], K.mulch, DKG); } }
+    h.nr(() => { h.slice = 0; const n = Math.round((z1 - z0 - .9) / .46); for (let j = 0; j < n; j++) { const z = z0 + .65 + j * .46, g = .85 + h.r() * .3; h.plant(x + (h.r() - .5) * .1, z, young ? .26 : .42 + h.r() * .1, young ? .2 : .32, LV.map((v, i) => i < 3 ? v * g : v), { y: Y(x, z, .16), n: young ? 18 : 34, s: .072, fl: rgb(226, 222, 232), share: r % 3 ? .03 : .004 }); } }); }
+  // stakes and a string at the ends of the first row, a spade left standing
+  for (const z of [z0 + .3, z1 - .3]) h.bar([x0 + .2, Y(x0, z, -.1), z], [x0 + .2, Y(x0, z, .6), z], .018, K.log, rgb(150, 128, 98), 5); h.bar([x1 - .3, Y(x1, z1, -.05), z1 + .25], [x1 - .22, Y(x1, z1, 1.0), z1 + .3], .017, K.log, rgb(160, 130, 90), 6);
+}
 // ---- the neighbours. A long house from its measured parts: front sections (each its own depth and material, corners closed between them), sides, back, roof
 function long(h, o) {
   const { L, R, B, F, y, p, ov = .6, m } = o, top = y - .17, z0 = F[0].z || 0, zn = F[F.length - 1].z || 0, w = o.w, D = d => o.gable ? [[0, y - .1 + ov * p], [d / 2, y - .1 + (d / 2 + ov) * p], [d, y - .1 + ov * p]] : top;
