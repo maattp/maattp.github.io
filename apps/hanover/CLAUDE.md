@@ -249,3 +249,8 @@ Raw data is gitignored in `data/`.
 
 ## v56
 - **A claim (`d.go`) is for the junction entered next, never for the one behind it.** At the double crossing in Walkerton a driver at a red light held the second half, so its cross traffic stood through whole greens: longest wait 83 to 179 s before, 26 to 29 s now (`reds.js`).
+- **`gateways.js`**: the welcome signs of Hanover, Walkerton, Neustadt, Ayton and Mildmay (as in 2009, not today's lit one), Stewart's Market's road sign and the block with The Beer Store in Walkerton. Own sheet, 2048 x 2048. `gate(frame, x, z, bearing the face looks to, fn, clear, mow)` puts one up; `shape(outline, paint)` with `cut` makes a board of any outline with painted faces and a real edge. Positions are measured from two street pictures (2 to 4 m); Hanover west and south, Walkerton west and the small blue ones from one (5 m or worse).
+- `fn.big = 2` on a sign's paint function gives it twice the usual limit of pixels on a village sheet. Fonts go through `txt`, which puts quotes round the name: give one family, not a list.
+- Mildmay's grocery is Stewart's Market as until 2014 (`mildmay-public.js`): the last third of the hall is only a roof on posts. The skatepark (`SM8`) lies where the photo shows a pad; its ramps are a guess.
+- Stop signs are real octagons with a bare metal back (`sign()` in props.js). They are baked.
+- `mow` class 10 is bare gravel, not grass: lawns are 9 and 11.

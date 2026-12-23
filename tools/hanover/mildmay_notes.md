@@ -21,7 +21,7 @@ No church has a graveyard on its lot; the cemeteries lie outside the village (-7
 ## Public places (`mildmay-public.js`)
 | What | Where | Looks | Uncertain |
 | --- | --- | --- | --- |
-| Grocery plaza: Foodmart, LCBO, pharmacy and bank counter | -6580, 12515 | long hall, blue sheet roof, three cupolas, gables, timber porch, tan siding over stone | map data still gives older shop names; rear doors; the inside |
+| Stewart's Market with LCBO and pharmacy, as in July 2014 | -6580, 12515 | long hall, teal sheet roof, three cupolas, tan ribbed walls, open roofed garden centre at the south-east end, blue road sign on a ribbed pillar | rear doors; the inside |
 | Recreation complex (arena, curling, halls) | -6857, 12615 | white sheet halls, charcoal gable on stone piers, brown brick low wings | rear doors, rink not enterable |
 | Ball diamonds, pavilions, store shed, track, play places | south and east of the arena | | sizes of stands and dugouts |
 | Mildmay-Carrick Central School | -6722, 12648 | dark brick under a deep brown sheet eave, flat roofs | rear windows |
@@ -31,7 +31,9 @@ No church has a graveyard on its lot; the cemeteries lie outside the village (-7
 | Outdoor pool | -7415, 11929 | open basin with a blue slide, long open timber shelter on concrete piers with a solar roof, grey change house, block lift station in its fence | what the slope hides from the street: far side of the change house, inner fittings |
 | Rotary Park | -7580, 11740 | heart-shaped pond with stone rim, eight-sided two-tier summerhouse, playground, willow, pavilion, grey container food stand with a lean-to, creek paths | the lean-to and its board fences; paths under trees; pond level 298.2 |
 | Water tower | -7752, 12557 | ribbed concrete shaft, blue tank, 42 m | top of the tank |
-| Name sign | -7690, 11570 | blue plate on two posts | wording under the name |
+| Welcome sign of 2009 | -7539, 11935 | red timber under a small roof, cream board, club badges | badges drawn freely |
+| Older wooden sign | -6245, 12862 and -6777, 11473 | grey board with a coach lamp | which entrances it stood at |
+| Skatepark | -6943, 12037 | timber-edged pad, steel ramps, rail | place read from the aerial photo, equipment guessed |
 
 The village sidewalks are buff pavers in reality; the game lays plain concrete.
 
