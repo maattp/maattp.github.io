@@ -325,3 +325,7 @@ Raw data is gitignored in `data/`.
 - `node garbage.mjs` lists what is thrown away while driving, by function. 2 MB a picture became .8 (Chrome's count): no small functions, lists or `for (const [a, b] of …)` in anything that runs thousands of times a picture (`field()`, `one1`, `pieces.js`). That made the script a fifth faster; it did not make full clean-ups rarer.
 - The debug report now says when full clean-ups happened and how long the page itself stood still.
 - Tried and left out: passes sharing work lists (24 lists a picture down to 5). The pictures were the same, and so were the stalls.
+
+## v65
+- **Who gets the cars** (`portion()` in `traffic.js`): a phone has 45, fewer than its roads are due in town. Country roads come first (they are due next to nothing), then main streets, and side streets share the rest (at least a fifth). Before, side streets took half and 10th Street stood empty.
+- `makeWay()`: with all cars in use, one that is over 420 m off, and behind a fast driver or on a street with too many, is let go so that another can come in ahead. No more cars than before.
