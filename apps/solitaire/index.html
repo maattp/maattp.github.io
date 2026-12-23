@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Solitaire">
+<meta name="theme-color" content="#14603f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Solitaire</title>
+<style>
+  :root {
+    --sat: env(safe-area-inset-top, 0px); --sar: env(safe-area-inset-right, 0px);
+    --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px);
+    --w: 52px; --h: 80px; --ix: .4;
+    --gold: #ffd35c;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #11573a; color: #fff;
+    font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; }
+  #game { position: fixed; inset: 0; overflow: hidden; touch-action: none;
+    background: radial-gradient(120% 90% at 50% 35%, #1f7d54 0%, #14603f 60%, #0f4f34 100%); }
+  #safe { position: fixed; visibility: hidden; pointer-events: none;
+    padding: var(--sat) var(--sar) var(--sab) var(--sal); }
+
+  .slot { position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); transform-origin: 0 0;
+    border-radius: calc(var(--w) * .1); background: rgba(0,0,0,.13); box-shadow: inset 0 0 0 2px rgba(255,255,255,.2);
+    display: flex; align-items: center; justify-content: center; }
+  .slot svg { width: 58%; opacity: .32; fill: #fff; }
+  .slot.redeal svg { opacity: .85; width: 62%; }
+
+  .card { position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); transform-origin: 0 0;
+    transition: transform .22s cubic-bezier(.25,.8,.35,1); touch-action: none; cursor: pointer; }
+  .still .card, .still .card * { transition: none !important; }
+  .card.drag { transition: none; }
+  .face, .back { position: absolute; inset: 0; border-radius: calc(var(--w) * .1); overflow: hidden;
+    box-shadow: 0 0 0 .5px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.35); }
+  .flat .face, .flat .back { box-shadow: 0 0 0 .5px rgba(0,0,0,.3); }
+  .drag .face { box-shadow: 0 0 0 .5px rgba(0,0,0,.4), 0 8px 18px rgba(0,0,0,.4); }
+  .face { background: #fffefb; fill: #15171c; transform: scaleX(0); transition: transform .1s ease-in; }
+  .face.red { fill: #d3121f; }
+  .back { background: #fffefb; transition: transform .1s ease-out .1s; }
+  .back::after { content: ''; position: absolute; inset: calc(var(--w) * .055); border-radius: calc(var(--w) * .06);
+    background: repeating-linear-gradient(45deg, rgba(255,255,255,.17) 0 1.5px, transparent 1.5px 7px),
+      repeating-linear-gradient(-45deg, rgba(255,255,255,.17) 0 1.5px, transparent 1.5px 7px), #2b5fae; }
+  .up .face { transform: none; transition: transform .1s ease-out .1s; }
+  .up .back { transform: scaleX(0); transition: transform .1s ease-in; }
+  .face svg { position: absolute; display: block; overflow: visible; }
+  .r { left: calc(var(--w) * .07); top: calc(var(--w) * .075); height: calc(var(--w) * var(--ix)); transform-origin: 0 0; }
+  .s { right: calc(var(--w) * .06); top: calc(var(--w) * .075); height: calc(var(--w) * var(--ix) * .92); width: calc(var(--w) * var(--ix) * .92); transform-origin: 100% 0; }
+  .b { left: 0; width: 100%; top: calc(var(--w) * (var(--ix) + .15)); height: calc(var(--h) - var(--w) * (var(--ix) + .21)); }
+
+  .hl::after, .slot.hl::after { content: ''; position: absolute; inset: -2px; border-radius: calc(var(--w) * .12);
+    box-shadow: 0 0 0 4px var(--gold), 0 0 16px 5px rgba(255,211,92,.8); animation: pulse .7s ease-in-out infinite alternate; pointer-events: none; }
+  .slot.hl::after { inset: 0; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: .35; } }
+  .shake .face { animation: shake .3s; }
+  @keyframes shake { 20% { transform: translateX(-5px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } }
+
+  #status { position: absolute; display: flex; justify-content: space-between; align-items: center;
+    font-size: 18px; font-weight: 600; color: rgba(255,255,255,.88); font-variant-numeric: tabular-nums; }
+  #bar { position: absolute; display: flex; gap: 8px; }
+  #bar.side { flex-direction: column; gap: 6px; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+  #bar button { flex: 1; min-width: 0; min-height: 0; border-radius: 14px; background: rgba(0,0,0,.3); color: #fff; font-weight: 700; font-size: 17px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  #bar svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  #bar.side button { flex-direction: row; gap: 5px; font-size: 17px; border-radius: 12px; }
+  #bar.side svg { width: 21px; height: 21px; }
+  #bar.side #bNew { display: none; }
+  #bar button:active { background: rgba(0,0,0,.5); }
+  #bar button:disabled { opacity: .42; }
+  #bar.side button.finish svg { display: none; }
+  #bar button.finish { background: var(--gold); color: #3a2900; }
+
+  #toast { position: absolute; left: 50%; transform: translate(-50%, 12px); max-width: min(92vw, 560px); width: max-content; padding: 13px 22px; border-radius: 18px;
+    background: rgba(12,22,17,.94); color: #fff; font-size: 20px; font-weight: 600; line-height: 1.25; text-align: center; box-shadow: 0 6px 24px rgba(0,0,0,.4);
+    opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 3000; }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
+  #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3500; display: none; }
+
+  #modal { position: fixed; inset: 0; z-index: 4000; display: none; align-items: center; justify-content: center; background: rgba(4,20,13,.55);
+    padding: calc(var(--sat) + 10px) calc(var(--sar) + 12px) calc(var(--sab) + 10px) calc(var(--sal) + 12px); }
+  #modal.on { display: flex; }
+  .sheet { width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    background: #fffefb; color: #17201b; border-radius: 26px; padding: 24px 20px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.45); text-align: center; }
+  .sheet h2 { font-size: 30px; line-height: 1.15; margin-bottom: 8px; }
+  .sheet p { font-size: 19px; line-height: 1.4; margin-bottom: 16px; color: #3a463f; }
+  .sheet .btns { display: grid; gap: 10px; }
+  .sheet .btns button { min-height: 54px; border-radius: 16px; font-size: 20px; font-weight: 700; background: #e6ece8; color: #17402d; padding: 6px 12px; }
+  .sheet .btns button.main { background: #14704a; color: #fff; }
+  .sheet button:active { filter: brightness(.9); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; font-size: 20px; font-weight: 600; text-align: left; }
+  .seg { display: flex; background: #e6ece8; border-radius: 14px; padding: 4px; }
+  .seg button { min-height: 44px; min-width: 62px; padding: 0 12px; border-radius: 11px; background: none; font-size: 18px; font-weight: 700; color: #40524a; }
+  .seg button.sel { background: #14704a; color: #fff; }
+  .opts { margin: 12px 0 14px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 18px; }
+  .stats div { background: #eef3f0; border-radius: 16px; padding: 12px 6px; font-size: 17px; color: #45534c; font-weight: 600; }
+  .stats b { display: block; font-size: 30px; color: #14704a; font-variant-numeric: tabular-nums; }
+  .how { text-align: left; }
+  .how p { margin-bottom: 12px; }
+  @media (orientation: landscape) and (max-height: 560px) {
+    .sheet { max-width: 680px; padding: 18px 20px; }
+    .sheet .btns { grid-template-columns: 1fr 1fr; }
+    .sheet .btns .wide { grid-column: 1 / -1; }
+    .stats { grid-template-columns: repeat(4, 1fr); }
+    .opts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 26px; margin: 4px 0 10px; }
+    .sheet h2 { font-size: 27px; }
+    .how p { font-size: 18px; line-height: 1.3; margin-bottom: 7px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .card, .face, .back { transition-duration: .01s !important; transition-delay: 0s !important; } .hl::after { animation: none; } }
+</style>
+</head>
+<body>
+<div id="safe"></div>
+<div id="game">
+  <div id="status"><span id="stMoves"></span><span id="stTime"></span></div>
+  <div id="bar">
+    <button id="bMenu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
+    <button id="bNew"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New</span></button>
+    <button id="bHint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21.5h4M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.6.5.8 1 .8 1.7h6c0-.7.2-1.2.8-1.7A6.5 6.5 0 0 0 12 2.5z"/></svg><span>Hint</span></button>
+    <button id="bUndo"><svg viewBox="0 0 24 24"><path d="M8.5 4.5 4 9l4.5 4.5M4.5 9H14a5.5 5.5 0 0 1 0 11H9"/></svg><span>Undo</span></button>
+  </div>
+  <canvas id="fx"></canvas>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+<div id="modal"><div class="sheet" role="dialog" aria-modal="true"></div></div>
+<script>
+'use strict';
+const VERSION = 1;
+/*CORE-START*/
+// ---- Core rules (no DOM). tools/solitairedeals.mjs and solitaireverify.mjs load
+// this block by its markers, so keep it free of anything browser-specific.
+// Card c = 0..51: rank c>>2 (0 = ace), suit c&3 (0 spade, 1 heart, 2 club, 3 diamond),
+// so red is suit&1. A pile is a string with one character (40 + c) per card.
+// State: t tableau piles, d face-down count per pile, f cards on each suit's
+// foundation, q the deck in draw order, p how many of it are turned over
+// (waste = q[0..p), stock = q[p..]). States are never mutated.
+// Move = [from, count, to]; piles: 0-6 tableau, 7 waste, 8-11 foundations, 12 stock.
+const WASTE = 7, FOUND = 8, STOCK = 12, DRAW = [STOCK, 0, WASTE];
+const card = (s, i) => s.charCodeAt(i) - 40;
+const last = (s) => s.charCodeAt(s.length - 1) - 40;
+const chr = (c) => String.fromCharCode(40 + c);
+
+function deal(id) { // id = seed * 8 + suit relabelling; relabelling can't change winnability
+  const seed = Math.floor(id / 8), v = id % 8;
+  let a = (seed * 0x9E3779B1) >>> 0;
+  const rnd = () => { a = (a + 0x6D2B79F5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  const deck = [...Array(52).keys()];
+  for (let i = 51; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  const str = deck.map((c) => {
+    let s = c & 3;
+    if (v & 4) s ^= 1;
+    if (s & 1 ? v & 2 : v & 1) s ^= 2;
+    return chr((c & ~3) | s);
+  }).join('');
+  const t = [];
+  let k = 0;
+  for (let i = 0; i < 7; i++) { t.push(str.slice(k, k + i + 1)); k += i + 1; }
+  return { t, d: [0, 1, 2, 3, 4, 5, 6], f: [0, 0, 0, 0], q: str.slice(28), p: 0 };
+}
+const encode = (S) => S.t.map((x, i) => S.d[i] + x).join('|') + '~' + S.f.join(',') + '~' + S.p + '~' + S.q;
+function decode(e) {
+  const [t, f, p, q] = e.split('~'), ts = t.split('|');
+  return { t: ts.map((x) => x.slice(1)), d: ts.map((x) => +x[0]), f: f.split(',').map(Number), q, p: +p };
+}
+const onFound = (S, c) => S.f[c & 3] === c >> 2;
+const onPile = (S, c, to) => S.t[to] ? ((c ^ last(S.t[to])) & 1) === 1 && (last(S.t[to]) >> 2) === (c >> 2) + 1 : c >> 2 === 12;
+const isWon = (S) => S.f[0] + S.f[1] + S.f[2] + S.f[3] === 52;
+
+function movingCard(S, from, n) { // lead card of the group, or -1 if it can't be picked up
+  if (from < 7) return n >= 1 && n <= S.t[from].length - S.d[from] ? card(S.t[from], S.t[from].length - n) : -1;
+  if (n !== 1) return -1;
+  if (from === WASTE) return S.p ? card(S.q, S.p - 1) : -1;
+  if (from >= FOUND && from < STOCK) return S.f[from - FOUND] ? ((S.f[from - FOUND] - 1) << 2) | (from - FOUND) : -1;
+  return -1;
+}
+function legal(S, [from, n, to]) {
+  if (from === STOCK) return S.q.length > 0;
+  const c = movingCard(S, from, n);
+  if (c < 0 || from === to) return false;
+  if (to < 7) return onPile(S, c, to);
+  return to === FOUND + (c & 3) && n === 1 && from < FOUND && onFound(S, c);
+}
+function apply(S, [from, n, to], draw) { // assumes legal
+  if (from === STOCK) return { ...S, p: S.p === S.q.length ? 0 : Math.min(S.p + draw, S.q.length) };
+  const R = { t: S.t.slice(), d: S.d.slice(), f: S.f.slice(), q: S.q, p: S.p };
+  let g;
+  if (from < 7) {
+    const k = S.t[from].length - n;
+    g = S.t[from].slice(k);
+    R.t[from] = S.t[from].slice(0, k);
+    if (k > 0 && R.d[from] === k) R.d[from]--; // turn the next card up
+  } else if (from === WASTE) { g = S.q[S.p - 1]; R.q = S.q.slice(0, S.p - 1) + S.q.slice(S.p); R.p--; }
+  else { g = chr(movingCard(S, from, 1)); R.f[from - FOUND]--; }
+  if (to < 7) R.t[to] += g; else R.f[to - FOUND]++;
+  return R;
+}
+// Every deck card that can come up on top of the waste: [presses of the stock, position].
+function reach(S, draw) {
+  const out = [], seen = new Set(), len = S.q.length;
+  let p = S.p, k = 0;
+  while (len && !seen.has(p)) { seen.add(p); if (p) out.push([k, p]); p = p === len ? 0 : Math.min(p + draw, len); k++; }
+  return out;
+}
+const downs = (S) => { let n = 0; for (const x of S.d) n += x; return n; };
+const founds = (S) => S.f[0] + S.f[1] + S.f[2] + S.f[3];
+
+// Best-first search for a winning line. Returns single moves, or null when the
+// node budget runs out (which does not prove the position is lost).
+// Lines that leaf through the deck less are nicer to follow but found less often,
+// so look for one of those first.
+const solve = (S, draw, maxNodes) => search(S, draw, maxNodes >> 2, 1) || search(S, draw, maxNodes, 0);
+function search(S0, draw, maxNodes, brief) {
+  const st = [S0], par = [-1], via = [null], seen = new Set(), buckets = [];
+  let top = 0, visited = 0;
+  const key = (S) => S.t.map((x, i) => S.d[i] + x).sort().join('|') + S.f + (draw > 1 ? S.p : '') + '~' + S.q;
+  const score = (S) => {
+    let s = 200 + founds(S) * 4 - S.q.length * 3;
+    for (let i = 0; i < 7; i++) {
+      s -= S.d[i] * 9;
+      const x = S.t[i];
+      for (let j = 0; j < S.d[i]; j++) { // a low card face down under many others is a problem
+        if (card(x, j) >> 2 < 4) s -= 1;
+      }
+      if (!x) s += 3;
+    }
+    return Math.max(0, s);
+  };
+  const push = (S, from, k, m) => {
+    const id = key(S);
+    if (seen.has(id)) return;
+    seen.add(id);
+    st.push(S); par.push(from); via.push([k, m]);
+    const b = score(S) * 4 - brief * Math.min(3, k >> 2);
+    (buckets[b] ||= []).push(st.length - 1);
+    if (b > top) top = b;
+  };
+  buckets[0] = [0]; seen.add(key(S0));
+  while (visited < maxNodes) {
+    while (top >= 0 && !(buckets[top] && buckets[top].length)) top--;
+    if (top < 0) return null;
+    const id = buckets[top].pop(), S = st[id];
+    visited++;
+    if (isWon(S)) {
+      const out = [];
+      for (let i = id; par[i] >= 0; i = par[i]) { out.push(via[i][1]); for (let k = via[i][0]; k > 0; k--) out.push(DRAW); }
+      return out.reverse();
+    }
+    const go = (k, p, m) => { const A = k ? { ...S, p } : S; push(apply(A, m, draw), id, k, m); };
+    // A card whose lower opposite-colour neighbours are already home is always safe to send home.
+    let safe = false;
+    for (let i = 0; i < 7 && !safe; i++) if (S.t[i]) {
+      const c = last(S.t[i]), s = c & 3;
+      if (onFound(S, c) && (c >> 2) <= Math.min(S.f[(s + 1) & 3], S.f[(s + 3) & 3]) + 1) { go(0, 0, [i, 1, FOUND + s]); safe = true; }
+    }
+    if (safe) continue;
+    for (const [k, p] of reach(S, draw).reverse()) { // the last one pushed is tried first: the nearest
+      const c = card(S.q, p - 1);
+      if (onFound(S, c)) go(k, p, [WASTE, 1, FOUND + (c & 3)]);
+      for (let j = 0; j < 7; j++) if (onPile(S, c, j)) { go(k, p, [WASTE, 1, j]); if (!S.t[j]) break; }
+    }
+    for (let i = 0; i < 7; i++) {
+      const x = S.t[i];
+      if (!x) continue;
+      if (onFound(S, last(x))) go(0, 0, [i, 1, FOUND + (last(x) & 3)]);
+      for (let k = S.d[i]; k < x.length; k++) {
+        const c = card(x, k);
+        if (k === 0 && c >> 2 === 12) continue;
+        // splitting a run only helps when it frees a card for the foundation
+        if (k > S.d[i] && !onFound(S, card(x, k - 1))) continue;
+        for (let j = 0; j < 7; j++) if (j !== i && onPile(S, c, j)) { go(0, 0, [i, x.length - k, j]); if (!S.t[j]) break; }
+      }
+    }
+  }
+  return null;
+}
+// Shortest line to anything new: a card turned up, a deck card played, or a card
+// home that wasn't. [] means nothing new can ever happen; null means gave up looking.
+function progress(S0, draw, cap = 3000) {
+  const F = founds(S0), D = downs(S0), Q = S0.q.length, seen = new Set([encode(S0)]), queue = [[S0, null]];
+  for (let h = 0; h < queue.length; h++) {
+    if (h > cap) return null;
+    const node = queue[h], S = node[0], ms = [];
+    for (let i = 0; i < 7; i++) if (S.t[i]) {
+      ms.push([0, [i, 1, FOUND + (last(S.t[i]) & 3)]]);
+      for (let n = S.t[i].length - S.d[i]; n > 0; n--) {
+        if (n === S.t[i].length && card(S.t[i], 0) >> 2 === 12) continue;
+        for (let j = 0; j < 7; j++) ms.push([0, [i, n, j]]);
+      }
+    }
+    for (const [k, p] of reach(S, draw)) {
+      ms.push([k, [WASTE, 1, FOUND + (card(S.q, p - 1) & 3)], p]);
+      for (let j = 0; j < 7; j++) ms.push([k, [WASTE, 1, j], p]);
+    }
+    for (let i = FOUND; i < STOCK; i++) for (let j = 0; j < 7; j++) ms.push([0, [i, 1, j]]);
+    for (const [k, m, p] of ms) {
+      const A = k ? { ...S, p } : S;
+      if (!legal(A, m)) continue;
+      const R = apply(A, m, draw), child = [R, node, k, m];
+      if (founds(R) > F || downs(R) < D || R.q.length < Q) {
+        const out = [];
+        for (let x = child; x[1]; x = x[1]) { out.push(x[3]); for (let i = x[2]; i > 0; i--) out.push(DRAW); }
+        return out.reverse();
+      }
+      const e = encode(R);
+      if (!seen.has(e)) { seen.add(e); queue.push(child); }
+    }
+  }
+  return [];
+}
+// Moves that finish the game using only deck draws and foundation plays, or null.
+function finishLine(S, draw) {
+  if (downs(S)) return null;
+  const out = [];
+  while (!isWon(S)) {
+    let m = null, k = 0, p = 0;
+    for (let i = 0; i < 7 && !m; i++) if (S.t[i] && onFound(S, last(S.t[i]))) m = [i, 1, FOUND + (last(S.t[i]) & 3)];
+    if (!m) for (const [kk, pp] of reach(S, draw)) { const c = card(S.q, pp - 1); if (onFound(S, c)) { m = [WASTE, 1, FOUND + (c & 3)]; k = kk; p = pp; break; } }
+    if (!m) return null;
+    for (let i = 0; i < k; i++) out.push(DRAW);
+    out.push(m);
+    S = apply(k ? { ...S, p } : S, m, draw);
+  }
+  return out;
+}
+/*CORE-END*/
+const RANKS = [ // [width, outline] at cap height 100; glyphs from Inter Display Bold (OFL)
+  [97, 'M0 100H22L30 78H67L74 100H97L62 0H35ZM35 62 39 51C42 41 45 31 48 19C52 31 55 41 58 51L62 62Z'],
+  [72, 'M0 100H72V83H28V83L50 65C63 53 72 44 72 30C72 11 57 -2 36 -2C14 -2 0 13 0 34H19C19 22 26 15 36 15C46 15 52 21 52 31C52 40 46 46 37 53L0 85Z'],
+  [76, 'M38 102C60 102 76 89 76 72C76 60 68 50 54 48V48C65 46 73 38 73 26C73 10 58 -2 38 -2C16 -2 2 12 2 30H21C21 20 28 14 38 14C47 14 54 20 54 28C54 36 47 41 36 41H27V57H36C48 57 56 62 56 71C56 80 49 86 38 86C27 86 20 79 20 67H0C0 86 13 102 38 102Z'],
+  [82, 'M0 78H50V100H69V78H82V62H69V0H44L0 62ZM50 62H20V62L50 20H50Z'],
+  [74, 'M37 101C60 101 74 87 74 66C74 47 59 32 41 32C33 32 26 35 21 40H21L23 17H68V0H4L1 59H20C22 52 29 48 38 48C48 48 55 56 55 67C55 78 48 85 37 85C27 85 20 79 19 69H0C1 89 16 101 37 101Z'],
+  [76, 'M39 102C61 102 76 88 76 67C76 48 62 34 43 34C33 34 24 38 19 46H19C19 27 26 14 40 14C49 14 54 19 56 27H75C73 11 60 -2 40 -2C14 -2 0 20 0 53C0 84 14 102 39 102ZM39 85C29 85 22 78 22 67C22 57 30 49 39 49C49 49 57 57 57 67C57 78 49 85 39 85Z'],
+  [70, 'M7 100H28L70 17V0H0V17H49V17Z'],
+  [76, 'M38 102C61 102 76 90 76 73C76 60 66 50 52 48C64 46 73 38 73 26C73 9 59 -2 38 -2C18 -2 3 10 3 26C3 38 11 46 24 48C10 50 0 60 0 73C0 90 15 102 38 102ZM38 87C28 87 21 81 21 72C21 63 28 56 38 56C48 56 55 63 55 72C55 81 48 87 38 87ZM38 41C29 41 23 36 23 27C23 19 29 14 38 14C47 14 53 19 53 27C53 36 47 41 38 41Z'],
+  [76, 'M36 102C62 102 76 80 76 47C76 16 62 -2 37 -2C15 -2 0 12 0 33C0 52 14 66 33 66C44 66 52 62 57 54H57C57 73 51 86 36 86C27 86 22 81 20 73H1C3 89 16 102 36 102ZM37 50C27 50 20 43 20 33C20 22 27 15 37 15C47 15 54 22 54 33C54 43 47 50 37 50Z'],
+  [104, 'M33 0H19L0 16V34L18 19H18V100H33ZM73 102C92 102 104 82 104 50C104 18 92 -2 73 -2C54 -2 42 18 42 50C42 82 54 102 73 102ZM73 85C63 85 57 72 57 50C57 28 63 15 73 15C83 15 89 28 89 50C89 72 83 85 73 85Z'],
+  [66, 'M33 101C53 101 66 90 66 70V0H45V70C45 79 40 84 32 84C24 84 19 79 19 70V63H0V70C0 90 12 101 33 101Z'],
+  [94, 'M47 102C53 102 59 101 65 99L72 108H91L77 91C88 82 94 68 94 50C94 18 74 -2 47 -2C20 -2 0 18 0 50C0 82 20 102 47 102ZM39 66 52 83C51 83 49 83 47 83C32 83 21 71 21 50C21 29 32 17 47 17C63 17 73 29 73 50C73 62 70 70 65 76L57 66Z'],
+  [86, 'M0 100H21V72L34 57L62 100H86L48 43L85 0H60L36 29C31 35 26 41 21 47V0H0Z'],
+];
+// Winnable seeds for draw 1 and draw 3, as base-36 gaps. Written by tools/solitairedeals.mjs.
+const DEALS = { 1: '1111211111133312111121111121111111131213112112111111111111111112111121311111111112111131321222111311111111222112112111111111232111111211111111121111211111111121111121111212211111111111111111111111111212211111111111122111161131421111211212112211111112131311121111111121121121111112111112112111211312112121212121111112113111211121111211111111143111111111112343241331112211114212111211221211121111111222111111113123113141112222111111111221111211111111321111111121111211111111115211211214212111111111113211111413111111211312111111111311214211111111121111121122111311112111121111242112112111111111112111211131112111323211112231111111121212111221111111121111212221112121121222112112521111111312212221211112111151311311113113112111111111211111121123231131131131211111111112311131111111121113211111111211122211111213111111111211111111112112211411122122111111114211211112111211221111322111111131121111211111112231211121111212123111142234111221111111111112511111171111113111131111131111123111112211112111112111', 3: '1113111123111132211223322114111161111131111121112132112131111112112211121321452221111431123121231321211122521311111122112311111212122121111111311111112121212121121111111111221111331131312112211111211211111111111121131111212111121121121211122114111111211312111111111224311111141131121212232151211211412124321313422211112142111112221211121121221121121111331111112141112211231111121111111412211222121122111113111111152112113431111111111111111211124131131214111211111131111261211114211232211411112111112122434121113121111111211131131113232111111114212221111221222122131112122341211111173125111311131221221221111311123222213131131141211111121111211111711311121112121112121321111311111332321111111121211221111111132211111111222111332123111111112111222122214521211251342212211131231111112221131412332321131412511221211121111242211152111342162311116212421111121313123311111111312124211111111111221111312112411112113211111221111522112112113122111111111112321111142113221143112111211111111121121115322111112111' };
+const HINT_NODES = 20000;
+
+// ---- Card art: outlines, so every device draws the same cards (no fonts, no emoji suits).
+const SUIT = [
+  'M50 3C68 26 95 40 95 62C95 76 85 84 74 84C66 84 59 81 54 74C55 84 59 92 66 97L34 97C41 92 45 84 46 74C41 81 34 84 26 84C15 84 5 76 5 62C5 40 32 26 50 3Z',
+  'M50 95C20 68 3 51 3 30C3 15 14 5 28 5C38 5 46 11 50 20C54 11 62 5 72 5C86 5 97 15 97 30C97 51 80 68 50 95Z',
+  'M28 25a22 22 0 1 1 44 0a22 22 0 1 1 -44 0ZM3 59a22 22 0 1 1 44 0a22 22 0 1 1 -44 0ZM53 59a22 22 0 1 1 44 0a22 22 0 1 1 -44 0ZM40 38h20v26h-20ZM54 60C54 82 58 91 67 97L33 97C42 91 46 82 46 60Z',
+  'M50 2C60 21 73 37 88 50C73 63 60 79 50 98C40 79 27 63 12 50C27 37 40 21 50 2Z',
+];
+const FACE = { // small gold emblem over the suit
+  10: '<path d="M62 24C70 4 84 -4 97 -3C95 12 84 26 66 34Z" fill="#a86f00"/><path d="M16 36C22 20 38 6 60 1C70 10 77 23 79 36Z" fill="#e9a917"/><path d="M8 34C30 39 66 39 92 32C88 42 72 46 50 46C28 46 12 42 8 34Z" fill="#a86f00"/>',
+  11: '<path d="M18 14C27 23 32 25 36 21L50 7L64 21C68 25 73 23 82 14L75 34H25Z" fill="#e9a917"/><path d="M24 35h52v8H24Z" fill="#a86f00"/><circle cx="18" cy="11" r="6" fill="#a86f00"/><circle cx="50" cy="5" r="6" fill="#a86f00"/><circle cx="82" cy="11" r="6" fill="#a86f00"/>',
+  12: '<path d="M10 8L30 21L50 -2L70 21L90 8L82 33H18Z" fill="#e9a917"/><path d="M17 34h66v9H17Z" fill="#a86f00"/><path d="M50 15l6 7l-6 7l-6 -7Z" fill="#a86f00"/>',
+};
+const NAMES = ['Ace', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Jack', 'Queen', 'King'];
+const SUITS = ['Spades', 'Hearts', 'Clubs', 'Diamonds'];
+const cardName = (c) => `${NAMES[c >> 2]} of ${SUITS[c & 3]}`;
+const pip = (s) => `<path d="${SUIT[s]}"/>`;
+const bodyArt = (c) => FACE[c >> 2]
+  ? `${FACE[c >> 2]}<g transform="translate(23 47) scale(.54)">${pip(c & 3)}</g>`
+  : `<g transform="translate(8 5) scale(.84)">${pip(c & 3)}</g>`;
+
+// ---- DOM
+const $ = (id) => document.getElementById(id);
+const game = $('game'), bar = $('bar');
+const slots = [], cards = [], loc = [];
+for (let p = 0; p <= STOCK; p++) {
+  const e = document.createElement('div');
+  e.className = 'slot'; e.dataset.p = p;
+  if (p >= FOUND && p < STOCK) e.innerHTML = `<svg viewBox="0 0 100 100">${pip(p - FOUND)}</svg>`;
+  if (p === STOCK) e.innerHTML = '<svg viewBox="0 0 24 24" style="fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3v4.5H15"/></svg>';
+  game.append(e); slots.push(e);
+}
+for (let c = 0; c < 52; c++) {
+  const [w, d] = RANKS[c >> 2], e = document.createElement('div');
+  e.className = 'card'; e.dataset.c = c;
+  e.innerHTML = `<div class="back"></div><div class="face${c & 1 ? ' red' : ''}"><svg class="r" viewBox="0 0 ${w} 100" style="width:calc(var(--w)*var(--ix)*${w / 100})"><path d="${d}"/></svg>` +
+    `<svg class="s" viewBox="0 0 100 100">${pip(c & 3)}</svg><svg class="b" viewBox="0 0 100 100">${bodyArt(c)}</svg></div>`;
+  game.append(e); cards.push({ e, r: e.querySelector('.r'), s: e.querySelector('.s'), x: 0, y: 0, k: 1, z: 0 });
+}
+
+// ---- Saved data
+const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem('solitaire-' + k)) }; } catch { return { ...d }; } };
+const store = (k, v) => { try { localStorage.setItem('solitaire-' + k, JSON.stringify(v)); } catch { /* storage full or blocked: play on */ } };
+const opts = load('opts', { draw: 1, sound: true, info: true });
+const stats = load('stats', { played: 0, won: 0, streak: 0, best: 0, time: 0, moves: 0, recent: [] });
+let S, id, draw, hist = [], time = 0, counted = false, won = false;
+const plan = new Map(); // state -> next move of a known winning line
+let busy = false, stuckTold = false, epoch = 0; // epoch cancels timers left over from an earlier game
+const save = () => store('game', { id, draw, s: encode(S), hist: hist.join('\n'), time, counted, won });
+
+// ---- Layout. Portrait: foundations and deck across the top, buttons along the
+// bottom. Landscape: foundations down the left, deck and buttons down the right,
+// so the columns get the whole height and cards about half as wide again.
+let L;
+function layout() {
+  const cs = getComputedStyle($('safe')), px = (k) => parseFloat(cs[k]) || 0;
+  const W = game.clientWidth, H = game.clientHeight;
+  const st = px('paddingTop'), sb = px('paddingBottom'), sl = px('paddingLeft'), sr = px('paddingRight');
+  const port = H >= W, at = [];
+  let w, h, ix, bottom;
+  if (port) {
+    const gap = 3, info = opts.info ? 28 : 4, barH = 66;
+    const barY = H - Math.max(sb - 4, 8) - barH;
+    w = Math.min((W - sl - sr - 8 - gap * 6) / 7, (barY - st) / 7.5);
+    h = Math.round(w * 1.55); ix = .4;
+    const x0 = (W - w * 7 - gap * 6) / 2, y0 = st + info + 2, y1 = y0 + h + 12;
+    const col = (i) => x0 + i * (w + gap);
+    for (let i = 0; i < 7; i++) at[i] = [col(i), y1, 1];
+    for (let i = 0; i < 4; i++) at[FOUND + i] = [col(i), y0, 1];
+    at[WASTE] = [col(5), y0, 1]; at[STOCK] = [col(6), y0, 1];
+    bottom = barY - 8;
+    Object.assign($('status').style, { display: opts.info ? '' : 'none', left: x0 + 8 + 'px', width: W - 2 * x0 - 16 + 'px', top: st - 1 + 'px', height: info + 'px' });
+    bar.className = '';
+    Object.assign(bar.style, { left: Math.max(x0, 6) + 'px', width: W - 2 * Math.max(x0, 6) + 'px', top: barY + 'px', height: barH + 'px' });
+    $('toast').style.bottom = H - barY + 12 + 'px';
+  } else {
+    // The insets clear the notch with room to spare; take a little of it back.
+    const il = Math.max(sl - 10, 6), ir = Math.max(sr - 10, 6), y0 = Math.max(st, 6), y1 = H - Math.max(sb - 6, 6), T = y1 - y0;
+    const gap = 5, side = 13, ratio = 1.3, fh = Math.min((T - 15) / 4, 170), fw = fh / ratio;
+    w = Math.min((W - il - ir - fw - side * 2 - gap * 6) / 8, T / 3.5 / ratio); h = Math.round(w * ratio); ix = .33;
+    const total = fw + w * 8 + side * 2 + gap * 6, x0 = il + (W - il - ir - total) / 2;
+    for (let i = 0; i < 4; i++) at[FOUND + i] = [x0, y0 + i * (fh + 5), fw / w];
+    for (let i = 0; i < 7; i++) at[i] = [x0 + fw + side + i * (w + gap), y0, 1];
+    const k = draw === 3 ? .78 : 1, rx = x0 + total - w, dx = w * (1 - k) / 2;
+    at[STOCK] = [rx + dx, y0, k]; at[WASTE] = [rx + dx, y0 + h * k + 6, k];
+    const by = y0 + 2 * h * k + (draw === 3 ? 2 * w * .47 * k : 0) + 16;
+    bottom = y1;
+    $('status').style.display = 'none';
+    bar.className = 'side';
+    Object.assign(bar.style, { left: rx + 'px', width: w + 'px', top: by + 'px', height: Math.min(y1 - by, 210) + 'px' });
+    $('toast').style.bottom = H - y1 + 8 + 'px';
+  }
+  game.style.setProperty('--w', w + 'px'); game.style.setProperty('--h', h + 'px'); game.style.setProperty('--ix', ix);
+  at.forEach(([x, y, k], p) => { slots[p].style.transform = `translate(${x}px,${y}px) scale(${k})`; });
+  L = { port, w, h, ix, at, bottom, strip: w * (ix + .15) };
+}
+function spots() { // where every card belongs right now: [x, y, scale, z, face up, index scale, flat]
+  const out = [], { w, h, at, strip } = L;
+  for (let i = 0; i < 7; i++) {
+    const x = S.t[i], n = x.length, D = S.d[i], [X, Y] = at[i], room = L.bottom - Y - h, ups = Math.max(0, n - D - 1);
+    let dn = Math.min(w * .24, 15), up = Math.min(strip * (L.port ? 1.12 : 1), room);
+    const full = D * dn + ups * up;
+    if (full > room) {
+      dn = Math.min(dn, 6); // squeeze the backs first, the faces only as far as needed
+      if (ups) up = Math.min(up, (room - D * dn) / ups);
+      if (D) dn = Math.min(15, w * .24, Math.max(dn, (room - ups * up) / D));
+    }
+    let y = Y;
+    for (let j = 0; j < n; j++) {
+      const c = card(x, j), open = j >= D;
+      loc[c] = [i, j];
+      out[c] = [X, y, 1, 10 + j, open, j < n - 1 && open ? Math.min(1, (up / w - .06) / L.ix) : 1, false];
+      y += open ? up : dn;
+    }
+  }
+  for (let s = 0; s < 4; s++) for (let r = 0; r < 13; r++) if (r < S.f[s]) {
+    const c = (r << 2) | s, [X, Y, k] = at[FOUND + s];
+    loc[c] = [FOUND + s, r]; out[c] = [X, Y, k, 10 + r, true, 1, r < S.f[s] - 1];
+  }
+  const len = S.q.length, fan = draw === 3 ? Math.min(3, S.p) : 1;
+  for (let j = 0; j < len; j++) {
+    const c = card(S.q, j);
+    if (j >= S.p) { const [X, Y, k] = at[STOCK]; loc[c] = [STOCK, j]; out[c] = [X, Y, k, 10 + len - j, false, 1, j > S.p]; continue; }
+    const [X, Y, k] = at[WASTE], back = Math.min(S.p - 1 - j, fan - 1);
+    loc[c] = [WASTE, j];
+    out[c] = [L.port ? X - back * w * .5 : X, L.port ? Y : Y + (fan - 1 - back) * w * .47 * k, k, 10 + j, true, 1, S.p - 1 - j >= fan];
+  }
+  return out;
+}
+const put = (o, x, y, k) => { o.e.style.transform = `translate(${x}px,${y}px) scale(${k})`; };
+let settle = 0;
+function render(delay) { // delay: optional card -> ms, for the deal
+  const to = spots(), lift = [];
+  for (let c = 0; c < 52; c++) {
+    const o = cards[c], [x, y, k, z, up, ik, flat] = to[c], moved = Math.abs(o.x - x) + Math.abs(o.y - y) > 2;
+    const wait = delay ? delay(c) : 0;
+    o.e.style.transitionDelay = wait ? wait + 'ms' : '';
+    put(o, x, y, k);
+    o.e.style.zIndex = moved || o.z > 500 ? 1000 + z : z;
+    if (moved || o.z > 500) { lift.push(o); }
+    Object.assign(o, { x, y, k, z });
+    o.e.classList.toggle('up', up); o.e.classList.toggle('flat', flat);
+    const t = ik < .995 ? `translateY(${-L.w * .045 * (1 - ik)}px) scale(${ik})` : '';
+    o.r.style.transform = t; o.s.style.transform = t;
+  }
+  clearTimeout(settle);
+  settle = setTimeout(() => { for (const o of cards) { o.e.style.zIndex = o.z; o.e.style.transitionDelay = ''; } }, delay ? 1100 : 240);
+  slots[STOCK].classList.toggle('redeal', S.q.length > 0 && S.p === S.q.length);
+  slots[STOCK].firstChild.style.display = S.q.length ? '' : 'none';
+  controls();
+}
+function relayout() {
+  if (!S) return;
+  cancelDrag();
+  layout();
+  game.classList.add('still');
+  render();
+  void game.offsetWidth;
+  requestAnimationFrame(() => requestAnimationFrame(() => game.classList.remove('still')));
+}
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function controls() {
+  const fin = !won && !!finishLine(S, draw), b = $('bHint');
+  if (b.classList.contains('finish') !== fin) { b.classList.toggle('finish', fin); b.lastElementChild.textContent = fin ? 'Finish' : 'Hint'; }
+  $('bUndo').disabled = !hist.length || won;
+  $('stMoves').textContent = `${hist.length} ${hist.length === 1 ? 'move' : 'moves'}`;
+  $('stTime').textContent = clock(time);
+}
+
+// ---- Playing
+function newGame(again) {
+  epoch++; busy = false; stuckTold = false; stopFx(); clearHint(); cancelDrag();
+  const same = !!again && counted && !won; // starting the same deal over is still the same game
+  if (counted && !won && !same) stats.streak = 0;
+  if (!again) {
+    draw = opts.draw;
+    const list = DEALS[draw];
+    let k, seed = 0;
+    do k = Math.floor(Math.random() * list.length); while (stats.recent.includes(k) && list.length > 1);
+    for (let i = 0; i <= k; i++) seed += parseInt(list[i], 36);
+    stats.recent = [k, ...stats.recent].slice(0, 300);
+    id = seed * 8 + Math.floor(Math.random() * 8);
+  }
+  S = deal(id); hist = []; time = 0; counted = same; won = false; plan.clear();
+  store('stats', stats); save();
+  layout();
+  // Gather the pack on the stock pile, then deal it out.
+  game.classList.add('still');
+  const [X, Y, k] = L.at[STOCK];
+  for (const o of cards) { o.e.style.transitionDelay = ''; o.e.classList.remove('up'); put(o, X, Y, k); o.x = X; o.y = Y; o.z = 0; }
+  void game.offsetWidth;
+  game.classList.remove('still');
+  render((c) => { const [p, j] = loc[c]; return p < 7 ? (j * 7 - j * (j - 1) / 2 + p - j) * 22 : 0; });
+  play('deal');
+}
+function step(m) { S = apply(S, m, draw); }
+function doMove(m) {
+  if (!legal(S, m)) return false;
+  clearHint();
+  hist.push(encode(S));
+  const D = downs(S);
+  step(m);
+  if (!counted) { counted = true; stats.played++; store('stats', stats); }
+  play(m[0] === STOCK ? 'flip' : m[2] >= FOUND ? 'home' : 'place');
+  if (downs(S) < D) setTimeout(() => play('flip'), 120);
+  render(); save();
+  if (isWon(S)) win(); else checkStuck();
+  return true;
+}
+function undo() {
+  if (busy || won || !hist.length) return;
+  clearHint(); stuckTold = false;
+  S = decode(hist.pop());
+  play('place'); render(); save();
+}
+function checkStuck() {
+  if (stuckTold) return;
+  const g = epoch, n = hist.length;
+  setTimeout(() => {
+    if (g !== epoch || n !== hist.length || stuckTold || won || ptr) return;
+    const line = progress(S, draw);
+    if (line && !line.length) { stuckTold = true; showStuck(); }
+  }, 450);
+}
+function finish() {
+  const line = finishLine(S, draw);
+  if (!line) return;
+  clearHint(); busy = true; hist.push(encode(S));
+  const g = epoch;
+  (function next() {
+    if (g !== epoch) return;
+    if (!line.length) { busy = false; save(); win(); return; }
+    let m = line.shift();
+    while (m[0] === STOCK) { step(m); m = line.shift(); } // leafing through the deck isn't worth watching
+    step(m); play('home'); render();
+    setTimeout(next, 85);
+  })();
+}
+function win() {
+  won = true;
+  stats.won++; stats.streak++; stats.best = Math.max(stats.best, stats.streak);
+  const fast = !stats.time || time < stats.time;
+  if (fast) stats.time = time;
+  if (!stats.moves || hist.length < stats.moves) stats.moves = hist.length;
+  store('stats', stats); save(); controls();
+  const g = epoch;
+  setTimeout(() => { if (g === epoch) { play('win'); cascade(); } }, 350);
+  setTimeout(() => { if (g === epoch) showWin(fast && stats.won > 1); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 700 : 3600);
+}
+// Tap: send the card to the best place it can go.
+function autoMove(from, n) {
+  const c = movingCard(S, from, n);
+  if (c < 0) return false;
+  if (doMove([from, n, FOUND + (c & 3)])) return true;
+  const whole = from < 7 && n === S.t[from].length;
+  let best = -1, score = -1;
+  for (let j = 0; j < 7; j++) {
+    if (!legal(S, [from, n, j]) || (whole && !S.t[j])) continue;
+    const v = S.t[j] ? 10 + S.d[j] : 1; // on a card before into a space; on the column hiding most
+    if (v > score) { score = v; best = j; }
+  }
+  return best >= 0 && doMove([from, n, best]);
+}
+
+// ---- Hints
+let hintTimer = 0;
+function clearHint() { clearTimeout(hintTimer); document.querySelectorAll('.hl').forEach((e) => e.classList.remove('hl')); $('toast').classList.remove('on'); }
+function toast(text, ms = 3200) { $('toast').textContent = text; $('toast').classList.add('on'); clearTimeout(hintTimer); hintTimer = setTimeout(clearHint, ms); }
+function nextMove() { // a move on a winning line if the solver finds one, else one that makes progress
+  let m = plan.get(encode(S));
+  if (m) return m;
+  const line = solve(S, draw, HINT_NODES);
+  if (line) { let X = S; for (const x of line) { plan.set(encode(X), x); X = apply(X, x, draw); } return line[0]; }
+  const p = progress(S, draw);
+  return p && p.length ? p[0] : null;
+}
+function hint() {
+  if (busy || won) return;
+  clearHint();
+  const m = nextMove();
+  if (!m) { stuckTold = true; showStuck(); return; }
+  const [from, n, to] = m;
+  if (from === STOCK) {
+    if (S.p < S.q.length) { cards[card(S.q, S.p)].e.classList.add('hl'); toast('Turn over a card from the deck'); }
+    else { slots[STOCK].classList.add('hl'); toast('Go through the deck again'); }
+    return;
+  }
+  const c = movingCard(S, from, n);
+  if (from < 7) for (let j = S.t[from].length - n; j < S.t[from].length; j++) cards[card(S.t[from], j)].e.classList.add('hl');
+  else cards[c].e.classList.add('hl');
+  const under = to < 7 ? (S.t[to] ? last(S.t[to]) : -1) : c >= 4 ? c - 4 : -1;
+  (under >= 0 ? cards[under].e : slots[to]).classList.add('hl');
+  toast(`Move the ${cardName(c)} ${to >= FOUND ? 'to its pile' + (L.port ? ' at the top' : ' on the left') : under >= 0 ? 'onto the ' + cardName(under) : 'to the empty space'}`, 4200);
+}
+
+// ---- Touch: tap to send a card, or drag it
+let ptr = null;
+function cancelDrag() {
+  if (!ptr) return;
+  for (const o of ptr.group) o.e.classList.remove('drag');
+  ptr = null;
+}
+function shake(group) { for (const o of group) { o.e.classList.remove('shake'); void o.e.offsetWidth; o.e.classList.add('shake'); } setTimeout(() => group.forEach((o) => o.e.classList.remove('shake')), 320); play('no'); }
+game.addEventListener('pointerdown', (ev) => {
+  wake();
+  if (ptr || busy || won || ev.button > 0) return;
+  const el = ev.target.closest('.card, .slot');
+  if (!el) return;
+  const [p, j] = el.dataset.c ? loc[+el.dataset.c] : [+el.dataset.p, 0];
+  if (p === STOCK) { doMove(DRAW); return; }
+  if (!el.dataset.c) return;
+  let n = 1;
+  if (p < 7) { n = S.t[p].length - j; if (j < S.d[p]) return; }
+  const c = movingCard(S, p, n);
+  if (c < 0) return;
+  clearHint();
+  const ids = p < 7 ? [...S.t[p].slice(j)].map((x) => x.charCodeAt(0) - 40) : [c];
+  ptr = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: ev.timeStamp, p, n, c, far: false, group: ids.map((i) => cards[i]), dx: 0, dy: 0 };
+});
+addEventListener('pointermove', (ev) => {
+  if (!ptr || ev.pointerId !== ptr.id) return;
+  ptr.dx = ev.clientX - ptr.x; ptr.dy = ev.clientY - ptr.y;
+  if (!ptr.far) {
+    if (Math.hypot(ptr.dx, ptr.dy) < 9) return;
+    ptr.far = true;
+    // hold the card where the finger took it, at full size even if its pile is drawn smaller
+    const o = ptr.group[0];
+    ptr.gx = (ptr.x - o.x) * (1 / o.k - 1); ptr.gy = (ptr.y - o.y) * (1 / o.k - 1);
+    ptr.group.forEach((q, i) => { q.e.classList.add('drag'); q.e.style.transitionDelay = ''; q.e.style.zIndex = 2000 + i; });
+  }
+  for (const o of ptr.group) put(o, o.x + ptr.dx - ptr.gx, o.y + ptr.dy - ptr.gy, 1);
+});
+function target() { // legal pile the held card overlaps most
+  const { w, h } = L, o = ptr.group[0], x = o.x + ptr.dx - ptr.gx, y = o.y + ptr.dy - ptr.gy;
+  let best = -1, area = w * h * .08;
+  for (const to of [0, 1, 2, 3, 4, 5, 6, FOUND + (ptr.c & 3)]) {
+    if (!legal(S, [ptr.p, ptr.n, to])) continue;
+    const [X, Y, k] = L.at[to], bot = to < 7 ? L.bottom + h : Y + h * k; // a column accepts drops along its whole length
+    const a = Math.max(0, Math.min(x + w, X + w * k) - Math.max(x, X)) * Math.max(0, Math.min(y + h, bot) - Math.max(y, Y));
+    if (a > area) { area = a; best = to; }
+  }
+  return best;
+}
+function release(ev, ok) {
+  if (!ptr || ev.pointerId !== ptr.id) return;
+  const g = ptr, tap = !g.far || (Math.hypot(g.dx, g.dy) < 18 && ev.timeStamp - g.t < 300), to = ok && !tap ? target() : -1;
+  cancelDrag();
+  if (g.far) { // from the finger to the pile
+    g.group.forEach((o) => { o.z = 600; });
+    void game.offsetWidth;
+  }
+  if (ok && tap) { if (!(g.p < 7 || g.p === WASTE) || !autoMove(g.p, g.n)) { render(); if (g.p < FOUND) shake(g.group); } return; }
+  if (to >= 0) doMove([g.p, g.n, to]); else if (g.far) render();
+}
+addEventListener('pointerup', (ev) => release(ev, true));
+addEventListener('pointercancel', (ev) => release(ev, false));
+addEventListener('touchend', wake); // iOS starts sound only from the end of a touch
+for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault());
+game.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+$('bUndo').onclick = undo;
+$('bHint').onclick = () => { if (busy || won) return; if ($('bHint').classList.contains('finish')) finish(); else hint(); };
+$('bNew').onclick = () => { if (!busy) askNew(); };
+$('bMenu').onclick = () => { if (!busy) showMenu(); };
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey ? e.key !== 'z' : false) return;
+  if (modalOpen()) { if (e.key === 'Escape' && !won) closeSheet(); return; }
+  if (e.key === 'z' || e.key === 'u') undo();
+  else if (e.key === 'h') $('bHint').click();
+  else if (e.key === 'n') $('bNew').click();
+  else if (e.key === ' ' && !busy && !won) { e.preventDefault(); doMove(DRAW); }
+});
+
+// ---- Sheets
+const modal = $('modal'), sheet = modal.firstElementChild, modalOpen = () => modal.classList.contains('on');
+let acts = {};
+function openSheet(html, actions) { clearHint(); acts = actions; sheet.innerHTML = html; sheet.scrollTop = 0; modal.classList.add('on'); }
+function closeSheet() { modal.classList.remove('on'); }
+modal.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-a]');
+  if (b) { wake(); const f = acts[b.dataset.a]; if (!f) closeSheet(); else f(b); } else if (e.target === modal && !won) closeSheet();
+});
+const btn = (a, text, cls = '') => `<button data-a="${a}" class="${cls}">${text}</button>`;
+const goNew = () => { closeSheet(); newGame(); }, goAgain = () => { closeSheet(); newGame(true); };
+function askNew() {
+  if (won || !hist.length) { goNew(); return; }
+  openSheet(`<h2>Start a new game?</h2><p>This game will be cleared.</p><div class="btns">${btn('new', 'New Game', 'main')}${btn('again', 'Restart This Game')}${btn('x', 'Keep Playing', 'wide')}</div>`, { new: goNew, again: goAgain });
+}
+function showMenu() {
+  const seg = (k, list) => `<div class="seg">${list.map(([v, t]) => `<button data-a="opt" data-k="${k}" data-v="${v}" class="${opts[k] === v ? 'sel' : ''}">${t}</button>`).join('')}</div>`;
+  const onoff = [[true, 'On'], [false, 'Off']];
+  openSheet(`<h2>Solitaire</h2><div class="opts"><div class="row">Cards to draw ${seg('draw', [[1, '1'], [3, '3']])}</div><div class="row">Sounds ${seg('sound', onoff)}</div>${L.port ? `<div class="row">Moves and time ${seg('info', onoff)}</div>` : ''}</div>
+    <div class="btns">${btn('x', 'Back to Game', 'main')}${btn('new', 'New Game')}${btn('stats', 'My Scores')}${btn('how', 'How to Play')}</div><p style="margin:14px 0 0;font-size:15px;color:#77857d">Version ${VERSION}</p>`, {
+    new: askNew, stats: showStats, how: showHow,
+    opt: (b) => {
+      const k = b.dataset.k, v = JSON.parse(b.dataset.v);
+      if (opts[k] === v) return;
+      opts[k] = v; store('opts', opts);
+      if (k === 'draw' && !hist.length) newGame();
+      if (k === 'info') relayout();
+      showMenu();
+      if (k === 'draw' && hist.length && v !== draw) toastOver(`Your next game will draw ${v}`);
+      if (k === 'sound') play('home');
+    },
+  });
+}
+function toastOver(text) { const p = document.createElement('p'); p.textContent = text; p.style.cssText = 'margin:0 0 12px;font-weight:700;color:#14704a'; sheet.querySelector('.opts').after(p); }
+const tile = (v, t) => `<div><b>${v}</b>${t}</div>`;
+function showStats() {
+  const s = stats;
+  openSheet(`<h2>My Scores</h2><div class="stats">${tile(s.won, 'Games won')}${tile(s.played, 'Games played')}${tile(s.played ? Math.round(s.won / s.played * 100) + '%' : '–', 'Win rate')}${tile(s.streak, 'Wins in a row')}${tile(s.best, 'Best streak')}${tile(s.time ? clock(s.time) : '–', 'Fastest win')}${tile(s.moves || '–', 'Fewest moves')}</div><div class="btns">${btn('x', 'Done', 'main wide')}</div>`, {});
+}
+function showHow() {
+  openSheet(`<h2>How to Play</h2><div class="how"><p><b>Goal:</b> build all four suits from Ace up to King.</p><p><b>Tap a card</b> and it goes to the best place. You can also drag it.</p><p><b>In the columns,</b> stack cards downward in alternating colors, like a red 6 on a black 7. Only a King can go in an empty column.</p><p><b>Tap the deck</b> for more cards. You can go through it as often as you like.</p><p><b>Stuck?</b> Hint shows a good move, and Undo takes back as many moves as you want. Every game can be won.</p></div><div class="btns">${btn('x', 'Got It', 'main wide')}</div>`, {});
+}
+function showStuck() {
+  openSheet(`<h2>No more moves</h2><p>Undo a few moves to try another way, or start a new game.</p><div class="btns">${btn('undo', 'Undo', 'main')}${btn('new', 'New Game')}${btn('again', 'Restart This Game')}${btn('x', 'Look at the Cards')}</div>`, { undo: () => { closeSheet(); undo(); }, new: goNew, again: goAgain });
+}
+function showWin(record) {
+  openSheet(`<h2>You won! 🎉</h2><p style="margin:0">${record ? 'Your fastest win yet!' : 'Well played!'}</p><div class="stats">${tile(clock(time), 'Time')}${tile(hist.length, 'Moves')}${tile(stats.won, 'Games won')}${tile(stats.streak, 'Wins in a row')}</div><div class="btns">${btn('new', 'New Game', 'main wide')}</div>`, { new: goNew });
+}
+
+// ---- Winning: the cards bounce away
+const fx = $('fx');
+let fxRun = 0;
+function stopFx() { fxRun++; fx.style.display = 'none'; for (const o of cards) o.e.style.visibility = ''; }
+function cardImage(c) {
+  const { w, h, ix } = L, [rw, d] = RANKS[c >> 2], a = w * ix / 100, bh = h - w * (ix + .21), b = Math.min(w, bh) / 100;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * 2}" height="${h * 2}" viewBox="0 0 ${w} ${h}" fill="${c & 1 ? '#d3121f' : '#15171c'}"><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="${w * .1}" fill="#fffefb" stroke="#555" stroke-width=".7"/>` +
+    `<path transform="translate(${w * .07} ${w * .075}) scale(${a})" d="${d}"/><g transform="translate(${w * .94 - 92 * a} ${w * .075}) scale(${a * .92})">${pip(c & 3)}</g>` +
+    `<g transform="translate(${(w - b * 100) / 2} ${w * (ix + .15) + (bh - b * 100) / 2}) scale(${b})">${bodyArt(c)}</g></svg>`;
+  const im = new Image();
+  im.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  return im;
+}
+async function cascade() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const run = ++fxRun, ims = cards.map((_, c) => cardImage(c));
+  await Promise.all(ims.map((im) => im.decode().catch(() => {})));
+  if (run !== fxRun) return;
+  const W = game.clientWidth, H = game.clientHeight, R = Math.min(devicePixelRatio || 1, 2), g = fx.getContext('2d');
+  fx.width = W * R; fx.height = H * R; fx.style.display = 'block'; g.scale(R, R);
+  const fly = [];
+  let n = 0, t0 = performance.now(), due = 0;
+  (function frame(now) {
+    if (run !== fxRun) return;
+    const dt = Math.min(3, Math.max(0, now - t0) / 16.67); t0 = now; due -= dt;
+    while (due <= 0 && n < 52) {
+      const r = 12 - (n >> 2), s = n & 3, c = (r << 2) | s, [x, y, k] = L.at[FOUND + s], dir = L.port ? (Math.random() < .7 ? 1 : -1) : 1;
+      cards[c].e.style.visibility = 'hidden';
+      fly.push({ im: ims[c], x, y, k, vx: dir * (1.6 + Math.random() * 3.4), vy: -Math.random() * 4 });
+      n++; due += 8;
+    }
+    for (let i = fly.length - 1; i >= 0; i--) {
+      const o = fly[i], w = L.w * o.k, h = L.h * o.k;
+      for (let q = dt; q > 0; q -= 1) { // sub-steps keep the trail even when frames drop
+        const e = Math.min(1, q);
+        o.vy += .42 * e; o.x += o.vx * e; o.y += o.vy * e;
+        if (o.y + h > H) { o.y = H - h; o.vy *= -.82; }
+        g.drawImage(o.im, o.x, o.y, w, h);
+      }
+      if (o.x > W || o.x < -w) fly.splice(i, 1);
+    }
+    if (n < 52 || fly.length) requestAnimationFrame(frame);
+  })(t0);
+}
+
+// ---- Sound: soft synthesized taps. 'ambient' leaves music playing and obeys the mute switch.
+let ac = null, noise;
+function wake() {
+  if (!opts.sound) return;
+  try {
+    if (!ac) {
+      if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      noise = ac.createBuffer(1, ac.sampleRate * .1, ac.sampleRate);
+      const b = noise.getChannelData(0); for (let i = 0; i < b.length; i++) b[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state !== 'running') ac.resume().catch(() => {});
+  } catch { ac = null; }
+}
+function tick(at, f, vol, len) {
+  const s = ac.createBufferSource(), q = ac.createBiquadFilter(), v = ac.createGain();
+  s.buffer = noise; q.type = 'bandpass'; q.frequency.value = f; q.Q.value = .8;
+  v.gain.setValueAtTime(vol, at); v.gain.exponentialRampToValueAtTime(.0001, at + len);
+  s.connect(q).connect(v).connect(ac.destination); s.start(at); s.stop(at + len);
+}
+function tone(at, f, vol, len) {
+  const o = ac.createOscillator(), v = ac.createGain();
+  o.type = 'sine'; o.frequency.value = f;
+  v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(vol, at + .008); v.gain.exponentialRampToValueAtTime(.0001, at + len);
+  o.connect(v).connect(ac.destination); o.start(at); o.stop(at + len);
+}
+function play(k) {
+  if (!opts.sound || !ac || ac.state !== 'running') return;
+  const t = ac.currentTime;
+  if (k === 'flip') tick(t, 2600, .22, .05);
+  else if (k === 'place') { tick(t, 1100, .4, .06); tone(t, 170, .1, .07); }
+  else if (k === 'home') { tick(t, 1500, .2, .05); tone(t, 659, .09, .25); tone(t + .06, 988, .08, .35); }
+  else if (k === 'no') tone(t, 150, .14, .12);
+  else if (k === 'deal') for (let i = 0; i < 14; i++) tick(t + i * .044, 1800 + (i % 3) * 300, .16, .04);
+  else if (k === 'win') [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(t + i * .13, f, .13, .6));
+}
+
+// ---- Boot
+setInterval(() => { if (counted && !won && !busy && !document.hidden && !modalOpen()) { time++; $('stTime').textContent = clock(time); } }, 1000);
+document.addEventListener('visibilitychange', () => { if (document.hidden && S) save(); });
+addEventListener('pagehide', () => { if (S) save(); });
+new ResizeObserver(relayout).observe(game);
+addEventListener('orientationchange', () => setTimeout(relayout, 350)); // safe areas can settle after the resize
+(function boot() {
+  const g = load('game', {});
+  try {
+    if (!g.s || g.won) throw 0;
+    S = decode(g.s); id = g.id; draw = g.draw; hist = g.hist ? g.hist.split('\n') : []; time = g.time; counted = g.counted;
+    if ([...S.t.join(''), ...S.q].length + founds(S) !== 52) throw 0;
+    relayout();
+  } catch { counted = false; won = false; newGame(); }
+})();
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
