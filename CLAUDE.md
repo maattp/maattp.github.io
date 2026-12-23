@@ -235,6 +235,24 @@ there is deliberately **no vibration**. Verify headlessly with
 `node tools/fishverify.mjs` (needs `python3 -m http.server 8000`), then look at
 the shots in `tools/data/fishshots/`.
 
+## Solitaire App
+
+### Version Management
+
+**IMPORTANT:** Increment `VERSION` in `/apps/solitaire/index.html` once per PR,
+and bump `CACHE` in `/apps/solitaire/sw.js` (`solitaire-vN`) to match.
+
+Klondike, draw 1 or 3, made for Matt's mom on an iPhone 13 Pro as its own
+home-screen app: **big and easy to read comes first**. DOM cards with outline art
+(no fonts or emoji suits, so every device draws the same card), portrait and
+landscape layouts in `layout()`. Every deal is winnable: `DEALS` lists seeds the
+app's own solver wins, written by `node tools/solitairedeals.mjs`. **Re-run it
+after any change to `deal`, `apply` or `solve`** (the block between the `CORE`
+markers), or hints and the "every game can be won" promise break. Verify with
+`node tools/solitaireverify.mjs` (needs `python3 -m http.server 8000` and
+Playwright), then look at the shots in `tools/data/solitaireshots/`. Icons:
+`node tools/solitaireicon.mjs`.
+
 ## Solar App
 
 ### Version Management
