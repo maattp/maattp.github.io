@@ -194,3 +194,8 @@ Raw data is gitignored in `data/`.
 - cockpit.js still traces road, treeline and sky and the vehicle's own flank; the six boxes only tell how far away the nearest vehicles are and shade the road under them. No trees, people or poles are in the mirrors yet.
 - `warmRear` builds its shaders behind the loading screen (`H.steps`). `Rear.on` / `Rear.town` switch it off for measuring.
 - **Controller in a car**: left stick press horn, LB and RB turn signals, B handbrake, hold X frees a stuck car. In a plane LB and RB are the rudder, X the brakes, hold B frees it (jet: B is the gear).
+
+## v48: trees that blinked
+- The hiding test (`occ.js`) looks at the last picture. Leaves sway and have gaps, so a tree behind trees was hidden, seen and hidden again, and each time it came back a picture late: on a farm road some tree blinked in 67 of 70 pictures. Now a tree is drawn for `HOLD` = 30 pictures after it was last seen (`?hold=`). Whole part of `bC` = number of that picture (`tick`, 0 to 1023), fraction = cloud shadow: read it with `.fract()`. `U.frame` starts again at 64, so never use it for ages.
+- `slack` in occ.js: a moving eye looks a little further round edges. `top` in counts.js: cards ask for as many as were lately needed, sinking 2 % a picture.
+- `blink.js` counts what blinks and why. A counter with a limit hid most of it at first: read whole lists.
