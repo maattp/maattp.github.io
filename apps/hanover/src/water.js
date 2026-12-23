@@ -2,12 +2,23 @@
 // waterY(x, z) is what floats and splashes ask.
 import { THREE, U, PHONE, gz, drop, Blocks, Grow, HALF, HN, CELL, clamp, rng } from './core.js';
 import { chunked, look, beyond } from './chunks.js';
-import { loadBlock, blockWater } from './block.js';
-import { heightAt } from './terrain.js'; import { height } from './ground.js';
+import { loadBlock, blockWater, inside } from './block.js';
+import { heightAt } from './terrain.js'; import { height, H16, KL, onGround } from './ground.js';
 import { gMean, gC, nz, raw } from './gtex.js';
 import { Fn, vec2, vec3, vec4, float, positionWorld, mix, smoothstep, cameraViewMatrix, normalize, length, attribute, varying, texture, fract, abs, exp, dFdx, dFdy, max, min, property, dot, refract, floor, If } from 'three/tsl';
 // level (cm above 200 m, 0 = dry) and the three planes of the current, as blocks of 64 x 64 cells: whole grids would be 160 MB, nearly all of it dry land
-let WL, FL; export async function loadWater() { const n = HN * HN, w = new Uint8Array(await gz('data/water.bin')); await loadBlock(); blockWater((i, j, v) => { const k = j * HN + i; w[k] = v & 255; w[k + n] = v >> 8; }); WL = new Blocks(Uint16Array, HN, 6, w, w.subarray(n)); drop(w); const f = new Uint8Array(await gz('data/flow.bin')); FL = [0, 1, 2].map(i => new Blocks(Uint8Array, HN, 6, f.subarray(i * n))); drop(f); }
+let WL, FL; export async function loadWater() { const n = HN * HN, w = new Uint8Array(await gz('data/water.bin')); await loadBlock(); blockWater((i, j, v) => { const k = j * HN + i; w[k] = v & 255; w[k + n] = v >> 8; }); await onGround; banks(w, n); WL = new Blocks(Uint16Array, HN, 6, w, w.subarray(n)); drop(w); const f = new Uint8Array(await gz('data/flow.bin')); FL = [0, 1, 2].map(i => new Blocks(Uint8Array, HN, 6, f.subarray(i * n))); drop(f); }
+// The survey carries the surface 12 m past every shore, so that it ends inside the bank; where the bank is flat or low it lay on lawns and round houses (29 ha of the map). There the first 4 m of bank are
+// raised to just above the water, and past them there is none.
+const LAWN = [[1182, -560], [1160, -604], [1052, -1106], [1240, -550]];      // ten metres of 'water' on the map in a back yard, against the house: grass
+const FILL = [[-10157, 3121, 15], [1095, 1708, 12]];      // x, z, radius: the corner of a building stood in the water
+function banks(w, n) {
+  const K = KL, H = H16; for (const [x, z] of LAWN) { const ci = (x + HALF) / CELL | 0, cj = (z + HALF) / CELL | 0; for (let j = cj - 6; j <= cj + 6; j++) for (let i = ci - 6; i <= ci + 6; i++) { const k = j * HN + i, v = w[k] | w[k + n] << 8; if (!v) continue; H[k] = Math.max(H[k], v); w[k] = w[k + n] = 0; if ((K[k] & 15) === 2) K[k] = 9; } }
+  for (const [x, z, r] of FILL) { const q = Math.ceil(r / CELL), ci = (x + HALF) / CELL | 0, cj = (z + HALF) / CELL | 0; for (let j = cj - q; j <= cj + q; j++) for (let i = ci - q; i <= ci + q; i++) { if (Math.hypot((i + .5) * CELL - HALF - x, (j + .5) * CELL - HALF - z) > r) continue; const k = j * HN + i, v = w[k] | w[k + n] << 8; if (!v) continue; H[k] = Math.max(H[k], v + 12); w[k] = w[k + n] = 0; if ((K[k] & 15) === 2) K[k] = 9; } }
+  const near = [-1, 1, -HN, HN, -HN - 1, -HN + 1, HN - 1, HN + 1]; for (let i = HN; i < n - HN; i++) {
+    const v = w[i] | w[i + n] << 8; if (!v || H[i] >= v) continue; const c = K[i] & 15; if (c === 2 || c === 12) continue; const x = (i % HN) * CELL - HALF, z = (i / HN | 0) * CELL - HALF; if (inside(x, z)) continue;
+    let shore = false; for (const d of near) if ((K[i + d] & 15) === 2) { shore = true; break; } if (shore) H[i] = v + 4; else w[i] = w[i + n] = 0; }
+}
 const level = (x, z) => WL.at(clamp((x + HALF) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, HN - 1));
 export const waterY = (x, z) => { const v = level(x, z); return v ? 200 + v * .01 : -1e9; };
 // tiling ripples: slope in RG, height in B, fine froth in A

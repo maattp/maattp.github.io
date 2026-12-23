@@ -12,6 +12,7 @@ export function packCover() { const n = 5120, d = COVER.data; PV = new Blocks(Ui
 export const coverHash = () => { let h = 7; for (const a of [PV.I, new Uint32Array(PV.D.buffer), SO.I, new Uint32Array(SO.D.buffer)]) for (let i = 0; i < a.length; i++) h = Math.imul(h ^ a[i], 16777619); return h | 0; };
 export function packLand(crop) { COVER.crops?.(KL, crop); for (let i = 0; i < KL.length; i++) KL[i] |= crop[i] << 4; LC = new Blocks(Uint8Array, HN, 3, KL); }
 export const dropLand = () => { KL = null; };
+let grounded; export const onGround = new Promise(r => { grounded = r; });      // heights and classes are there
 export async function loadGround(step) {
   const [h, k, c] = await Promise.all([gz('data/height.bin'), gz('data/klass.bin'), gz('data/cover.bin.gz')]); COVER.data = new Uint8Array(c); COVER.fix?.(COVER.data); step?.();
   const b = new Uint8Array(h), n = HN * HN, o = H16 = new Uint16Array(n); KL = new Uint8Array(k);
@@ -19,7 +20,7 @@ export async function loadGround(step) {
     let p = z ? o[(z - 1) * HN] : 0;
     for (let x = 0; x < HN; x++, i++) { const v = b[i] | b[i + n] << 8; p = p + ((v >> 1) ^ -(v & 1)) & 65535; o[i] = p; }
   }
-  COVER.land?.(o); drop(h);
+  COVER.land?.(o); drop(h); grounded();
 }
 let fine = null; export const setFine = f => { fine = f; };      // metre-scale shape beside roads (field.js)
 export const height = (x, z) => fine?.(x, z) ?? coarse(x, z);

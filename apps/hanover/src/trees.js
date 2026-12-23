@@ -83,7 +83,7 @@ function readModels() {
       } const z = c * 4; L.i.set([z, z + 1, z + 2, z, z + 2, z + 3], c * 6);
     }
     const ln = new Uint16Array(A.raw.slice(q, q + h.chains * 2)); q += h.chains * 2; const pt = new Int16Array(A.raw.slice(q, q + h.pts * 6)); q += h.pts * 6; const rr = new Uint16Array(A.raw.slice(q, q + h.pts * 2)); q += h.pts * 2; const ao = u8(h.pts); h.wood = [];
-    for (const [min, seg, step] of [[.0055, r => r > .13 ? 14 : r > .06 ? 8 : r > .02 ? 5 : 3, 1], [.024, r => r > .12 ? 7 : r > .05 ? 4 : 3, 1], [.055, r => r > .12 ? 5 : 3, 2]]) {
+    for (const [min, seg, step] of [[0, r => r > .13 ? 14 : r > .06 ? 8 : r > .02 ? 5 : 3, 1], [.024, r => r > .12 ? 7 : r > .05 ? 4 : 3, 1], [.055, r => r > .12 ? 5 : 3, 2]]) {
       const i0 = W.i.length; let at = 0; for (let ci = 0; ci < h.chains; at += ln[ci++]) {
         const n0 = ln[ci], r0 = Math.max(rr[at], rr[at + 1]) / 1e4; if (r0 < min) continue; const sg = seg(r0), idx = []; for (let j = 0; j < n0; j += (j + step < n0 - 1 || j === n0 - 1 ? step : n0 - 1 - j) || 1) idx.push(j); if (idx[idx.length - 1] !== n0 - 1) idx.push(n0 - 1);
         const P = j => new THREE.Vector3(pt[(at + j) * 3] / 1000, pt[(at + j) * 3 + 1] / 1000, pt[(at + j) * 3 + 2] / 1000), X = new THREE.Vector3(), Y = new THREE.Vector3(), t = new THREE.Vector3(); let len = 0, base = -1; X.set(1, 0, 0); const cir = Math.max(1, Math.round(r0 * 6.283 / .55 * 2) / 2);

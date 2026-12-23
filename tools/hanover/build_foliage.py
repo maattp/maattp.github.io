@@ -88,15 +88,16 @@ def cedar():
     def frond(p, a, l, bend, v):                                      # one feather: side shoots longest a third of the way up, each with scale-like twiglets
         n = max(8, int(l / .017)); P, A = path(p, a, l, bend, n)
         for i in range(1, n):
-            f = i / n; L = l * .38 * min(1, .35 + f * 2.4) * (1 - f) ** .75 + .012; s = (-1) ** i; m = max(3, int(L / .014)); Q, B = path(P[i], A[i] + s * r.uniform(.62, .86), L, -s * .35, m); g = GR[2] * v * r.uniform(.86, 1.12)
+            f = i / n; L = l * .27 * min(1, .35 + f * 2.4) * (1 - f) ** .75 + .012; s = (-1) ** i; m = max(3, int(L / .014)); Q, B = path(P[i], A[i] + s * r.uniform(.62, .86), L, -s * .35, m); g = GR[2] * v * r.uniform(.86, 1.12)
             for q in range(1, m): t = q / m; e = (-1) ** q; line([Q[q], Q[q] + V2(B[q] + e * .62) * (.025 * (1 - t) + .011)], 4.6, GR[3] * v * r.uniform(.84, 1.14))
             line(Q, 4.2, g)
         line(P, 3.0, GR[1] * v)
-    stem, SA = path((.5, .985), r.normal(0, .04), .66, .10, 12); F = []
-    for i in range(1, 23): s = (-1) ** i; j = i / 2; q = int(j); F.append((stem[q] + (stem[q + 1] - stem[q]) * (j - q), SA[q] + s * r.uniform(.40, 1.12), (.47 - .021 * j) * r.uniform(.82, 1.06), -s * r.uniform(-.25, .30)))
-    F.append((stem[12], SA[12], .24, .1)); o = r.permutation(len(F))
+    # a long branchlet that bends over, its feathers well apart and pointing forward: an outline that is wide low down and even all round reads as one big maple leaf
+    stem, SA = path((.44, .985), -.03, .78, .30, 16); F = []
+    for i in range(1, 17): s = (-1) ** i; j = i * .92; q = int(j); F.append((stem[q] + (stem[q + 1] - stem[q]) * (j - q), SA[q] + s * r.uniform(.55, 1.02), (.23 + .20 * np.sin(np.pi * min(1, .15 + i / 17))) * r.uniform(.74, 1.12), -s * r.uniform(.05, .45)))
+    F.append((stem[16], SA[16], .13, .1)); o = r.permutation(len(F))
     for z, i in enumerate(o): frond(*F[i], .86 + .40 * z / len(F))
-    line(stem[:9], 4.5, GR[0]); k.c = col * (1 + gaussian_filter(r.normal(size=fr.shape), 3) * .5)[..., None]; k.a = fr; gy, gx = np.gradient(gaussian_filter(fr, 3) * 5); k.n = np.dstack([-gx, gy]) * 1.4 * fr[..., None]; k.t = fr * .5
+    line(stem[11:], 4, GR[1]); line(stem[:12], 5, GR[0]); k.c = col * (1 + gaussian_filter(r.normal(size=fr.shape), 3) * .5)[..., None]; k.a = fr; gy, gx = np.gradient(gaussian_filter(fr, 3) * 5); k.n = np.dstack([-gx, gy]) * 1.4 * fr[..., None]; k.t = fr * .5
     z, x = np.nonzero(fr > .5); assert min(x.min(), z.min(), N - 1 - x.max()) > .012 * N, 'the cedar is cut off'; return k.done()
 def needles(P, n, size, col, spread=.75, tone=1.0):
     """Conifer spray: scanned twigs set along a limb and its side shoots."""

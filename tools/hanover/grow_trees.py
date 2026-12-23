@@ -16,7 +16,7 @@ M = [
  ('birch', 'b', 13, 3.1, 4.0, [5, 6], .58, 3300, 3, dict(boughs=11, top=.5, lead=.9, thin=.75, stems=3)), ('willow', 'b', 14, 6.8, 2.6, [7], 1.0, 5200, 1, dict(boughs=16, fork=3, top=.6, weep=1)),
  ('apple', 'b', 5.6, 3.0, 1.3, [8], .52, 3000, 2, dict(boughs=11, fork=3, top=.55, thin=1.5)), ('young maple', 'b', 7, 2.1, 1.9, [0, 1], .60, 1900, 2, dict(boughs=9, top=.5, lead=.9)),
  ('dogwood', 'b', 2.5, 1.6, .15, [8], .44, 1500, 2, dict(boughs=9, stems=9, top=.6, thin=1.2)), ('sumac', 'b', 3.7, 2.4, 1.6, [9], .90, 560, 2, dict(boughs=9, stems=6, top=.72, thin=1.4)),
- ('cedar', 'cedar', 8, 1.75, .1, [10], .60, 2400, 4, dict()), ('cedar forest', 'cedar', 13, 2.0, 4.5, [10], .58, 2300, 4, dict(dead=1)),
+ ('cedar', 'cedar', 11, 2.2, .1, [10], .72, 2700, 4, dict(limbs=205, per=13)), ('cedar forest', 'cedar', 13, 2.0, 4.5, [10], .68, 2100, 4, dict(dead=1, limbs=150, per=14)),
  ('spruce', 'spruce', 14, 3.2, .35, [11, 14], .86, 2700, 7, dict()), ('spruce forest', 'spruce', 18, 2.5, 7.0, [11], .82, 1900, 7, dict(dead=1)),
  ('white pine', 'pine', 24, 4.8, 8.0, [12], .86, 2700, 5, dict(dead=1)), ('tamarack', 'spruce', 16, 2.6, 3.5, [13], .78, 1700, 5, dict(airy=1, dead=1)),
  ('dead ash', 'b', 16, 3.3, 5.0, [15], 1.0, 170, 1, dict(boughs=9, top=.55, bare=1)), ('yew', 'b', 1.5, 1.0, .1, [10], .30, 1300, 4, dict(boughs=7, stems=6, top=.5)),
@@ -101,11 +101,15 @@ def conifer(g, H, R, B, o, kind):
                 a = q * 6.283 / m + g.random() * 1.1; l = max(.4, prof * g.uniform(.45, 1.2)); limb(y, a, l, .016 + l * .009, .12 + t * .6, .18, .35, True, .38, .8)
                 for z in range(int(l * 1.5)): b = T.p[-1 - int(g.integers(0, max(1, int(l / .34 * .6))))]; e = nrm(V(np.cos(a + g.normal(0, .8)), g.uniform(.05, .6), np.sin(a + g.normal(0, .8)))); C.append((b, e, nrm(V(0, 1, 0) + g.normal(0, .5, 3)), g.uniform(.7, 1.05)))
             y += g.uniform(.65, 1.15)
-    else:                                                             # cedar: upswept fans in a tight column
-        n = 4800; t = g.random(n) ** 1.18; t = np.sort(t)
-        for f in t:
-            y = B + (H - B - .25) * f; prof = R * ((1 - f) ** .62) * (min(1, .72 + f * 3) if B < 1 else min(1, .5 + f * 2.4)); a = g.random() * 6.283; lob = 1 + .16 * np.sin(a * 3 + y * 1.7) + .10 * np.sin(a * 5 - y * 2.3); rr = prof * lob * g.uniform(.45, 1.0) ** .6; out = V(np.cos(a), 0, np.sin(a)); b = out * max(0, rr - .18) + V(w[0] * y, y - .12, w[1] * y); e = nrm(out * g.uniform(.35, .9) + V(0, g.uniform(.5, 1.0), 0) + g.normal(0, .22, 3)); C.append((b, e, nrm(out * g.uniform(.2, 1.) + g.normal(0, .75, 3)), g.uniform(.54, .86)))
-        for y in np.arange(max(B, .5), H * .9, .45): a = g.random() * 6.283; f = (y - B) / (H - B); limb(y, a, R * (1 - f) ** .62 * .7, .02, .6, .1, .3, False)
+    else:                                                             # cedar: a tight cone of many thin limbs that sweep up at their ends, every spray sitting on one of them
+        nl, per = o['limbs'], o['per']; T0 = np.sort(g.random(nl) ** 1.12)
+        for z, f in enumerate(T0):
+            y = B + (H - B - .35) * f; a = z * 2.39996 + g.normal(0, .35); lob = 1 + .13 * np.sin(a * 3 + y * 1.3) + .08 * np.sin(a * 5 - y * 1.9)
+            l = max(.28, R * (1 - f) ** .72 * (min(1, .80 + f * 3) if B < 1 else min(1, .45 + f * 2.6)) * lob * g.uniform(.72, 1.08)); m = len(T.p); limb(y, a, l, .007 + l * .0055, .12 + f * .75, .30 * (1 - f), .75, False); P = [T.p[at(y)]] + T.p[m:]; n = len(P) - 1
+            for q in range(per):
+                u = (.24 + .76 * ((q + g.random()) / per) ** .72) * n; k = min(n - 1, int(u)); v = u - k; d = nrm(P[k + 1] - P[k]); b = P[k] + (P[k + 1] - P[k]) * v; out = nrm(V(d[0], 0, d[2])); lat = V(-out[2], 0, out[0]); sd = (-1) ** q * (1 - .75 * u / n)
+                e = nrm(out * g.uniform(.45, .95) + lat * sd * g.uniform(.5, 1.15) + V(0, g.uniform(.10, .80), 0) + g.normal(0, .14, 3)); C.append((b, e, nrm(out * g.uniform(.0, .9) + V(0, .45, 0) + g.normal(0, .60, 3)), g.uniform(.66, 1.08) * (1.06 - .26 * u / n) * min(1, .55 + l * .4)))
+        for z in range(9): C.append((T.p[L[-1]] - V(0, .07 * z, 0), nrm(V(g.normal(0, .30 + z * .03), 1, g.normal(0, .30 + z * .03))), nrm(g.normal(size=3)), .62))
     if o.get('dead'):
         for y in np.arange(1.1, B + 1.2, .30 if kind != 'cedar' else .22):
             for q in range(2): limb(y, g.random() * 6.283, g.uniform(.35, 1.5) * (.55 + y / B * .5), .011, .05, .35, .0, False)

@@ -210,3 +210,8 @@ Raw data is gitignored in `data/`.
 ## v50: traffic lights are obeyed
 - Two reasons why drivers (and FSD) ran reds, both in `sense` in traffic.js: a light at the end of a stretch shorter than a car (`near`, six junctions) was only seen on that stretch, and leave to go (`d.go`), given on green from the back of a queue, was kept after it turned red. 15 of about 520 crossings on red before, 1 of about 600 after.
 - `reds.js` counts them (`QS="play=1" MAX=100000 JS="$(cat reds.js)" node shot.mjs -`). Keep the player off the road in such tests: drivers wait for a person standing there.
+
+## v51: cedars, water on lawns, cars parked in the road
+- **Cedars** (`conifer` in `grow_trees.py`) had their sprays scattered in the air, up to 1.8 m from any wood, and each spray had the outline of one big maple leaf. Now every spray sits on a limb. Models also dropped all twigs thinner than 11 mm at the nearest level (`readModels`, now 0), which left leaves hanging in every broadleaf tree. More sprays than now (2,700) cost .4 ms in the country.
+- **`banks` in water.js**: the surveyed water surface runs 12 m past each shore to end inside the bank; where the bank is low it lay on lawns. The first 4 m of bank are raised to the water, beyond that there is none. `LAWN`: four map ponds that are back yards. `FILL`: ground under a corner of a building. It changes heights, so bake afterwards.
+- **`weed` and `inLane` in traffic.js**: no stall or driveway car stands in a driving lane or on another car. Kerb places set by hand are exempt (stalls from `stalls()` carry `lot`).
