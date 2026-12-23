@@ -206,3 +206,7 @@ Raw data is gitignored in `data/`.
 - three.js widens byte attributes that are not normalized to 32 bits each. Pack four into one `uint` instead (`four8` in cars.js).
 - The far lane map (farmlanes.js) has 4 bits to a texel, two texels to a byte.
 - `gpumem.mjs` books a buffer on whoever draws it first: the mirrors' share is mostly vehicle models, so `rear` counts as vehicles.
+
+## v50: traffic lights are obeyed
+- Two reasons why drivers (and FSD) ran reds, both in `sense` in traffic.js: a light at the end of a stretch shorter than a car (`near`, six junctions) was only seen on that stretch, and leave to go (`d.go`), given on green from the back of a queue, was kept after it turned red. 15 of about 520 crossings on red before, 1 of about 600 after.
+- `reds.js` counts them (`QS="play=1" MAX=100000 JS="$(cat reds.js)" node shot.mjs -`). Keep the player off the road in such tests: drivers wait for a person standing there.
