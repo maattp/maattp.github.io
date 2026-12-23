@@ -91,7 +91,7 @@ export function buildCity(scene, atlas, extra) {
   // where each house sits in the shared index buffers, so its close-up version can take its place
   const sq = (x, z) => morton(x, z, 64), put = (b, f) => { const B = get(far, b.x, b.z, 1408), D = get(near, b.x, b.z, CH), k = sq(b.x, b.z); B.even(); D.even(); B.cell(k); D.cell(k); const i = B.ni, j = D.ni; f(B, D); B.even(); D.even(); if (b.k === 'house') { const q = b.at ||= []; if (B.ni > i) q.push([B, i, B.ni - i]); if (D.ni > j) q.push([D, j, D.ni - j]); } };
   const g = new THREE.Group(), own = new Map(), at = (m, ch) => (x, z) => { const B = get(m, x, z, ch); B.cell(sq(x, z)); return B; }, hand = () => extra?.(at(own, 1408), at(near, CH)); g.name = 'city'; let baked = null, houses = [];
-  if (TOWN.on) { checkTown(C); for (const n of extras.names) atlas.add(n); hand(); C.driveways = [...C.driveways, ...extras.drives.slice(C.driveways.length)]; for (const q of extras.shrubs) C.shrubs.push(q); drivesDone = true; }
+  if (TOWN.on) { checkTown(C); for (const n of extras.names) atlas.add(n); hand(); C.driveways = [...C.driveways, ...extras.drives.slice(C.driveways.length)]; for (const q of extras.shrubs) C.shrubs.push(q); extras = null; drivesDone = true; }
   else {      // from the survey, with nothing prepared: what the bake runs, and what ?raw=1 shows
     const order = together(C.list);
     for (const b of order) if (PUB.has(b.k)) b.fs = streetSides(b); for (const b of order) if (b.k !== 'dt') put(b, (B, D) => one(b, B, D, atlas)); const names = [...atlas.names.keys()]; hand(); makeDriveways(); const n = C.shrubs.length; planYards(); const shrubs = C.shrubs.slice(n); for (const b of order) if (b.k === 'house') put(b, (B, D) => yard(b, D, false));
@@ -120,7 +120,7 @@ export function streamTown(g, big, show, st, atlas) {
     const D = t.buf ||= stores.pop() || store(), L = t.list, C = t.r.c;
     while (t.n < C * 2) { const k = t.n++; let b = L[k % C]; if (k < C) { const e = t.text.indexOf('\n', t.o); b = JSON.parse(t.text.slice(t.o, e)); t.o = e + 1; if (b.fat) { b.at = b.fat.map(([i, a, n]) => [F[i], a, n]); b.fat = null; } L.push(b); } else { t.text = null; if (!house(b)) continue; } D.cell(morton(b.x, b.z, 64)); const j = D.ni; if (k < C) one(b, sink, D, atlas); else yard(b, D, false); D.even(); if (house(b) && D.ni > j) t.at.push([b, [t, j, D.ni - j]]); if (now() > until) return false; }
     if (D.ni) { if (!t.feed) { t.feed = new Feed(D.P, D.N, D.U, D.C, D.I, D.nv, D.ni); t.feed.g.pieces = D.parts(); if (!all) return false; } if (all) t.feed.step(1e9); else { let ok = false; for (let i = 0; i < 3 && !ok; i++) ok = t.feed.step(); if (!ok) return false; } }
-    t.buf = null; t.state = 3; if (D.ni) { t.mesh = put(t.feed.g, 900); t.feed = null; for (const [b, e] of t.at) { b.at.push(e); if (b.off) hideRange(e, true); } } t.at = null; D.nv = D.ni = 0; D.M = null; if (!stores.length) stores.push(D); st.add(L.filter(house)); return true;
+    t.buf = null; t.state = 3; if (D.ni) { t.mesh = put(t.feed.g, 900); t.feed = null; for (const [b, e] of t.at) { b.at.push(e); if (b.off) hideRange(e, true); } } t.at = null; for (const b of L) b.yard = null;      /* built: its plan is not asked for again, and it is most of what a record holds */ D.nv = D.ni = 0; D.M = null; if (!stores.length) stores.push(D); st.add(L.filter(house)); return true;
   };
   Object.assign(S, { get, build, free });
   return { stats: S, clock,

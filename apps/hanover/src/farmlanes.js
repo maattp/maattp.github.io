@@ -1,6 +1,7 @@
 // Farm lanes, yards, field entrances and bush tracks: centrelines with width and material, traced from the aerial photo by tools/hanover/lanes. The ground itself carries them (field.js shapes and
 // uploads them near the camera, land.js draws them), so there is no strip laid on top. Far off they come from a coarse map of the whole country.
 // addLane({ p: [[x, z], ...], w: metres, m: material, r0, r1: starts / ends at a road, g: guessed, t: 0 lane 1 track 2 field entrance }) and addYard([[x, z], ...], material) before binLanes().
+import { flatten } from './slim.js';
 import { THREE, gz, HALF, SIZE, SIZEZ, HN, CELL, clamp, PHONE, free, upload } from './core.js';
 import { COVER } from './ground.js';
 import { Fn, vec2, vec3, float, int, ivec2, ivec4, textureLoad, floor, mix, If, select } from 'three/tsl';
@@ -35,7 +36,9 @@ export const Z = { e: 99, a: 99, h: 0, m: 0, l: null, y: 0, le: 99, n: 9 };     
 // which side of a yard's outline a point is on when a corner is what lies nearest: the edge it sees more squarely tells. Asked of the outline, because a tile may hold only one of the two edges
 const corner = (v, x, z) => { let b = 0; for (const i of [YB[v], v]) { const j = YN[i], ax = YX[i * 2], az = YX[i * 2 + 1], dx = YX[j * 2] - ax, dz = YX[j * 2 + 1] - az, c = (dx * (z - az) - dz * (x - ax)) / (Math.hypot(dx, dz) || 1e-9); if (Math.abs(c) > Math.abs(b)) b = c; } return b; };
 // farther from an outline than REACH a tile may lack the edges that count: ask the whole outline there, or paving appears far away from its yard
-const within = (y, x, z) => { const p = y.p; if (!y.box) { const X = p.map(q => q[0]), W = p.map(q => q[1]); y.box = [Math.min(...X), Math.max(...X), Math.min(...W), Math.max(...W)]; } const b = y.box; if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) return false; let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
+export const slimLanes = () => { for (const o of LN.list) flatten(o); for (const o of LN.yards) { box(o); flatten(o); } };
+const box = y => { const p = y.p, X = p.map(q => q[0]), W = p.map(q => q[1]); y.box = [Math.min(...X), Math.max(...X), Math.min(...W), Math.max(...W)]; };
+const within = (y, x, z) => { if (!y.box) box(y); const b = y.box; if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) return false; let c = false; const f = y.f; if (f) { for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) if (f[i + 1] > z !== f[j + 1] > z && x < (f[j] - f[i]) * (z - f[i + 1]) / (f[j + 1] - f[i + 1]) + f[i]) c = !c; return c; } const p = y.p; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
 export function laneIn(t, x, z) {
   Z.e = 99; Z.a = Z.le = 99; Z.l = null; Z.y = 0; Z.n = 9; let b = -1, e2 = 9, id = -1;
   for (let q = ls[t], Q = ls[t + 1]; q < Q; q++) { const k = ll[q] * 7, ax = S[k], az = S[k + 1], dx = S[k + 2] - ax, dz = S[k + 3] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz || 1e-9; let u = (px * dx + pz * dz) / L; u = u < 0 ? 0 : u > 1 ? 1 : u; const h = S[k + 4] + (S[k + 5] - S[k + 4]) * u, d = Math.hypot(px - dx * u, pz - dz * u), e = d - h, w = S[k + 6]; if (w !== id && e >= Z.e - 1e-4 && e < e2) e2 = e; if (e < Z.e - 1e-4) { if (w !== id && id >= 0) e2 = Z.e; id = w; Z.e = e; Z.h = h; Z.a = dx * pz - dz * px > 0 ? d : -d; b = k; } }

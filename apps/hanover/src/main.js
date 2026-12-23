@@ -38,6 +38,7 @@ import { loadPieces, buildPieces, bakePieces } from './pieces.js';
 import { roadMaterial } from './roadmat.js';
 import { updateGrids, gridsReady, bakeFields } from './grids.js';
 import { Cascades, settle, still, refresh, R3 } from './fast.js';
+import { slimTrees } from './trees.js'; import { slimLanes } from './farmlanes.js'; import { slimProps } from './props.js'; import { slimStrip } from './strip.js'; import { slimRoads } from './roads.js'; import { slimFolk } from './folk.js';
 const $ = s => document.querySelector(s), bar = $('#bar'), msg = $('#msg');
 const H = window.__h = { THREE, U, S, G, errors: [], ready: false };
 addEventListener('error', e => H.errors.push(String(e.message))); addEventListener('unhandledrejection', e => H.errors.push(String(e.reason?.stack || e.reason)));
@@ -85,6 +86,7 @@ async function boot() {
   H.Helpers = Helpers; H.Para = Para; if (PHONE) G.packHeights(); await warmUp(H, say);
   if (TRIES) { const was = H.pause; H.pause = true; H.tried = await tryLevels(async () => { const t = performance.now(); renderer._nodes.nodeFrame.update(); frame(t); await gq.onSubmittedWorkDone(); return performance.now() - t; }); H.pause = was; }
   if (!PHONE && QL.want === 'auto' && !Q.has('test') && !Q.has('fixed')) { const g = [], c = [], was = H.pause; H.pause = true; for (let i = 0; i < 14; i++) { const t = performance.now(); frame(t); c.push(performance.now() - t); await gq.onSubmittedWorkDone(); g.push(performance.now() - t); } H.pause = was; const mid = a => a.slice(4).sort((x, y) => x - y)[4]; judge(H.speed = mid(g), mid(c)); }
+  H.slim = () => { slimTrees(); slimLanes(); slimProps(); slimStrip(); slimRoads(); slimFolk(); H.slim = null; }; if (Q.get('slim') !== '0') H.slim();
   H.loop = paced; addEventListener('hanover-speed', async () => { const box = $('#speed'), pre = box.querySelector('pre'), done = v => box.classList.toggle('done', v); if (box.classList.contains('on')) return; box.classList.add('on'); done(false); pre.textContent = ''; const wake = P.wake; P.wake = 1e9; const m = await import('./speed.js'), p = camera.position, f = camera.getWorldDirection(new THREE.Vector3()), up = p.y - G.height(p.x, p.z); const text = H.speedText = await m.speedTest(H, s => box.querySelector('b').textContent = s, [['Here', [p.x, p.z, up, Math.atan2(-f.x, -f.z) * 180 / Math.PI, Math.asin(f.y) * 180 / Math.PI, S.tod]], ['Downtown', [0, -26, 1.7, -80, -3, 15]]]); P.wake = Math.max(wake, 40); box.querySelector('b').textContent = 'Speed test'; pre.textContent = text; done(true); });
   addEventListener('hanover-debug', () => { Dbg.toggle(H); Dbg.keep(); Dbg.overlay(); });      // a pad's button does not count as a touch: Safari then refuses the clipboard, and the text is shown with a button of its own
   addEventListener('hanover-report', async () => { H.speedText = Dbg.report(); const l = $('#pause [data-a=report] i'); try { await navigator.clipboard.writeText(H.speedText); l.textContent = 'Copied'; } catch { const box = $('#speed'); box.classList.add('on', 'done'); box.querySelector('b').textContent = 'Debug report'; box.querySelector('pre').textContent = H.speedText; } });

@@ -44,11 +44,12 @@ export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CZ; q++)
 // straight frames along 10th Street downtown, the same as downtown.js: s metres along, v metres to the right
 const fr2 = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L; return { x0, z0, ux, uz, at: (s, v) => [x0 + ux * s - uz * v, z0 + uz * s + ux * v] }; };
 export const DT = { A: fr2(-150, 6, 300, -92.6), W: fr2(-330, 17.4, -190, 14.2) };
-const hash = new Map();
+const hash = new Map(); let HI = null, HS = null, HD = null;      // road pieces by 32 m cell: lists while they are read in, then one row of numbers (HD), where each cell begins (HS) and which cell is which (HI)
+export function slimRoads() { let n = 0, i = 0, k = 0; for (const l of hash.values()) n += l.length; HI = new Map(); HS = new Uint32Array(hash.size + 1); HD = new Uint32Array(n); for (const [q, l] of hash) { HI.set(q, i); HS[i++] = k; HD.set(l, k); k += l.length; } HS[i] = k; hash.clear(); }
 // nearest road at a point: {e, k, t, d (signed offset), y, s}; pred filters edges
 export function roadAt(x, z, pred, reach = 4) {
-  const h = hash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (!h) return null; let bd = 1e9, be = null, bk = 0, bt = 0, bo = 0;
-  for (let i = 0; i < h.length; i += 2) {
+  const q = Math.floor(x / 32) * 4096 + Math.floor(z / 32), c = HI ? HI.get(q) : 0, h = HI ? HD : hash.get(q); if (!h || c === undefined) return null; let bd = 1e9, be = null, bk = 0, bt = 0, bo = 0;
+  for (let i = HI ? HS[c] : 0, N = HI ? HS[c + 1] : h.length; i < N; i += 2) {
     const e = R.edges[h[i]], k = h[i + 1]; if (pred && !pred(e)) continue; const P = e.P, ax = P[k * 3], az = P[k * 3 + 2], dx = P[k * 3 + 3] - ax, dz = P[k * 3 + 5] - az, L = dx * dx + dz * dz || 1, t = clamp(((x - ax) * dx + (z - az) * dz) / L, 0, 1), ox = x - ax - dx * t, oz = z - az - dz * t, d = Math.hypot(ox, oz);
     if (d - e.w / 2 < reach && d - e.w / 2 < bd) { bd = d - e.w / 2; be = e; bk = k; bt = t; bo = d * Math.sign(dx * oz - dz * ox || 1); }
   }
@@ -57,8 +58,8 @@ export function roadAt(x, z, pred, reach = 4) {
 // The driven surface: each road's profile plus its crown, blended across junctions by how close each road is. 2 cm above the graph at a lane's middle.
 const crown = (e, d) => .02 + (e.g ? .032 : .02) * (e.w / 4 - Math.sqrt(d * d + .2)), PV = { y: 0, tone: 0, g: 0 };
 export function pave(x, z, deck = false) {
-  const h = hash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (!h) return null; let W = 0, Y = 0, T = 0, G = 0, nd = 1e9, ny = 0, ne = null;
-  for (let i = 0; i < h.length;) { const e = R.edges[h[i]]; let bd = 1e9, by = 0; for (; i < h.length && h[i] === e.i; i += 2) { if (e.c > 3 || !e.br !== !deck) continue; const k = h[i + 1] * 3, P = e.P, ax = P[k], az = P[k + 2], dx = P[k + 3] - ax, dz = P[k + 5] - az, L = dx * dx + dz * dz || 1; let t = ((x - ax) * dx + (z - az) * dz) / L; t = t < 0 ? 0 : t > 1 ? 1 : t; const ox = x - ax - dx * t, oz = z - az - dz * t, d = ox * ox + oz * oz; if (d < bd) { bd = d; by = P[k + 1] + (P[k + 4] - P[k + 1]) * t; } }
+  const q = Math.floor(x / 32) * 4096 + Math.floor(z / 32), c = HI ? HI.get(q) : 0, h = HI ? HD : hash.get(q), N = HI ? HS[c + 1] : h?.length; if (!h || c === undefined) return null; let W = 0, Y = 0, T = 0, G = 0, nd = 1e9, ny = 0, ne = null;
+  for (let i = HI ? HS[c] : 0; i < N;) { const e = R.edges[h[i]]; let bd = 1e9, by = 0; for (; i < N && h[i] === e.i; i += 2) { if (e.c > 3 || !e.br !== !deck) continue; const k = h[i + 1] * 3, P = e.P, ax = P[k], az = P[k + 2], dx = P[k + 3] - ax, dz = P[k + 5] - az, L = dx * dx + dz * dz || 1; let t = ((x - ax) * dx + (z - az) * dz) / L; t = t < 0 ? 0 : t > 1 ? 1 : t; const ox = x - ax - dx * t, oz = z - az - dz * t, d = ox * ox + oz * oz; if (d < bd) { bd = d; by = P[k + 1] + (P[k + 4] - P[k + 1]) * t; } }
     if (bd > 1e8) continue; const d = Math.sqrt(bd), y = by + crown(e, d), o = d - e.w / 2; if (o < nd) { nd = o; ny = y; ne = e; } if (o < 6) { const a = o > 0 ? 1 - o / 6 : 1, w = a * a; W += w; Y += w * y; T += w * e.tone; G += w * e.g; } }
   if (!ne) return null; if (W > 1e-4) { PV.y = Y / W; PV.tone = T / W; PV.g = G / W; } else { PV.y = ny; PV.tone = ne.tone; PV.g = ne.g; } PV.d = nd; return PV;
 }

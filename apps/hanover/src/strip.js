@@ -14,6 +14,7 @@ SIGN.E = SIGN.Q = { ppm: 60, dim: .4 }; FRM.E = [950, -234, 2550, -585]; { const
 let CF = 'E'; const QF = { E: 'Q' }; export const within = (f, q, fn) => { const o = CF; CF = f; QF[f] = q; fn(); CF = o; };
 // ---- ground paint, laid when the ground is known
 const MK = [], YEL = [.66, .44, .05], WHT = [.62, .62, .59], BLU = [.04, .13, .42], SW = (g, w, h) => bg(g, w, h, '#fff');
+export const slimStrip = () => { MK.length = 0; };
 export const line = (f, s0, v0, s1, v1, w = .1, c = YEL) => MK.push([f, s0, v0, s1, v1, w, c, SW]);
 const sym = (f, s, v, ds, dv, w, l, fn, c = WHT) => MK.push([f, s - ds * l / 2, v - dv * l / 2, s + ds * l / 2, v + dv * l / 2, w, c, fn]);   // painted symbol, top of the drawing towards (ds, dv)
 const ARR = (g, w, h) => { g.fillStyle = '#fff'; g.beginPath(); for (const [x, y] of [[.5, .02], [.98, .42], [.62, .36], [.62, .98], [.38, .98], [.38, .36], [.02, .42]]) g.lineTo(w * x, h * y); g.fill(); };

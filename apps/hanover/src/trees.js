@@ -1,5 +1,6 @@
 // 1.9 million surveyed trees. Models grown offline (tools/hanover/grow_trees.py) are thinned continuously with distance, then handed over to
 // octahedral impostors baked at boot from the same models. One compute pass sorts every tree into indirect draws for the view and for each shadow cascade.
+import { Shelf } from './slim.js';
 import { watch } from './counts.js';
 import { hidden } from './occ.js';
 import { QL } from './quality.js';
@@ -9,7 +10,8 @@ import { VP } from './cars.js';
 import { cloudShadow } from './clouds.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, ivec2, varying, mix, smoothstep, abs, fract, floor, step, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Discard, mrt, interleavedGradientNoise, screenCoordinate, clamp as tcl, pow, exp, normalView, diffuseColor, positionViewDirection, positionWorld, uv, output, outputStruct, property } from 'three/tsl';
 import { uniform, uniformArray, gpuOnly, send, together } from './fast.js';
-export const T = { cells: null, X: null, Z: null, H: null, R: null, ty: null, sd: null, n: 0, CN: SIZE / 256, CZ: SIZEZ / 256, extra: null, pos: null };
+export const T = { cells: null, X: null, Z: null, H: null, R: null, ty: null, sd: null, n: 0, CN: SIZE / 256, CZ: SIZEZ / 256, extra: null, old: null, pos: null, slim: null };
+export function slimTrees() { if (T.extra) { T.old = new Shelf(T.extra, 3); T.extra = new Map(); } T.slim?.(); }
 export async function loadTrees() {
   const [b, p, lc, ln, bc, bn] = await Promise.all([gz('data/trees.bin'), gz('data/plants.bin'), ...['leafc', 'leafn', 'barkc', 'barkn'].map(n => bitmap(`tex/${n}.webp`))]), c = T.CN * T.CZ, cnt = new Uint32Array(b, 0, c); let n = 0; T.cells = new Uint32Array(c + 1);
   for (let i = 0; i < c; i++) { T.cells[i] = n; n += cnt[i]; } T.cells[c] = n; T.n = n;
@@ -19,6 +21,7 @@ const A = {};                                // assets between load and build
 // trees whose trunk is within reach of a point, for collisions: calls f(x, z, trunkRadius)
 export function trunks(x, z, reach, f) {
   if (T.extra) for (let i = Math.floor((x - reach) / 32); i <= Math.floor((x + reach) / 32); i++) for (let j = Math.floor((z - reach) / 32); j <= Math.floor((z + reach) / 32); j++) for (const p of T.extra.get(i * 4096 + j) || []) if (Math.abs(p[0] - x) < reach && Math.abs(p[1] - z) < reach) f(p[0], p[1], p[2]);
+  if (T.old) for (let i = Math.floor((x - reach) / 32); i <= Math.floor((x + reach) / 32); i++) for (let j = Math.floor((z - reach) / 32); j <= Math.floor((z + reach) / 32); j++) T.old.each(i * 4096 + j, (a, b, r) => { if (Math.abs(a - x) < reach && Math.abs(b - z) < reach) f(a, b, r); });
   const P = T.pos, q = reach + 4, u = 272 / 65535; if (!P) return;      // a trunk may stand a little outside the cell that lists it
   for (let cz = Math.floor((z - q + HALF) / 256); cz <= Math.floor((z + q + HALF) / 256); cz++) for (let cx = Math.floor((x - q + HALF) / 256); cx <= Math.floor((x + q + HALF) / 256); cx++) { if (cx < 0 || cz < 0 || cx >= T.CN || cz >= T.CZ) continue; const c = cz * T.CN + cx, x0 = cx * 256 - HALF - 8 - x, z0 = cz * 256 - HALF - 8 - z; for (let i = T.cells[c]; i < T.cells[c + 1]; i++) { const dx = P[i * 2] * u + x0; if (dx > reach || dx < -reach) continue; const dz = P[i * 2 + 1] * u + z0; if (dz > reach || dz < -reach || T.H[i] < 18) continue; f(dx + x, dz + z, clamp(T.H[i] * .2 * .0135, .06, .42), true); } }
 }
@@ -153,7 +156,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0) || 1, ux = (d.x1 - d.x0) / L, uz = (d.z1 - d.z0) / L, mx = (d.x0 + d.x1) / 2, mz = (d.z0 + d.z1) / 2, R = L / 2 + 4;     // nothing grows on a driveway or against its house
     for (let cz = Math.floor((mz - R + HALF) / 256); cz <= Math.floor((mz + R + HALF) / 256); cz++) for (let cx = Math.floor((mx - R + HALF) / 256); cx <= Math.floor((mx + R + HALF) / 256); cx++) for (let q = cz * T.CN + cx, i = T.cells[q]; i < T.cells[q + 1]; i++) { const a = PX(i) - d.x0, b = PZ(i) - d.z0, u = a * ux + b * uz, v = Math.abs(a * uz - b * ux), rr = T.R[i] * .05; if (u > -2 && u < L && v < d.w / 2 + (T.H[i] < 35 ? Math.min(rr, 2) * .8 : .7)) { fell(i); T.H[i] = 0; } } }
   shrubs.forEach(([x, z, h, r, sp, q = h1(x, z)], k) => { const i = T.n + k, m = sp === 4 ? 14 : sp === 7 ? 16 : sp === 8 ? 11 : sp === 9 ? 9 : sp === 5 ? 21 : sp === 6 ? MAPLE[q * 3 | 0] : q < .62 ? 12 : 21; stand(i, x, height(x, z) - .04, z, h); meta[i] = clamp(r * 1.15 / .05 | 0, 1, 255) | (q * 255 | 0) << 8 | m << 16 | (sp !== 4 && q > .5 && q < .57 ? 1 : 0) << 22; });
-  for (let i = 0; i < N; i++) { kind[i] = meta[i] >> 16 & 31; wide[i] = meta[i] & 255; } const bush = new Map(); shrubs.forEach(([x, z, h], k) => { const q = clamp((x + HALF) / 256 | 0, 0, T.CN - 1) + T.CN * clamp((z + HALF) / 256 | 0, 0, T.CZ - 1); (bush.get(q) || bush.set(q, []).get(q)).push([x, z, h, T.n + k]); });
+  for (let i = 0; i < N; i++) { kind[i] = meta[i] >> 16 & 31; wide[i] = meta[i] & 255; } let bush = new Map(); T.slim = () => { bush = new Shelf(bush, 4); T.slim = null; }; shrubs.forEach(([x, z, h], k) => { const q = clamp((x + HALF) / 256 | 0, 0, T.CN - 1) + T.CN * clamp((z + HALF) / 256 | 0, 0, T.CZ - 1); (bush.get(q) || bush.set(q, []).get(q)).push([x, z, h, T.n + k]); });
   // what collisions need: where in its 256 m cell each trunk stands (4 mm steps) and its height
   { const p = T.pos = new Uint16Array(T.n * 2); for (let q = 0; q < T.CN * T.CZ; q++) { const x0 = (q % T.CN) * 256 - HALF - 8, z0 = (q / T.CN | 0) * 256 - HALF - 8; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { p[i * 2] = clamp((PX(i) - x0) / 272 * 65535 + .5, 0, 65535); p[i * 2 + 1] = clamp((PZ(i) - z0) / 272 * 65535 + .5, 0, 65535); } } const b = T.X.buffer; T.H = T.H.slice(); T.X = T.Z = T.R = T.ty = T.sd = null; drop(b); }
   // On the graphics chip the trees lie in columns of cells from west to east, so that a stretch of them is a strip of land. Only the MOST of them around the camera are looked at in a frame: as many as the whole map had before it
