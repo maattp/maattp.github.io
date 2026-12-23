@@ -48584,6 +48584,32 @@ class WebGPUBindingUtils {
 
 		const updateRanges = binding.updateRanges;
 
+		// HANOVER PATCH: one write per block, from the first number that differs from what the GPU has to the last; none if nothing differs
+		if ( globalThis.HANOVER_LEAN !== false && array.BYTES_PER_ELEMENT === 4 && array.byteLength <= 4096 ) {
+
+			const data = backend.get( binding ), now = new Uint32Array( array.buffer, array.byteOffset, array.length );
+			const old = data.sentTo === buffer ? data.sent : undefined;
+			let lo = 0, hi = now.length;
+
+			if ( old !== undefined ) {
+
+				while ( lo < hi && now[ lo ] === old[ lo ] ) lo ++;
+				if ( lo === hi ) return;
+				while ( now[ hi - 1 ] === old[ hi - 1 ] ) hi --;
+				for ( let i = lo; i < hi; i ++ ) old[ i ] = now[ i ];
+
+			} else {
+
+				data.sent = now.slice();
+				data.sentTo = buffer;
+
+			}
+
+			device.queue.writeBuffer( buffer, lo * 4, now, lo, hi - lo );
+			return;
+
+		}
+
 		if ( updateRanges.length === 0 ) {
 
 			device.queue.writeBuffer(

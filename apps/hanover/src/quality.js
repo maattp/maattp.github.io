@@ -16,7 +16,7 @@ const T = PHONE ? FONE : ALL, KEY = 'hanover-quality', NAMES = ['auto', ...Objec
 // what Auto walks down, best first: a level, or a level with a smaller picture
 export const LADDER = PHONE ? [['high'], ['high', .6, 1], ['medium'], ['medium', .54, .85], ['low'], ['low', .45, .9], ...(LEAN || ANDROID || !PHONE ? [['medium', 0, 1, 30]] : [])] : [['ultra'], ['high'], ['high', .6, .77], ['medium'], ['medium', .54, .8], ['low'], ['low', .5, .75], ['low', .5, .5], ...(LEAN || ANDROID || !PHONE ? [['low', 0, 1, 30]] : [])];
 let want = Q.get('quality'); if (!NAMES.includes(want)) try { want = localStorage.getItem(KEY); } catch { /* private mode */ } if (!NAMES.includes(want)) want = 'auto';
-export const QL = { ...T.high, want, rung: PHONE ? 0 : 1, changed: null };
+export const QL = { ...T.high, want, rung: PHONE ? 0 : 1, half: false, changed: null };
 // cap: pictures a second. The last step for a phone that cannot hold 60 at Low: a steady 30 and a better picture
 export function apply(level, scale, out = 1, cap = 0, pic = null) { let t = T[level]; if (pic) { t = { ...t }; for (const p of PIC) t[p] = pic[p]; } QL.sharp = null; Object.assign(QL, { glow: 1 }, t, { level, cap }); QL.scale = scale || t.scale; QL.out = t.out * out; U.plant.value = t.plant; U.thick.value = t.thick; U.wood.value = t.wood; QL.changed?.(); }
 // sharp (computers, on Auto): where the scripts are what holds the game up (Chrome without its JavaScript compiler), a smaller picture gains nothing. Then the rung only says how much there is in the world, and the picture comes from this level
@@ -29,6 +29,9 @@ export function down(script) {
   if (QL.sharp) { const i = SHARP.indexOf(QL.sharp); if (!i) return false; rung(QL.rung, SHARP[i - 1]); return true; }
   if (QL.rung >= LADDER.length - 1) return false; rung(QL.rung + 1); return true;
 }
+// The player's own wish for 30 pictures a second, apart from the quality: about half the work, a cooler phone
+const HALF_KEY = 'hanover-30'; try { QL.half = Q.has('half') ? Q.get('half') !== '0' : localStorage.getItem(HALF_KEY) === '1'; } catch { QL.half = false; }
+export const slower = () => { QL.half = !QL.half; try { localStorage.setItem(HALF_KEY, QL.half ? '1' : '0'); } catch { /* private mode */ } }, rate = () => QL.half ? '30, cooler' : 'Full';
 export function choose(w) { QL.want = w; try { localStorage.setItem(KEY, w); } catch { /* private mode */ } if (w === 'auto') { rung(QL.best ?? (PHONE ? 0 : 1), QL.bestSharp); QL.again?.(); } else apply(w); }
 export const next = () => choose(NAMES[(NAMES.indexOf(QL.want) + 1) % NAMES.length]);
 export const title = () => QL.want === 'auto' ? `Auto (${T[QL.level].n}${QL.sharp ? ', sharp' : QL.cap ? ', 30 a second' : ''})` : T[QL.want].n;

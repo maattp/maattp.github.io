@@ -10,7 +10,7 @@ import { cloudShadow } from './clouds.js';
 import { R } from './roads.js';
 import { boxes } from './city.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, uvec3, ivec2, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, fract, floor, max, min, select, length, dot, step, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Return, mrt, clamp, pow, positionWorld, uv, mx_noise_float, positionLocal } from 'three/tsl';
-import { uniform, uniformArray, gpuOnly, send } from './fast.js';
+import { uniform, uniformArray, gpuOnly, send, together } from './fast.js';
 const A = {};
 export async function loadGrass() { [A.herb, A.row] = await Promise.all([bitmap('tex/herb.webp'), bitmap('tex/croprow.webp')]); }
 export const herbTex = () => A.tex || (A.tex = squeeze(A.herb, { srgb: true }) || (() => { const t = new THREE.Texture(A.herb); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; })());
@@ -147,5 +147,5 @@ export function makeGrass(renderer, scene, fieldAt) {
     const e = .5, gx = heightAt(p.add(vec2(e, 0))).sub(y).div(e), gz = heightAt(p.add(vec2(0, e))).sub(y).div(e); sc.put(b, vec4(p.x, y, p.y, sz.mul(f)), vec4(tn.mul(s.w.mul(.3).add(.85)), s.y), vec4(s.x.mul(43).fract().mul(6.283), gx, gz, pack(pressAt(p), w)));
   })().compute(HN2 * HN2));
   const grp = new THREE.Group(); grp.name = 'grass'; scene.add(grp); grp.add(sc.mesh(bg, bladeMaterial(sc), [0, 1, 2, 3])); const hm = cardMaterial(sc, { h: .5, dark: .5 }); grp.add(sc.mesh(hb.geometry(), hm, BK.map((_, i) => B0 + i))); hb.p = null;
-  grp.userData.sc = sc; grp.userData.mask = maskRT; grp.userData.update = cam => { moveMask(cam); pressMove(cam.position); if (!grp.visible) return; renderer.compute(sc.reset); for (const c of LVG) renderer.compute(c); for (const c of herbC) renderer.compute(c); renderer.compute(sc.finish); }; return grp;
+  grp.userData.sc = sc; grp.userData.mask = maskRT; grp.userData.update = cam => { moveMask(cam); pressMove(cam.position); if (grp.visible) together(renderer, steps); }; const steps = [sc.reset, ...LVG, ...herbC, sc.finish]; return grp;
 }

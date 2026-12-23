@@ -8,7 +8,7 @@ import { height, klass, pavedAt } from './ground.js';
 import { VP } from './cars.js';
 import { cloudShadow } from './clouds.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, ivec2, varying, mix, smoothstep, abs, fract, floor, step, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Discard, mrt, interleavedGradientNoise, screenCoordinate, clamp as tcl, pow, exp, normalView, diffuseColor, positionViewDirection, positionWorld, uv, output, outputStruct, property } from 'three/tsl';
-import { uniform, uniformArray, gpuOnly, send } from './fast.js';
+import { uniform, uniformArray, gpuOnly, send, together } from './fast.js';
 export const T = { cells: null, X: null, Z: null, H: null, R: null, ty: null, sd: null, n: 0, CN: SIZE / 256, CZ: SIZEZ / 256, extra: null, pos: null };
 export async function loadTrees() {
   const [b, p, lc, ln, bc, bn] = await Promise.all([gz('data/trees.bin'), gz('data/plants.bin'), ...['leafc', 'leafn', 'barkc', 'barkn'].map(n => bitmap(`tex/${n}.webp`))]), c = T.CN * T.CZ, cnt = new Uint32Array(b, 0, c); let n = 0; T.cells = new Uint32Array(c + 1);
@@ -216,12 +216,12 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
     const zz = g.w.mul(2).sub(1).mul(EXT * 1.42), axis = varying(q.rot(vd.mul(sc))); m.receivedShadowPositionNode = positionWorld.add(axis.mul(zz)); return m;
   };
   add(quadG(), IM[0], impostor(0), 0); add(quadG(), IM[1], impostor(1), 12); add(quadG(), IM[2], impostor(2), 13);
-  const fz = new THREE.Frustum(), pm = new THREE.Matrix4(), fw = new THREE.Vector3(), SPL = [.12, 14, 60, 240, 900], look = group.userData;
+  const steps = [reset, cull, finish], fz = new THREE.Frustum(), pm = new THREE.Matrix4(), fw = new THREE.Vector3(), SPL = [.12, 14, 60, 240, 900], look = group.userData;
   look.atlas = atlas; look.ind = ind; look.cnt = cnt; look.caps = caps; look.NM = NM; look.list = list; look.base = base; look.csm = null; look.update = cam => { tick.value = (tick.value + 1) % 1024;
     pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fz.setFromProjectionMatrix(pm, cam.coordinateSystem, cam.reversedDepth); for (let i = 0; i < 4; i++) pl.array[i].set(fz.planes[i].normal.x, fz.planes[i].normal.y, fz.planes[i].normal.z, fz.planes[i].constant); U.cam.value.copy(cam.position);
     const ty = Math.tan(cam.fov * Math.PI / 360), t2 = ty * ty * (1 + cam.aspect * cam.aspect); zoom.value = .577 / ty * QL.tree; cam.getWorldDirection(fw); sun.value.copy(look.light || U.sunDir.value);
     for (let i = 0; i < 4; i++) { const n = SPL[i] * .9, f = SPL[i + 1] * 1.05, c = Math.min(f, (n + f) / 2 * (1 + t2)), r = Math.max(Math.sqrt((f - c) ** 2 + f * f * t2), Math.sqrt((c - n) ** 2 + n * n * t2)); cs.array[i].set(cam.position.x + fw.x * c, cam.position.y + fw.y * c, cam.position.z + fw.z * c, r); } strip(cam.position.x); ask(cam.position);
-    look.csm?.lights.forEach((l, i) => { l.shadow.camera.layers.mask = 1 | 1 << 10 + i; }); renderer.compute(reset); renderer.compute(cull); renderer.compute(finish);
+    look.csm?.lights.forEach((l, i) => { l.shadow.camera.layers.mask = 1 | 1 << 10 + i; }); together(renderer, steps);
   };
   // Which models can have a tree in which bucket: the rest are not asked for. An empty indirect draw still costs, most of all in Safari, and nine in ten were empty.
   // It may say yes too often, never no: everything is widened by what the camera can move and turn before the next look.

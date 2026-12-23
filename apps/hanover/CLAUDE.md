@@ -32,7 +32,7 @@ Ground: roads (geometry from surveyed outlines, markings, gates, culverts) · ro
 - `contact.js` draws the dark patch under each vehicle; without it cars look as if they hover. The chase camera has its own vertical spring, so the body is seen to dive and squat.
 - From the driver's seat a vehicle's own pillars, roof and glass are cut away and `cockpit.js` draws them. Its mirrors: see v47.
 - `PHONE` (core.js, `?phone=1` to force) picks smaller textures, shadows and plant ranges. `meter.js` shows the frame rate and lowers the resolution when frames are slow.
-- Vendored three.js carries two edits marked `HANOVER PATCH` (three.nodes.js, three.webgpu.js); reapply them on any upgrade.
+- Vendored three.js carries edits marked `HANOVER PATCH` (one in three.nodes.js, two in three.webgpu.js); reapply them on any upgrade.
 
 - People: `people.js` draws them (one draw for everybody: an instance is a cluster of 64 triangles of one person; a compute step works out the joints once per frame, this pose and the last one), `folk.js` decides who is where and what they do. Shapes, clothes and walk cycles are code in `tools/hanover/people/` (`build_people.py` writes `data/people.*`). A step's phase follows the distance walked, never the clock, or feet slide. Positions are int16 at `SCALE` per metre in both places. Benches, planters and signs downtown are listed a second time in folk.js (`THINGS`, `BENCH`): move them there too. Eyes, lids and lashes are drawn by the shader in metres on the face (`head.py` `EYE` has the sizes, its `eyes()` is the same for previews), so blink, gaze, smile and speech are four numbers per person (`p.eye`). Hair is cut into strands with `Discard`; the vertex carries the distance to the nearest end of the hair. Street lamps in post.js multiply the colour a surface already has, moon shadows included: people get a little moonlight of their own (`emissiveNode`), or a face shaded by its own hair stays black under a lamp. The material is at the limit of 16 fragment inputs: pack a new varying into an old one.
 
@@ -273,3 +273,11 @@ Raw data is gitignored in `data/`.
   1. The exposure jumped to its goal whenever `U.frame` was under 2, and `U.frame` starts again every 64 pictures. `u.young` is the real first two pictures. `U.frame` is for noise patterns only.
   2. The chase camera flew through lamp posts and flower baskets: `kerbside()` in `play.js` slides it towards the middle of the road.
   3. It flew through branches: within `U.clear` metres of the camera leaves and twigs shrink to nothing in the vertex step (`open()` in `trees.js`), shadows stay.
+
+## v58: less repeated work, 30 pictures a second on request
+- The phone holds 60 and still gets hot: heat is work per second, and Auto quality only looks at the frame rate.
+- **Unchanged numbers are not sent** (`HANOVER PATCH` in `updateBinding`): three.js sent every changed uniform by itself and resent whole blocks that had not changed. Now each block is compared with what the GPU has and one write goes from the first difference to the last. Downtown 440 writes a picture became 86. It relies on nobody else writing to those buffers.
+- **Compute steps that follow each other share one pass** (`together()` in `fast.js`: trees, grass, crops): 34 submits a picture became 21 to 24. The list must keep its identity from frame to frame.
+- `?lean=0` turns both off.
+- **Frame rate** in the pause menu (`QL.half`, key `hanover-30`, `?half=1`): 30 pictures a second at any quality, apart from `QL.cap`, which is the last step of Auto. Off unless the player asks. meter.js judges against 26 instead of 52 then.
+- Not done, on purpose: testing only trees in cells near the view, and one submit for the whole picture.
