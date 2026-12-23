@@ -18,7 +18,7 @@ export function makeContacts(scene, bodies) {
   const f = new THREE.Vector3(), r = new THREE.Vector3(), near = [];
   mesh.userData.update = cam => {
     near.length = 0; for (const b of bodies()) { if (!b?.model || b.dead) continue; const d = b.pos.distanceTo(cam.position); if (d < 130) near.push([d, b]); } near.sort((a, b) => a[0] - b[0]); let n = 0;
-    for (const [d, b] of near) { if (n >= N) break; const H = b.model.h, wh = H.wheels.length > 1 ? H.wheels : null, z0 = H.lo[2], z1 = H.hi[2], plane = H.n === 'cessna' || H.n === 'piper'; if (plane) continue; f.set(0, 0, -1).applyQuaternion(b.quat); r.set(1, 0, 0).applyQuaternion(b.quat); if (f.y > .6 || r.y > .5 || r.y < -.5) continue;
+    for (const [d, b] of near) { if (n >= N) break; const H = b.model.h, wh = H.wheels.length > 1 ? H.wheels : null, z0 = H.lo[2], z1 = H.hi[2], plane = H.prop || H.jet; if (plane) continue; f.set(0, 0, -1).applyQuaternion(b.quat); r.set(1, 0, 0).applyQuaternion(b.quat); if (f.y > .6 || r.y > .5 || r.y < -.5) continue;
       const fl = Math.hypot(f.x, f.z), fx = f.x / fl, fz = f.z / fl, hw = H.hi[0], hl = (z1 - z0) / 2, mz = (z0 + z1) / 2, E = .5; let y0 = 0, up = 0;
       const Y = [], cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; for (const [i, j] of cs) { const x = i * (hw + E), z = mz + j * (hl + E); Y.push(groundY(b.pos.x - fz * x - fx * z, b.pos.z + fx * x - fz * z, b.pos.y + 1.5)); } y0 = (Y[0] + Y[1] + Y[2] + Y[3]) / 4; up = b.pos.y + f.y * -mz - y0; const k = 1 - Math.min(1, Math.max(0, (up - .08) / .7)); if (k <= 0) continue;
       const fa = 1 - Math.min(1, Math.max(0, (d - 90) / 40)), wx = wh ? Math.max(...wh.map(a => Math.abs(a[0]))) : hw * .82, zs = wh ? wh.map(a => a[2]) : [z0 * .6, z1 * .6], lift = .018 + d * .0009;

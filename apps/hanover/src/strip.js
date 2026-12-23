@@ -330,4 +330,4 @@ it(0, 0, 'N', F => {
     for (let i = 0; i < n; i++) { const u0 = i / n, u1 = (i + 1) / n, y0 = q[3] + (q[1] - q[3]) * u0, y1 = q[3] + (q[1] - q[3]) * u1; m.quad(P(u0, -1), P(u0, 1), P(u1, 1), P(u1, -1), [0, 1, 0], c, 0, [q[0], y0, q[2], y0, q[2], y1, q[0], y1]); } }
 });
 
-export { CART, canopy, portal, frontE, frontW, menu, speaker, clear, rtu, bays, it, ew, sym, hatch, col2, solid, glow, lens, carts, cartW, cartR, corral, two2, pallet, plants, lowGable, letters, dumps, trailer, cont, spark, leaf, yel, org, YEL, WHT, F_dock, pyl, INDEP, LNK, pave, lawn, gone, trees, worn };
+export { CART, canopy, pump, portal, frontE, frontW, menu, speaker, clear, rtu, bays, it, ew, sym, hatch, col2, solid, glow, lens, carts, cartW, cartR, corral, two2, pallet, plants, lowGable, letters, dumps, trailer, cont, spark, leaf, yel, org, YEL, WHT, F_dock, pyl, INDEP, LNK, pave, lawn, gone, trees, worn };

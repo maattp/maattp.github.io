@@ -24,6 +24,7 @@ export async function loadGround(step) {
 let fine = null; export const setFine = f => { fine = f; };      // metre-scale shape beside roads (field.js)
 export const height = (x, z) => fine?.(x, z) ?? coarse(x, z);
 export function coarse(x, z) {
+  if (x > HALF) x = 2 * HALF - x; else if (x < -HALF) x = -2 * HALF - x; if (z > HALF) z = 2 * HALF - z; else if (z < -HALF) z = -2 * HALF - z;      // beyond the edge: mirrored (outskirts.js)
   const u = clamp((x + HALF) / CELL - .5, 0, HN - 1.001), v = clamp((z + HALF) / CELL - .5, 0, HN - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * HN + i;
   if (H8) return 200 + .01 * ((h8(i, j) * (1 - a) + h8(i + 1, j) * a) * (1 - b) + (h8(i, j + 1) * (1 - a) + h8(i + 1, j + 1) * a) * b);
   return 200 + .01 * ((H16[k] * (1 - a) + H16[k + 1] * a) * (1 - b) + (H16[k + HN] * (1 - a) + H16[k + HN + 1] * a) * b);

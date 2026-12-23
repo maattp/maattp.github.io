@@ -1,0 +1,9 @@
+// Leaving the map: node edge.mjs    Flies each plane out over the edge and checks that it comes back by itself; drives a car against the edge.
+import { execFileSync } from 'node:child_process';
+const js = `(async()=>{const h=__h,P=h.P,out=[];h.pause=true;const wait=()=>new Promise(r=>setTimeout(r));
+for(const [name,v] of [['jet',190],['jet',110],['cessna',55]]) for(const [x,z,dx,dz] of [[14300,300,1,0],[-200,-14300,.3,-.95]]){if(P.car){P.car.v.set(0,0,0);h.Play.exit();}const c=h.Tr.loose.find(c=>name==='jet'?c.jet:c.plane&&!c.jet);h.Play.enter({car:c});h.Play.goTo(0,0);c.p.set(x,900,z);c.v.set(dx*v,0,dz*v);c.w.set(0,0,0);const y=Math.atan2(-dx,-dz);c.q.set(0,Math.sin(y/2),0,Math.cos(y/2));P.thr=.8;P.auto=null;P.turning=false;let t=0,far=0,lo=9e9,hi=0;
+ for(;t<240;t+=1/60){h.Play.stepPlay(1/60,h.camera);far=Math.max(far,Math.abs(c.p.x),Math.abs(c.p.z));lo=Math.min(lo,c.p.y);hi=Math.max(hi,c.p.y);if(t>5&&!P.turning)break;if(Math.round(t*60)%600===0)await wait();}
+ out.push(name+' '+v+' m/s: '+(P.turning?'STILL TURNING':'back')+' after '+t.toFixed(0)+' s, '+((far-11264)/1000).toFixed(1)+' km out, height '+lo.toFixed(0)+'..'+hi.toFixed(0)+' m, up '+c.u.y.toFixed(2));}
+P.car.v.set(0,0,0);h.Play.exit();const c=h.Tr.loose.find(c=>!c.plane&&c.fwd!==undefined);h.Play.enter({car:c});h.Play.goTo(11150,300);c.v.set(25,0,0);const y=-Math.PI/2;c.q.set(0,Math.sin(y/2),0,Math.cos(y/2));P.auto=()=>({thr:1,brk:0,steer:0});let m=0;for(let i=0;i<900;i++){h.Play.stepPlay(1/60,h.camera);m=Math.max(m,c.p.x);}out.push('car stops at '+m.toFixed(1)+' of 11264');return out.join('\\n')})()`;
+const o = execFileSync('node', ['shot.mjs', '-'], { encoding: 'utf8', env: { ...process.env, JS: js, W: 640, H: 360 } }).split('\n');
+for (const l of o) if (l.startsWith('js ') && l !== 'js null') console.log(JSON.parse(l.slice(3))); else if (/rror/.test(l)) console.log(l.slice(0, 600));

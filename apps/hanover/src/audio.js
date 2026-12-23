@@ -45,7 +45,7 @@ export function stepAudio(dt, P, Tr, cam) {
   if (c !== was) { if (c && !open) { play(B.dooropen, .35); play(B.doorshut, .6, { at: .5 }); if (!P.ran && kind_ !== 'electric') { play(B.starter, .55, { at: .8, rate: kind_ === 'diesel' ? .8 : 1 }); hold = t + 1.75; } } else if (!c && was && !was.quad && !was.bike) play(B.doorshut, .55, { at: .1 }); was = c; S.load.fill(0); }
   if (c) {
     const ld = c.plane ? c.power : c.load; if (hold && (t > hold || sp > 1.5)) hold = 0;
-    if (kind_ === 'electric') S.own.set(0, 0, 0); else { S.own.type(kind_); S.own.set(c.rpm, ld, hold ? 0 : (c.plane ? .5 + ld * .9 : (kind_ === 'muscle' ? .62 : kind_ === 'diesel' ? .6 : .42) * (.55 + ld * .75)) * (inside ? .75 : 1), 0, inside && !c.plane ? .45 : 1); }
+    if (kind_ === 'electric') S.own.set(0, 0, 0); else { S.own.type(kind_); S.own.set(c.rpm, ld, hold ? 0 : (c.jet ? .42 + ld * .85 : c.plane ? .5 + ld * .9 : (kind_ === 'muscle' ? .62 : kind_ === 'diesel' ? .6 : .42) * (.55 + ld * .75)) * (inside ? .75 : 1), 0, inside && !c.plane ? .45 : 1); }
     if (c.hit > 1.2 && t - lastHit > .18) { if (c.hit > 3) play(any('crash'), Math.min(1.2, c.hit * .11), { rate: .85 + Math.random() * .3 }); play(any('bump'), Math.min(1, c.hit * .16)); lastHit = t; }
     // the springs: a wheel that suddenly carries much more or less than before
     let b = 0; c.W.forEach((w, i) => { b = Math.max(b, Math.abs(w.n - S.load[i]) / (c.s.m * 2.45)); S.load[i] = w.n; }); if (b > .75 && sp > 1.5 && t - lastBump > .11) { play(any('bump'), Math.min(.6, (b - .55) * .22), { rate: .85 + Math.random() * .35 + (c.quad ? .3 : 0), to: S.car }); lastBump = t; }

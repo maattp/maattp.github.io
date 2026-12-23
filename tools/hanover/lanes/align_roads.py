@@ -7,6 +7,9 @@ import scipy.sparse as sp_, scipy.sparse.linalg as sl_
 R = 25.; T = np.arange(-R, R + .1, .5); BAD = {1083, *range(1991, 1997)}                            # looked at: jumps to a side street
 TL = [[4383.3, 2050], [4392.7, 2100], [4405, 2118.3], [4430, 2141.5], [4443.3, 2153.3], [4450, 2173.3], [4456.7, 2200], [4464.3, 2220], [4478.3, 2266.7], [4486.7, 2286.7], [4495, 2316.7], [4500, 2346.7], [4503.5, 2363]]       # the Townline's bend, bridge and junction, read off the photo: trees hide it from the finder
 HAND = {1236: TL[1:9]}; SET = {1198: TL[8:][::-1]}; PIN = {1011: TL[-1], 1012: TL[8], 1022: TL[7]}
+# Mill Street in Neustadt, read off the photo (its asphalt is as pale as the walks and lots beside it, so the search follows the wrong edge). `align_roads.py hand` writes only the roads in ONLY and leaves every other road as it is
+SET |= {1289: [[2061.5, 8340.9], [2055, 8300], [2049.8, 8257], [2043, 8205], [2040.2, 8181]], 1380: [[2072.3, 8427.3], [2070, 8400], [2063, 8350], [2061.5, 8340.9]], 1274: [[2086.16, 8495.6], [2084.8, 8485.7], [2081.9, 8464], [2078, 8445], [2072.3, 8427.3]], 1297: [[2043.6, 8507.6], [2047.8, 8495], [2053, 8480], [2059.6, 8460], [2067.5, 8440], [2072.3, 8427.3]]}
+MILL = {1085: SET[1289][0], 1086: SET[1289][-1], 1060: SET[1380][0]}; PIN |= MILL; ONLY = {*MILL} if 'hand' in sys.argv else None
 FAR = lambda i, e: 24 if RD['names'][e[3]] == '10th Sideroad Sdr' and 4100 < e[-1][:, 0].mean() < 4600 and e[-1][:, 2].mean() > 1000 else 14.5
 def measure(i, e):
     ls = LineString(e[-1][:, [0, 2]])
@@ -24,8 +27,8 @@ def measure(i, e):
     if good.mean() < .15: return None
     t = np.interp(q, q[good], T[o][good]); return X, n, q, gaussian_filter1d(t, 3, mode='nearest'), float(good.mean())
 if __name__ == '__main__':
-    N = RD['nodes']; M = {i: measure(i, e) for i, e in enumerate(RD['edges']) if e[2] < 4}; M = {i: m for i, m in M.items() if m}
-    for i, W in HAND.items():
+    N = RD['nodes']; M = {i: measure(i, e) for i, e in enumerate(RD['edges']) if e[2] < 4 and not ONLY}; M = {i: m for i, m in M.items() if m}
+    for i, W in ({} if ONLY else HAND).items():
         ls = LineString(W); X, q, L = resample(RD['edges'][i][-1][:, [0, 2]], 4.); n = dirs(X); X0, n0, q0, t0, c0 = M.get(i, (X, n, q, np.zeros(len(q)), 1.)); t = t0.copy()
         for k, (a, b) in enumerate(zip(X0, n0)):
             z = ls.intersection(LineString([a - b * 40, a + b * 40]))
@@ -45,6 +48,7 @@ if __name__ == '__main__':
     road = {n for e in RD['edges'] if e[2] < 4 for n in e[:2]}; fixed = {n for e in RD['edges'][2150:2172] for n in e[:2]} | {i for i, n in enumerate(N) if max(abs(n[0]), abs(n[2])) < 254000 or max(abs(n[0]), abs(n[2])) > (HALF - 45) * 100}
     for i in range(len(N)): b = 30. if i in fixed or i not in road else .04; eq([2 * i], [b], 0); eq([2 * i + 1], [b], 0)
     DN = sl_.lsqr(sp_.csr_matrix((vl, (rw, cl)), (k, 2 * len(N))), np.array(rh), iter_lim=4000)[0].reshape(-1, 2); DN[np.hypot(*DN.T) < .15] = 0
+    if ONLY: DN[:] = 0; DN[[*MILL]] = [[p[0] - N[n][0] / 100, p[1] - N[n][2] / 100] for n, p in MILL.items()]; SET = {i: W for i, W in SET.items() if {*RD['edges'][i][:2]} & ONLY}
     dt = rasterio.open(f'{RAW}/dtm.tif').read(1).astype('f4') / 100; Hh = lambda P: map_coordinates(dt, [(P[:, 1] + HALF) / 2 - .5, (P[:, 0] + HALF) / 2 - .5], order=1, mode='nearest')
     P0 = np.array([[n[0], n[2]] for n in N]) / 100; P1 = P0 + DN; NY = np.array([n[1] for n in N]) / 100; mv = np.hypot(*DN.T) > 0; edges = {}; bn = {n for e in RD['edges'] if e[10] for n in e[:2]}
     PL = {}
@@ -84,4 +88,5 @@ if __name__ == '__main__':
     out = f'{os.path.dirname(LANES)}/roadfix.json.gz'; old = json.loads(gzip.open(out).read()) if os.path.exists(out) else dict(nodes={}, edges={})
     old['nodes'].update({str(n): [round(float(P1[n, 0]), 2), round(float(NY[n]), 2), round(float(P1[n, 1]), 2)] for n in np.flatnonzero(mv)}); old['edges'].update({str(i): p for i, p in edges.items()})
     open(out, 'wb').write(gzip.compress(json.dumps(old, separators=(',', ':')).encode(), 9, mtime=0)); mg = np.hypot(*DN.T); print('nodes moved', int(mv.sum()), 'mean', mg[mv].mean().round(2), 'max', mg.max().round(1), 'edges', len(edges), os.path.getsize(out) // 1024, 'KB')
+    if ONLY: sys.exit()
     w = np.concatenate([np.abs(m[3]) for m in M.values()]); print('road length with a photo', round(len(w) * 4 / 1000), 'km; off by more than 2, 4, 6, 8 m:', [round(float((w > v).sum() * 4 / 1000), 1) for v in (2, 4, 6, 8)], 'km')

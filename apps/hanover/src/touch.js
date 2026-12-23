@@ -11,11 +11,11 @@ const B = [   // name, sets it belongs to (f on foot, c car, p plane), class, co
   ['pause', 'fcp', 'sm', svg(ICON.pause)], ['view', 'cp', 'sm', svg(ICON.view)], ['lights', 'cp', 'sm', svg(ICON.lights)], ['exit', 'cp', 'sm', svg(ICON.exit)],
   ['use', 'f', 'pill', '<span>Get in</span><b></b>'], ['jump', 'f', '', svg(ICON.jump)], ['run', 'f', '', svg(ICON.run)],
   ['gas', 'c', 'pedal', '<i></i><span>Gas</span>'], ['brk', 'c', 'pedal', '<i></i><span>Brake</span>'], ['hb', 'c', '', svg(ICON.hb)], ['horn', 'c', 'sm', svg(ICON.horn)], ['fsd', 'c', 'pill', '<span>FSD</span>'], ['reset', 'c', 'pill', '<span>Set upright</span>'],
-  ['lever', 'p', 'lever', '<i></i><span>Power</span><b></b>'], ['rud', 'p', 'rud', '<i></i><span>Rudder</span>'], ['flaps', 'p', '', svg(ICON.flap) + '<span>0°</span>'], ['wbrk', 'p', '', svg(ICON.hb) + '<span>Brakes</span>'],
+  ['lever', 'p', 'lever', '<i></i><span>Power</span><b></b>'], ['rud', 'p', 'rud', '<i></i><span>Rudder</span>'], ['flaps', 'p', '', svg(ICON.flap) + '<span>0°</span>'], ['wbrk', 'p', '', svg(ICON.hb) + '<span>Brakes</span>'], ['gear', 'p', 'pill', '<span>Gear up</span>'], ['smoke', 'p', 'pill', '<span>Smoke</span>'],
 ];
 export const T = { steer: 0, thr: 0, brk: 0, hb: 0, horn: 0, wbrk: 0, mx: 0, my: 0, run: false, look: false, yaw: 0, lever: null };
 const F = new Map(), el = {}, last = {}; let root, base, knob, cb, set = '', gas = 0, brk = 0, runLock = false;
-const HOLD = new Set(['hb', 'horn', 'wbrk']), LIFT = new Set(['fsd', 'use', 'exit', 'reset', 'view', 'lights', 'pause']);      // held down; done when the finger lifts, and a drag that starts there only looks around
+const HOLD = new Set(['hb', 'horn', 'wbrk']), LIFT = new Set(['fsd', 'gear', 'smoke', 'use', 'exit', 'reset', 'view', 'lights', 'pause']);      // held down; done when the finger lifts, and a drag that starts there only looks around
 const RX = { f: 58, c: 80, p: 66 };
 export function initTouch(callbacks) {
   cb = callbacks; root = document.createElement('div'); root.id = 'touch'; root.innerHTML = '<div id="base"><i></i></div>' + B.map(([n, s, c, h]) => `<div class="tb ${c}" id="t-${n}" data-b="${n}">${h}</div>`).join(''); $('#hud').after(root); base = $('#base'); knob = base.firstChild; for (const [n] of B) el[n] = $('#t-' + n);
@@ -64,5 +64,5 @@ export function showTouch(dt, s) {
   if (set === 'f') { const on = [...F.values()].some(f => f.b === 'use'); if (!on) put('use', 'hidden', !s.near); if (s.near && !on) { put('use', 'span', s.near.verb); put('use', 'b', s.near.name); } put('run', 'on', T.run); }
   else { put('exit', 'hidden', !s.exit); put('lights', 'on', s.lights); }
   if (set === 'c') { put('fsd', 'hidden', !s.fsd); put('fsd', 'on', s.fsd === 2); put('gas', 'p', T.thr.toFixed(2)); put('brk', 'p', T.brk.toFixed(2)); put('brk', 'span', s.rev ? 'Reverse' : 'Brake'); put('reset', 'hidden', !s.tipped); put('reset', 'span', s.stuck ? 'Back to road' : 'Set upright'); }
-  if (set === 'p') { put('lever', 'p', s.power.toFixed(3)); put('lever', 'b', Math.round(s.power * 100) + '%'); put('flaps', 'span', `Flaps ${s.flap * 40}°`); put('flaps', 'on', s.flap > 0); put('wbrk', 'hidden', !s.ground); }
+  if (set === 'p') { put('lever', 'p', s.power.toFixed(3)); put('lever', 'b', Math.round(s.power * 100) + '%'); put('flaps', 'span', `Flaps ${s.flap * 40}°`); put('flaps', 'on', s.flap > 0); put('wbrk', 'hidden', !s.ground && !s.jet); put('wbrk', 'span', s.ground ? 'Brakes' : 'Airbrake'); put('gear', 'hidden', !s.jet || s.ground && !s.gearUp); put('gear', 'span', s.gearUp ? 'Gear down' : 'Gear up'); put('smoke', 'hidden', !s.jet); put('smoke', 'on', s.smoke); }
 }

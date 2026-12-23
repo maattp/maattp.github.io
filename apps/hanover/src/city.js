@@ -20,6 +20,7 @@ import { pieces, marked, morton, together, beyond, longer } from './chunks.js';
 import { send, Feed, retire } from './fast.js';
 import { TOWN, loadTown, checkTown, solidsAt, eachBox, eachHouse, extras as loadExtras, farList, farMesh, farDone, squares, records, farBytes, mostIn, allOf } from './town.js';
 import { classify, house as houseOne, streamHouses, hideRange } from './houses.js';
+import { outerCity, outerReady, outerUpdate } from './outer.js';
 import { planYards, yard } from './yards.js';
 let extras = null;
 export async function loadCity(claim) {
@@ -93,12 +94,12 @@ export function buildCity(scene, atlas, extra) {
   if (TOWN.on) { checkTown(C); for (const n of extras.names) atlas.add(n); hand(); C.driveways = [...C.driveways, ...extras.drives.slice(C.driveways.length)]; for (const q of extras.shrubs) C.shrubs.push(q); drivesDone = true; }
   else {      // from the survey, with nothing prepared: what the bake runs, and what ?raw=1 shows
     const order = together(C.list);
-    for (const b of order) if (b.k !== 'dt') put(b, (B, D) => one(b, B, D, atlas)); const names = [...atlas.names.keys()]; hand(); makeDriveways(); const n = C.shrubs.length; planYards(); const shrubs = C.shrubs.slice(n); for (const b of order) if (b.k === 'house') put(b, (B, D) => yard(b, D, false));
+    for (const b of order) if (PUB.has(b.k)) b.fs = streetSides(b); for (const b of order) if (b.k !== 'dt') put(b, (B, D) => one(b, B, D, atlas)); const names = [...atlas.names.keys()]; hand(); makeDriveways(); const n = C.shrubs.length; planYards(); const shrubs = C.shrubs.slice(n); for (const b of order) if (b.k === 'house') put(b, (B, D) => yard(b, D, false));
     if (Q.get('bake') === '1') { C.bake = { names, shrubs, most: [...near.values()].reduce((m, c) => [Math.max(m[0], c.nv), Math.max(m[1], c.ni)], [0, 0]), far: [...far].sort((a, b) => a[0] - b[0]).filter(e => e[1].ni).map(([k, c]) => ({ x: k % 100, z: k / 100 | 0, c })) }; return g; } houses = C.list.filter(b => b.k === 'house');
   }
   const m = cityMaterial(atlas), show = (q, d) => { const o = pieces(new THREE.Mesh(q, m), q.pieces); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.d = d; o.userData.c = q.boundingSphere.center; g.add(o); return o; }, mk = (map, dist) => { for (const c of map.values()) if (c.ni) { c.mesh = show(c.geometry(true), dist); big.push(c.mesh); } }, big = [];
-  mk(far, 1e9); mk(own, 1e9); mk(near, 900); const st = streamHouses(g, m, houses); if (TOWN.on) baked = streamTown(g, big, show, st, atlas); scene.add(g); g.userData.ready = baked?.ready;
-  g.userData.update = cam => { const cast = castTo(); for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius, u = o.userData, fine = u.d < 1e8; u.limS = fine ? cast : 900; u.lim = fine ? QL.det : beyond(4500); o.castShadow = d < u.limS; o.visible = d < u.lim; } if (baked) { baked.clock('squares', () => baked.update(cam)); baked.clock('close houses', () => st(cam)); } else st(cam); }; return g;
+  mk(far, 1e9); mk(own, 1e9); mk(near, 900); const st = streamHouses(g, m, houses); if (TOWN.on) baked = streamTown(g, big, show, st, atlas); outerCity(g, show, Buf, sq); scene.add(g); g.userData.ready = async p => { await baked?.ready(p); outerReady(p); };
+  g.userData.update = cam => { const cast = castTo(); outerUpdate(cam, cast); for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius, u = o.userData, fine = u.d < 1e8; u.limS = fine ? cast : 900; u.lim = fine ? QL.det : beyond(4500); o.castShadow = d < u.limS; o.visible = d < u.lim; } if (baked) { baked.clock('squares', () => baked.update(cam)); baked.clock('close houses', () => st(cam)); } else st(cam); }; return g;
 }
 // The baked town around the camera. Distant meshes come in once, nearest first. The detail of the houses (windows, trim, fences: three quarters of the town's size) is modelled only for the
 // 512 m squares near enough to see it in, from their records, a little each frame, and is let go again behind you. Until a square is done its distant mesh stands there alone.
@@ -133,7 +134,18 @@ export function streamTown(g, big, show, st, atlas) {
     }
   };
 }
-function one(b, B, D, atlas) {
+// The walls of a shop, church, school, block of flats or works that look at a street: b.fs = [wing, side, metres to the street, share of the wall that sees it, class of the street] each, worked out once from the survey and baked
+// with the building. Without it only one wall had windows, the one nearest to the direction of the nearest road, and a corner building, or one with a wing in the way, turned a blank wall to the street.
+const PUB = new Set(['shop', 'church', 'school', 'apartment', 'industrial']);
+export function streetSides(b) {
+  const look = far => b.W.flatMap((w, wi) => [0, 1, 2, 3].flatMap(q => {
+    const L = q & 1 ? w.d : w.w, h = (q & 1 ? w.w : w.d) / 2, sx = q & 1 ? (q === 1 ? 1 : -1) : 0, sz = q & 1 ? 0 : (q === 0 ? 1 : -1), nx = sx * w.c - sz * w.s, nz = sx * w.s + sz * w.c, n = Math.max(3, Math.round(L / 2)); let hit = 0, sum = 0, c = 9; if (L < 3) return [];
+    for (let i = 0; i < n; i++) { const o = L * ((i + .5) / n - .5), x = w.x + nx * h - nz * o, z = w.z + nz * h + nx * o; if (b.W.some(v => v !== w && inW(v, x + nx * .4, z + nz * .4, -.05))) continue; for (let d = .5; d < far; d += 1.5) { const X = x + nx * d, Z = z + nz * d; if (b.W.some(v => v !== w && inW(v, X, Z)) || buildingsNear(X, Z).some(e => e !== b && e.W.some(v => inW(v, X, Z)))) break; const e = roadAt(X, Z, e => e.c < 4 && !e.br, 0); if (e) { hit++; sum += d; c = Math.min(c, e.e.c); break; } } }
+    return hit / n > .3 && hit * L / n > 2.5 ? [[wi, q, +(sum / hit).toFixed(1), +(hit / n).toFixed(2), c]] : [];
+  }));
+  const l = look(46); return l.length ? l : look(100);
+}
+export function one(b, B, D, atlas) {
   if (b.k === 'house') return houseOne(b, B, D);
   const r = rng(b.i * 7919 + 77), pick = a => a[r() * a.length | 0], house = b.k === 'house', shop = b.k === 'shop' || b.dt, main = b.W[0], y0 = b.lo - .6, gy = Math.max(b.y, b.lo + .1);
   let wall, wc, roofK = K.shingle, rc = b.rc ? b.rc : pick(ROOFS), base = false; const old = r();
@@ -146,10 +158,12 @@ function one(b, B, D, atlas) {
   else if (b.k === 'school' || b.k === 'apartment') { wall = K.redBrick; wc = pick([[.36, .2, .13], [.44, .3, .2], [.3, .17, .12]]); }
   else if (b.dt) { const s = r(); wall = s < .42 ? K.redBrick : s < .8 ? K.yellowBrick : K.stucco; wc = wall === K.redBrick ? [.25 + r() * .07, .12, .085] : wall === K.yellowBrick ? [.47, .39, .27] : pick([[.55, .52, .45], [.4, .43, .44], [.6, .57, .5]]); }
   else { const s = r(); wall = s < .4 ? K.stucco : s < .7 ? K.block : K.redBrick; wc = wall === K.redBrick ? [.38, .2, .14] : pick([[.58, .55, .48], [.5, .5, .48], [.62, .6, .55], [.45, .4, .34]]); }
+  // a big building without a name on a side street, or under a house's roof, is a large house or a block of flats, not a shop: the import calls everything over 420 square metres one
+  const steep = b.W.reduce((a, w) => a + (w.t ? 1 : -1) * w.w * w.d, 0) > 0, quiet = b.quiet = b.k === 'shop' && !b.dt && !b.n && !b.shops && !!b.fs && (!b.fs.some(f => f[4] < 3) || steep); if (quiet) { const s = r() * (steep ? 1 : .65); wall = s < .4 ? K.redBrick : s < .65 ? K.yellowBrick : K.siding; wc = wall === K.redBrick ? [.31 + r() * .06, .16, .11] : wall === K.yellowBrick ? [.47, .40, .28] : pick(SIDE); }
   if (b.mat === 'brick') { wall = K.redBrick; wc = [.36, .17, .11]; }
   b.wall = wall; b.wc = wc; const front = (nx, nz) => nx * Math.cos(b.f) + nz * Math.sin(b.f);
   // the wing side that best faces the street carries the door
-  let best = null; for (const w of b.W) for (let q = 0; q < 4; q++) { const L = q & 1 ? w.d : w.w, h = (q & 1 ? w.w : w.d) / 2, sx = q & 1 ? (q === 1 ? 1 : -1) : 0, sz = q & 1 ? 0 : (q === 0 ? 1 : -1), nx = sx * w.c - sz * w.s, nz = sx * w.s + sz * w.c, mx = w.x + nx * h, mz = w.z + nz * h; const sc = front(nx, nz) * 10 + (mx - b.x) * Math.cos(b.f) + (mz - b.z) * Math.sin(b.f) + Math.min(L, 14) * .25 - (b.W.some(o => o !== w && inW(o, mx + nx * .5, mz + nz * .5)) ? 30 : 0); if (!best || sc > best.sc) best = { sc, w, q, nx, nz, mx, mz, L }; }
+  let best = null; for (const w of b.W) for (let q = 0; q < 4; q++) { const L = q & 1 ? w.d : w.w, h = (q & 1 ? w.w : w.d) / 2, sx = q & 1 ? (q === 1 ? 1 : -1) : 0, sz = q & 1 ? 0 : (q === 0 ? 1 : -1), nx = sx * w.c - sz * w.s, nz = sx * w.s + sz * w.c, mx = w.x + nx * h, mz = w.z + nz * h; const sc = front(nx, nz) * 10 + (mx - b.x) * Math.cos(b.f) + (mz - b.z) * Math.sin(b.f) + Math.min(L, 14) * .25 - (b.W.some(o => o !== w && inW(o, mx + nx * .5, mz + nz * .5)) ? 30 : 0); if (b.fs && b.fs.length && !b.fs.some(f => b.W[f[0]] === w && f[1] === q)) continue; if (!best || sc > best.sc) best = { sc, w, q, nx, nz, mx, mz, L }; }
   const newGarage = house && (b.nw || (b.u && b.dr < 60 && r() < .5 && best.L > 9.5)), garSide = r() < .5 ? -1 : 1;
   b.W.forEach((w, wi) => {
     const E = gy + w.e, RY = gy + w.r, hw = w.w / 2, hd = w.d / 2, P = (u, v) => [w.x + u * w.c - v * w.s, w.z + u * w.s + v * w.c], ov = w.t ? (house ? .45 : b.k === 'barn' ? .3 : .35) : 0, hid = (x, z, y) => b.W.some((o, oi) => oi !== wi && inW(o, x, z, -.05) && gy + o.e > y - .2), parapet = !w.t && !house ? .55 : .12;
@@ -162,7 +176,7 @@ function one(b, B, D, atlas) {
       if (house) D.box((ax + bx) / 2 + nx * .02, gy + .02, (az + bz) / 2 + nz * .02, ux, uz, L / 2 + .02, .22, .03, K.concrete, [.36, .35, .32], 1 | 2 | 16);
       if (gable) { B.tri([ax, top, az], [bx, top, bz], [(ax + bx) / 2, RY, (az + bz) / 2], n, [0, w.e, L, w.e, L / 2, w.r], b.k === 'barn' || wall !== K.redBrick && wall !== K.yellowBrick || r() < .5 ? (b.nw ? K.siding : wall) : K.siding, b.nw ? [.5, .49, .46] : wc, L); if (house && w.r - w.e > 2) win(D, (ax + bx) / 2, gy + w.e + (w.r - w.e) * .3, (az + bz) / 2, ux, uz, nx, nz, .7, .9, r); }
       if (b.k === 'shed') { if (isF) D.box((ax + bx) / 2 + nx * .03, gy + 1.0, (az + bz) / 2 + nz * .03, ux, uz, Math.min(.9, L * .3), 1.0, .04, K.door, [.45, .43, .4], 21 | 8); return; }
-      openings(b, w, D, { ax, az, ux, uz, nx, nz, L, isF, gable, qi }, { gy, E, r, house, hid, wall, newGarage, garSide, top, atlas });
+      openings(b, w, D, { ax, az, ux, uz, nx, nz, L, isF, gable, qi, st: isF || !!b.fs?.some(f => f[0] === wi && f[1] === qi) }, { gy, E, r, house, hid, wall, newGarage, garSide, top, atlas });
     });
     roof(b, w, B, D, { P, E, RY, hw, hd, ov, roofK, rc, parapet, r, house, gy, wall, wc });
   });
@@ -172,7 +186,7 @@ function win(D, x, y, z, ux, uz, nx, nz, w, h, r, k = K.glass, fc = TRIM) {   //
   for (const [s, t, a, c] of [[-hw - .035, h / 2, .035, h / 2 + .07], [hw + .035, h / 2, .035, h / 2 + .07], [0, h + .035, hw, .035], [0, -.035, hw + .1, .035]]) D.box(x + ux * s + nx * .06, y + t, z + uz * s + nz * .06, ux, uz, a, c, .045, K.trim, fc, 1 | 16 | 32);
 }
 function openings(b, w, D, F, o) {
-  const { ax, az, ux, uz, nx, nz, L, isF, gable } = F, { gy, r, house, hid, atlas } = o, at = s => [ax + ux * s, az + uz * s], H = w.e; if (L < 2.2) return;
+  const { ax, az, ux, uz, nx, nz, L, isF, gable, st } = F, { gy, r, house, hid, atlas } = o, at = s => [ax + ux * s, az + uz * s], H = w.e; if (L < 2.2) return;
   const bad = (s, y) => { const [x, z] = at(s); return hid(x + nx * .3, z + nz * .3, y); };
   if (house) {
     const fl = H > 7.4 ? 3 : H > 4.7 ? 2 : 1, used = [];
@@ -190,10 +204,13 @@ function openings(b, w, D, F, o) {
   }
   if (b.k === 'barn') { if (gable && L > 7 || isF) { const dw = Math.min(4.2, L * .4), h = Math.min(4, H - .5), [x, z] = at(L / 2); if (!bad(L / 2, gy + 1)) { D.box(x + nx * .06, gy + h / 2, z + nz * .06, ux, uz, dw / 2, h / 2, .05, K.metal, [.5, .5, .48], 21 | 8); } } return; }
   if (b.k === 'hangar') { if (isF) { const [x, z] = at(L / 2), h = Math.min(4.6, H - .4); D.box(x + nx * .06, gy + h / 2, z + nz * .06, ux, uz, L * .42, h / 2, .05, K.metal, [.6, .6, .58], 21 | 8); } return; }
-  if (b.k === 'industrial') { const n = Math.max(1, Math.floor(L / 9)); for (let i = 0; i < n; i++) { const s = L * (i + .5) / n, [x, z] = at(s); if (bad(s, gy + 1) || r() < .4) continue; if (r() < .5) { D.box(x + nx * .04, gy + 1.9, z + nz * .04, ux, uz, 1.7, 1.9, .05, K.garage, [.6, .6, .58], 21 | 8, 3.4); } else win(D, x, gy + 1.1, z, ux, uz, nx, nz, 1.8, 1.2, r, K.glass, [.2, .2, .2]); } return; }
-  if (b.k === 'church') { const n = Math.max(1, Math.round(L / 3.4)); for (let i = 0; i < n; i++) { const s = L * (i + .5) / n, [x, z] = at(s); if (bad(s, gy + 2)) continue; if (isF && i === n >> 1) { D.box(x + nx * .04, gy + 1.4, z + nz * .04, ux, uz, .95, 1.4, .06, K.door, [.2, .1, .05], 21 | 8, 1.9); continue; } win(D, x, gy + 1.5, z, ux, uz, nx, nz, .95, Math.max(1.6, Math.min(3.6, H - 2.4)), r, K.glass, [.45, .42, .36]); } if (isF) steeple(b, w, D, gy, o); return; }
+  // a plain door near the middle of the wall, as near as nothing stands before it: where it is, or null
+  const way = (c = [.16, .17, .18]) => { for (let i = 0; i < 24; i++) { const s = L / 2 + (i & 1 ? 1 : -1) * (i + 1 >> 1) * L / 26; if (s < .8 || s > L - .8 || bad(s, gy + 1) || bad(s - .6, gy + 1) || bad(s + .6, gy + 1)) continue; const [x, z] = at(s), h = Math.min(2.1, H - .3); D.box(x + nx * .03, gy + h / 2 + .05, z + nz * .03, ux, uz, .62, h / 2 + .06, .05, K.trim, TRIM, 21 | 8); D.box(x + nx * .06, gy + h / 2, z + nz * .06, ux, uz, .48, h / 2, .05, K.door, c, 21 | 8, .96); D.box(x + nx * .5, gy + .02, z + nz * .5, ux, uz, .9, .1, .5, K.concrete, [.42, .40, .36], 29); if (h + .3 < H) D.box(x + nx * .45, gy + h + .2, z + nz * .45, ux, uz, .85, .05, .45, K.trim, [.3, .3, .3]); return s; } return null; };
+  if (b.k === 'industrial') { if (st) { const e = isF ? way() : null, n = Math.max(1, Math.round(L / 4.6)), up = H > 6.4 ? 2 : 1, loadAt = isF && L > 24 && r() < .6 ? r() * n | 0 : -1; for (let i = 0; i < n; i++) { const s = L * (i + .5) / n, [x, z] = at(s); if (e != null && Math.abs(s - e) < 1.9) { const [X, Z] = at(e + (s < e ? -1 : 1) * 1.6); if (up > 1 && !bad(s, gy + 4.4)) win(D, x, gy + 4.2, z, ux, uz, nx, nz, 1.7, 1.25, r, K.glass, [.2, .2, .2]); if (s !== e && !bad(e + (s < e ? -1 : 1) * 1.6, gy + 1)) win(D, X, gy + 1.0, Z, ux, uz, nx, nz, 1.1, 1.25, r, K.glass, [.2, .2, .2]); continue; } if (bad(s, gy + 1)) continue; if (i === loadAt) D.box(x + nx * .04, gy + 1.6, z + nz * .04, ux, uz, 1.6, 1.6, .05, K.garage, [.6, .6, .58], 21 | 8, 3.2); else win(D, x, gy + 1.0, z, ux, uz, nx, nz, 1.7, Math.min(1.25, H - 1.6), r, K.glass, [.2, .2, .2]); if (up > 1 && !bad(s, gy + 4.4)) win(D, x, gy + 4.2, z, ux, uz, nx, nz, 1.7, 1.25, r, K.glass, [.2, .2, .2]); } return; }
+    const n = Math.max(1, Math.floor(L / 9)); for (let i = 0; i < n; i++) { const s = L * (i + .5) / n, [x, z] = at(s); if (bad(s, gy + 1) || r() < .4) continue; if (r() < .5) { D.box(x + nx * .04, gy + 1.9, z + nz * .04, ux, uz, 1.7, 1.9, .05, K.garage, [.6, .6, .58], 21 | 8, 3.4); } else win(D, x, gy + 1.1, z, ux, uz, nx, nz, 1.8, 1.2, r, K.glass, [.2, .2, .2]); } return; }
+  if (b.k === 'church') { const n = Math.max(1, Math.round(L / 3.4)), mid = [...Array(n).keys()].filter(i => !bad(L * (i + .5) / n, gy + 2)).sort((p, q) => Math.abs(p - (n >> 1)) - Math.abs(q - (n >> 1)))[0]; for (let i = 0; i < n; i++) { const s = L * (i + .5) / n, [x, z] = at(s); if (bad(s, gy + 2)) continue; if (isF && i === mid) { D.box(x + nx * .04, gy + 1.4, z + nz * .04, ux, uz, .95, 1.4, .06, K.door, [.2, .1, .05], 21 | 8, 1.9); continue; } win(D, x, gy + 1.5, z, ux, uz, nx, nz, .95, Math.max(1.6, Math.min(3.6, H - 2.4)), r, K.glass, [.45, .42, .36]); } if (isF) steeple(b, w, D, gy, o); return; }
   // shops, schools, apartments, downtown blocks
-  const fl = Math.max(1, Math.min(6, Math.round(H / 3.5))), fh = H / fl, shop = b.k === 'shop' || b.dt;
+  const fl = Math.max(1, Math.min(6, Math.round(H / 3.5))), fh = H / fl, shop = b.k === 'shop' && !b.quiet || b.dt; let any = 0;
   for (let f = 0; f < fl; f++) {
     if (!f && shop && isF) {
       const bays = Math.max(1, Math.round(L / 4.2)), bw = L / bays, gh = Math.min(2.75, fh - .9); for (let i = 0; i < bays; i++) { const s = bw * (i + .5), [x, z] = at(s); if (bad(s, gy + 1)) continue; win(D, x, gy + .35, z, ux, uz, nx, nz, bw - .55, gh, r, K.shopGlass, b.dt ? [[.08, .08, .08], [.1, .16, .12], [.3, .29, .27], [.22, .1, .06]][b.i & 3] : [.25, .25, .25]); }
@@ -202,8 +219,9 @@ function openings(b, w, D, F, o) {
       names.slice(0, Math.max(1, L / 5 | 0)).forEach((t, i, a) => { const id = atlas?.add(t), s = L * (i + .5) / a.length, sw = Math.min(L / a.length - .6, sh * 2 * 6), h = sw / 6; if (id == null) return; const [x, z] = at(s), q = (d, y) => [x + nx * .215 + ux * d, sy + y, z + nz * .215 + uz * d]; D.quad(q(-sw / 2, -h / 2), q(sw / 2, -h / 2), q(sw / 2, h / 2), q(-sw / 2, h / 2), [nx, 0, nz], [0, 0, 1, 1], K.sign, [id, 1, 1], id); });
       continue;
     }
-    if (shop && !isF && !b.dt) continue; if (b.dt && !isF && r() < .5) continue; const n = Math.max(1, Math.round(L / (b.dt ? 2.6 : 3.4))); for (let i = 0; i < n; i++) { const s = L * (i + .5) / n, y = gy + f * fh + .95; if (bad(s, y + 1) || (!isF && r() < .2)) continue; const [x, z] = at(s), wide = b.k === 'school' ? 2.3 : 1.05; win(D, x, y, z, ux, uz, nx, nz, Math.min(wide, L / n - .5), Math.min(b.dt ? 1.9 : 1.6, fh - 1.3), r, K.glass, b.dt ? [.55, .53, .48] : TRIM); }
+    if (shop && !st && !b.dt) continue; if (b.dt && !st && r() < .5) continue; const e = !f && st && !(shop && isF) && (isF || L > 7) ? way(b.k === 'shop' ? undefined : [.20, .10, .06]) : null; const n = Math.max(1, Math.round(L / (b.dt ? 2.6 : 3.4))); for (let i = 0; i < n; i++) { const s = L * (i + .5) / n, y = gy + f * fh + .95; if (bad(s, y + 1) || (!st && r() < .2) || e != null && Math.abs(s - e) < 1.7) continue; const [x, z] = at(s), wide = b.k === 'school' ? 2.3 : 1.05; win(D, x, y, z, ux, uz, nx, nz, Math.min(wide, L / n - .5), Math.min(b.dt ? 1.9 : 1.6, fh - 1.3), r, K.glass, b.dt ? [.55, .53, .48] : TRIM); any++; }
   }
+  if (st && !any && !(shop && isF)) for (let i = 1; i < 40; i++) { const s = L * i / 40; if (s < 1 || s > L - 1 || bad(s - .7, gy + 1.9) || bad(s + .7, gy + 1.9)) continue; const [x, z] = at(s); win(D, x, gy + .95, z, ux, uz, nx, nz, 1.2, Math.min(1.5, H - 1.3), r); break; }
   if (b.dt && isF) { D.box(ax + ux * L / 2 + nx * .12, o.top - .18, az + uz * L / 2 + nz * .12, ux, uz, L / 2, .2, .22, K.trim, [.42, .39, .33], 61); D.box(ax + ux * L / 2 + nx * .08, o.top - .52, az + uz * L / 2 + nz * .08, ux, uz, L / 2, .07, .12, K.trim, [.42, .39, .33], 61); }
 }
 // real church towers in the lidar: centre, half width, height of the walls, height of the tip. The other churches have none

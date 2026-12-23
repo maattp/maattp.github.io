@@ -3,14 +3,17 @@
 // and as 1 m tiles around the camera, which the terrain shader and the physics both read, so what is drawn is what is driven.
 import { THREE, gz, HALF, clamp, free } from './core.js';
 import { coarse, setFine, COVER, pavedAt } from './ground.js';
-import { hasLane, laneIn, lift, Z } from './farmlanes.js';
+import { hasLane, laneIn, lift, Z, addYard, OFF } from './farmlanes.js';
 import { Fn, vec2, vec4, ivec2, dot, ivec3, float, int, textureLoad, floor, select, If, mix, max, min } from 'three/tsl';
 export const SF = {};                      // decoded surf.bin arrays
 export const TS = 32, NT = 704, SL = 32, W1 = TS + 1, REACH = 12, LREACH = 4;
+const pip = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > z !== P[j][1] > z && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
 export async function loadSurf() {
   const b = await gz('data/surf.bin'), n = new Uint32Array(b, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), T = { u8: Uint8Array, u16: Uint16Array, u32: Uint32Array, i16: Int16Array, i32: Int32Array };
   for (const k in h) { const [t, o, c] = h[k]; SF[k] = new T[t](b, 4 + n + o, c); }
   for (const k of ['padX', 'ringX', 'walkX', 'lotX']) { const a = SF[k], m = a.length / 2, o = new Float32Array(m * 2); let x = 0, z = 0; for (let i = 0; i < m; i++) { x += a[i]; z += a[i + m]; o[i * 2] = x / 100; o[i * 2 + 1] = z / 100; } SF[k] = o; }
+  // the survey wrote every outline of a lot clockwise, but only a hole in a lot may run that way: put the outer ones right, and note which ring belongs to which lot. Beyond Hanover there is no map of the paving, so whole lots go to countryLots()
+  { const X = [], N = [], G = [], K = [], T = []; let q = 0, o = null, g = -1; SF.country = []; SF.lotN.forEach((n, k) => { const p = []; for (let i = 0; i < n; i++, q++) p.push([SF.lotX[q * 2], SF.lotX[q * 2 + 1]]); const hole = o && o.k === SF.lotK[k] && pip(o.p, ...p[0]); if (!hole) { p.reverse(); g++; o = { k: SF.lotK[k], p }; if (o.k < 2 && (Math.abs(p[0][0]) > 2570 || Math.abs(p[0][1]) > 2570)) { SF.country.push(o); o.out = 1; } } if (o.out) return; for (const v of p) X.push(...v); N.push(n); G.push(g); K.push(SF.lotK[k]); T.push(!hole); }); SF.lotX = Float32Array.from(X); SF.lotN = N; SF.lotG = G; SF.lotK = K; SF.lotT = T; }
   const f = SF.padF, g = new Uint32Array(f.length); let q = 0; for (let i = 0; i < f.length; i++) g[i] = q += f[i]; SF.padF = g;
 }
 // ---- outlines: x, z, y, flags, drop (1 = kerb lowered), next point. Flags: 1 kerbed, 2 bridge, 4 gravel road, 8 lane mouth, 16 minor road
@@ -32,14 +35,16 @@ export function setRings(paveY, dropAt) {
 export const GREEN = []; let gbin = new Map();
 const greens = () => { gbin = new Map(); for (const g of GREEN) { const [ox, oz, ux, uz, a, b, c, d] = g, X = [], Z = []; for (const s of [a - 1, b + 1]) for (const v of [c - 1, d + 1]) { X.push(ox + ux * s - uz * v); Z.push(oz + uz * s + ux * v); } const t = v => clamp((v + HALF) / TS | 0, 0, NT - 1); for (let z = t(Math.min(...Z)); z <= t(Math.max(...Z)); z++) for (let x = t(Math.min(...X)); x <= t(Math.max(...X)); x++) { const k = z * NT + x; if (!gbin.has(k)) gbin.set(k, []); gbin.get(k).push(g); } } };
 export function setLots(extra = []) { greens();      // extra: rectangles [[x, z] x 4], wound like the lots
-  const P = [], N = [], R = []; let q = 0, r = 0; const ring = p => { const s = P.length / 2, n = p.length; for (let i = 0; i < n; i++) { P.push(p[i][0], p[i][1]); N.push(s + (i + 1) % n); R.push(r); } r++; };
-  for (const n of SF.lotN) { const p = []; for (let i = 0; i < n; i++, q++) p.push([SF.lotX[q * 2], SF.lotX[q * 2 + 1]]); ring(p); } for (const p of extra) { let A = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; }); ring(A < 0 ? p.slice().reverse() : p); }
+  const P = [], N = [], R = []; let q = 0, r = 0; const ring = (p, g) => { const s = P.length / 2, n = p.length; for (let i = 0; i < n; i++) { P.push(p[i][0], p[i][1]); N.push(s + (i + 1) % n); R.push(g); } r = g + 1; };
+  SF.lotN.forEach((n, k) => { const p = []; for (let i = 0; i < n; i++, q++) p.push([SF.lotX[q * 2], SF.lotX[q * 2 + 1]]); ring(p, SF.lotG[k]); }); for (const p of extra) { let A = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; }); ring(A < 0 ? p.slice().reverse() : p, r); }
   LX = Float32Array.from(P); LN = Int32Array.from(N); LR = Int32Array.from(R); [lstart, llist] = bin(LN.length, i => { const j = LN[i]; return [LX[i * 2], LX[i * 2 + 1], LX[j * 2], LX[j * 2 + 1]]; }, LREACH); ids.fill(-1); RAW = true;
 }
 function bin(n, seg, reach) {               // which outline pieces matter to each 32 m tile
   const c = new Uint32Array(NT * NT + 1), each = fn => { for (let i = 0; i < n; i++) { const s = seg(i); if (!s) continue; const g = v => clamp((v + HALF) / TS | 0, 0, NT - 1), x0 = g(Math.min(s[0], s[2]) - reach), x1 = g(Math.max(s[0], s[2]) + reach), z0 = g(Math.min(s[1], s[3]) - reach), z1 = g(Math.max(s[1], s[3]) + reach); for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) fn(z * NT + x, i); } };
   each(t => c[t + 1]++); for (let i = 0; i < NT * NT; i++) c[i + 1] += c[i]; const l = new Uint32Array(c[NT * NT]), w = c.slice(); each((t, i) => { l[w[t]++] = i; }); return [c, l];
 }
+// lots of the other towns and of country stores: laid like farmyards, where nobody made the ground by hand
+export const countryLots = () => { for (const { p, k } of SF.country) { let X = 0, Z = 0; for (const [x, z] of p) { X += x / p.length; Z += z / p.length; } if (OFF.some(f => f(X, Z))) continue; addYard(p, k ? 0 : 1).lot = 1; } };
 const ss = (a, b, v) => { let t = (v - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
 const Q = { h: 0, d: 0, ld: 0, k: 0, drop: 0, ye: 0 }, best = new Float32Array(4096), sgn = new Float32Array(4096);
 // fill() asks for a whole tile: for each 8 x 8 m of it only the segments that can be the nearest to some point there. Same answers, a fraction of the work, which counts where Chrome has no JavaScript compiler
@@ -57,7 +62,8 @@ function near(t, x, z, C = null) {          // signed distance to the pavement a
   Q.ld = 99; if (lstart) { const e0 = C ? 0 : lstart[t], E = C ? C.m : lstart[t + 1]; if (E > e0) { let r = -1, d0 = 1e9, s0 = 0, q0 = 0; for (let e = e0; e <= E; e++) { const i = e < E ? ll[e] : -1, rr = i < 0 ? -2 : LR[i]; if (rr !== r) { if (r >= 0) { const d = s0 > 0 ? -Math.sqrt(d0) : Math.sqrt(d0); if (d < Q.ld) Q.ld = d; } r = rr; d0 = 1e9; if (i < 0) break; }
       const j = LN[i], ax = LX[i * 2], az = LX[i * 2 + 1], dx = LX[j * 2] - ax, dz = LX[j * 2 + 1] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz || 1e-9; let u = (px * dx + pz * dz) / L; u = u < 0 ? 0 : u > 1 ? 1 : u; const ox = px - dx * u, oz = pz - dz * u, d = ox * ox + oz * oz; if (d < d0 + 1e-7) { const c = dx * pz - dz * px, k = c * c / L; if (d < d0 - 1e-7) { d0 = d; s0 = c; q0 = k; } else if (k > q0) { s0 = c; q0 = k; } } } } }
   if (Q.ld < 1 && gbin.size) { const G = gbin.get(t); if (G) for (const [ox, oz, ux, uz, a, b, c, e] of G) { const p = x - ox, q = z - oz, s = p * ux + q * uz, v = q * ux - p * uz, i = Math.min(s - a, b - s, v - c, e - v); if (i > -.5 && i > Q.ld) Q.ld = i; } }
-  Z.e = 99; Z.l = null; if (hasLane(t)) { laneIn(t, x, z); if (Z.e < Q.ld) Q.ld = Z.e; else Z.e = 99; }
+  // away from Hanover the cover map ends and a lot is only gravel by the road, so a paved yard laid over one is what counts there, with the islands cut out of it
+  Z.e = 99; Z.l = null; if (hasLane(t)) { laneIn(t, x, z); const far = Z.y && Z.e < 0 && (Math.abs(x) > 2560 || Math.abs(z) > 2560), G = far && gbin.get(t); if (G) for (const [ox, oz, ux, uz, a, b, c, e] of G) { const p = x - ox, q = z - oz, s = p * ux + q * uz, v = q * ux - p * uz; Z.e = Math.max(Z.e, Math.min(s - a, b - s, v - c, e - v)); } if (far || Z.e < Q.ld) Q.ld = Z.e; else Z.e = 99; }
   // the outline is cut where a bridge begins. Past the cut there is no pavement on the ground: the land falls away under the deck as it does past any other edge
   if (bi >= 0 && Q.d < 0 && (bt === 0 || bt === 1) && RG.end[bt ? RG.next[bi] : bi]) { Q.d = 1.5 - Q.d; Q.ye -= .3; Q.k = 4; Q.drop = 0; }
   return bi >= 0;
@@ -66,7 +72,7 @@ const shape = (on, x, z) => { const b = coarse(x, z), h = on ? profile(x, z, b) 
 // cross-section of the land beside the pavement. d metres out from its edge, ye the edge height, b the natural ground. No ditch across a lot, a driveway, or paving that only the aerial photo shows
 function profile(x, z, b) {
   const { d, ye, k, ld, drop } = Q; if (d > REACH) return b; const kerb = k & 1, top = ye + (kerb ? .118 - .098 * drop * ss(1.9, .1, d) : -.015);
-  if (d < 0) return top - (kerb ? .5 : .35) * ss(-.7, -1.5, d);
+  if (d < 0) { const g = top - (kerb ? .5 : .35) * ss(-.7, -1.5, d); return d > -4 ? g : g + Math.min(0, b - .25 - g) * ss(-4, -5.2, d); }      // the middle of a wide junction on a slope: the nearest kerb may lie higher than the road there
   if (kerb) { const y = top + Math.min(d, 3.4) * .02; return y + (b - y) * ss(3.6, REACH - .5, d); }
   const sw = k & 4 ? .7 : k & 16 ? 1.3 : 1.9, v = .5 + .5 * Math.sin(x * .023 + 1.7 * Math.sin(z * .017)), D = (k & 4 ? .42 : .6) * (.65 + .5 * v), y = top - (k & 4 ? .05 : .045) * Math.min(d, sw); if (d <= sw) return y;
   const fore = y - (d - sw) * .34, w = D / .34, back = y - D + Math.max(0, d - sw - w - .7) * .34; let g = Math.max(fore, Math.min(b, Math.max(y - D, back))); g += (b - g) * ss(REACH - 3.5, REACH - .5, d);

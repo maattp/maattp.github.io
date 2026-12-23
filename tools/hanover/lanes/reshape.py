@@ -42,7 +42,12 @@ def grade(J):
 cntw = np.zeros((G, G), 'f4'); LJ = json.loads(gzip.open(f'{OUT}/lanes.json.gz').read())
 for _ in range(2): cntw[:] = 0; grade(LJ)
 print('cells reshaped', len(C), 'changed by more than 10 cm', int((np.abs(new - h4) > .1).sum()), 'max', np.abs(new - h4).max().round(1))
+BOX = [int(v) for v in sys.argv[2:6]] if sys.argv[1:2] == ['only'] else None      # reshape.py only x0 z0 x1 z1: the ground in this box alone, everything else and the trees stay as they are in height.bin
+if BOX:
+    b = np.frombuffer(gzip.open(f'{OUT}/height.bin').read(), 'u1'); z = b[:G * G].astype('i4').reshape(G, G) | b[G * G:].astype('i4').reshape(G, G) << 8; d = (z >> 1) ^ -(z & 1); d[:, 0] = d[:, 0].cumsum(); now = (d.cumsum(1) & 65535) / 100 + 200
+    c = [(v + HALF) // 4 for v in BOX]; k = np.zeros((G, G), bool); k[c[1]:c[3], c[0]:c[2]] = True; print('cells changed in the box', int((np.abs(new - now)[k] > .005).sum()), 'by at most', np.abs(new - now)[k].max().round(2)); new = np.where(k, new, now)
 u = np.round((new - 200) * 100).astype('i4').astype('u2'); d = u.copy(); d[:, 1:] = u[:, 1:] - u[:, :-1]; d[0:, 0] = np.r_[u[0, 0], u[1:, 0] - u[:-1, 0]]; z = ((d.astype('i2') << 1) ^ (d.astype('i2') >> 15)).astype('u2'); open(f'{OUT}/height.bin', 'wb').write(gzip.compress(np.concatenate([(z & 255).astype('u1').ravel(), (z >> 8).astype('u1').ravel()]).tobytes(), 9, mtime=0))
+if BOX: sys.exit()
 # ---- trees: the lidar shows them, the first import left them out under roads and buildings
 b = gzip.open(f'{OUT}/trees.bin').read(); n = SIZE // 256; cnt = np.frombuffer(b, 'u4', n * n); N = int(cnt.sum()); A = np.frombuffer(b, 'u1', N * 6, n * n * 4).reshape(6, N); cell = np.repeat(np.arange(n * n), cnt); TX = np.c_[A[0] + (cell % n) * 256, A[1] + (cell // n) * 256].astype('f8') - HALF
 corn = np.load(f'{os.path.dirname(LANES)}/shots-ground/corn.npy'); inC = lambda X: corn[tuple(np.clip((np.asarray(X)[..., ::-1] + HALF) / 4, 0, G - 1).astype(int).T)]; bad = inC(TX) & (A[2] < 23); print('trees that are tops of corn', int(bad.sum())); A = A[:, ~bad]; cell = cell[~bad]        # build_land.py: standing corn

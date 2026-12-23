@@ -5,7 +5,7 @@ import { THREE, gz, HALF, HN, CELL, clamp, PHONE, free } from './core.js';
 import { COVER } from './ground.js';
 import { Fn, vec2, vec3, float, int, ivec2, textureLoad, floor, mix, If, select } from 'three/tsl';
 export const GRAVEL = 0, ASPHALT = 1, CONCRETE = 2, TWOTRACK = 3, LN = { list: [], yards: [] };
-const TS = 32, NT = 704, REACH = 5; let S, ls, ll, YX, YN, YR, YM, ys, yl;
+const TS = 32, NT = 704, REACH = 5; let S, ls, ll, YX, YN, YR, YM, ys, yl; const DEEP = new Map();      // tiles that lie wholly inside a big yard, away from its edges: tile -> the yard
 export const addLane = l => { l.i = LN.list.length; LN.list.push(l); return l; }, addYard = (p, m = GRAVEL) => { p = p.flatMap((b, i) => { const a = p.at(i - 1), c = p[(i + 1) % p.length], u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]], l = Math.hypot(...u), k = Math.hypot(...v); return l > 1 && k > 1 && u[0] * v[0] + u[1] * v[1] > -.05 * l * k ? [[b[0] + u[0] / l * .4, b[1] + u[1] / l * .4], [b[0] + v[0] / k * .4, b[1] + v[1] / k * .4]] : [b]; });      /* a corner sharper than square has no inside at its tip: cut it, or paving spills out behind it */ let A = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; }); const y = { p: A < 0 ? p.slice().reverse() : p, m, i: LN.yards.length }; LN.yards.push(y); return y; };
 // ground made by hand (store lots, raceway, drive-in): traced lanes and yards that lie mostly in there are left out. Tests (x, z) => bool, pushed before loading
 export const OFF = [];
@@ -26,9 +26,10 @@ export function binLanes() {                 // seven numbers a piece: from, to,
     for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], d = s[i] - s[i - 1], n = l.r0 && s[i - 1] < F || l.r1 && L - s[i] < F ? Math.max(1, Math.ceil(d / 1.5)) : 1; for (let k = 0; k < n; k++) { const u = k / n, v = (k + 1) / n; o.push(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v, half(s[i - 1] + d * u), half(s[i - 1] + d * v), l.i); } } }
   S = Float32Array.from(o); [ls, ll] = bin(S.length / 7, i => { const k = i * 7; return [S[k], S[k + 1], S[k + 2], S[k + 3], REACH + Math.max(S[k + 4], S[k + 5])]; });
   const P = [], N = [], R = []; LN.yards.forEach((y, r) => { const s = P.length / 2, n = y.p.length; for (let i = 0; i < n; i++) { P.push(...y.p[i]); N.push(s + (i + 1) % n); R.push(r); } }); YX = Float32Array.from(P); YN = Uint32Array.from(N); YR = Uint32Array.from(R); [ys, yl] = bin(N.length, i => [YX[i * 2], YX[i * 2 + 1], YX[N[i] * 2], YX[N[i] * 2 + 1], REACH]);
+  LN.yards.forEach((y, r) => { const X = y.p.map(q => q[0]), W = y.p.map(q => q[1]), g = v => clamp((v + HALF) / TS | 0, 0, NT - 1), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...W), z1 = Math.max(...W); if (x1 - x0 < 40 || z1 - z0 < 40) return; for (let j = g(z0); j <= g(z1); j++) for (let i = g(x0); i <= g(x1); i++) { const t = j * NT + i, cx = i * TS - HALF + TS / 2, cz = j * TS - HALF + TS / 2; let near = false, c = false; for (let q = ys[t]; q < ys[t + 1]; q++) if (YR[yl[q]] === r) near = true; if (near) continue; for (let a = 0, b = y.p.length - 1; a < y.p.length; b = a++) if (W[a] > cz !== W[b] > cz && cx < (X[b] - X[a]) * (cz - W[a]) / (W[b] - W[a]) + X[a]) c = !c; if (c) DEEP.set(t, r); } });
   LN.bytes = S.byteLength + ls.byteLength * 2 + ll.byteLength + yl.byteLength + YX.byteLength * 2;
 }
-export const hasLane = t => !!ls && (ls[t + 1] > ls[t] || ys[t + 1] > ys[t]);
+export const hasLane = t => !!ls && (ls[t + 1] > ls[t] || ys[t + 1] > ys[t] || DEEP.has(t));
 // the nearest lane or yard: e metres outside its edge (negative inside), a metres to the right of its centre line (99 in a yard), h half its width, m material, l the lane
 export const Z = { e: 99, a: 99, h: 0, m: 0, l: null, y: 0, le: 99, n: 9 };      // le: metres outside the nearest lane, yards left aside; n: metres to the next lane or yard
 export function laneIn(t, x, z) {
@@ -37,6 +38,7 @@ export function laneIn(t, x, z) {
   Z.n = e2; Z.le = Z.e; if (b >= 0) { Z.l = LN.list[S[b + 6]]; Z.m = Z.l.m; }
   for (let q = ys[t], Q = ys[t + 1], r = -1, d0 = 1e9, s0 = 0; q <= Q; q++) { const i = q < Q ? yl[q] : -1, rr = i < 0 ? -2 : YR[i]; if (rr !== r) { if (r >= 0) { const d = s0 > 0 ? -Math.sqrt(d0) : Math.sqrt(d0); if (d < Z.n) Z.n = d; if (d < Z.e && !(Z.l && Z.e < -.4 && Z.l.m && !LN.yards[r].m)) { Z.e = d; Z.a = 99; Z.h = 9; Z.m = LN.yards[r].m; Z.y = 1; } } r = rr; d0 = 1e9; if (i < 0) break; }
     const j = YN[i], ax = YX[i * 2], az = YX[i * 2 + 1], dx = YX[j * 2] - ax, dz = YX[j * 2 + 1] - az, px = x - ax, pz = z - az, L = dx * dx + dz * dz || 1e-9; let u = (px * dx + pz * dz) / L; u = u < 0 ? 0 : u > 1 ? 1 : u; const ox = px - dx * u, oz = pz - dz * u, d = ox * ox + oz * oz; if (d < d0 - 1e-9) { d0 = d; s0 = dx * pz - dz * px; } }
+  if (DEEP.size && DEEP.has(t) && Z.e > -REACH) { const m = LN.yards[DEEP.get(t)].m; if (!(Z.l && Z.e < -.4 && Z.l.m && !m)) { Z.n = Z.e = -REACH; Z.a = 99; Z.h = 9; Z.m = m; Z.y = 1; } }
   return Z.e < REACH;
 }
 export function laneAt(x, z, reach = 0) { const i = (x + HALF) / TS | 0, j = (z + HALF) / TS | 0; if (!ls || i < 0 || j < 0 || i >= NT || j >= NT) return null; const t = j * NT + i; return hasLane(t) && laneIn(t, x, z) && Z.e <= reach ? Z : null; }
@@ -55,6 +57,7 @@ export function farLanes() {
     for (let q = ys[t], Q = ys[t + 1]; q < Q;) { const r = YR[yl[q]], m = LN.yards[r].m; D0.fill(1e9);
       for (; q < Q && YR[yl[q]] === r; q++) { const n = yl[q], j2 = YN[n], ax = YX[n * 2], az = YX[n * 2 + 1], dx = YX[j2 * 2] - ax, dz = YX[j2 * 2 + 1] - az, L = dx * dx + dz * dz || 1e-9; for (let j = 0, o = 0; j < C; j++) { const pz = Z0 + j * 2 - az, z2 = pz * dz, zx = dx * pz; for (let i = 0; i < C; i++, o++) { const px = X0 + i * 2 - ax; let u = px * dx + z2; u = u <= 0 ? 0 : u >= L ? 1 : u / L; const ox = px - dx * u, oz = pz - dz * u, d = ox * ox + oz * oz; if (d < D0[o] - 1e-9) { D0[o] = d; S0[o] = zx - dz * px; } } } }
       for (let o = 0; o < C * C; o++) { const d = S0[o] > 0 ? -Math.sqrt(D0[o]) : Math.sqrt(D0[o]); if (d < E[o] && !(E[o] < -.4 && M[o] && !m)) { E[o] = d; H[o] = 9; M[o] = m; } } }
+    if (DEEP.has(t)) { const m = LN.yards[DEEP.get(t)].m; for (let o = 0; o < C * C; o++) if (E[o] > -REACH && !(E[o] < -.4 && M[o] && !m)) { E[o] = -REACH; H[o] = 9; M[o] = m; } }
     let T = null; for (let o = 0; o < C * C; o++) { if (E[o] > .95) continue; const v = clamp(.5 - E[o] / 2, 0, 1) * Math.min(1, H[o]) * (M[o] === TWOTRACK ? .55 : 1); if (v <= .04) continue; if (!T) { const k = (tz >> 1) * FT + (tx >> 1); if (id[k] < 0) { id[k] = tiles.length; tiles.push(new Uint8Array(FW * FW)); } T = tiles[id[k]]; } T[((tz & 1) * C + (o / C | 0) + 1) * FW + (tx & 1) * C + o % C + 1] = Math.round(v * 127) | (M[o] === ASPHALT ? 128 : 0); } }
   // the rim of each square repeats its neighbours, so that it can be blended; and which eighths (16 x 32 m) of a square hold anything at all
   const n = Math.max(1, Math.ceil(Math.sqrt(tiles.length))), w = n * FW, D = new Uint8Array(w * w), I = new Uint8Array(FT * FT * 4), W = FW - 1;
