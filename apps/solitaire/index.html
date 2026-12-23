@@ -75,8 +75,6 @@
   #bar.side #bNew { display: none; }
   #bar button:active { background: rgba(0,0,0,.5); }
   #bar button:disabled { opacity: .42; }
-  #bar.side button.finish svg { display: none; }
-  #bar button.finish { background: var(--gold); color: #3a2900; }
 
   #toast { position: absolute; left: 50%; transform: translate(-50%, 12px); max-width: min(92vw, 560px); width: max-content; padding: 13px 22px; border-radius: 18px;
     background: rgba(12,22,17,.94); color: #fff; font-size: 20px; font-weight: 600; line-height: 1.25; text-align: center; box-shadow: 0 6px 24px rgba(0,0,0,.4);
@@ -133,7 +131,7 @@
 <div id="modal"><div class="sheet" role="dialog" aria-modal="true"></div></div>
 <script>
 'use strict';
-const VERSION = 1;
+const VERSION = 2;
 /*CORE-START*/
 // ---- Core rules (no DOM). tools/solitairedeals.mjs and solitaireverify.mjs load
 // this block by its markers, so keep it free of anything browser-specific.
@@ -511,8 +509,6 @@ function relayout() {
 }
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function controls() {
-  const fin = !won && !!finishLine(S, draw), b = $('bHint');
-  if (b.classList.contains('finish') !== fin) { b.classList.toggle('finish', fin); b.lastElementChild.textContent = fin ? 'Finish' : 'Hint'; }
   $('bUndo').disabled = !hist.length || won;
   $('stMoves').textContent = `${hist.length} ${hist.length === 1 ? 'move' : 'moves'}`;
   $('stTime').textContent = clock(time);
@@ -555,7 +551,7 @@ function doMove(m) {
   play(m[0] === STOCK ? 'flip' : m[2] >= FOUND ? 'home' : 'place');
   if (downs(S) < D) setTimeout(() => play('flip'), 120);
   render(); save();
-  if (isWon(S)) win(); else checkStuck();
+  if (isWon(S)) win(); else if (!finish()) checkStuck();
   return true;
 }
 function undo() {
@@ -573,19 +569,22 @@ function checkStuck() {
     if (line && !line.length) { stuckTold = true; showStuck(); }
   }, 450);
 }
+// Once every card is face up and the rest is certain, the game plays itself out.
 function finish() {
   const line = finishLine(S, draw);
-  if (!line) return;
-  clearHint(); busy = true; hist.push(encode(S));
+  if (!line) return false;
+  busy = true;
   const g = epoch;
-  (function next() {
+  const next = () => {
     if (g !== epoch) return;
     if (!line.length) { busy = false; save(); win(); return; }
     let m = line.shift();
     while (m[0] === STOCK) { step(m); m = line.shift(); } // leafing through the deck isn't worth watching
     step(m); play('home'); render();
     setTimeout(next, 85);
-  })();
+  };
+  setTimeout(next, 500); // let her own move land first
+  return true;
 }
 function win() {
   won = true;
@@ -710,7 +709,7 @@ for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventLi
 game.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
 $('bUndo').onclick = undo;
-$('bHint').onclick = () => { if (busy || won) return; if ($('bHint').classList.contains('finish')) finish(); else hint(); };
+$('bHint').onclick = () => { hint(); };
 $('bNew').onclick = () => { if (!busy) askNew(); };
 $('bMenu').onclick = () => { if (!busy) showMenu(); };
 addEventListener('keydown', (e) => {
@@ -865,7 +864,7 @@ addEventListener('orientationchange', () => setTimeout(relayout, 350)); // safe 
     if (!g.s || g.won) throw 0;
     S = decode(g.s); id = g.id; draw = g.draw; hist = g.hist ? g.hist.split('\n') : []; time = g.time; counted = g.counted;
     if ([...S.t.join(''), ...S.q].length + founds(S) !== 52) throw 0;
-    relayout();
+    relayout(); finish();
   } catch { counted = false; won = false; newGame(); }
 })();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

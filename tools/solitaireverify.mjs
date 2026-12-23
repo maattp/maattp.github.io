@@ -93,11 +93,20 @@ await Promise.all(['portrait', 'landscape'].flatMap((mode) => [1, 3].map(async (
   await page.tap('[data-a=x]');
   await page.evaluate(() => showStats()); await shot('scores'); await page.evaluate(() => closeSheet());
 
-  // Play the winning line to where Finish appears, press it, win
-  const left = await page.evaluate(() => { let k = 0; while (!finishLine(S, draw) && k++ < 3000) { const m = nextMove(); if (!m) return -1; hist.push(encode(S)); step(m); } render(); return k; });
-  check(left >= 0 && await page.evaluate(() => $('bHint').textContent === 'Finish'), `${tag}: following hints leads to Finish (${left} more moves)`);
+  // Play the winning line; the last real move must set the game finishing by itself
+  const left = await page.evaluate(() => {
+    for (let k = 1; k < 3000; k++) {
+      const m = nextMove();
+      if (!m) return -1;
+      if (finishLine(apply(S, m, draw), draw)) { doMove(m); return k; }
+      hist.push(encode(S)); step(m);
+    }
+  });
+  check(left > 0 && await page.evaluate(() => busy && !won), `${tag}: following hints leads to the automatic finish (${left} more moves)`);
+  const mid = await page.evaluate(() => encode(S));
   await page.waitForTimeout(300); await shot('finish');
-  await page.tap('#bHint');
+  await boot(); // closed and reopened just then: it must carry on
+  check(await page.evaluate((e) => encode(S) !== e && (busy || won), mid), `${tag}: a reopened game finishes too`);
   await page.waitForFunction(() => won, null, { timeout: 15000 });
   await page.waitForTimeout(3000); await shot('cascade');
   await page.waitForSelector('#modal.on'); await page.waitForTimeout(500); await shot('win');
