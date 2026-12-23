@@ -4,7 +4,7 @@ import { Shelf } from './slim.js';
 import { watch } from './counts.js';
 import { hidden } from './occ.js';
 import { QL } from './quality.js';
-import { Q, THREE, gz, U, HALF, SIZE, SIZEZ, clamp, bitmap, PHONE, LEAN, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
+import { Q, THREE, gz, U, HALF, SIZE, SIZEZ, clamp, bitmap, PHONE, LEAN, FRAIL, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
 import { height, klass, pavedAt } from './ground.js';
 import { VP } from './cars.js';
 import { cloudShadow } from './clouds.js';
@@ -104,7 +104,7 @@ function readModels() {
   for (const q of [g, w]) { q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); send(q); } drop(A.raw); A.raw = null; return { head, leaf: g, wood: w };
 }
 const AOC = a => pow(a, .7).mul(.85).add(.40).min(1.1);      // light that has bounced through green leaves fills the crown
-const K1 = .42, K2 = .13, D0 = PHONE ? 17 : 26, D1 = PHONE ? 40 : 62, D2 = PHONE ? 78 : 118, F = 8, FP = +Q.get('fp') || (LEAN ? 56 : PHONE ? 80 : 96), SSB = PHONE && FP > 48 ? 2 : 4, GX = 6, EXT = 1.3;
+const K1 = .42, K2 = .13, D0 = PHONE ? 17 : 26, D1 = PHONE ? 40 : 62, D2 = PHONE ? 78 : 118, F = 8, FP = +Q.get('fp') || (FRAIL ? 40 : LEAN ? 56 : PHONE ? 80 : 96), SSB = PHONE && FP > 48 ? 2 : 4, GX = 6, EXT = 1.3;
 // the share of the trees that is drawn at a distance d: deep in a wood a few broader crowns stand for all of them. U.wood is the picture quality
 const stay = (wood, d) => select(wood, tcl(U.wood.mul(3200).div(d), U.wood.mul(.16), 1), tcl(U.wood.mul(5200).div(d), U.wood.mul(.3), 1)), stay1 = (wood, d) => select(wood, tcl(float(3200).div(d), .16, 1), tcl(float(5200).div(d), .3, 1));
 const HOLD = +(Q.get('hold') ?? 30);      // pictures a tree is still drawn after it was last seen: swaying leaves in front hide it and show it again, and it would blink. bC holds that picture's number (whole part) and the cloud shadow (the rest)
@@ -150,7 +150,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   let meta = new Uint32Array(N); const kind = new Uint8Array(N), wide = new Uint8Array(N);
   for (let q = 0; q < T.CN * T.CZ; q++) { const x0 = (q % T.CN) * 256 - HALF, z0 = (q / T.CN | 0) * 256 - HALF; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) {
     const s = T.sd[i]; let x = x0 + T.X[i] + (s & 15) / 16, z = z0 + T.Z[i] + (s >> 4) / 16; const H = T.H[i] * .2, c = pavedAt(x, z);
-    if (c > -.5) { const gx = pavedAt(x + 1.5, z) - pavedAt(x - 1.5, z), gz2 = pavedAt(x, z + 1.5) - pavedAt(x, z - 1.5), l = Math.hypot(gx, gz2); if (l > .1) { const m = Math.min(3, c + .9); x -= gx / l * m; z -= gz2 / l * m; } }      // the crown's peak hangs over the pavement, the trunk stands beside it
+    if (c > -.5) { const gx = pavedAt(x + 1.5, z) - pavedAt(x - 1.5, z), gz2 = pavedAt(x, z + 1.5) - pavedAt(x, z - 1.5), l = Math.hypot(gx, gz2); if (l > .1) { const m = Math.min(3, c + .9); x -= gx / l * m; z -= gz2 / l * m; if (T.driven?.(x, z)) T.H[i] = 0; } }      // the crown's peak hangs over the pavement, the trunk stands beside it
     const mt = choose(i, x, z), m = mt & 255, t = mt >> 8, h = head[m], k = h.R / h.H, R = clamp(T.R[i] * .05 * (T.ty[i] & 2 ? 1.04 : .95), H * k * .62, H * k * (H < 3.2 ? 2.1 : h.con ? 1.35 : 1.5)); stand(i, x, T.H[i] ? height(x, z) : -500, z, H); meta[i] = Math.min(255, R / .05) | s << 8 | m << 16 | (T.ty[i] >> 1 & 1) << 21 | t << 22;
   } }
   for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0) || 1, ux = (d.x1 - d.x0) / L, uz = (d.z1 - d.z0) / L, mx = (d.x0 + d.x1) / 2, mz = (d.z0 + d.z1) / 2, R = L / 2 + 4;     // nothing grows on a driveway or against its house

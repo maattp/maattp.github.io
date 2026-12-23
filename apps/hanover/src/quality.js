@@ -16,7 +16,7 @@ const T = PHONE ? FONE : ALL, KEY = 'hanover-quality', NAMES = ['auto', ...Objec
 // what Auto walks down, best first: a level, or a level with a smaller picture
 export const LADDER = PHONE ? [['high'], ['high', .6, 1], ['medium'], ['medium', .54, .85], ['low'], ['low', .45, .9], ...(LEAN || ANDROID || !PHONE ? [['medium', 0, 1, 30]] : [])] : [['ultra'], ['high'], ['high', .6, .77], ['medium'], ['medium', .54, .8], ['low'], ['low', .5, .75], ['low', .5, .5], ...(LEAN || ANDROID || !PHONE ? [['low', 0, 1, 30]] : [])];
 let want = Q.get('quality'); if (!NAMES.includes(want)) try { want = localStorage.getItem(KEY); } catch { /* private mode */ } if (!NAMES.includes(want)) want = 'auto';
-export const QL = { ...T.high, want, rung: PHONE ? 0 : 1, half: false, changed: null };
+export const QL = { ...T.high, want, rung: FRAIL ? 4 : PHONE ? 0 : 1, half: false, changed: null };
 // cap: pictures a second. The last step for a phone that cannot hold 60 at Low: a steady 30 and a better picture
 export function apply(level, scale, out = 1, cap = 0, pic = null) { let t = T[level]; if (pic) { t = { ...t }; for (const p of PIC) t[p] = pic[p]; } QL.sharp = null; Object.assign(QL, { glow: 1 }, t, { level, cap }); QL.scale = scale || t.scale; QL.out = t.out * out; U.plant.value = t.plant; U.thick.value = t.thick; U.wood.value = t.wood; QL.changed?.(); }
 // sharp (computers, on Auto): where the scripts are what holds the game up (Chrome without its JavaScript compiler), a smaller picture gains nothing. Then the rung only says how much there is in the world, and the picture comes from this level

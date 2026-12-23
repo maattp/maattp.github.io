@@ -13,7 +13,8 @@ export const PHONE = Q.has('phone') ? Q.get('phone') !== '0' : /iPhone|iPad|Andr
 // phones with 6 GB or less, where a page may hold about 1.5 GB: iPhones up to the 15 Plus, told by their screen (Safari does not say how much memory there is; the 15 Pro and the 16 share a size with the 15), Androids by what the browser says
 export const ANDROID = PHONE && /Android/.test(navigator.userAgent); let DIED = null; try { DIED = localStorage.getItem('hanover-last') && (ANDROID ? 'Android' : 'yes'); if (DIED && ANDROID) localStorage.setItem('hanover-lean', 1); if (ANDROID && localStorage.getItem('hanover-lean')) DIED = 'Android'; } catch { /* private mode */ }      // main.js: the phone closed the game last time
 const side = Math.min(screen.width, screen.height); export const LEAN = Q.has('lean') ? Q.get('lean') !== '0' : PHONE && (/iPhone/.test(navigator.userAgent) ? side < 402 || side === 428 || side === 430 : (navigator.deviceMemory || 8) < 8 || DIED === 'Android');
-export const FRAIL = LEAN && !!DIED;      // and closed it although it held little: start at Low
+let small = false; try { small = !!localStorage.getItem('hanover-small'); } catch { /* private mode */ }
+export const FRAIL = LEAN && (!!DIED || small || Q.has('frail'));      // and closed it although it held little: start at Low. hanover-small: the graphics were stopped once (guard.js, main.js)
 export const U = {
   time: uniform(0), dt: uniform(0.016), frame: uniform(0),
   sunDir: uniform(new THREE.Vector3(0.4, 0.7, 0.3).normalize()), sunCol: uniform(new THREE.Color(1, 1, 1)),
