@@ -1,7 +1,7 @@
 // What the driver sees behind: the real vehicle models, drawn once more, small, into one picture with a cell for each mirror (left, right, inside).
 // Each cell looks from its mirror's glass the way the driver's glance is thrown back, just wide enough. One draw per model and shape: a copy of a vehicle knows its cell, and what leaves the cell is dropped.
 // cockpit.js lays the cells on the glass, over the road, trees and sky it traces itself. Only while someone sits in the driver's seat.
-import { THREE, U, PHONE, HALF, SIZE } from './core.js';
+import { THREE, U, PHONE, mapUV } from './core.js';
 import { uniformArray } from './fast.js';
 import { M, REC, rec, lit0, four8 } from './cars.js'; import { ranged } from './chunks.js'; import { K } from './city.js';
 import { LM } from './props.js'; import { skyLookup } from './sky.js';
@@ -25,7 +25,7 @@ function material(m) {
     const V = normalize(at.element(0).xyz.sub(P)), n1 = normalize(nV), back = dot(n1, V).lessThan(-.12), n = normalize(select(back, n1.negate(), n1)), tc = texture(m.tex || blank, uv), bit = b => step(.25, fract(floor(pc.w.div(b).add(.001)).mul(.5)));
     const mask = select(textured, clamp(tc.a.oneMinus().mul(2), 0, 1), float(1)), own = select(textured, tc.rgb, vc), painted = is(1), dark = glass.or(back.and(painted)), col = select(dark, vec3(.018, .020, .022), select(painted, mix(own, select(textured, own.mul(pc.rgb), pc.rgb), mask), own));
     const r = reflect(V.negate(), n), F = pow(max(dot(n, V), 0).oneMinus(), 5).mul(.9).add(.05), metal = select(is(2), float(.75), select(is(9), float(.35), float(0))), shine = select(glass.or(painted.and(back.not())), F, float(0)).add(metal), sky = mix(vec3(.020, .030, .012).mul(lit), skyLookup(normalize(vec3(r.x, max(r.y, .02), r.z))), smoothstep(.02, .14, r.y));
-    const light = U.sunCol.mul(max(dot(n, U.sunDir), 0)).mul(1 / Math.PI).add(skyLookup(vec3(0, 1, 0)).mul(n.y.mul(.42).add(.58))).add(lit.mul(n.y.negate().mul(.5).add(.5).mul(.09))).mul(vec3(1.45, .80, .32).mul(texture(LM.tex, P.xz.add(HALF).div(SIZE)).level(0).x.mul(U.night).mul(24)).add(1));
+    const light = U.sunCol.mul(max(dot(n, U.sunDir), 0)).mul(1 / Math.PI).add(skyLookup(vec3(0, 1, 0)).mul(n.y.mul(.42).add(.58))).add(lit.mul(n.y.negate().mul(.5).add(.5).mul(.09))).mul(vec3(1.45, .80, .32).mul(texture(LM.tex, mapUV(P.xz)).level(0).x.mul(U.night).mul(24)).add(1));
     const day = mix(float(1), float(.055), U.night), blink = step(.5, fract(U.time.mul(1.45))).mul(select(x.lessThan(0), bit(4), bit(8))), run = bit(1).mul(mix(float(1.1), float(.10), U.night));
     const glow = select(is(4), vec3(1, .94, .82).mul(bit(1).mul(U.night.mul(14).add(7))), select(is(5), vec3(1, .018, .010).mul(bit(2).mul(day).mul(5).add(run)), select(is(6), vec3(1, .30, .015).mul(blink.mul(mix(float(1), float(.17), U.night)).mul(8)), vec3(0))));
     return vec4(col.mul(light).mul(metal.oneMinus()).add(sky.mul(shine)).add(glow), 1);
@@ -47,7 +47,7 @@ function wallMaterial() {
   const mat = new THREE.NodeMaterial(); mat.side = THREE.FrontSide; mat.lights = false; mat.fog = false; const c = instanceIndex.toInt().mod(3), p0 = attribute('position', 'vec3'), e = eyed(p0, c), eV = varying(e), P = varying(p0), n0 = varying(attribute('normal', 'vec4').xyz), flat = v => varying(v).setInterpolation('flat', 'first'), kd = flat(attribute('bU', 'vec4').z.add(.5).floor()), C = varying(attribute('bC', 'vec4').rgb), lit = varying(lit0());
   mat.positionNode = p0; mat.vertexNode = vec4(e.x.div(3).add(c.toFloat().sub(1).mul(2 / 3).mul(e.z)), e.y, float(NEAR), e.z); const is = v => kd.sub(v).abs().lessThan(.5);
   mat.colorNode = Fn(() => { Discard(max(abs(eV.x), abs(eV.y)).greaterThan(eV.z)); const n = normalize(n0), glass = is(K.glass).or(is(K.shopGlass)), col = select(glass, vec3(.030, .036, .042), select(is(K.sign), vec3(.42, .40, .38), C)), V = normalize(at.element(0).xyz.sub(P)), r = reflect(V.negate(), n), sky = skyLookup(normalize(vec3(r.x, max(r.y, .05), r.z)));
-    const light = U.sunCol.mul(max(dot(n, U.sunDir), 0)).mul(1 / Math.PI).add(skyLookup(vec3(0, 1, 0)).mul(n.y.mul(.42).add(.58))).add(lit.mul(n.y.negate().mul(.5).add(.5).mul(.09))).mul(vec3(1.45, .80, .32).mul(texture(LM.tex, P.xz.add(HALF).div(SIZE)).level(0).x.mul(U.night).mul(24)).add(1));
+    const light = U.sunCol.mul(max(dot(n, U.sunDir), 0)).mul(1 / Math.PI).add(skyLookup(vec3(0, 1, 0)).mul(n.y.mul(.42).add(.58))).add(lit.mul(n.y.negate().mul(.5).add(.5).mul(.09))).mul(vec3(1.45, .80, .32).mul(texture(LM.tex, mapUV(P.xz)).level(0).x.mul(U.night).mul(24)).add(1));
     return vec4(col.mul(light).add(select(glass, sky.mul(.25), vec3(0))), 1); })(); return mat;
 }
 const copyOf = o => { let e = houses.get(o.geometry); if (e) return e; const g = new THREE.BufferGeometry(), s = o.geometry; for (const q in s.attributes) g.setAttribute(q, s.attributes[q]); g.setIndex(s.index); g.boundingSphere = s.boundingSphere; g.lean = true; e = ranged('', g, MOSTP, wall ||= wallMaterial()); e._mergedDrawInstanceCounts.fill(3); scene.add(e); houses.set(s, e); s.addEventListener('dispose', () => { scene.remove(e); houses.delete(s); g.dispose(); }); return e; };

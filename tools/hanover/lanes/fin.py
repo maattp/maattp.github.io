@@ -1,14 +1,14 @@
 from ent import *
 from mat import col
-# hand edits after looking at the picture: ('del',x,z) the lane passing nearest; ('cut',x,z,r) the points within r; ('add',points,width,material,guessed)
-EDITS=json.load(open(f'{LANES}/edits.json')) if os.path.exists(f'{LANES}/edits.json') else []
+# hand edits after looking at the picture: ('del',x,z) the lane passing nearest; ('cut',x,z,r) the points within r; ('wipe',points,r) the same along a line; ('add',points,width,material,guessed)
+EDITS=json.load(open(f'{LANES}/edits.json')) if os.path.exists(f'{LANES}/edits.json') and not os.environ.get('FRAME') else []
 # rows of wrapped silage look like the brightest lanes of all, but stand a metre high; rows of straw in a field look like tracks
 def white(P):
     lo=np.floor(P.min(0)).astype(int)-4; w,h=map(int,np.ceil(P.max(0)).astype(int)+5-lo); a=ndsm(int(lo[0]),int(lo[1]),w,h); im=photo(int(lo[0]),int(lo[1]),w,h).astype('f4'); mn=cv2.dilate(im.min(2),np.ones((3,3))); q=np.floor(P-lo).astype(int); hh=cv2.blur(a,(3,3))[q[:,1],q[:,0]]; return (hh>.5)&(hh<3)&(mn[q[:,1],q[:,0]]>195)
 def runs(k): a=np.flatnonzero(np.diff(np.r_[0,k.astype(int),0])); return list(zip(a[::2],a[1::2]))
 GAPS=[]
 def clean(R,T):
-    f=np.frombuffer(gzip.decompress(open(f'{OUT}/field.bin','rb').read()),'u1').reshape(4,2816,2816); D=np.cumsum(f[1],axis=1,dtype='u1'); KL=np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(),'u1').reshape(5632,5632); n=dict(white=0,rows=0,guess=0)
+    f=np.frombuffer(gzip.decompress(open(f'{OUT}/field.bin','rb').read()),'u1').reshape(4,-1,2816); D=np.cumsum(f[1],axis=1,dtype='u1'); KL=np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(),'u1').reshape(-1,5632); n=dict(white=0,rows=0,guess=0)
     def inside(P): i=((P+HALF)//8).astype(int).clip(0,2815); j=((P+HALF)//4).astype(int).clip(0,5631); return float(((D[i[:,1],i[:,0]]>13)&np.isin(KL[j[:,1],j[:,0]],(4,5,6,7))).mean())
     def cutw(l):
         P=resample(np.asarray(l['P'],float),2.)[0]
@@ -160,10 +160,10 @@ def finish(R,T,E):
             k=min(range(len(L)),key=lambda k:LS(L[k]['P']).distance(Point(q[1],q[2])))
             if LS(L[k]['P']).distance(Point(q[1],q[2]))<10: L.pop(k)
             else: print('no lane at',q)
-        elif q[0]=='cut':
+        elif q[0] in ('cut','wipe'):
             N=[]
             for l in L:
-                P=l['P']; k=np.hypot(*(P-[q[1],q[2]]).T)>q[3]
+                P=l['P']; k=np.hypot(*(P-[q[1],q[2]]).T)>q[3] if q[0]=='cut' else np.array([LS(q[1]).distance(Point(p))>q[2] for p in P])
                 if k.all(): N.append(l); continue
                 a=np.flatnonzero(np.diff(np.r_[0,k.astype(int),0]))
                 for i,j in zip(a[::2],a[1::2]):

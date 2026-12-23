@@ -1,5 +1,5 @@
-// Continuous-LOD terrain over a 22.5 km heightfield, shaded from land class + aerial colour + scanned detail.
-import { Q, PHONE, THREE, U, HALF, HN, CELL, SIZE, texC, texN, texMean, bitmap, free, squeeze, upload } from './core.js';
+// Continuous-LOD terrain over a 22.5 x 25.6 km heightfield, shaded from land class + aerial colour + scanned detail.
+import { Q, PHONE, THREE, U, HALF, SOUTH, HN, NZ, CELL, SIZE, SIZEZ, texC, texN, texMean, bitmap, free, squeeze, upload } from './core.js';
 import { H16, KL, packCover, dropLand } from './ground.js';
 import { fineAt, fineH } from './field.js';
 import { cropGround } from './crops.js';
@@ -11,9 +11,9 @@ const GRID = +Q.get('grid') || (PHONE ? 16 : 48), LEAF = 32, LV = 7, ROOT = LEAF
 export let hTex, kTex, macroTex, tileArr, tileMap;
 export const matTiles = { size: 512, layers: 48 };
 // u16 heights travel as two 8-bit channels: 16-bit norm/uint textures are not exposed by the renderer
-const tex16 = (d, n) => { const t = new THREE.DataTexture(new Uint8Array(d.buffer, d.byteOffset, d.byteLength), n, n, THREE.RGFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; };
-const tex8 = (d, n) => { const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; };
-const hAt = p => dot(textureLoad(hTex, clamp(p, ivec2(0), ivec2(HN - 1))).xy, vec2(255, 65280));
+const tex16 = (d, n, m) => { const t = new THREE.DataTexture(new Uint8Array(d.buffer, d.byteOffset, d.byteLength), n, m, THREE.RGFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; };
+const tex8 = (d, n, m) => { const t = new THREE.DataTexture(d, n, m, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; };
+const hAt = p => dot(textureLoad(hTex, clamp(p, ivec2(0), ivec2(HN - 1, NZ - 1))).xy, vec2(255, 65280));
 export const heightAt = Fn(([w]) => {        // metres: the 4 m field, and near the camera the metre-scale ground beside roads
   const d = length(w.sub(U.cam.xz)).toVar(), h = float(-1).toVar(), k = smoothstep(400, 330, d).toVar(), c = float(0).toVar(); If(d.lessThan(405), () => { h.assign(fineH(w)); });
   If(h.greaterThan(0).and(k.greaterThanEqual(1)), () => { c.assign(h); }).Else(() => { c.assign(coarseAt(w)); If(h.greaterThan(0), () => { c.assign(mix(c, h, k)); }); }); return c;
@@ -31,7 +31,7 @@ export const scanN = (layer, uv) => texture(texN, uv).depth(int(layer)).xyz;
 // two scales plus rotation, so a 3 m scan does not tile visibly across a field
 export const detail = Fn(([l, w]) => { const a = scan(l, w.mul(.37)), b = scan(l, vec2(w.x.mul(.83).sub(w.y.mul(.55)), w.x.mul(.55).add(w.y.mul(.83))).mul(.071)); return a.mul(b); });
 export async function makeTerrain(scene) {
-  await loadLand(); packCover(); if (GR.on) buildGrids(); else { hTex = upload(tex16(H16, HN)); kTex = upload(free(tex8(KL, HN), true)); } dropLand(); blockTex(kTex);
+  await loadLand(); packCover(); if (GR.on) buildGrids(); else { hTex = upload(tex16(H16, HN, NZ)); kTex = upload(free(tex8(KL, HN, NZ), true)); } dropLand(); blockTex(kTex);
   const mb = await bitmap('data/macro.webp'); macroTex = squeeze(mb, { srgb: true, aniso: 8 }); if (!macroTex) { macroTex = free(new THREE.Texture(mb)); macroTex.colorSpace = THREE.SRGBColorSpace; macroTex.minFilter = THREE.LinearMipmapLinearFilter; macroTex.generateMipmaps = true; macroTex.anisotropy = 8; macroTex.flipY = false; macroTex.needsUpdate = true; }
   const g = new THREE.PlaneGeometry(1, 1, GRID, GRID); g.rotateX(-Math.PI / 2); g.translate(.5, 0, .5);
   const ig = new THREE.InstancedBufferGeometry(); ig.index = g.index; ig.setAttribute('position', g.attributes.position); ig.setAttribute('normal', g.attributes.normal);
@@ -45,7 +45,7 @@ export async function makeTerrain(scene) {
   const wxz = varying(world, 'vWorldXZ'); m.positionNode = vec3(world.x, heightAt(world), world.y);
   const dist = length(positionWorld.sub(U.cam));
   const bump = property('vec4', 'landBump'), shade = Fn(() => {
-    const w = wxz.toVar(), ds = dist.toVar(), fg = vec4(0, 99, 4, 0).toVar(), tile = float(0).toVar(); If(ds.lessThan(405), () => { fg.assign(fineAt(w, tile)); }); If(fg.y.lessThan(-.16).and(fg.y.greaterThan(-2.4)).and(ds.lessThan(330)), () => { Discard(); });
+    const w = wxz.toVar(), ds = dist.toVar(), fg = vec4(0, 99, 4, 0).toVar(), tile = float(0).toVar(); If(ds.lessThan(405), () => { fg.assign(fineAt(w, tile)); }); /* beside a kerb the ground ends under its top, or the lawn hides the kerb's face; far off, where no kerb is drawn, it still reaches under the pavement */ If(fg.y.lessThan(select(fg.w.lessThan(.5), mix(float(.05), float(-.16), smoothstep(35, 50, ds)), float(-.16))).and(fg.y.greaterThan(-2.4)).and(ds.lessThan(330)), () => { Discard(); });
     return landSurface(w, ds, fg, bump, tile);
   })().toVar();
   m.colorNode = vec4(shade, 1); m.roughnessNode = bump.z.add(shade.x.mul(0));
@@ -53,21 +53,21 @@ export async function makeTerrain(scene) {
   const mesh = new THREE.Mesh(ig, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.name = 'terrain'; mesh.renderOrder = .5; scene.add(mesh);      // after what stands on it: hidden ground is not shaded
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), box = new THREE.Box3(); let lo = [], hi = [];
   for (let l = 0; l < LV; l++) {             // min/max height pyramid for culling
-    const s = LEAF << l, n = Math.ceil(SIZE / s), a = lo[l] = new Float32Array(n * n).fill(1e9), b = hi[l] = new Float32Array(n * n).fill(-1e9), c = s / CELL;
-    if (!l) { for (let z = 0; z < HN; z++) for (let x = 0; x < HN; x++) { const i = (z / c | 0) * n + (x / c | 0), v = 200 + H16[z * HN + x] * .01; if (v < a[i]) a[i] = v; if (v > b[i]) b[i] = v; } }
-    else { const p = Math.ceil(SIZE / (s / 2)); for (let z = 0; z < p; z++) for (let x = 0; x < p; x++) { const i = (z >> 1) * n + (x >> 1), q = z * p + x; a[i] = Math.min(a[i], lo[l - 1][q]); b[i] = Math.max(b[i], hi[l - 1][q]); } }
+    const s = LEAF << l, n = Math.ceil(SIZE / s), nz = Math.ceil(SIZEZ / s), a = lo[l] = new Float32Array(n * nz).fill(1e9), b = hi[l] = new Float32Array(n * nz).fill(-1e9), c = s / CELL;
+    if (!l) { for (let z = 0; z < NZ; z++) for (let x = 0; x < HN; x++) { const i = (z / c | 0) * n + (x / c | 0), v = 200 + H16[z * HN + x] * .01; if (v < a[i]) a[i] = v; if (v > b[i]) b[i] = v; } }
+    else { const p = Math.ceil(SIZE / (s / 2)), pz = Math.ceil(SIZEZ / (s / 2)); for (let z = 0; z < pz; z++) for (let x = 0; x < p; x++) { const i = (z >> 1) * n + (x >> 1), q = z * p + x; a[i] = Math.min(a[i], lo[l - 1][q]); b[i] = Math.max(b[i], hi[l - 1][q]); } }
   }
   mesh.userData.update = (cam) => {
     pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm, cam.coordinateSystem, cam.reversedDepth); let n = 0; const c = cam.position;
     const visit = (l, x, z) => {
-      const s = LEAF << l, w = Math.ceil(SIZE / s); if (x >= w || z >= w) return; const i = z * w + x, x0 = x * s - HALF, z0 = z * s - HALF, y0 = lo[l][i], y1 = hi[l][i]; if (y0 > y1) return;
+      const s = LEAF << l, w = Math.ceil(SIZE / s); if (x >= w || z >= Math.ceil(SIZEZ / s)) return; const i = z * w + x, x0 = x * s - HALF, z0 = z * s - HALF, y0 = lo[l][i], y1 = hi[l][i]; if (y0 > y1) return;
       box.min.set(x0, y0 - 2, z0); box.max.set(x0 + s, y1 + 6, z0 + s); if (!fr.intersectsBox(box)) return;
       const dx = Math.max(x0 - c.x, 0, c.x - x0 - s), dy = Math.max(y0 - c.y, 0, c.y - y1), dz = Math.max(z0 - c.z, 0, c.z - z0 - s), d = Math.hypot(dx, dy, dz);
-      if (l && d < (s / 2) * RANGE) { for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); return; }
+      if (l && (d < (s / 2) * RANGE || z0 + s > SOUTH)) {      /* the largest squares do not come out even in the south: one that reaches past the edge is always divided */ for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); return; }
       if (!l && FINE && d < (s / 2) * RANGE && n < 1396) { for (let q = 0; q < 4; q++) { const h = s / 2; data[n * 4] = x0 + (q & 1) * h; data[n * 4 + 1] = z0 + (q >> 1) * h; data[n * 4 + 2] = h; data[n * 4 + 3] = 1; n++; } return; }
       if (n < 1400) { data[n * 4] = x0; data[n * 4 + 1] = z0; data[n * 4 + 2] = s; data[n * 4 + 3] = l < LV - 1 ? 1 : 0; n++; }
     };
-    const R = Math.ceil(SIZE / ROOT); for (let z = 0; z < R; z++) for (let x = 0; x < R; x++) visit(LV - 1, x, z);
+    const R = Math.ceil(SIZE / ROOT), RZ = Math.ceil(SIZEZ / ROOT); for (let z = 0; z < RZ; z++) for (let x = 0; x < R; x++) visit(LV - 1, x, z);
     ig.instanceCount = n; inst.clearUpdateRanges(); inst.addUpdateRange(0, n * 4); inst.needsUpdate = true; mesh.userData.count = n;
   };
   return mesh;

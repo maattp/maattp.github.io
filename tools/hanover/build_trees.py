@@ -5,13 +5,14 @@ from multiprocessing import Pool
 from rasterio.windows import Window
 from scipy.ndimage import maximum_filter, gaussian_filter, map_coordinates
 from geo import *
-MID = f'{HERE}/data/mid'; T = 1408; PAD = 16
+T = 1408; PAD = 16
 def init():
     global kl, crops, s2, K, blds, rds
     kl = np.load(f'{MID}/klass.npy', mmap_mode='r'); crops = rasterio.open(f'{RAW}/crops.tif').read(1)
     K = HALF // 10 + 1; s2 = rasterio.open(f'{RAW}/s2.tif').read(window=((4096 - K, 4096 + K), (4096 - K, 4096 + K))).astype('f4')
     blds = [np.array(b['p'], 'f4') for b in json.load(open(f'{MID}/buildings.json'))]; blds = (blds, np.array([p.mean(0) for p in blds]))
-    rds = [(np.array(e['p'], 'f4')[:, [0, 2]], e['w']) for e in json.load(open(f'{MID}/roads.json'))['edges'] if e['c'] < 5]
+    rds0 = json.load(open(f'{MID}/roads.json'))['edges'] if not os.environ.get('FRAME') else [dict(c=e[2], w=e[4] / 100, p=(np.array(e[12]).reshape(-1, 3).cumsum(0) / 100).tolist()) for e in json.loads(gzip.open(f'{OUT}/roads.json.gz').read())['edges']]
+    rds = [(np.array(e['p'], 'f4')[:, [0, 2]], e['w']) for e in rds0 if e['c'] < 5]
 def spring(x0, z0, w, h):
     """Greenness of the leaf-off aerial photo at 1 m where it has been downloaded, else None."""
     f = f'{RAW}/ortho1.tif'
@@ -35,7 +36,7 @@ def tile(j):
         for d in range(1, 7):
             q = s[(z + np.sin(t) * d + .5).astype(int), (x + np.cos(t) * d + .5).astype(int)]; alive &= (q > .55 * H) & (q <= prev + .35); rr[alive] = d; prev = q
         R += rr / 8
-    R = np.clip(R + .6, .8, 6); gx, gz = x + x0, z + z0; cc = crops[np.minimum(gz * 1024 // SIZE, 1023), np.minimum(gx * 1024 // SIZE, 1023)]
+    R = np.clip(R + .6, .8, 6); gx, gz = x + x0, z + z0; cc = crops[np.minimum(gz * len(crops) // SIZE, len(crops) - 1), np.minimum(gx * len(crops) // SIZE, len(crops) - 1)]
     nir = map_coordinates(s2[3], [(gz - HALF) / 10 + K, (gx - HALF) / 10 + K], order=1); rng = np.random.default_rng(r * 97 + c); sp = spring(x0, z0, n, n)
     if sp: g, v = sp[0][z, x], sp[1][z, x]; con = np.clip((g - .055) * 7, -.5, .5) + (v < 78) * .12 + (nir < 3700) * .12 + (cc == 210) * .1
     else: con = np.clip((3900 - nir) / 1400, -.5, .5) + (cc == 210) * .25 - (cc == 220) * .15

@@ -6,13 +6,13 @@ from collections import Counter
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely.geometry import Polygon, LineString
 from geo import *
-MID = f'{HERE}/data/mid'; G = SIZE // 4; osm = json.load(open(f'{RAW}/osm.json'))['elements']
+G = SIZE // 4; osm = json.load(open(f'{RAW}/osm.json'))['elements']
 old = np.load(f'{MID}/klass.npy'); print('old', dict(zip(*[v.tolist() for v in np.unique(old, return_counts=True)])))
 nd = rasterio.open(f'{RAW}/ndsm.tif').read(1, out_shape=(G, G), resampling=rasterio.enums.Resampling.average).astype('f4'); nd = nd / 100 if nd.max() > 200 else nd
 # the lidar was flown over standing corn: an even sheet 1.5 to 3.2 m high with nothing taller in it is a field, not a wood (2640 ha of it were)
 from scipy.ndimage import uniform_filter, maximum_filter
 f = rasterio.open(f'{RAW}/ndsm.tif').read(1).astype('f4').reshape(G, 4, G, 4) / 100; a = uniform_filter(f.mean((1, 3)), 5); sd = np.sqrt(np.maximum(uniform_filter((f ** 2).mean((1, 3)), 5) - a * a, 0)); mx = maximum_filter(f.max((1, 3)), 5); del f
-corn = cv2.dilate(cv2.morphologyEx(((a > 1.5) & (a < 3.2) & (sd < .55) & (mx < 4.2)).astype('u1'), cv2.MORPH_OPEN, np.ones((7, 7), 'u1')), np.ones((5, 5), 'u1')) > 0; corn &= maximum_filter(nd, 3) < 3.6; nd[corn] = 0; np.save(f'{HERE}/shots-ground/corn.npy', corn); print('standing corn', int(corn.sum()) * 16 / 1e4, 'ha')
+corn = cv2.dilate(cv2.morphologyEx(((a > 1.5) & (a < 3.2) & (sd < .55) & (mx < 4.2)).astype('u1'), cv2.MORPH_OPEN, np.ones((7, 7), 'u1')), np.ones((5, 5), 'u1')) > 0; corn &= maximum_filter(nd, 3) < 3.6; nd[corn] = 0; np.save(f'{MID}/corn.npy' if os.environ.get('FRAME') else f'{HERE}/shots-ground/corn.npy', corn); print('standing corn', int(corn.sum()) * 16 / 1e4, 'ha')
 tall = rasterio.open(f'{RAW}/ndsm.tif').read(1, out_shape=(G, G), resampling=rasterio.enums.Resampling.nearest)
 K = HALF // 10 + 1; s2 = rasterio.open(f'{RAW}/s2.tif').read(window=((4096 - K, 4096 + K), (4096 - K, 4096 + K))).astype('f4'); n0 = 2 * K; M = np.float32([[2.5, 0, (HALF - K * 10) / 4], [0, 2.5, (HALF - K * 10) / 4]])
 S = np.stack([cv2.warpAffine(np.clip(b, 0, 7000), M, (G, G), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE) for b in s2[[0, 1, 2, 3]]]); print('s2 bands', S.shape, flush=True)
@@ -20,7 +20,9 @@ cr = rasterio.open(f'{RAW}/crops.tif').read(1); lut = np.zeros(256, 'u1')
 for a, b in {147: 4, 158: 5, 145: 6, 146: 6, 133: 6, 136: 6, 137: 6, 138: 6, 139: 6, 134: 6, 122: 7, 110: 8, 50: 14, 80: 3, 210: 1, 220: 1, 230: 1, 34: 9, 20: 2, 30: 10}.items(): lut[a] = b
 crop = cv2.resize(cv2.medianBlur(lut[cr], 5), (G, G), interpolation=cv2.INTER_NEAREST)
 # mown yards round houses that are not there (clear_phantoms.py) go back to what the crop map says
-GN = set(json.load(open(f'{HERE}/lanes/gone.json'))); MB = json.load(open(f'{MID}/buildings.json')); yard = [np.zeros((G, G), 'u1') for _ in 'ab']
+GN = set(json.load(open(f'{HERE}/lanes/gone.json'))); MB = json.load(open(f'{MID}/buildings.json'))
+if os.environ.get('FRAME'): P = np.array(json.load(open(f'{HERE}/lanes/gone_south.json'))) - [0, SHIFT]; GN = {i for i, b in enumerate(MB) if np.hypot(*(P - np.mean(b['p'], 0)).T).min() < 2.5}
+yard = [np.zeros((G, G), 'u1') for _ in 'ab']
 for i, b in enumerate(MB):
     if b['k'] in ('house', 'shop', 'church', 'school', 'apartment'): cv2.fillPoly(yard[i in GN], [np.round((np.array(Polygon(b['p']).buffer(24 if b['k'] == 'house' else 12).exterior.coords) + HALF) / 4 * 16 - 8).astype('i4')], 1, shift=4)
 m = (yard[1] > 0) & (yard[0] == 0) & (old == 9); old = old.copy(); old[m] = np.where(np.isin(crop[m], (9, 2)), 0, crop[m]); print('phantom yards cleared', int(m.sum()) * 16 / 1e4, 'ha')
@@ -54,6 +56,7 @@ for i, sl in sorted(((i, sl) for i, sl in enumerate(_fo(lab)) if sl is not None 
     z0, x0 = max(0, sl[0].start - 2), max(0, sl[1].start - 2); z1, x1 = sl[0].stop + 2, sl[1].stop + 2; m = (lab[z0:z1, x0:x1] == i + 1).astype('u1'); c = [cv2.approxPolyDP(q, 2., True) for q in cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)[0]]; c = [q for q in c if len(q) > 2]; f = np.zeros_like(m); cv2.fillPoly(f, c, 1) if c else None
     w = new[z0:z1, x0:x1]; w[(f > 0) & ~hard[z0:z1, x0:x1] & ((w == 0) | (m > 0))] = i + 1
 gap = was & (new == 0) & (cv2.dilate((wild & ~hard).astype('u1'), np.ones((5, 5), 'u1')) == 0); ix = distance_transform_edt(new == 0, return_distances=False, return_indices=True); new[gap] = new[ix[0][gap], ix[1][gap]]; print('field edges straightened,', int((new != lab)[was | (new > 0)].sum()) * 16 / 1e4, 'ha changed hands'); lab = new
+if os.environ.get('FRAME'): np.save(f'{MID}/lab.npy', lab.astype('i4'))
 # class of a field = its commonest crop; smooth the outlines by letting neighbours vote
 ids = lab.ravel(); on = ids > 1; cnt = np.zeros((n + 2, 16)); np.add.at(cnt, (ids[on], crop.ravel()[on]), 1); cnt[:, [0, 1, 2, 3, 9]] *= .02; fc = cnt.argmax(1).astype('u1')
 ndvi = (S[3] - S[0]) / (S[3] + S[0] + 1); hm = np.bincount(ids[on], minlength=n + 2); mean = lambda a: np.bincount(ids[on], a.ravel()[on], minlength=n + 2) / np.maximum(hm, 1); fv = mean(ndvi); print('class ndvi', {k: round(float(fv[2:][fc[2:] == k].mean()), 2) for k in (4, 5, 6, 7, 8) if (fc[2:] == k).any()})
@@ -76,4 +79,5 @@ dtm = rasterio.open(f'{RAW}/dtm.tif').read(1, out_shape=(G // 2, G // 2), resamp
 F = q[::2, ::2]; D = dist.reshape(G // 2, 2, G // 2, 2).mean((1, 3)); out = np.stack([np.round(ang[F] / 180 * 255), np.clip(D, 0, 255), F * 97 % 255 + (F > 0), np.round(wet / 8) * 8]).clip(0, 255).astype('u1')
 dl = np.diff(out.astype('i2'), axis=2, prepend=0).astype('u1'); b = gzip.compress(dl.tobytes(), 9, mtime=0); open(f'{OUT}/field.bin', 'wb').write(b); print('field', round(len(b) / 1e6, 2), 'MB')
 b = gzip.compress(kl.astype('u1').tobytes(), 9, mtime=0); open(f'{OUT}/klass.bin', 'wb').write(b); print('klass', round(len(b) / 1e6, 2), 'MB')
+if os.environ.get('FRAME'): raise SystemExit
 P = np.array([[90, 120, 50], [30, 60, 25], [60, 90, 160], [70, 100, 110], [60, 140, 40], [120, 170, 60], [220, 190, 90], [150, 190, 90], [130, 160, 80], [180, 180, 180], [150, 120, 80], [110, 200, 90], [40, 70, 190], [200, 160, 130], [110, 100, 50]], 'u1'); c = slice(2700, 3500); r = slice(2900, 3700); a = P[kl[r, c]]; b2 = P[old[r, c]]; t = np.clip(S[:3][:, r, c].transpose(1, 2, 0) / 2200 * 255, 0, 255).astype('u1'); cv2.imwrite('shots-ground/s.jpg', np.hstack([b2, a, t])[..., ::-1])

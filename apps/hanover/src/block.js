@@ -1,6 +1,6 @@
 // A block of farmland worked out at 2 m instead of 4 from a sharper photo and the lidar (tools/hanover/block/build.py -> data/block.bin): fields with their true outlines, hedges, bush and lone trees by kind, ponds.
 // It is laid over the map's own grids while loading. cellAt is what every shader asks for land class and crop; ground.js asks fineCell for the same on the CPU.
-import { THREE, gz, drop, free, upload, HALF, HN, CELL } from './core.js';
+import { THREE, gz, drop, free, upload, HALF, HN, NZ, CELL } from './core.js';
 import { setCell, COVER } from './ground.js';
 import { GR, classGrid } from './grids.js';
 import { Fn, vec2, ivec2, int, floor, clamp, textureLoad, select, If, sin } from 'three/tsl';
@@ -14,9 +14,9 @@ let P; export const loadBlock = () => P ||= (async () => {
 export function applyBlock(T, H16) {
   const { x0, z0, x1, z1 } = B, W = (x1 - x0) / 2, H = (z1 - z0) / 2, L = D.land, i0 = (x0 + HALF) / CELL, j0 = (z0 + HALF) / CELL; setCell((x, z) => x > x0 && x < x1 && z > z0 && z < z1 ? L[(z - z0 >> 1) * W + (x - x0 >> 1)] : -1);
   for (let i = 0; i < D.hv.length; i++) H16[(j0 + D.hz[i]) * HN + i0 + D.hx[i]] = D.hv[i];
-  const C = T.CN, c0 = (x0 + HALF) / 256, r0 = (z0 + HALF) / 256, nc = (x1 - x0) / 256, nr = (z1 - z0) / 256, inn = q => { const c = q % C - c0, r = (q / C | 0) - r0; return c >= 0 && r >= 0 && c < nc && r < nr ? r * nc + c : -1; }; let n = 0; const cells = new Uint32Array(C * C + 1);
-  for (let q = 0; q < C * C; q++) { cells[q] = n; const k = inn(q); n += k < 0 ? T.cells[q + 1] - T.cells[q] : D.cnt[k]; } cells[C * C] = n; const at = [0]; D.cnt.forEach((v, i) => at.push(at[i] + v));
-  ['X', 'Z', 'H', 'R', 'ty', 'sd'].forEach((k, p) => { const a = T[k], o = new Uint8Array(n); let q0 = 0; for (let r = r0; r < r0 + nr; r++) { const s = r * C + c0, e = s + nc; o.set(a.subarray(T.cells[q0], T.cells[s]), cells[q0]); for (let q = s; q < e; q++) o.set(D.tree[p].subarray(at[inn(q)], at[inn(q) + 1]), cells[q]); q0 = e; } o.set(a.subarray(T.cells[q0], T.cells[C * C]), cells[q0]); T[k] = o; });
+  const C = T.CN, CC = C * T.CZ, c0 = (x0 + HALF) / 256, r0 = (z0 + HALF) / 256, nc = (x1 - x0) / 256, nr = (z1 - z0) / 256, inn = q => { const c = q % C - c0, r = (q / C | 0) - r0; return c >= 0 && r >= 0 && c < nc && r < nr ? r * nc + c : -1; }; let n = 0; const cells = new Uint32Array(CC + 1);
+  for (let q = 0; q < CC; q++) { cells[q] = n; const k = inn(q); n += k < 0 ? T.cells[q + 1] - T.cells[q] : D.cnt[k]; } cells[CC] = n; const at = [0]; D.cnt.forEach((v, i) => at.push(at[i] + v));
+  ['X', 'Z', 'H', 'R', 'ty', 'sd'].forEach((k, p) => { const a = T[k], o = new Uint8Array(n); let q0 = 0; for (let r = r0; r < r0 + nr; r++) { const s = r * C + c0, e = s + nc; o.set(a.subarray(T.cells[q0], T.cells[s]), cells[q0]); for (let q = s; q < e; q++) o.set(D.tree[p].subarray(at[inn(q)], at[inn(q) + 1]), cells[q]); q0 = e; } o.set(a.subarray(T.cells[q0], T.cells[CC]), cells[q0]); T[k] = o; });
   T.cells = cells; T.n = n; D.tree = null;
 }
 // the coarse grid gets the same land, for whoever still reads it: a class and crop from the middle of each cell
@@ -31,6 +31,6 @@ export function blockTex(k) { kT = k; const W = (B.x1 - B.x0) / 2, H = (B.z1 - B
 // shader side: the cell size, corner and raw value (class | crop << 4) of the grid that holds a point
 export const inBlock = w => w.x.greaterThan(B.x0).and(w.x.lessThan(B.x1)).and(w.y.greaterThan(B.z0)).and(w.y.lessThan(B.z1));
 const raw = (t, i) => textureLoad(t, i).x.mul(255).add(.5).toInt();
-export const cellAt = (i, fine) => { const v = (GR.on ? classGrid(i).mul(255).add(.5).toInt() : raw(kT, clamp(i, ivec2(0), ivec2(HN - 1)))).toVar(); If(fine, () => { v.assign(raw(fT, clamp(i, ivec2(0), ivec2((B.x1 - B.x0) / 2 - 1, (B.z1 - B.z0) / 2 - 1)))); }); return v; };
+export const cellAt = (i, fine) => { const v = (GR.on ? classGrid(i).mul(255).add(.5).toInt() : raw(kT, clamp(i, ivec2(0), ivec2(HN - 1, NZ - 1)))).toVar(); If(fine, () => { v.assign(raw(fT, clamp(i, ivec2(0), ivec2((B.x1 - B.x0) / 2 - 1, (B.z1 - B.z0) / 2 - 1)))); }); return v; };
 // the cells are squares: the border between two of them is drawn wavy, or a slanting field edge shows stairs from the air
 export const cellOf = Fn(([w]) => { const f = inBlock(w).toVar(), q = w.mul(select(f, 1, .5)).toVar(), o = vec2(sin(q.y.mul(1.31).add(sin(q.x.mul(.73)).mul(1.7))), sin(q.x.mul(1.17).add(sin(q.y.mul(.81)).mul(1.9)))).mul(.46); return cellAt(ivec2(floor(select(f, w.sub(vec2(B.x0, B.z0)).div(2), w.add(HALF).div(CELL)).add(o))), f); });

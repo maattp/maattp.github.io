@@ -163,7 +163,7 @@ def sheet(R,k=2.,size=360,cols=5,out='x.jpg',plain=False):
     cv2.imwrite(out,np.vstack([np.hstack(T[i:i+cols]) for i in range(0,len(T),cols)]),[1,88])
 
 import shapely
-KL=np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(),'u1').reshape(5632,5632)
+KL=np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(),'u1').reshape(-1,5632)
 def water(x0,z0,w,h):                         # river, stream and pond cells with a margin
     i=((np.arange(w)+x0+HALF)//4).clip(0,5631).astype(int); j=((np.arange(h)+z0+HALF)//4).clip(0,5631).astype(int); return cv2.dilate(np.isin(KL[j][:,i],(2,12)).astype('u1'),np.ones((9,9)))>0
 LS=lambda P:LineString(P)

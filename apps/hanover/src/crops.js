@@ -1,6 +1,6 @@
 // July crops from tools/hanover/build_fields.py: rows run the way each field is worked. Whole plants near the camera, row cards to half a kilometre, tinted ground beyond.
 // flatten(x, z, r) from grass.js presses anything here down; crops cost nothing extra for it.
-import { THREE, U, HALF, HN, gz, drop, free, upload } from './core.js';
+import { THREE, U, HALF, HN, NZ, gz, drop, free, upload } from './core.js';
 import { height, klass, crop, cropIJ, packLand } from './ground.js';
 import { laneAt } from './farmlanes.js';
 import { loadBlock, blockBales, inside, cellOf } from './block.js';
@@ -11,17 +11,17 @@ import { Cards, cardMaterial, scatter, inView, rand4, rowTex, maskAt, pressAt, h
 import { cloudShadow } from './clouds.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, ivec2, attribute, instancedArray, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, floor, max, min, select, length, dot, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Return, Discard, clamp, pow, uv, fract, interleavedGradientNoise, screenCoordinate, positionWorld, mx_noise_float } from 'three/tsl';
 import { uniformArray, gpuOnly } from './fast.js';
-const F = { crop: null, ah: null, bales: null }; let ahT; const H2 = HN / 2;
+const F = { crop: null, ah: null, bales: null }; let ahT; const H2 = HN / 2, Z2 = NZ / 2;
 export async function loadCrops() {
-  const b = await gz('data/fields.bin'), n = HN * HN, m = H2 * H2; F.crop = new Uint8Array(b, 0, n); const ah = F.ah = GR.on ? null : new Uint8Array(m * 2), a = new Uint8Array(b, n, m), h = new Uint8Array(b, n + m, m); if (ah) for (let i = 0; i < m; i++) { ah[i * 2] = a[i]; ah[i * 2 + 1] = h[i]; }
-  const o = n + 2 * m, nb = new DataView(b).getUint32(o, true); await loadBlock(); F.bales = blockBales(new Float32Array(b.slice(o + 4, o + 4 + nb * 12))); const mk = (d, s, f) => { const t = new THREE.DataTexture(d, s, s, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; }; if (ah) ahT = mk(ah, H2, THREE.RGFormat);
+  const b = await gz('data/fields.bin'), n = HN * NZ, m = H2 * Z2; F.crop = new Uint8Array(b, 0, n); const ah = F.ah = GR.on ? null : new Uint8Array(m * 2), a = new Uint8Array(b, n, m), h = new Uint8Array(b, n + m, m); if (ah) for (let i = 0; i < m; i++) { ah[i * 2] = a[i]; ah[i * 2 + 1] = h[i]; }
+  const o = n + 2 * m, nb = new DataView(b).getUint32(o, true); await loadBlock(); F.bales = blockBales(new Float32Array(b.slice(o + 4, o + 4 + nb * 12))); const mk = (d, s, s2, f) => { const t = new THREE.DataTexture(d, s, s2, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; }; if (ah) ahT = mk(ah, H2, Z2, THREE.RGFormat);
 }
 // 0 none, 1 corn, 2 soybeans, 3 ripe wheat, 4 stubble, 5 standing hay, 6 cut hay
 export const mergeCrops = () => { packLand(F.crop); drop(F.crop); F.crop = null; };      // crop and land class share one grid
 export const cropAt = crop;
 export const fieldAt = p => { const i = ivec2(floor(p.add(HALF).div(8))); return vec3(cellOf(p).shiftRight(int(4)).toFloat().div(255), GR.on ? cropGrid(i) : textureLoad(ahT, i).xy); };
 // plants stand on the ridges land.js draws: rows(x, z)[0] is how a field is worked there
-export const alongRows = rows => { const n = H2 * H2, a = F.ah; for (let i = 0; i < n; i++) { const x = i % H2, z = i / H2 | 0; if (cropIJ(x * 2, z * 2) || cropIJ(x * 2 + 1, z * 2 + 1)) { const wx = x * 8 - HALF + 4, wz = z * 8 - HALF + 4, r = rows(wx, wz); a[i * 2] = r[0] / Math.PI * 255 + .5 | 0; if (inside(wx, wz)) a[i * 2 + 1] = r[2]; } } return a; };
+export const alongRows = rows => { const n = H2 * Z2, a = F.ah; for (let i = 0; i < n; i++) { const x = i % H2, z = i / H2 | 0; if (cropIJ(x * 2, z * 2) || cropIJ(x * 2 + 1, z * 2 + 1)) { const wx = x * 8 - HALF + 4, wz = z * 8 - HALF + 4, r = rows(wx, wz); a[i * 2] = r[0] / Math.PI * 255 + .5 | 0; if (inside(wx, wz)) a[i * 2 + 1] = r[2]; } } return a; };
 // the ground under and beyond the plants, used by terrain.js: rgb and how much of it to take
 export const cropGround = Fn(([w, macro, dist, n0, n1]) => {
   const f = fieldAt(w), c = f.x.mul(255).add(.5).toInt(), an = f.y.mul(Math.PI * 255 / 255), l = clamp(dot(macro, vec3(.3, .6, .1)).div(.085), .55, 1.5), v = f.z.sub(.5), far = smoothstep(35, 330, dist), up = vec3(1).toVar(), soil = vec3(.085, .058, .036).toVar();

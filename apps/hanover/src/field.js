@@ -1,12 +1,12 @@
 // The metre-scale ground along roads: kerbs, boulevards, shoulders, ditches, driveway mouths and the edges of paved lots.
 // The 4 m heightfield cannot hold these, so they are worked out from the pavement outlines (data/surf.bin): exactly for any point on the CPU,
 // and as 1 m tiles around the camera, which the terrain shader and the physics both read, so what is drawn is what is driven.
-import { THREE, gz, HALF, clamp, free } from './core.js';
+import { THREE, gz, HALF, SIZE, SIZEZ, clamp, free } from './core.js';
 import { coarse, setFine, COVER, pavedAt } from './ground.js';
 import { hasLane, laneIn, lift, Z, addYard, OFF } from './farmlanes.js';
 import { Fn, vec2, vec4, ivec2, dot, ivec3, float, int, textureLoad, floor, select, If, mix, max, min } from 'three/tsl';
 export const SF = {};                      // decoded surf.bin arrays
-export const TS = 32, NT = 704, SL = 32, W1 = TS + 1, REACH = 12, LREACH = 4;
+export const TS = 32, NT = SIZE / 32, NR = SIZEZ / 32, SL = 32, W1 = TS + 1, REACH = 12, LREACH = 4;
 const pip = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > z !== P[j][1] > z && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
 export async function loadSurf() {
   const b = await gz('data/surf.bin'), n = new Uint32Array(b, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), T = { u8: Uint8Array, u16: Uint16Array, u32: Uint32Array, i16: Int16Array, i32: Int32Array };
@@ -33,15 +33,15 @@ export function setRings(paveY, dropAt) {
 }
 // lawns and planted islands inside a parking lot: [x, z, ux, uz, s0, s1, v0, v1], s along (ux, uz). They cut holes in the lots.
 export const GREEN = []; let gbin = new Map();
-const greens = () => { gbin = new Map(); for (const g of GREEN) { const [ox, oz, ux, uz, a, b, c, d] = g, X = [], Z = []; for (const s of [a - 1, b + 1]) for (const v of [c - 1, d + 1]) { X.push(ox + ux * s - uz * v); Z.push(oz + uz * s + ux * v); } const t = v => clamp((v + HALF) / TS | 0, 0, NT - 1); for (let z = t(Math.min(...Z)); z <= t(Math.max(...Z)); z++) for (let x = t(Math.min(...X)); x <= t(Math.max(...X)); x++) { const k = z * NT + x; if (!gbin.has(k)) gbin.set(k, []); gbin.get(k).push(g); } } };
+const greens = () => { gbin = new Map(); for (const g of GREEN) { const [ox, oz, ux, uz, a, b, c, d] = g, X = [], Z = []; for (const s of [a - 1, b + 1]) for (const v of [c - 1, d + 1]) { X.push(ox + ux * s - uz * v); Z.push(oz + uz * s + ux * v); } const t = (v, n = NT) => clamp((v + HALF) / TS | 0, 0, n - 1); for (let z = t(Math.min(...Z), NR); z <= t(Math.max(...Z), NR); z++) for (let x = t(Math.min(...X)); x <= t(Math.max(...X)); x++) { const k = z * NT + x; if (!gbin.has(k)) gbin.set(k, []); gbin.get(k).push(g); } } };
 export function setLots(extra = []) { greens();      // extra: rectangles [[x, z] x 4], wound like the lots
   const P = [], N = [], R = []; let q = 0, r = 0; const ring = (p, g) => { const s = P.length / 2, n = p.length; for (let i = 0; i < n; i++) { P.push(p[i][0], p[i][1]); N.push(s + (i + 1) % n); R.push(g); } r = g + 1; };
   SF.lotN.forEach((n, k) => { const p = []; for (let i = 0; i < n; i++, q++) p.push([SF.lotX[q * 2], SF.lotX[q * 2 + 1]]); ring(p, SF.lotG[k]); }); for (const p of extra) { let A = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; }); ring(A < 0 ? p.slice().reverse() : p, r); }
   LX = Float32Array.from(P); LN = Int32Array.from(N); LR = Int32Array.from(R); [lstart, llist] = bin(LN.length, i => { const j = LN[i]; return [LX[i * 2], LX[i * 2 + 1], LX[j * 2], LX[j * 2 + 1]]; }, LREACH); ids.fill(-1); RAW = true;
 }
 function bin(n, seg, reach) {               // which outline pieces matter to each 32 m tile
-  const c = new Uint32Array(NT * NT + 1), each = fn => { for (let i = 0; i < n; i++) { const s = seg(i); if (!s) continue; const g = v => clamp((v + HALF) / TS | 0, 0, NT - 1), x0 = g(Math.min(s[0], s[2]) - reach), x1 = g(Math.max(s[0], s[2]) + reach), z0 = g(Math.min(s[1], s[3]) - reach), z1 = g(Math.max(s[1], s[3]) + reach); for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) fn(z * NT + x, i); } };
-  each(t => c[t + 1]++); for (let i = 0; i < NT * NT; i++) c[i + 1] += c[i]; const l = new Uint32Array(c[NT * NT]), w = c.slice(); each((t, i) => { l[w[t]++] = i; }); return [c, l];
+  const c = new Uint32Array(NT * NR + 1), each = fn => { for (let i = 0; i < n; i++) { const s = seg(i); if (!s) continue; const g = (v, n = NT) => clamp((v + HALF) / TS | 0, 0, n - 1), x0 = g(Math.min(s[0], s[2]) - reach), x1 = g(Math.max(s[0], s[2]) + reach), z0 = g(Math.min(s[1], s[3]) - reach, NR), z1 = g(Math.max(s[1], s[3]) + reach, NR); for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) fn(z * NT + x, i); } };
+  each(t => c[t + 1]++); for (let i = 0; i < NT * NR; i++) c[i + 1] += c[i]; const l = new Uint32Array(c[NT * NR]), w = c.slice(); each((t, i) => { l[w[t]++] = i; }); return [c, l];
 }
 // lots of the other towns and of country stores: laid like farmyards, where nobody made the ground by hand
 export const countryLots = () => { for (const { p, k } of SF.country) { let X = 0, Z = 0; for (const [x, z] of p) { X += x / p.length; Z += z / p.length; } if (OFF.some(f => f(X, Z))) continue; addYard(p, k ? 0 : 1).lot = 1; } };
@@ -78,7 +78,7 @@ function profile(x, z, b) {
   const fore = y - (d - sw) * .34, w = D / .34, back = y - D + Math.max(0, d - sw - w - .7) * .34; let g = Math.max(fore, Math.min(b, Math.max(y - D, back))); g += (b - g) * ss(REACH - 3.5, REACH - .5, d);
   const fill = y + (b - y) * ss(sw, REACH - 2, d), c = Math.max(ss(3.2, .4, ld), ss(-.1, .9, pavedAt(x, z))); return g + (fill - g) * c;
 }
-const tileOf = (x, z) => { const i = (x + HALF) / TS | 0, j = (z + HALF) / TS | 0; return i < 0 || j < 0 || i >= NT || j >= NT ? -1 : j * NT + i; };
+const tileOf = (x, z) => { const i = (x + HALF) / TS | 0, j = (z + HALF) / TS | 0; return i < 0 || j < 0 || i >= NT || j >= NR ? -1 : j * NT + i; };
 const some = t => t >= 0 && start && (start[t + 1] > start[t] || lstart && lstart[t + 1] > lstart[t] || hasLane(t));
 // ---- tiles near the camera, in a ring of 32 x 32 slots
 const ids = new Int32Array(SL * SL).fill(-1), data = new Uint8Array(SL * SL * W1 * W1 * 4), AT = SL * W1, lane = new Uint8Array(W1 * W1 * 4); let RAW = false;
@@ -109,9 +109,9 @@ let up = null, lastT = -2, idle = false;
 // only the tile's own bytes are handed over: Safari copies all it is given to its graphics process, and the whole array for every tile was over a gigabyte in one go after a jump
 export function updateField(renderer, cam) {
   if (!start) return; const dv = renderer.backend.device; if (!up) { renderer.initTexture(pageT); renderer.initTexture(tileT); renderer.initTexture(laneT); up = [pageT, tileT, laneT].map(t => renderer.backend.get(t).texture); }
-  const cx = clamp((cam.x + HALF) / TS | 0, 0, NT - 1), cz = clamp((cam.z + HALF) / TS | 0, 0, NT - 1), c = cz * NT + cx; if (c === lastT && idle && !RAW) return; const far = lastT < 0 || Math.hypot(cx - lastT % NT, cz - (lastT / NT | 0)) > 3 || RAW; lastT = c; RAW = false;
+  const cx = clamp((cam.x + HALF) / TS | 0, 0, NT - 1), cz = clamp((cam.z + HALF) / TS | 0, 0, NR - 1), c = cz * NT + cx; if (c === lastT && idle && !RAW) return; const far = lastT < 0 || Math.hypot(cx - lastT % NT, cz - (lastT / NT | 0)) > 3 || RAW; lastT = c; RAW = false;
   const t0 = performance.now(), cap = far ? 900 : 1.2; let done = 0; idle = true;
-  for (const [, x, z] of ring) { const i = cx + x, j = cz + z; if (i < 0 || j < 0 || i >= NT || j >= NT) continue; const t = j * NT + i; if (!some(t)) continue; const s = slot(t); if (ids[s] === t) continue; if (done && performance.now() - t0 > cap) { idle = false; break; } fill(t, s); done++; dv.queue.writeTexture({ texture: up[1], origin: [(s % SL) * W1, (s / SL | 0) * W1] }, data.subarray(s * W1 * W1 * 4, (s + 1) * W1 * W1 * 4), { bytesPerRow: W1 * 4 }, [W1, W1]); dv.queue.writeTexture({ texture: up[2], origin: [(s % SL) * W1, (s / SL | 0) * W1] }, lane, { bytesPerRow: W1 * 4 }, [W1, W1]); }
+  for (const [, x, z] of ring) { const i = cx + x, j = cz + z; if (i < 0 || j < 0 || i >= NT || j >= NR) continue; const t = j * NT + i; if (!some(t)) continue; const s = slot(t); if (ids[s] === t) continue; if (done && performance.now() - t0 > cap) { idle = false; break; } fill(t, s); done++; dv.queue.writeTexture({ texture: up[1], origin: [(s % SL) * W1, (s / SL | 0) * W1] }, data.subarray(s * W1 * W1 * 4, (s + 1) * W1 * W1 * 4), { bytesPerRow: W1 * 4 }, [W1, W1]); dv.queue.writeTexture({ texture: up[2], origin: [(s % SL) * W1, (s / SL | 0) * W1] }, lane, { bytesPerRow: W1 * 4 }, [W1, W1]); }
   if (done) dv.queue.writeTexture({ texture: up[0] }, pageD, { bytesPerRow: SL * 4 }, [SL, SL]);
 }
 // tile (a variable) gets 0 where there is no tile, else 1.5 + which eighths of it have a lane near

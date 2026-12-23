@@ -4,7 +4,7 @@ A realistic 1:1 open world of Hanover, Ontario and 11 km around it. Chrome or Sa
 Summer. Drive any vehicle, fly from the real airport, walk. Everything is written from scratch: no code from Auto.
 
 ## Frame of reference
-Metres, x east, z south, y elevation. Origin UTM 17N (497713, 4888721) = 44.1517, -81.0286. `HALF` = 11264. Heightfield 5632^2 at 4 m.
+Metres, x east, z south, y elevation. Origin UTM 17N (497713, 4888721) = 44.1517, -81.0286. `HALF` = 11264, but the map reaches 3 km further south: x -HALF..HALF, z -HALF..`SOUTH` = 14336. Heightfield 5632 columns x 6400 rows (`HN`, `NZ`) at 4 m.
 Vehicles: nose at -z, x right, origin on the ground midway between axles.
 
 ## Modules (`src/`)
@@ -176,6 +176,8 @@ Raw data is gitignored in `data/`.
 - **Smoke** (`smoke.js`): puffs left in the air for 15 s; the first 15 m behind the tail are laid again every picture. Drawn in `post.over`, tested against depth by hand.
 - **Dials of the jet** come from a second picture sheet (`atlas(true)` in `cockpit.js`); the cabin walls hide the inside of the painted skin.
 - **Past the edge** (`outskirts.js`): the land mirrored at `HALF`, coarse, coloured from the aerial picture. `coarse()` in `ground.js` mirrors in the same way. `play.js`: vehicles and walkers stop at the edge (`atEdge`), planes are flown home from 3 km out (`turnBack`). `node edge.mjs` checks both.
+- **Mildmay**: `mildmay.js` (main street, frame `ME`, `lot`, `clearTrees`), `mildmay-churches.js`, `mildmay-public.js`; own sign sheet, every frame in `OUTER`. Floors are fixed heights from the lidar. What is sure, what is guessed and what to check after a new map: `tools/hanover/mildmay_notes.md`. The main street's kerbs are in `build_surfaces.py`, the pond and brook in `water.js`.
+- `places.js` `block` takes its walls down to the ground by itself where it falls away (`falls`); `deep` only for more.
 - **Neustadt and Ayton**: `neustadt.js` (its kit and the brewery, table `BREW`), `ayton.js`. The brewery's age, fieldstone and patio are documented, its windows, doors, sign and colours are guesses, and so are the other fronts: compare with Street View when there is a chance. Mill Street was drawn 4 m off; the line by hand is in `lanes/align_roads.py` (`align_roads.py hand`), then `build_surfaces.py`, `lanes/reshape.py only x0 z0 x1 z1`, `bake.mjs`.
 - `node blankfronts.mjs` and `node fronts.mjs` list public buildings whose street side has no door or window, and things that stand on a street.
 - **Walkerton**: `walkerton.js` (main street, Foodland, Tim Hortons), `walkerton-public.js`, `walkerton-shops.js`; helpers `town`, `lot`, `poly`, `walk`, `green`, `road`. Dates and positions are from public sources, most looks are guesses. `node lots.mjs walkerton` drives its lots. The shared sign sheet is nearly full (8120 of 8192 rows): the next town needs its own, as `neustadt.js` has.
@@ -226,3 +228,21 @@ Raw data is gitignored in `data/`.
 ## v54: roads missing after a long drive, the interior ready at once
 - The road buffers (`Arena` in pieces.js) had room in all but not in one stretch: after some drives the big square with Walkerton's bridge and main street was refused for good, so the ground, grass and river bed showed, and it was unpacked again every few frames. Now the best fitting gap is taken, pavement has 30 % spare, and what is farthest away makes way (`begin`). A refused square waits until something has gone; a damaged download is fetched again. Jumping to a place never shows this: test by driving a route with detours and count `PC.stats.full`.
 - `readyCockpit`: the interior's shader was prepared for an empty mesh and built again at the first look inside. A mesh that gets its geometry later must have the real one (or one with the same attributes) before `warmUp`.
+
+## The strip to the south
+- The map is no longer square: z ends at `SOUTH`, not `HALF`. Never use one number for both directions: `HN` is the row stride, `NZ` the number of rows, `mapUV()` the place in a whole-map texture, `inEdge(x, z)` whether a point is on the map. On phones the coarse grids are folded into full texture rows (`fold` in `grids.js`), because a texture row is padded.
+- `tools/hanover/south.py` made it, and leaves the old square as it was. The old builders only know squares, so with `FRAME=south` (`geo.py`) they run on a square moved 3072 m south in `data/south`, and south.py takes over only the rows and records past the old edge, in true coordinates. It always starts from the untouched old data in `data/south/base`.
+- New roads, junctions, names, buildings and lanes go to the END of their lists: seeds, styles and hand corrections count on the numbers of the old ones. Old cells change only beside a new road or house.
+- Order: `fetch_south.py`, `south.py prep`, `south.py all` (7 min), `FRAME=south lanes/maps.py`, `south.py frame`, `FRAME=south lanes/align_roads.py` (centrelines onto the photo), `lanes/south_lanes.py` (`w` = only tidy and write), `south.py all` again, `build_map.py`, bake. Set `FRAME` for the named scripts only, never for south.py.
+- **The old scripts no longer own the game data.** build_surfaces.py, clear_roads.py and so on, run without `FRAME`, would write a square map over it. Change the inputs and run south.py.
+- Corrections by hand, true coordinates: `lanes/edits_south.json` (also `wipe`, points, radius), `gone_south.json` (buildings that are not there), `added_south.json` (newer than the lidar), `silos_south.json`.
+- `edge.mjs` turns planes round at all sides; `steps.mjs` reports one step of 0.25 m where a road is cut at the south edge.
+
+## v55: Mildmay, a hand-made street and a hand-made crescent
+- **Mildmay**: centre in `mildmay*.js` (see above), a hand-made street in `mildmay-street.js` (ground, trees, poles), `mildmay-homes.js` (its houses) and `mildmay-school.js` (the school that has since gone, as it stood in 2013). `mildmay-line.js` holds the street's middle; `toKerb` carries the drives to the real kerb. Houses are as in 2024.
+- **A hand-made crescent in Hanover**: `crescent.js`, `crescent-street.js`, `crescent-house.js`. `SHAPE` in roads.js moves a road, its kerbs and junctions onto a line by hand before anything is built from them.
+- `homekit.js`: `shrub` / `cloud` make bushes of leaves (single-sided cards of 4 corners, fewer on phones). About 40,000 triangles for a lot close up, 60,000 at most.
+- **Kerbs**: the lawn covered their faces, because the ground was only cut away 16 cm inside the pavement. Beside a kerb it now ends under the kerb's top (terrain.js), within 35 to 50 m; farther off no kerb is drawn and the ground must reach under the pavement.
+- **Yards**: `laneIn` and `farLanes` told inside from outside by the nearest edge in a tile's list, which holds only edges within `REACH`. Farther away paving could appear 40 m from its yard; there `within` asks the whole outline now.
+- **Height above ground, never above a fixed level**: Mildmay lies 60 m higher than Hanover. homes.js took `p.y - 240` for the height of the eye, so on phones close detail never came there.
+- `mayGo` (traffic.js): a car that has just left the ring is still listed at the junction; only those in a turn count. FSD stopped there with an error.

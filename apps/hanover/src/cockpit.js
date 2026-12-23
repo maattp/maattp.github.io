@@ -1,5 +1,5 @@
 // The driver's seat: dashboard, turning wheel, working dials and mirror for the vehicle the player sits in. One mesh, one draw call, built once per model.
-import { FSD } from './fsd.js'; import { PHONE, squeeze, THREE, U, S, HALF, SIZE, clamp } from './core.js'; import { LM } from './props.js';
+import { FSD } from './fsd.js'; import { PHONE, squeeze, THREE, U, S, mapUV, clamp } from './core.js'; import { LM } from './props.js';
 import { uniform, uniformArray } from './fast.js';
 import { VP, mirrorEnv, lit0 } from './cars.js'; import { aimRear, behindAt } from './rear.js';
 import { R as ROADS } from './roads.js'; import * as Tr from './traffic.js'; import { AIR } from './airport.js';
@@ -47,7 +47,7 @@ function drawRoads(p) {                       // 1 m a pixel: red paving, green 
 }
 const behind = (R, lit, base, cell) => Fn(() => {    // all in the vehicle's own frame, so it rides hills with it; walls of light are boxes
   const back = v => vec3(dot(v, M1.element(0).xyz), dot(v, M1.element(1).xyz), dot(v, M1.element(2).xyz)), o = back(positionWorld.sub(base)), d = back(R).toVar(), t = float(400).toVar(), c = mirrorEnv(R, lit, base, true).toVar(), fl = select(d.y.lessThan(-.002), o.y.div(d.y.negate()), float(1e4)), gp = positionWorld.xz.add(R.xz.mul(min(fl, 300))), q = gp.sub(at0).div(MW), m = texture(map, q).level(lim(fl.mul(.03).sub(.4), 0, 5)).rg, inr = step(max(abs(q.x.sub(.5)), abs(q.y.sub(.5))), .49);
-  const lamps = p => vec3(1.45, .80, .32).mul(texture(LM.tex, p.add(HALF).div(SIZE)).level(0).x.mul(U.night).mul(24)).add(1);      // street lamps, as in post.js
+  const lamps = p => vec3(1.45, .80, .32).mul(texture(LM.tex, mapUV(p)).level(0).x.mul(U.night).mul(24)).add(1);      // street lamps, as in post.js
   const grass = vec3(.030, .043, .013).mul(sin(gp.x.mul(.31)).mul(sin(gp.y.mul(.27))).mul(.12).add(1)); If(d.y.lessThan(-.002), () => { t.assign(fl); c.assign(mix(mix(grass, vec3(.088, .086, .083), m.x.mul(inr)), vec3(.42, .33, .08), m.y.mul(inr)).mul(lit).mul(select(U.night.greaterThan(.3), exp(fl.mul(-.02)).mul(.5).add(.6), float(1))).mul(lamps(gp))); });
   const under = float(0).toVar(), ground = step(d.y, -.002); Loop({ start: int(0), end: many, name: 'n', type: 'int' }, ({ n }) => {
     const p = near.element(n), h = turn.element(n), a = o.sub(p.xyz), spin = v => vec3(v.x.mul(h.x).sub(v.z.mul(h.y)), v.y, v.x.mul(h.y).add(v.z.mul(h.x))), A = spin(a), D = spin(d), S = vec3(h.z, p.w.mul(.5), h.w).mul(1.12), e = select(abs(D).lessThan(vec3(.0001)), vec3(.0001), D), i = vec3(1).div(e), t0 = A.negate().mul(i).sub(abs(i).mul(S)), t1 = A.negate().mul(i).add(abs(i).mul(S)), tn = max(t0.x, max(t0.y, t0.z)), tf = min(t1.x, min(t1.y, t1.z));

@@ -7,7 +7,7 @@ from scipy.ndimage import gaussian_filter1d, gaussian_filter, map_coordinates, b
 from shapely.geometry import Polygon, LineString
 from shapely.ops import polygonize, unary_union
 from geo import *
-MID = f'{HERE}/data/mid'; G = SIZE // 4                      # 5632 cells, 4 m, cell centres at -HALF+2+4i
+G = SIZE // 4                      # 5632 cells, 4 m, cell centres at -HALF+2+4i
 osm = json.load(open(f'{RAW}/osm.json'))['elements']
 N = {}; W = {}; R = []
 for e in osm:

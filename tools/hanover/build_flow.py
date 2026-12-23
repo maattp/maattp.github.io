@@ -3,7 +3,7 @@ River centrelines are from OpenStreetMap (drawn downstream); the drop along them
 import json, gzip, numpy as np, cv2
 from scipy.ndimage import gaussian_filter1d, distance_transform_edt
 from geo import *
-MID = f'{HERE}/data/mid'; G = SIZE // 4; wl = np.load(f'{MID}/wl.npy').astype('f4') / 100; on = wl > 0; o = json.load(open(f'{RAW}/osm.json'))['elements']
+G = SIZE // 4; wl = np.load(f'{MID}/wl.npy').astype('f4') / 100; on = wl > 0; o = json.load(open(f'{RAW}/osm.json'))['elements']
 wat = cv2.distanceTransform((np.load(f'{MID}/klass.npy') == 2).astype('u1'), cv2.DIST_L2, 5) * 4
 nid = {e['id']: (e['lon'], e['lat']) for e in o if e['type'] == 'node'}
 def pts(e): g = e.get('geometry') or [dict(lon=nid[i][0], lat=nid[i][1]) for i in e['nodes'] if i in nid]; return np.array([ll2w(p['lon'], p['lat']) for p in g]).reshape(-1, 2)

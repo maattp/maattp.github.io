@@ -1,10 +1,13 @@
 // Shared state, loaders and small helpers.
 import * as THREE from 'three/webgpu';
 import { uniform, drop, R3 } from './fast.js';
-import { squeeze } from './bc.js';
+import { squeeze } from './bc.js'; import { vec2 } from 'three/tsl';
 export { drop, squeeze };
 export { THREE };
-export const HALF = 11264, SIZE = 22528, HN = 5632, CELL = 4;
+// The map is not square: x from -HALF to HALF, z from -HALF (north) to SOUTH. Grids have HN cells to a row and NZ rows, row 0 in the north, so a cell is always row * HN + column.
+export const HALF = 11264, SOUTH = 14336, SIZE = 2 * HALF, SIZEZ = HALF + SOUTH, CELL = 4, HN = SIZE / CELL, NZ = SIZEZ / CELL;
+// how far a place lies inside the map's edge (negative: outside), and where it is on a picture of the whole map (shader)
+export const inEdge = (x, z) => Math.min(HALF - Math.abs(x), z + HALF, SOUTH - z), mapUV = w => w.add(HALF).div(vec2(SIZE, SIZEZ));
 export const Q = new URLSearchParams(location.search);
 export const PHONE = Q.has('phone') ? Q.get('phone') !== '0' : /iPhone|iPad|Android/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches;   // smaller buffers, shorter ranges, touch controls
 // phones with 6 GB or less, where a page may hold about 1.5 GB: iPhones up to the 15 Plus, told by their screen (Safari does not say how much memory there is; the 15 Pro and the 16 share a size with the 15), Androids by what the browser says
@@ -41,12 +44,12 @@ export class Grow {
 }
 export const attr = (g, k, norm, T) => { const a = new THREE.BufferAttribute(g.take(T), k, norm); a.own = true; return a; };
 export const indexOf = (g, nv) => attr(g, 1, false, nv < 65535 ? Uint16Array : Uint32Array);
-// a square grid kept in small blocks: a block of one value costs four bytes. a: the values, hi: their high bytes if they come in two planes
+// a grid (n cells to a row, m rows) kept in small blocks: a block of one value costs four bytes. a: the values, hi: their high bytes if they come in two planes
 export class Blocks {
-  constructor(T, n, s, a, hi) {
-    const w = this.w = n >> s, B = 1 << s, I = this.I = new Int32Array(w * w); this.s = s; this.m = B - 1; let c = 0;
-    for (let q = 0; q < w * w; q++) { const o = ((q / w | 0) * n + q % w) << s, v = a[o], u = hi ? hi[o] : 0; let same = true; for (let z = 0; z < B && same; z++) for (let k = o + z * n, e = k + B; k < e; k++) if (a[k] !== v || hi && hi[k] !== u) { same = false; break; } I[q] = same ? -1 - (v | u << 8) : c++ << 2 * s; }
-    const D = this.D = new T(c << 2 * s); for (let q = 0; q < w * w; q++) if (I[q] >= 0) { const o = ((q / w | 0) * n + q % w) << s; for (let z = 0, d = I[q]; z < B; z++, d += B) { const k = o + z * n; if (!hi) D.set(a.subarray(k, k + B), d); else for (let x = 0; x < B; x++) D[d + x] = a[k + x] | hi[k + x] << 8; } }
+  constructor(T, n, s, a, hi, m = n) {
+    const w = this.w = n >> s, N = w * (m >> s), B = 1 << s, I = this.I = new Int32Array(N); this.s = s; this.m = B - 1; let c = 0;
+    for (let q = 0; q < N; q++) { const o = ((q / w | 0) * n + q % w) << s, v = a[o], u = hi ? hi[o] : 0; let same = true; for (let z = 0; z < B && same; z++) for (let k = o + z * n, e = k + B; k < e; k++) if (a[k] !== v || hi && hi[k] !== u) { same = false; break; } I[q] = same ? -1 - (v | u << 8) : c++ << 2 * s; }
+    const D = this.D = new T(c << 2 * s); for (let q = 0; q < N; q++) if (I[q] >= 0) { const o = ((q / w | 0) * n + q % w) << s; for (let z = 0, d = I[q]; z < B; z++, d += B) { const k = o + z * n; if (!hi) D.set(a.subarray(k, k + B), d); else for (let x = 0; x < B; x++) D[d + x] = a[k + x] | hi[k + x] << 8; } }
   }
   at(i, j) { const s = this.s, q = this.I[(j >> s) * this.w + (i >> s)]; return q < 0 ? -1 - q : this.D[q + ((j & this.m) << s) + (i & this.m)]; }
 }

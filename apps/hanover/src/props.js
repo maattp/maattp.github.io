@@ -1,5 +1,5 @@
 // Street furniture: hydro poles and their wires, cobra and downtown lamps, signals, stop and speed signs. Also the lamp-light map.
-import { THREE, U, HALF, SIZE, clamp, rng, seedAt, PHONE, squeeze, free, Grow, upload } from './core.js';
+import { THREE, U, HALF, SIZE, SIZEZ, clamp, rng, seedAt, PHONE, squeeze, free, Grow, upload } from './core.js';
 import { height } from './ground.js';
 import { ROUND, R, roadAt, frame, surface } from './roads.js';
 import { field } from './field.js';
@@ -12,7 +12,7 @@ import { T } from './trees.js';
 import { Fn, vec2, vec3, vec4, float, int, attribute, texture, positionWorld, mix, smoothstep, select, max, min, normalize, cross, cameraViewMatrix, length, step, varying, mrt, fract, mx_noise_float } from 'three/tsl';
 import { uniformArray, uniform } from './fast.js';
 import { PC, offer, checkProps } from './pieces.js';
-let hp = 0; C.posts = []; const CH = 512, NC = 44; export const LM = { tex: null, n: 2816 }; const lm = new Uint8Array(LM.n * LM.n);
+let hp = 0; C.posts = []; const CH = 512, NC = SIZE / CH, NR = SIZEZ / CH; export const LM = { tex: null, n: SIZE / 8, nz: SIZEZ / 8 }; const lm = new Uint8Array(LM.n * LM.nz);
 class Buf { constructor() { this.p = new Grow(); this.n = new Grow(Int8Array, 256); this.c = new Grow(Float16Array, 256); this.u = new Grow(Float32Array, 128); this.i = new Grow(Uint32Array); }
   v(x, y, z, nx, ny, nz, c, k, u = 0, w = 0) { this.p.push(x, y, z); this.n.push(nx * 127, ny * 127, nz * 127, 0); this.c.push(c[0], c[1], c[2], k); this.u.push(u, w); return this.p.length / 3 - 1; }
   cyl(x, z, y0, y1, r0, r1, c, k = 0, s = 7) { const b = this.p.length / 3; for (let i = 0; i <= s; i++) { const a = i / s * 6.2832, q = Math.cos(a), w = Math.sin(a); this.v(x + q * r0, y0, z + w * r0, q, 0, w, c, k); this.v(x + q * r1, y1, z + w * r1, q, 0, w, c, k); } for (let i = 0; i < s; i++) { const o = b + i * 2; this.i.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }
@@ -23,12 +23,12 @@ class Buf { constructor() { this.p = new Grow(); this.n = new Grow(Int8Array, 25
   sign(x, y, z, fx, fz, w, h, cell, back = [.35, .35, .36]) { const ux = fz, uz = -fx, q = (s, t, e) => [x + ux * s * w / 2 + fx * e, y + t * h / 2, z + uz * s * w / 2 + fz * e]; const U0 = cell % 8, V0 = cell / 8 | 0; const o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => this.v(...q(s, t, .012), fx, 0, fz, [1, 1, 1], 3, (U0 + (s + 1) / 2 * .992 + .004) / 8, (V0 + (1 - t) / 2 * .992 + .004) / 8)); this.i.push(o[0], o[1], o[2], o[0], o[2], o[3]); const p = [[1, -1], [-1, -1], [-1, 1], [1, 1]].map(([s, t]) => this.v(...q(s * (cell ? 1 : .72), t * (cell ? 1 : .72), -.004), -fx, 0, -fz, back, 1)); this.i.push(p[0], p[1], p[2], p[0], p[2], p[3]); } }
 // the poles and signs themselves are built already (pieces.js): then only what they mean is worked out here, where they stand, what they light and what the signals show
 const none = { length: 0, push() {} }, NO = { yieldSign() {}, p: none, i: none, v: () => 0, cyl() {}, box() {}, tube() {}, sign() {} };
-const G = new Map(), W = new Map(), at = (m, x, z, K) => { if (PC.on) return NO; const k = clamp((x + HALF) / CH | 0, 0, NC - 1) + NC * clamp((z + HALF) / CH | 0, 0, NC - 1); let c = m.get(k); if (!c) m.set(k, c = new K()); return c; };
+const G = new Map(), W = new Map(), at = (m, x, z, K) => { if (PC.on) return NO; const k = clamp((x + HALF) / CH | 0, 0, NC - 1) + NC * clamp((z + HALF) / CH | 0, 0, NR - 1); let c = m.get(k); if (!c) m.set(k, c = new K()); return c; };
 class WBuf { constructor() { this.p = new Grow(); this.d = new Grow(Float16Array, 256); this.i = new Grow(Uint32Array); } }
 const WOOD = [[.17, .135, .10], [.21, .18, .15], [.14, .11, .085]], STEEL = [.36, .37, .38], BLK = [.025, .027, .026], YEL = [.55, .36, .03];
 function wire(a, b, sag, r = .011) { if (PC.on) return; const c = at(W, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2, WBuf), n = 7, o = c.p.length / 3, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]; for (let i = 0; i <= n; i++) { const t = i / n, s = 4 * sag * t * (1 - t), g = [dx, dy - 4 * sag * (1 - 2 * t), dz], l = Math.hypot(...g); for (const e of [-1, 1]) { c.p.push(a[0] + dx * t, a[1] + dy * t - s, a[2] + dz * t); c.d.push(g[0] / l, g[1] / l, g[2] / l, e * r); } } for (let i = 0; i < n; i++) { const q = o + i * 2; c.i.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } }
 let told = 7; const post = (x, z, r) => { told = Math.imul(told ^ Math.round(x * 100), 16777619) ^ Math.round(z * 100); const k = Math.floor(x / 32) * 4096 + Math.floor(z / 32); let l = T.extra.get(k); if (!l) T.extra.set(k, l = []); l.push([x, z, r]); };
-function lamp(x, z, r, v) { const c = SIZE / LM.n, X = (x + HALF) / c, Z = (z + HALF) / c, q = r / c; for (let j = Math.floor(Z - q); j <= Z + q; j++) for (let i = Math.floor(X - q); i <= X + q; i++) { if (i < 0 || j < 0 || i >= LM.n || j >= LM.n) continue; const d = Math.hypot(i + .5 - X, j + .5 - Z) / q, k = j * LM.n + i; if (d < 1) lm[k] = Math.min(255, lm[k] + v * (1 - d * d) ** 2); } }
+function lamp(x, z, r, v) { const c = SIZE / LM.n, X = (x + HALF) / c, Z = (z + HALF) / c, q = r / c; for (let j = Math.floor(Z - q); j <= Z + q; j++) for (let i = Math.floor(X - q); i <= X + q; i++) { if (i < 0 || j < 0 || i >= LM.n || j >= LM.nz) continue; const d = Math.hypot(i + .5 - X, j + .5 - Z) / q, k = j * LM.n + i; if (d < 1) lm[k] = Math.min(255, lm[k] + v * (1 - d * d) ** 2); } }
 // is this on a driveway (half a metre of margin)? Driveways are looked up by 32 m cell: walking the whole list for every pole cost 2.5 s of loading
 let DG = null; function onDrive(x, z) {
   if (!DG || DG.n !== C.driveways.length) { DG = new Map(); DG.n = C.driveways.length; for (const d of C.driveways) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0) || 1, r = d.w / 2 + .5, o = [d.x0, d.z0, (d.x1 - d.x0) / L, (d.z1 - d.z0) / L, L, r]; for (let i = Math.floor((Math.min(d.x0, d.x1) - r) / 32); i <= Math.floor((Math.max(d.x0, d.x1) + r) / 32); i++) for (let j = Math.floor((Math.min(d.z0, d.z1) - r) / 32); j <= Math.floor((Math.max(d.z0, d.z1) + r) / 32); j++) { const q = i * 4096 + j, l = DG.get(q); if (l) l.push(o); else DG.set(q, [o]); } } }
@@ -80,4 +80,4 @@ export function buildProps() {
   return { prop: m, wire: wm, glow: { heads: GLOW, states }, update: () => stepSignals(heads, states.array, sigEdge) };
 }
 const sigEdge = (n, x) => { const e = n.E.find(e => { const s = R.nodes[e.a] === n ? 0 : e.n - 1, t = s ? e.n - 2 : 1, dx = e.P[t * 3] - e.P[s * 3], dz = e.P[t * 3 + 2] - e.P[s * 3 + 2], l = Math.hypot(dx, dz); return (Math.abs(dx * n.ax[0] + dz * n.ax[1]) / l > .7 ? 0 : 1) === x; }); return e; };
-function lampTex() { const t = LM.tex = new THREE.DataTexture(lm, LM.n, LM.n, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return upload(free(t, true)); }
+function lampTex() { const t = LM.tex = new THREE.DataTexture(lm, LM.n, LM.nz, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return upload(free(t, true)); }

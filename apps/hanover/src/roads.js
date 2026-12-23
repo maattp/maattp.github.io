@@ -1,6 +1,6 @@
 // Road graph and everything built on it: pavement, junctions, kerbs, sidewalks, paint, ironwork, driveways and bridges.
 // Pavement outlines come from data/surf.bin (tools/hanover/build_surfaces.py). pave(x, z) is the one height of the driven surface: meshes and physics both use it.
-import { THREE, gz, HALF, rng, seedAt, clamp, drop, resize, HN, CELL } from './core.js'; import { QL } from './quality.js';
+import { THREE, gz, HALF, rng, seedAt, clamp, drop, resize, HN, NZ, CELL } from './core.js'; import { QL } from './quality.js';
 import { height, pavedAt, coarse, klass, H16 } from './ground.js';
 import { C as TOWN, buildingsNear, inW } from './city.js';
 import { waterY } from './water.js';
@@ -12,6 +12,7 @@ import { loadGroundTex } from './gtex.js';
 export const R = { nodes: [], edges: [], names: [] }; const CH = 704, NC = 32;
 const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const ROUND = [[5941, -572, 30]];      // Grey Road 4 and Grey Road 3, the only roundabout on the map: centre and reach
+export const SHAPE = [];
 export async function loadRoads() {
   const [buf] = await Promise.all([gz('data/roads.json.gz'), loadSurf(), loadGroundTex(), loadLanes()]), j = JSON.parse(new TextDecoder().decode(buf)); R.names = j.names;
   R.nodes = j.nodes.map((n, i) => ({ i, x: n[0] / 100, y: n[1] / 100, z: n[2] / 100, k: n[3], e: [], jt: SF.jt[i * 2] || SF.jt[i * 2 + 1] ? [SF.jt[i * 2] / 30000, SF.jt[i * 2 + 1] / 30000] : null }));
@@ -22,6 +23,7 @@ export async function loadRoads() {
     const h = Math.abs(Math.sin((e[3] + 1) * 12.9898 + (e[3] ? 0 : seedAt(P[0], P[2]) % 9973)) * 43758.5453) % 1; o.tone = SF.tone[i] ? clamp((SF.tone[i] - 92) / 84, 0, 1) : e[2] <= 1 ? .42 + h * .3 : .55 + h * .35;
     o.own = OWN(o, j.names[o.name] || ''); R.nodes[o.a].e.push(o); R.nodes[o.b].e.push(o); return o;
   });
+  for (const f of SHAPE) f(R, SF);      // streets whose line in the map is off, put right by hand
   // the ring is one lane, one way (drawn that way round in the map, which says so with its roundabout tag and not with oneway)
   for (const [x, z, r] of ROUND) for (const e of R.edges) { const q = n => Math.hypot(R.nodes[n].x - x, R.nodes[n].z - z) < r, a = q(e.a), b = q(e.b); if (a && b) { e.ring = 1; e.o = 1; e.l = 1; e.v = 30; } else if (e.o && (a || b)) e.arm = b === e.o > 0 ? 1 : 2; }
   for (const e of R.edges) for (let k = 0; k < e.n - 1; k++) {      // segment hash, 32 m cells
@@ -32,13 +34,13 @@ export async function loadRoads() {
 // The lidar's cut under a bridge stops short of the ends, and the 4 m grid carries the banks up through the deck: nothing under a deck may stand higher than a hand below it.
 function clearDecks() {
   for (const e of R.edges) if (e.br && e.c < 6) for (let k = 0; k < e.n - 1; k++) { const P = e.P, q = k * 3, x0 = P[q], y0 = P[q + 1], z0 = P[q + 2], dx = P[q + 3] - x0, dy = P[q + 4] - y0, dz = P[q + 5] - z0, L = Math.hypot(dx, dz); if (L < .1) continue; const w = e.w / 2 + 4.2, c = v => Math.round((v + HALF) / CELL - .5);
-    for (let j = c(Math.min(z0, z0 + dz) - w); j <= c(Math.max(z0, z0 + dz) + w); j++) for (let i = c(Math.min(x0, x0 + dx) - w); i <= c(Math.max(x0, x0 + dx) + w); i++) { if (i < 0 || j < 0 || i >= HN || j >= HN) continue; const x = (i + .5) * CELL - HALF - x0, z = (j + .5) * CELL - HALF - z0, s = (x * dx + z * dz) / L, u = Math.abs(x * dz - z * dx) / L; if (s < (k ? -2 : 0) || s > L + (k < e.n - 2 ? 2 : 0) || u > w) continue;
+    for (let j = c(Math.min(z0, z0 + dz) - w); j <= c(Math.max(z0, z0 + dz) + w); j++) for (let i = c(Math.min(x0, x0 + dx) - w); i <= c(Math.max(x0, x0 + dx) + w); i++) { if (i < 0 || j < 0 || i >= HN || j >= NZ) continue; const x = (i + .5) * CELL - HALF - x0, z = (j + .5) * CELL - HALF - z0, s = (x * dx + z * dz) / L, u = Math.abs(x * dz - z * dx) / L; if (s < (k ? -2 : 0) || s > L + (k < e.n - 2 ? 2 : 0) || u > w) continue;
       const top = Math.round((y0 + dy * Math.min(1, Math.max(0, s / L)) - .22 - 200) * 100), o = j * HN + i; if (H16[o] > top) H16[o] = top; } }
 }
 export const shapeGround = () => { clearDecks(); binLanes(); farLanes(); setRings((x, z) => pave(x, z)?.y ?? height(x, z)); setLots(); };      // once roads and heights are both in
 // lidar trees that would stand in the road, so close that a car would clip them, or in the river
 const DRIVEN = e => e.c < 6, OVERHEAD = e => e.br && e.c < 6;      // no crown reaches through a bridge railing
-export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CN; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < 1.3 || ROUND.some(q => Math.hypot(q[0] - x, q[1] - z) < 24) || laneAt(x, z, 1.15) || roadAt(x, z, DRIVEN, 1.3) || roadAt(x, z, OVERHEAD, 1.3 + Math.min(4, T.R[i] * .9)) || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
+export function clearTrees(T) { let n = 0; for (let q = 0; q < T.CN * T.CZ; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < 1.3 || ROUND.some(q => Math.hypot(q[0] - x, q[1] - z) < 24) || laneAt(x, z, 1.15) || roadAt(x, z, DRIVEN, 1.3) || roadAt(x, z, OVERHEAD, 1.3 + Math.min(4, T.R[i] * .9)) || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
 // straight frames along 10th Street downtown, the same as downtown.js: s metres along, v metres to the right
 const fr2 = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L; return { x0, z0, ux, uz, at: (s, v) => [x0 + ux * s - uz * v, z0 + uz * s + ux * v] }; };
 export const DT = { A: fr2(-150, 6, 300, -92.6), W: fr2(-330, 17.4, -190, 14.2) };
@@ -171,6 +173,8 @@ export function buildRoads(buildings) {
     for (let s = s0 + 8 + r() * 30; s < s1; s += 48 + r() * 30) { const p = spot(e, s), u = (r() - .5) * 1.4 + (r() < .5 ? e.w * .22 : 0), x = p.x + p.nx * u, z = p.z + p.nz * u; iron(x, z, r() < .75 ? .34 : .13, 0); if (r() < .5) iron(x + 1.2 + r(), z + 1.5 * r(), .1, 0); }
     for (let s = s0 + 4 + r() * 20; s < s1; s += 58 + r() * 22) for (const o of [-1, 1]) { const p = spot(e, s), u = o * (halfW(e, s) - .3), x = p.x + p.nx * u, z = p.z + p.nz * u, c = at(2, x, z), y = Y(x, z) - .002, k = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const X = x + p.nx * a * .27 + p.nz * b * .3, Z = z + p.nz * a * .27 - p.nx * b * .3; return c.v(X, y, Z, 0, 1, 0, a, b, 4, 1, .3, 99, 0, .3); }); c.t(k[0], k[1], k[2], k[0], k[2], k[3]); } }
   function iron(x, z, r, type) { const c = at(2, x, z), o = c.v(x, Y(x, z), z, 0, 1, 0, 0, 0, 4, type, .3, 99, 0, r), k = []; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832, X = x + Math.cos(a) * r * 1.22, Z = z + Math.sin(a) * r * 1.22; k.push(c.v(X, Y(X, Z), Z, 0, 1, 0, Math.cos(a) * 1.22, Math.sin(a) * 1.22, 4, type, .3, 99, 0, r)); } for (let i = 0; i < 16; i++) c.t(o, k[(i + 1) % 16], k[i]); }
+  // the main street of Mildmay: one yellow line, [metres along, to the right] in the frame of mildmay.js
+  { const P = (s, v) => [-7247.5 + s * .81157 - v * .58425, 12137 + s * .58425 + v * .81157]; for (const [a, b] of [[-94, -14.5], [17.5, 98.5], [130, 163]]) line(...P(a, a < -90 ? .4 : 1.05), ...P(b, 1.05), .12, 2); }
   // ---- 10th Street downtown as painted (read off the aerial photo): no centre line between the lights, turn lanes at them, the paver crossing by the square
   for (const [f, L] of [[DT.A, { y: [[[333, 1.9], [378, 1.9]]], w: [[[286, 2.2], [297, 3.6]], [[360, -1.1], [376, .4]]], d: [[[0, -1], [42, -1]], [[336, -1.4], [359, -1.2]]], a: [[1, 1, -1], [15, 1, -1], [342, .3, -1], [305, 3.2, 1]] }], [DT.W, { y: [[[30, 2.1], [128, 2.1]]], w: [], d: [[[82, 3.3], [128, 4.4]]], a: [[99, 3, 1], [114, 3, 1]] }]]) {
     const P = f.at, seg = (a, b, w, p) => line(...P(...a), ...P(...b), w, p); for (const l of L.y) seg(...l, .11, 2); for (const l of L.w) seg(...l, .11, 1); for (const [a, b] of L.d) { const n = Math.floor((b[0] - a[0]) / 6), q = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; for (let i = 0; i < n; i++) seg(q(i / n), q((i + .5) / n), .11, 1); }

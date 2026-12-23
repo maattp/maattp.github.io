@@ -1,18 +1,18 @@
-// The country beyond the surveyed square: the same land mirrored at the edge, coarse and coloured from the aerial picture. It is only there to be seen from the air (or from a road that ends).
-import { THREE, HALF, SIZE, PHONE } from './core.js';
+// The country beyond the surveyed map: the same land mirrored at the edge, coarse and coloured from the aerial picture. It is only there to be seen from the air (or from a road that ends).
+import { THREE, HALF, SOUTH, SIZEZ, inEdge, mapUV, PHONE } from './core.js';
 import { coarse } from './ground.js';
 import { macroTex } from './terrain.js';
 import { positionWorld, texture, float } from 'three/tsl';
 export const OUT = HALF;      // as far again as from the middle to the edge
 export function outskirts(scene) {
   const o = [0]; for (let s = 16; o[o.length - 1] < OUT; s = Math.min(s * 1.22, PHONE ? 560 : 420)) o.push(Math.min(OUT, o[o.length - 1] + s));
-  const inner = []; for (let v = -HALF; v <= HALF; v += PHONE ? 128 : 64) inner.push(v);
-  const low = o.map(v => -HALF - v).reverse(), high = o.map(v => HALF + v), all = [...low.slice(0, -1), ...inner, ...high.slice(1)];
+  const st = PHONE ? 128 : 64, inner = [], innerZ = []; for (let v = -HALF; v <= HALF; v += st) inner.push(v); for (let v = -HALF; v <= SOUTH; v += st) innerZ.push(v);
+  const low = o.map(v => -HALF - v).reverse(), high = o.map(v => HALF + v), south = o.map(v => SOUTH + v), all = [...low.slice(0, -1), ...inner, ...high.slice(1)];
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: .95 });
-  const w = positionWorld.xz.add(HALF).div(SIZE), mu = float(1).sub(w.sub(w.div(2).floor().mul(2)).sub(1).abs());      // there and back again
+  const w = mapUV(positionWorld.xz), mu = float(1).sub(w.sub(w.div(2).floor().mul(2)).sub(1).abs());      // there and back again
   m.colorNode = texture(macroTex, mu).rgb.mul(.5);
   const group = new THREE.Group(); group.name = 'outskirts';
-  for (const [X, Z] of [[all, low], [all, high], [low, inner], [high, inner]]) {
+  for (const [X, Z] of [[all, low], [all, south], [low, innerZ], [high, innerZ]]) {
     const nx = X.length, nz = Z.length, P = new Float32Array((nx * nz + 2 * nx + 2 * nz) * 3), N = new Float32Array(P.length), I = []; let k = 0;
     const put = (x, z, y = coarse(x, z)) => { const e = 24, a = coarse(x - e, z) - coarse(x + e, z), b = coarse(x, z - e) - coarse(x, z + e), l = Math.hypot(a, 2 * e, b); P.set([x, y, z], k * 3); N.set([a / l, 2 * e / l, b / l], k * 3); return k++; };
     for (const z of Z) for (const x of X) put(x, z);
@@ -21,9 +21,9 @@ export function outskirts(scene) {
     group.add(new THREE.Mesh(g, m));
   }
   // a curtain below the edge closes the slits between the fine ground inside and the coarse ground outside
-  { const P = [], N = [], I = []; for (const [f, s] of [[t => [t, -HALF], 0], [t => [t, HALF], 1], [t => [-HALF, t], 1], [t => [HALF, t], 0]]) { const b = P.length / 3; for (let i = 0; i <= 704; i++) { const [x, z] = f(-HALF + i * 32), y = coarse(x, z); P.push(x, y - .1, z, x, y - 30, z); N.push(0, 1, 0, 0, 1, 0); if (i < 704) { const a = b + i * 2; I.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } } }
+  { const P = [], N = [], I = []; for (const [f, m] of [[t => [t, -HALF], 704], [t => [t, SOUTH], 704], [t => [-HALF, t], SIZEZ / 32], [t => [HALF, t], SIZEZ / 32]]) { const b = P.length / 3; for (let i = 0; i <= m; i++) { const [x, z] = f(-HALF + i * 32), y = coarse(x, z); P.push(x, y - .1, z, x, y - 30, z); N.push(0, 1, 0, 0, 1, 0); if (i < m) { const a = b + i * 2; I.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } } }
     const g = new THREE.BufferGeometry(), c = m.clone(); c.side = THREE.DoubleSide; g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I); g.computeBoundingSphere(); group.add(new THREE.Mesh(g, c)); }
   scene.add(group); let n = 0;
-  group.userData.update = cam => { const p = cam.position; group.visible = ++n < 60 || HALF - Math.max(Math.abs(p.x), Math.abs(p.z)) < 3500 || p.y - coarse(p.x, p.z) > 45; };
+  group.userData.update = cam => { const p = cam.position; group.visible = ++n < 60 || inEdge(p.x, p.z) < 3500 || p.y - coarse(p.x, p.z) > 45; };
   return group;
 }

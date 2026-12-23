@@ -1,28 +1,21 @@
 // Neustadt: the brewery, Mill Street, the churches, the arena and the hall. ayton.js builds on the kit at the top.
 // Plans, eaves and ridges are measured (lidar, aerial photo, building outlines). Of the fronts only what the BREWERY block says is documented; every other door, window, colour and sign shape is a guess, kept in short tables so that it can be corrected.
-import { THREE, U, PHONE, free as drop, squeeze } from './core.js';
-import { attribute, texture, uv, vec4, float } from 'three/tsl';
-import { pieces } from './chunks.js';
-import { K, C, nearer } from './city.js';
+import { K, C } from './city.js';
 import { height } from './ground.js';
-import { Fr, MORE, txt, bg, lin } from './facade.js';
+import { txt, bg, lin } from './facade.js';
+import { SHT, SIGNS as SIGNS0 } from './villagesigns.js';
 import { at, store, row, T, poster, item, bench, bin, planter, aframe, flag, hydrant, BLK, DK, WH, CON, STN, ALU, TAR, TPO, GRV, HN, AV, FU, GE, SN, BR, CP } from './downtown.js';
 import { within, ZONES, STALLS, RAIL, line, stalls, solid, glow, lens, light, tree, trees as trees0, worn, letters, bays, gone, WHT, YEL, dumps } from './strip.js';
 import { site, block, mow, rows, exit, lobby, roofed, saddle, pole, flags, patch, facing as facing0, bar, tri3, quad3, spire, lancet, portal } from './places.js';
 import { addYard, addLane, GRAVEL, ASPHALT, CONCRETE } from './farmlanes.js';
 import { unit } from './bigstores.js';
 
-// ==== the villages' own sign sheet: the shared one of the town (facade.js) is full. One texture, one mesh, one draw call for both villages
-const AT = 2048, AH = 1024, AS = PHONE ? 2 : 1, sheet = new OffscreenCanvas(AT / AS, AH / AS), pen = sheet.getContext('2d'), SH = [], done = new Map(); pen.scale(1 / AS, 1 / AS); let top = 0, VS = null; export const SIGNS = { get used() { return top; } };
-const cell = (w, h) => { w = Math.ceil(w); h = Math.ceil(h); let b = null; for (const q of SH) if (q.h >= h && q.h < h * 1.4 + 6 && q.x + w + 6 <= AT && (!b || q.h < b.h)) b = q; if (!b) { const H = Math.ceil(h / 8) * 8; if (top + H > AH) { b = SH.find(q => q.h >= h && q.x + w + 6 <= AT); if (!b) { if (h > 14) return cell(w * .75, h * .75); console.warn('village sign sheet full'); return [0, 0, 8, 8]; } } else { SH.push(b = { x: 0, y: top, h: H }); top += H + 6; } } const r = [b.x, b.y, w, h]; b.x += w + 6; return r; };
-const vpaint = (wm, hm, fn, ppm) => { let m = done.get(fn); if (!m) done.set(fn, m = {}); const id = wm.toFixed(1) + 'x' + hm.toFixed(1); if (m[id]) return m[id]; ppm = Math.min(ppm, 460 / wm, 190 / hm); const [x, y, w, h] = cell(wm * ppm, hm * ppm); pen.save(); pen.beginPath(); pen.rect(x, y, w, h); pen.clip(); pen.translate(x, y); pen.scale(w / wm / 100, h / hm / 100); pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.lineJoin = 'round'; fn(pen, wm * 100, hm * 100); pen.restore(); return m[id] = [(x + .5) / AT, (y + .5) / AH, (x + w - .5) / AT, (y + h - .5) / AH]; };
-const vquad = (F, a, b, c, d, n, q, lit) => (VS ||= Fr.prototype.marks()).quad(a, b, c, d, n, [1, 1, 1], lit * (F.dim ?? .4), [q[0], q[3], q[2], q[3], q[2], q[1], q[0], q[1]]);
-// takes the place of Fr.sign on everything built here
-const vsign = function (t0, t1, y0, y1, out, fn, o = {}) { const q = vpaint(t1 - t0, y1 - y0, fn, o.ppm || 46); if (!o.cut && o.th !== 0) this.box(t0 - .03, t1 + .03, y0 - .03, y1 + .03, out - (o.th || .12), out - .004, K.trim, o.c || [.06, .06, .06]); for (const z of o.cut && o.ex && !PHONE ? [0, o.ex] : [0]) vquad(this, this.p(t0, y0, out + z), this.p(t1, y0, out + z), this.p(t1, y1, out + z), this.p(t0, y1, out + z), this.N, q, o.lit || 0); };
-export const mine = fn => F => { F.sign = vsign; fn(F); };
+// ==== signs: every village paints on its own sheet (villagesigns.js). The frame F of a face carries the one it was made for
+export { SIGNS } from './villagesigns.js';
+const on = (F, s = SHT) => { F.sht = s; F.sign = s.sign; return F; };
+export const mine = fn => { const s = SHT; return F => fn(on(F, s)); };
 // a board read from both sides
-export const two = (F, t0, t1, y0, y1, th, fn, o = {}) => { const q = vpaint(t1 - t0, y1 - y0, fn, 46), e = th / 2 + .012, l = o.lit || 0; F.box(t0, t1, y0, y1, -th / 2, th / 2, K.trim, o.c || [.06, .06, .06]); vquad(F, F.p(t0, y0, e), F.p(t1, y0, e), F.p(t1, y1, e), F.p(t0, y1, e), F.N, q, l); vquad(F, F.p(t1, y0, -e), F.p(t0, y0, -e), F.p(t0, y1, -e), F.p(t1, y1, -e), F.N.map(v => -v), q, l); };
-MORE.push(g => { if (!VS) return; const t0 = squeeze(sheet, { srgb: true, aniso: 16 }) || drop(new THREE.CanvasTexture(sheet)); t0.colorSpace = THREE.SRGBColorSpace; t0.flipY = false; t0.anisotropy = 16; t0.generateMipmaps = true; t0.minFilter = THREE.LinearMipmapLinearFilter; const A = attribute('fc', 'vec4'), t = texture(t0, uv()), m = new THREE.MeshStandardNodeMaterial(); m.colorNode = vec4(t.rgb.mul(A.rgb).mul(.82), 1); m.opacityNode = t.a; m.alphaTest = .45; m.roughnessNode = float(.5); m.emissiveNode = t.rgb.mul(A.w).mul(U.night.mul(.9).add(.05)); m.positionNode = nearer(float(3.3)); const q = VS.geo(), o = pieces(new THREE.Mesh(q, m), q.pieces); o.matrixAutoUpdate = false; o.castShadow = false; o.receiveShadow = true; o.name = 'village signs'; o.userData.d = o.userData.lim = 700; g.add(o); VS = null; done.clear(); });
+export const two = (F, t0, t1, y0, y1, th, fn, o = {}) => { const V = F.sht || SIGNS0, q = V.paint(t1 - t0, y1 - y0, fn, 46), e = th / 2 + .012, l = o.lit || 0; F.box(t0, t1, y0, y1, -th / 2, th / 2, K.trim, o.c || [.06, .06, .06]); V.quad(F, F.p(t0, y0, e), F.p(t1, y0, e), F.p(t1, y1, e), F.p(t0, y1, e), F.N, q, l); V.quad(F, F.p(t1, y0, -e), F.p(t0, y0, -e), F.p(t0, y1, -e), F.p(t1, y1, -e), F.N.map(v => -v), q, l); };
 export const facing = (s, v, face, fn) => facing0(s, v, face, mine(fn));
 
 // ==== the kit
@@ -37,14 +30,14 @@ const arch5 = function (t, y, a, b, hood, hk, fr, g) { for (let i = 0; i < 5; i+
 const room = function (t0, t1, y0, y1, d, kind = 'shop', o = {}) { return Object.getPrototypeOf(this).room.call(this, t0, t1, y0, y1, d, kind, kind === 'shop' && !o.g ? { g: 'home', ...o } : o); };
 // a window's frame, head and sill stand out a few centimetres: only their fronts are built, and the top of the sill
 const win = function (...a) { this.thin = 1; Object.getPrototypeOf(this).win.apply(this, a); this.thin = 0; }, box = function (t0, t1, y0, y1, o0, o1, k, c, bits = 63, ex) { if (this.thin && o1 < .1) bits &= o0 < 0 && o1 > .08 ? 17 : 1; return Object.getPrototypeOf(this).box.call(this, t0, t1, y0, y1, o0, o1, k, c, bits, ex); };
-const count = (f, side, g) => G => { free(); G.sign = vsign; G.archTrim = arch5; G.room = room; G.win = win; G.box = box; g?.(G); const m = G.p(G.L / 2, 0, 0); FRONTS.push([f.replace(/q$/, ''), side, m[0], m[2], G.n[0], G.n[1], G.L, G.ho.length + (G.op || 0)]); };
+const count = (f, side, g, V = SHT) => G => { free(); on(G, V); G.archTrim = arch5; G.room = room; G.win = win; G.box = box; g?.(G); if (V.built) return; const m = G.p(G.L / 2, 0, 0); FRONTS.push([f.replace(/q$/, ''), side, m[0], m[2], G.n[0], G.n[1], G.L, G.ho.length + (G.op || 0)]); };
 const wrap = (f, fn) => { const o = {}; for (const k of 'SENW') o[k] = count(f, k, fn[k]); return o; };
 // a flat-roofed block; faces S E N W, coordinates of the frame
 export const blk = (f, y, s0, s1, v0, v1, h, k, c, fn = {}, o = {}) => block(f, y, s0, s1, v0, v1, h, k, c, wrap(f, fn), o);
 // a gabled block, ridge along 's' (default) or 'v'. o.rc roof colour, o.metal a sheet roof, o.hip the ends slope too
 export const gab = (f, y, s0, s1, v0, v1, ye, yr, k, c, fn = {}, o = {}) => {
   const w = wrap(f, fn), q = o.al === 'v', neg = g => G => { const m = G.t; G.t = s => m(-s); g(G); }, F = q ? { S: w.W, E: neg(w.S), N: w.E, W: neg(w.N) } : w, rc = o.rc || RF.br, d = q ? s1 - s0 : v1 - v0, b = { ...o }; delete b.al; delete b.metal;
-  if (o.metal) { const S = F.S; F.S = G => { S(G); saddle(G, d, ye, yr, rc, o.sk ?? k, o.sc || c); }; b.noroof = 1; } else if (o.hip) { b.hip = yr; b.rc = rc; } else if (!o.noroof) b.sideGable = [ye, yr, rc];
+  if (o.metal) { const S = F.S; F.S = G => { S(G); saddle(G, d, ye, yr, rc, o.sk ?? k, o.sc || c); }; b.noroof = 1; } else if (o.hip) { b.hip = yr; b.rc = rc; } else if (!o.noroof) b.sideGable = [ye, yr, rc, o.fc];
   q ? block(f + 'q', y, v0, v1, -s1, -s0, ye, k, c, F, b) : block(f, y, s0, s1, v0, v1, ye, k, c, F, b); };
 // a window set on a wall that cannot be cut (gable ends)
 export const gwin = (G, t, y, w, h, fr = WT) => { G.box(t - w / 2 - .1, t + w / 2 + .1, y - .1, y + h + .1, -.05, .05, K.trim, fr, 61); G.D.quad(G.p(t - w / 2, y, .058), G.p(t + w / 2, y, .058), G.p(t + w / 2, y + h, .058), G.p(t - w / 2, y + h, .058), G.N, [0, 0, w, h], K.glass, [G.rnd(), G.rnd(), h], w); G.box(t - w / 2, t + w / 2, y + h / 2 - .03, y + h / 2 + .03, .05, .085, K.trim, fr, 49); };
@@ -71,7 +64,7 @@ export const trees = (s0, s1, v0, v1) => { trees0(s0, s1, v0, v1); ZONES.push([c
 export const clear = (s0, s1, v0, v1, e = 2) => { gone(s0, s1, v0, v1); trees(s0 - e, s1 + e, v0 - e, v1 + e); };
 // chain link along a line: one painted panel for all of it
 const LINKS = (g, w, h) => { g.strokeStyle = '#a9adb0'; g.lineWidth = 1.1; for (let x = -h; x < w; x += 9) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + h, h); g.moveTo(x + h, 0); g.lineTo(x, h); g.stroke(); } };
-export const fence = (f, s0, v0, s1, v1, h = 2, o = {}) => { const L = Math.hypot(s1 - s0, v1 - v0), n = Math.max(1, Math.round(L / 3)), al = Math.abs(s1 - s0) > Math.abs(v1 - v0), c = [.45, .46, .47]; RAIL.push([f, s0, v0, s1, v1, h]); for (let i = 0; i < n; i++) { const u = (i + .5) / n; facing(s0 + (s1 - s0) * u, v0 + (v1 - v0) * u, al ? 'N' : 'E', F => { const w = L / n / 2; F.box(-w - .03, -w + .03, -.2, h, -.03, .03, K.metal, c, 15); F.box(-w, w, h - .05, h, -.025, .025, K.metal, c); if (o.solid) F.box(-w, w, .08, h - .05, -.02, .02, K.board2, o.solid, 3); else { const q = vpaint(3, 1.5, LINKS, 60); for (const e of [1, -1]) vquad(F, F.p(-w * e, .05, .01 * e), F.p(w * e, .05, .01 * e), F.p(w * e, h - .05, .01 * e), F.p(-w * e, h - .05, .01 * e), F.N.map(v => v * e), q, 0); } }); } };
+export const fence = (f, s0, v0, s1, v1, h = 2, o = {}) => { const L = Math.hypot(s1 - s0, v1 - v0), n = Math.max(1, Math.round(L / 3)), al = Math.abs(s1 - s0) > Math.abs(v1 - v0), c = [.45, .46, .47]; RAIL.push([f, s0, v0, s1, v1, h]); for (let i = 0; i < n; i++) { const u = (i + .5) / n; facing(s0 + (s1 - s0) * u, v0 + (v1 - v0) * u, al ? 'N' : 'E', F => { const w = L / n / 2; F.box(-w - .03, -w + .03, -.2, h, -.03, .03, K.metal, c, 15); F.box(-w, w, h - .05, h, -.025, .025, K.metal, c); if (o.solid) F.box(-w, w, .08, h - .05, -.02, .02, K.board2, o.solid, 3); else { const q = F.sht.paint(3, 1.5, LINKS, 60); for (const e of [1, -1]) F.sht.quad(F, F.p(-w * e, .05, .01 * e), F.p(w * e, .05, .01 * e), F.p(w * e, h - .05, .01 * e), F.p(-w * e, h - .05, .01 * e), F.N.map(v => v * e), q, 0); } }); } };
 // a name on a low wall or two posts, read from both sides
 export const ground = (s, v, face, w, h, fn, o = {}) => facing(s, v, face, F => { const y = o.y ?? .7; for (const e of [-1, 1]) F.box(e * (w / 2 + .1) - .08, e * (w / 2 + .1) + .08, -.5, y + h + .12, -.08, .08, o.k ?? K.board2, o.c || WT); if (o.base) F.box(-w / 2, w / 2, -.5, y - .08, -.18, .18, o.base[0], o.base[1]); two(F, -w / 2, w / 2, y, y + h, .1, fn, { lit: o.lit ?? .4, c: WT }); for (let t = -w / 2; t <= w / 2; t += .7) solid(F, t, 0, .25); });
 // ground: yards and lanes in a frame's own metres, 'W' for world coordinates

@@ -1,26 +1,26 @@
 // The big map: drag to move, wheel or pinch to zoom, pick a point and go there. A plain 2D canvas over the paused game; it draws only when something changes.
 // The land is a picture (tools/hanover/build_map.py); roads, houses and names are drawn over it, sharp at any zoom.
-import { HALF, SIZE, PHONE, clamp } from './core.js';
+import { HALF, SOUTH, SIZE, SIZEZ, PHONE, clamp } from './core.js';
 import { R, roadAt } from './roads.js';
 import { boxes } from './city.js';
 import { AIR } from './airport.js';
-const TOWN = [['Hanover', 60, 20, 3], ['Walkerton', -9600, 2300, 3], ['Neustadt', 2234, 8205, 2], ['Ayton', 8120, 10800, 2], ['Elmwood', -2185, -9966, 2], ['Allan Park', 7780, -1731, 1]];
+const TOWN = [['Hanover', 60, 20, 3], ['Walkerton', -9600, 2300, 3], ['Neustadt', 2234, 8205, 2], ['Ayton', 8120, 10800, 2], ['Mildmay', -7150, 12100, 2], ['Elmwood', -2185, -9966, 2], ['Allan Park', 7780, -1731, 1]];
 const SPOT = [['Airport', -2640, -738, 0], ['Drive-in', 2040, 95, 0], ['Raceway and casino', 150, 650, 0], ['Hospital', -75, 1101, 1], ['P&H Centre', 0, 0, 9], ['Walmart', 2457, -788, 1], ['Canadian Tire', 1858, -557, 2], ['Independent', 1626, -480, 2], ['Food Basics', -157, 749, 2], ['Library', 210, -38, 2], ['Town Park', -536, -914, 1], ['Marl Lake', -2003, -1402, 1], ['Ruhl Lake', -3088, -2129, 1], ['Pearl Lake', -2408, -5661, 1], ["Westfall's Lake", 2276, -3631, 1], ['Habermehl Lake', 132, -6947, 1], ['McDonald Lake', 6601, -8997, 1]].filter(s => s[3] < 9);
-const COL = ['#f6c55b', '#fbe6a4', '#ffffff', '#ffffff', '#ffffff', '#b99d6c', '#b99d6c'], EDGE = ['#b9862a', '#bda45e', '#a9a698', '#aeab9e', '#bdbab0'], LEAST = [2.6, 2.2, 1.7, 1.1, .8, .8, .7], FROM = [0, 0, 0, .022, .16, .1, .3], NT = 12, TS = SIZE / NT;
+const COL = ['#f6c55b', '#fbe6a4', '#ffffff', '#ffffff', '#ffffff', '#b99d6c', '#b99d6c'], EDGE = ['#b9862a', '#bda45e', '#a9a698', '#aeab9e', '#bdbab0'], LEAST = [2.6, 2.2, 1.7, 1.1, .8, .8, .7], FROM = [0, 0, 0, .022, .16, .1, .3], NT = 12, TS = SIZE / NT, NR = Math.ceil(SIZEZ / TS);
 let el, cv, g, img = null, tiles = null, houses = null, names = null, D = 1, W = 1, H = 1, cx = 0, cz = 0, s = .1, pin = null, me = null, queued = 0, api, F = new Map(), moved = 0, was = 0, last = null, fly = null;
 export const Big = { open: false, view: () => ({ cx, cz, k: s / D, pin }), to: (x, z, k) => { cx = x; cz = z; s = k * D; hold(); redraw(); } };
-const least = () => Math.min(W, H) / SIZE, hold = () => { s = clamp(s, least(), 6 * D); const a = W / 2 / s, b = H / 2 / s; cx = a > HALF ? 0 : clamp(cx, a - HALF, HALF - a); cz = b > HALF ? 0 : clamp(cz, b - HALF, HALF - b); };
+const least = () => Math.min(W / SIZE, H / SIZEZ), hold = () => { s = clamp(s, least(), 6 * D); const a = W / 2 / s, b = H / 2 / s; cx = a > HALF ? 0 : clamp(cx, a - HALF, HALF - a); cz = b > SIZEZ / 2 ? (SOUTH - HALF) / 2 : clamp(cz, b - HALF, SOUTH - b); };
 const world = (x, y) => [cx + (x * D - W / 2) / s, cz + (y * D - H / 2) / s], redraw = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; if (Big.open) draw(); }); };
 const zoom = (k, x = W / D / 2, y = H / D / 2) => { const [a, b] = world(x, y); s *= k; s = clamp(s, least(), 6 * D); cx = a - (x * D - W / 2) / s; cz = b - (y * D - H / 2) / s; hold(); redraw(); };
 function prepare() {
-  tiles = [...Array(NT * NT)].map(() => ({ p: COL.map(() => null), b: [1e9, 1e9, -1e9, -1e9] })); houses = [...Array(NT * NT)].map(() => null); const at = (x, z) => clamp((z + HALF) / TS | 0, 0, NT - 1) * NT + clamp((x + HALF) / TS | 0, 0, NT - 1), N = new Map();
+  tiles = [...Array(NT * NR)].map(() => ({ p: COL.map(() => null), b: [1e9, 1e9, -1e9, -1e9] })); houses = [...Array(NT * NR)].map(() => null); const at = (x, z) => clamp((z + HALF) / TS | 0, 0, NR - 1) * NT + clamp((x + HALF) / TS | 0, 0, NT - 1), N = new Map();
   for (const e of R.edges) { const m = e.n >> 1, t = tiles[at(e.P[m * 3], e.P[m * 3 + 2])], p = t.p[e.c] ||= new Path2D(), b = t.b; for (let i = 0; i < e.n; i++) { const x = e.P[i * 3], z = e.P[i * 3 + 2]; p[i ? 'lineTo' : 'moveTo'](x, z); b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); }
     if (e.name >= 0 && e.c < 5 && e.L > 60) { const x = e.P[m * 3], z = e.P[m * 3 + 2], q = Math.max(0, m - 3), r = Math.min(e.n - 1, m + 3); let a = Math.atan2(e.P[r * 3 + 2] - e.P[q * 3 + 2], e.P[r * 3] - e.P[q * 3]); if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI; const n = R.names[e.name]; if (n) { if (!N.has(n)) N.set(n, []); N.get(n).push([e.c, x, z, a, e.L]); } } }
   names = [...N].map(([n, l]) => [n, l.sort((a, b) => b[4] - a[4]), Math.min(...l.map(q => q[0]))]).sort((a, b) => a[2] - b[2]);
   boxes((x, z, w, d, c, s) => { const p = houses[at(x, z)] ||= new Path2D(); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) p[i + j < -1 ? 'moveTo' : 'lineTo'](x + i * w / 2 * c - j * d / 2 * s, z + i * w / 2 * s + j * d / 2 * c); p.closePath(); });
 }
 function draw() {
-  if (!tiles) prepare(); const x0 = cx - W / 2 / s, z0 = cz - H / 2 / s, x1 = cx + W / 2 / s, z1 = cz + H / 2 / s, px = s / D; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#c4cda0'; g.fillRect(0, 0, W, H); g.setTransform(s, 0, 0, s, W / 2 - cx * s, H / 2 - cz * s); g.imageSmoothingQuality = 'high'; if (img) g.drawImage(img, -HALF, -HALF, SIZE, SIZE);
+  if (!tiles) prepare(); const x0 = cx - W / 2 / s, z0 = cz - H / 2 / s, x1 = cx + W / 2 / s, z1 = cz + H / 2 / s, px = s / D; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#c4cda0'; g.fillRect(0, 0, W, H); g.setTransform(s, 0, 0, s, W / 2 - cx * s, H / 2 - cz * s); g.imageSmoothingQuality = 'high'; if (img) g.drawImage(img, -HALF, -HALF, SIZE, SIZEZ);
   g.lineCap = g.lineJoin = 'round'; const seen = tiles.filter((t, i) => t.b[0] < x1 && t.b[2] > x0 && t.b[1] < z1 && t.b[3] > z0), wide = [15, 11, 9, 8, 5, 3, 2];
   if (px > .22) { g.fillStyle = '#cdbfae'; g.strokeStyle = '#a3937f'; g.lineWidth = 1.6 * D / s; houses.forEach((p, i) => { const a = (i % NT) * TS - HALF, b = (i / NT | 0) * TS - HALF; if (p && a < x1 + 60 && a + TS > x0 - 60 && b < z1 + 60 && b + TS > z0 - 60) { if (px > .6) g.stroke(p); g.fill(p); }      /* the line first: a house is several boxes, and only its outline should show */ }); }
   for (const pass of [0, 1]) for (let c = 6; c >= 0; c--) { if (px < FROM[c]) continue; const w = Math.max(wide[c], LEAST[c] * D / s); if (!pass && c > 4) continue; g.strokeStyle = pass ? COL[c] : EDGE[c]; g.lineWidth = pass ? w : w + 1.6 * D / s; g.setLineDash(c > 4 ? [5 * D / s, 4 * D / s] : []); for (const t of seen) if (t.p[c]) g.stroke(t.p[c]); } g.setLineDash([]);
@@ -39,11 +39,11 @@ const $ = q => el.querySelector(q);
 function label(x, z) {
   const near = [...SPOT, ...TOWN].map(t => [Math.hypot(t[1] - x, t[2] - z), t[0]]).sort((a, b) => a[0] - b[0])[0], h = roadAt(x, z, e => e.name >= 0 && e.c < 5, 160), r = h && R.names[h.e.name]; if (near[0] < 130) return near[1]; if (r) return Math.abs(h.d) > 25 ? 'Near ' + r : r; const t = TOWN.map(t => [Math.hypot(t[1] - x, t[2] - z), t]).sort((a, b) => a[0] - b[0])[0], a = Math.atan2(x - t[1][1], -(z - t[1][2])), dir = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(a / Math.PI * 4 + 8) % 8]; return `${(t[0] / 1000).toFixed(1)} km ${dir} of ${t[1][0]}`;
 }
-function put(x, z) { pin = [clamp(x, 80 - HALF, HALF - 80), clamp(z, 80 - HALF, HALF - 80)]; $('#mname').textContent = label(...pin); $('#mgo').classList.add('on'); redraw(); }
+function put(x, z) { pin = [clamp(x, 80 - HALF, HALF - 80), clamp(z, 80 - HALF, SOUTH - 80)]; $('#mname').textContent = label(...pin); $('#mgo').classList.add('on'); redraw(); }
 const go = () => { if (!pin) return; const p = pin; close(); api.go(p[0], p[1]); };
 export function open() {
   if (Big.open) return; if (!el) build(); Big.open = last = true; me = api.me(); pin = null; $('#mgo').classList.remove('on'); $('#mhint').textContent = api.mode() === 'pad' ? 'Left stick moves, triggers zoom, A picks a place, B closes' : PHONE ? 'Tap a place to go there' : 'Click a place to go there'; document.body.classList.add('mapped'); size(); cx = me.x; cz = me.z; s = clamp(s, .12 * D, 1.2 * D); if (!open.once) { open.once = 1; s = .22 * D; } hold(); draw();
-  if (!img) fetch('data/map.webp').then(r => r.blob()).then(b => createImageBitmap(b, PHONE ? { resizeWidth: 2048, resizeHeight: 2048, resizeQuality: 'high' } : {})).then(b => { if (Big.open) { img = b; redraw(); } else b.close(); });
+  if (!img) fetch('data/map.webp').then(r => r.blob()).then(b => createImageBitmap(b, PHONE ? { resizeWidth: 2048, resizeHeight: Math.round(2048 * SIZEZ / SIZE), resizeQuality: 'high' } : {})).then(b => { if (Big.open) { img = b; redraw(); } else b.close(); });
 }
 export function close() { if (!Big.open) return; Big.open = false; F.clear(); document.body.classList.remove('mapped'); img?.close(); img = null; cv.width = cv.height = 1; api.closed(); }      // the picture is 64 MB: not kept while playing
 const size = () => { if (!Big.open) return; const [w, h] = api.size(); D = Math.min(devicePixelRatio, 2); const k = D; W = cv.width = w * D | 0; H = cv.height = h * D | 0; hold(); redraw(); };

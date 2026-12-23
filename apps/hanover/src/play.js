@@ -1,5 +1,5 @@
 // The player: on foot, at the wheel, in the air. Input, cameras and the instruments on screen.
-import { HALF, THREE, U, S, Q, PHONE, clamp, lerp } from './core.js';
+import { HALF, SOUTH, inEdge, THREE, U, S, Q, PHONE, clamp, lerp } from './core.js';
 import { height, klass } from './ground.js';
 import { R, roadAt } from './roads.js';
 import { buildingsNear } from './city.js';
@@ -108,11 +108,11 @@ function gather(dt, now) {                   // one frame of every device
   if (g.rx || g.ry) { P.idle = 0; if (c) { padLook = 1; const e = 1 - Math.exp(-dt * 7); P.ox += (-g.rx * 2.4 - P.ox) * e; P.oy += (-g.ry * .65 - P.oy) * e; } else { P.yaw -= k(g.rx, 2) * dt * 3.3; P.pitch = clamp(P.pitch - k(g.ry, 2) * dt * 2.1, -1.5, 1.5); } } else if (padLook) { const e = Math.exp(-dt * 6); P.ox *= e; P.oy *= e; if (Math.abs(P.ox) + Math.abs(P.oy) < .01) padLook = 0; }   // the car camera follows the stick and comes back when it is let go
   if (T.look) P.idle = 0;
 }
-// The surveyed land ends at HALF. On the ground that is as far as one gets; an aeroplane may go on over the mirrored country (outskirts.js) for 3 km, then it is flown round until it points home.
+// The surveyed land ends at HALF, in the south at SOUTH. On the ground that is as far as one gets; an aeroplane may go on over the mirrored country (outskirts.js) for 3 km, then it is flown round until it points home.
 let edgeSaid = -1e9; const tell = t => { const n = performance.now(); if (n - edgeSaid > 6000) say(t); edgeSaid = n; };
-function atEdge(p, v) { for (const a of ['x', 'z']) { const L = HALF - 12, o = Math.abs(p[a]) - L; if (o > 0) { p[a] = Math.sign(p[a]) * L; if (v[a] * p[a] > 0) v[a] = 0; tell('This is where the map ends'); } } }
+function atEdge(p, v) { for (const a of ['x', 'z']) { const L = (a === 'z' && p.z > 0 ? SOUTH : HALF) - 12, o = Math.abs(p[a]) - L; if (o > 0) { p[a] = Math.sign(p[a]) * L; if (v[a] * p[a] > 0) v[a] = 0; tell('This is where the map ends'); } } }
 function turnBack(c, i) {
-  const far = Math.max(Math.abs(c.p.x), Math.abs(c.p.z)) - HALF, l = Math.hypot(c.p.x, c.p.z) || 1, vl = Math.hypot(c.v.x, c.v.z) || 1, hx = -c.p.x / l, hz = -c.p.z / l, home = (c.v.x * hx + c.v.z * hz) / vl;
+  const far = -inEdge(c.p.x, c.p.z), l = Math.hypot(c.p.x, c.p.z) || 1, vl = Math.hypot(c.v.x, c.v.z) || 1, hx = -c.p.x / l, hz = -c.p.z / l, home = (c.v.x * hx + c.v.z * hz) / vl;
   if (far < 0 || c.on > 1) P.turning = false; else if (far > 3000 && home < .9) { if (!P.turning) say('Turning back towards Hanover'); P.turning = true; } else if (home > .97) P.turning = false;
   if (!P.turning) return; const cr = (c.v.x * hz - c.v.z * hx) / vl, side = P.turnSide = home < -.8 && P.turnSide || Math.sign(cr) || 1, bank = Math.atan2(-c.r.y, c.u.y), want = side * clamp(1.6 * (1 - home) + .15, 0, 1);
   i.roll = clamp((want - bank) * 1.6 + c.w.dot(c.f) * -.3, -1, 1); i.pitch = clamp(.10 * Math.abs(want) / 1 - c.v.y * .05 + .25 * (1 / Math.max(.5, Math.cos(bank)) - 1), -.4, .6); i.yaw = 0; i.brk = 0; i.thr = Math.max(i.thr, .7);

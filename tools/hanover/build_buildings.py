@@ -1,7 +1,7 @@
 """Buildings: footprints (Overture + OSM + lidar-detected + hand-traced) with roofs fitted to the lidar.
 Out: data/mid/buildings.json  [{p:[[x,z]..] footprint, y ground, k kind, n name, f front angle, R:[[cx,cz,w,d,ang,type,eave,ridge]..]}]
 type 0 flat, 1 gable (ridge along w), 2 hip (ridge along w); w >= d for pitched wings."""
-import json, math, re, numpy as np, rasterio, cv2
+import json, math, os, re, numpy as np, rasterio, cv2
 from scipy.spatial import cKDTree
 from scipy.ndimage import label, find_objects, uniform_filter, binary_opening, binary_closing
 from shapely.geometry import Polygon, Point, box
@@ -9,7 +9,6 @@ from shapely.strtree import STRtree
 from shapely import affinity
 from collections import Counter
 from geo import *
-MID = f'{HERE}/data/mid'
 nd = rasterio.open(f'{RAW}/ndsm.tif').read(1).astype('f4') / 100; hgt = np.load(f'{MID}/height.npy'); kl = np.load(f'{MID}/klass.npy')
 osm = json.load(open(f'{RAW}/osm.json'))['elements']; NN = {e['id']: ll2w(e['lon'], e['lat']) for e in osm if e['type'] == 'node' and 'lat' in e}
 roads = json.load(open(f'{MID}/roads.json'))
@@ -31,7 +30,7 @@ for b in json.load(open(f'{RAW}/overture.json')):
         t = tidy(p)
         if t: B.append(dict(P=t, src='osm' if b['s'] == 'OpenStreetMap' else 'ml', c=b['c'] or '', n=''))
 tree = STRtree([b['P'] for b in B])
-for x, z, w, d, a in json.load(open(f'{HERE}/newhouses.json')):
+for x, z, w, d, a in json.load(open(f'{HERE}/newhouses.json')) if not os.environ.get('FRAME') else []:
     p = affinity.translate(affinity.rotate(box(-w / 2, -d / 2, w / 2, d / 2), a, origin=(0, 0)), x, z)
     if all(p.intersection(B[i]['P']).area < .3 * p.area for i in tree.query(p)): B.append(dict(P=p, src='new', c='house', n='', new=1))
 print('mapped', len(B), flush=True)

@@ -11,7 +11,10 @@ HAND = {1236: TL[1:9]}; SET = {1198: TL[8:][::-1]}; PIN = {1011: TL[-1], 1012: T
 SET |= {1289: [[2061.5, 8340.9], [2055, 8300], [2049.8, 8257], [2043, 8205], [2040.2, 8181]], 1380: [[2072.3, 8427.3], [2070, 8400], [2063, 8350], [2061.5, 8340.9]], 1274: [[2086.16, 8495.6], [2084.8, 8485.7], [2081.9, 8464], [2078, 8445], [2072.3, 8427.3]], 1297: [[2043.6, 8507.6], [2047.8, 8495], [2053, 8480], [2059.6, 8460], [2067.5, 8440], [2072.3, 8427.3]]}
 MILL = {1085: SET[1289][0], 1086: SET[1289][-1], 1060: SET[1380][0]}; PIN |= MILL; ONLY = {*MILL} if 'hand' in sys.argv else None
 FAR = lambda i, e: 24 if RD['names'][e[3]] == '10th Sideroad Sdr' and 4100 < e[-1][:, 0].mean() < 4600 and e[-1][:, 2].mean() > 1000 else 14.5
+NEW, NOLD = (json.load(open(f'{MID}/new.json'))['first'], json.load(open(f'{MID}/new.json'))['nodes']) if os.environ.get('FRAME') else (0, 0)      # FRAME=south: only the roads of the strip, tied to the old ones; result in data/south/mid/fix.json, which south.py roads puts in
+if NEW: BAD, HAND, SET, PIN = set(), {}, {}, {}
 def measure(i, e):
+    if i < NEW: return None
     ls = LineString(e[-1][:, [0, 2]])
     if ls.length < 16 or 2150 <= i < 2172 or i in BAD: return None              # 2150..: the roundabout is right
     X, q, L = resample(np.asarray(ls.coords), 4.)
@@ -45,7 +48,7 @@ if __name__ == '__main__':
             b = .4 if i not in M or e[10] or LineString(e[-1][:, [0, 2]]).length < 16 else .1                  # a bridge moves as a whole
             for j in (0, 1): eq([2 * e[0] + j, 2 * e[1] + j], [b, -b], 0)
     for n, p in PIN.items(): eq([2 * n], [30.], 30 * (p[0] - N[n][0] / 100)); eq([2 * n + 1], [30.], 30 * (p[1] - N[n][2] / 100))
-    road = {n for e in RD['edges'] if e[2] < 4 for n in e[:2]}; fixed = {n for e in RD['edges'][2150:2172] for n in e[:2]} | {i for i, n in enumerate(N) if max(abs(n[0]), abs(n[2])) < 254000 or max(abs(n[0]), abs(n[2])) > (HALF - 45) * 100}
+    road = {n for e in RD['edges'] if e[2] < 4 for n in e[:2]}; fixed = {*range(NOLD)} | {n for e in RD['edges'][2150:2172] for n in e[:2]} | {i for i, n in enumerate(N) if max(abs(n[0]), abs(n[2])) < 254000 or max(abs(n[0]), abs(n[2])) > (HALF - 45) * 100}
     for i in range(len(N)): b = 30. if i in fixed or i not in road else .04; eq([2 * i], [b], 0); eq([2 * i + 1], [b], 0)
     DN = sl_.lsqr(sp_.csr_matrix((vl, (rw, cl)), (k, 2 * len(N))), np.array(rh), iter_lim=4000)[0].reshape(-1, 2); DN[np.hypot(*DN.T) < .15] = 0
     if ONLY: DN[:] = 0; DN[[*MILL]] = [[p[0] - N[n][0] / 100, p[1] - N[n][2] / 100] for n, p in MILL.items()]; SET = {i: W for i, W in SET.items() if {*RD['edges'][i][:2]} & ONLY}
@@ -85,7 +88,7 @@ if __name__ == '__main__':
                 j += 1
             keep.append(best); a = best
         edges[i] = P[keep].round(2).tolist()
-    out = f'{os.path.dirname(LANES)}/roadfix.json.gz'; old = json.loads(gzip.open(out).read()) if os.path.exists(out) else dict(nodes={}, edges={})
+    out = f'{MID}/fix.json.gz' if NEW else f'{os.path.dirname(LANES)}/roadfix.json.gz'; old = json.loads(gzip.open(out).read()) if os.path.exists(out) else dict(nodes={}, edges={})
     old['nodes'].update({str(n): [round(float(P1[n, 0]), 2), round(float(NY[n]), 2), round(float(P1[n, 1]), 2)] for n in np.flatnonzero(mv)}); old['edges'].update({str(i): p for i, p in edges.items()})
     open(out, 'wb').write(gzip.compress(json.dumps(old, separators=(',', ':')).encode(), 9, mtime=0)); mg = np.hypot(*DN.T); print('nodes moved', int(mv.sum()), 'mean', mg[mv].mean().round(2), 'max', mg.max().round(1), 'edges', len(edges), os.path.getsize(out) // 1024, 'KB')
     if ONLY: sys.exit()
