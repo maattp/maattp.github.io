@@ -1,10 +1,11 @@
 """What the open ground really is in town, from the aerial photo: 0 planted, 1 asphalt/concrete, 2 gravel, 3 bare soil. 0.5 m, centred, 5.12 km square.
 Out: data/mid/cover.png"""
+from datadir import DATA
 import os, sys, numpy as np, cv2, rasterio
 from rasterio.windows import from_bounds
 from concurrent.futures import ProcessPoolExecutor
 from geo import *
-MID = 'data/mid'
+MID = DATA + '/mid'
 D = f'{RAW}/orthotown_tiles'; N = 20
 def tile(j):
     r, c = j; f = f'{D}/{r}_{c}.jpg'

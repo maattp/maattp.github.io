@@ -1,6 +1,7 @@
 """The farm block: 2560 x 2048 m of true fields, hedges, bush, ponds and yards in place of what the satellite saw. Writes apps/hanover/data/block.bin (gz):
 u32 length + JSON head {box, planes}, then: land 1280 x 1024 (2 m; class | crop << 4), field 320 x 256 x 4 (8 m, as field.bin), water levels (u16, 4 m), height changes, and the trees of its 80 cells of 256 m
 (u32 counts, planar x, z, h, r, type, seed as in trees.bin; type also holds the kind: model + 1 in bits 2..6, tint in bit 7)."""
+import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from datadir import DATA
 import re
 from species import *
 from fields import *
@@ -46,7 +47,7 @@ for p in LAWN: m = (poly(p) > 0) & (~tree | (D < .6)); land[m] = 11; crop[m] = 0
 v = (rdw > 0) & (land == 1); land[v] = 0                                    # a gravel road has a grassy shoulder even in the bush
 for p in GRAVEL: land[(poly(p) > 0) & ~tree] = 10
 land[(cv2.dilate(ln, np.ones((3, 3), 'u1')) > 0) & np.isin(land, (1, 14))] = 0; land[wat > 0] = 2
-nk = np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(), 'u1').reshape(SIZE // 4, -1) if not os.path.exists(f'{HERE}/data/mid/klass.npy') else np.load(f'{HERE}/data/mid/klass.npy'); wb = np.frombuffer(gzip.open(f'{OUT}/water.bin').read(), 'u1').reshape(2, -1, SIZE // 4); cut4 = lambda a: a[(Z0 + HALF) // 4:(Z1 + HALF) // 4, (X0 + HALF) // 4:(X1 + HALF) // 4]
+nk = np.frombuffer(gzip.open(f'{OUT}/klass.bin').read(), 'u1').reshape(SIZE // 4, -1) if not os.path.exists(f'{DATA}/mid/klass.npy') else np.load(f'{DATA}/mid/klass.npy'); wb = np.frombuffer(gzip.open(f'{OUT}/water.bin').read(), 'u1').reshape(2, -1, SIZE // 4); cut4 = lambda a: a[(Z0 + HALF) // 4:(Z1 + HALF) // 4, (X0 + HALF) // 4:(X1 + HALF) // 4]
 lev = cv2.resize(cut4(wb[0]).astype('f4') + 256. * cut4(wb[1]), (W, H), interpolation=cv2.INTER_NEAREST) / 100 + 200; river = (lev > 201) & (lv0 < lev + .12); land[river] = 12; near_r = cv2.dilate(river.astype('u1'), np.ones((9, 9), 'u1')) > 0; land[near_r & (land == 0)] = 3; print('river ha', river.sum() / 1e4)
 f2 = (land | crop << 4)[1::2, 1::2]
 # ---- the 8 m planes: row direction, metres to the edge, field number, wetness (kept)

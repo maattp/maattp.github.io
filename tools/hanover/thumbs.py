@@ -1,10 +1,11 @@
 """Contact sheet of Objaverse thumbnails. usage: thumbs.py out.jpg uid8 uid8 ..."""
+from datadir import DATA
 import sys, json, io, requests
 from PIL import Image, ImageDraw
 from concurrent.futures import ThreadPoolExecutor
 from geo import *
 import glob
-H = {x['uid'][:8]: x for f in glob.glob(f'{HERE}/data/obja/hits*.json') for x in json.load(open(f))}
+H = {x['uid'][:8]: x for f in glob.glob(f'{DATA}/obja/hits*.json') for x in json.load(open(f))}
 def g(u):
     try: return u, Image.open(io.BytesIO(requests.get(H[u]['thumb'], timeout=20).content)).convert('RGB').resize((320, 180))
     except Exception as e: return u, Image.new('RGB', (320, 180), 'red')

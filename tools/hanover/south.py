@@ -3,10 +3,11 @@ The usual builders run on the same square moved 3072 m south (FRAME=south, see g
 new roads, junctions, buildings and lanes go to the END of the lists, because seeds, corrections and styles count on their numbers. Old rows change only along the few roads that now run on through the old edge.
   python south.py prep       rasters and map data of the moved square, and a copy of the present game data (data/south/base) that every later step starts from
   python south.py roads      new roads joined to the old network: roads.json.gz"""
+from datadir import DATA
 import sys, os, json, gzip, math, numpy as np
 import geo
 from geo import HALF, SIZE, SIZEZ, SOUTH, SHIFT, HERE, RAW, OUT, MID, E0, N0, CRS
-D = f'{HERE}/data/south'; SR, SM, SO, BASE = f'{D}/raw', f'{D}/mid', f'{D}/out', f'{D}/base'
+D = f'{DATA}/south'; SR, SM, SO, BASE = f'{D}/raw', f'{D}/mid', f'{D}/out', f'{D}/base'
 def base(n): return gzip.open(f'{BASE}/{n}').read() if not n.endswith('.json') else open(f'{BASE}/{n}').read()
 def out(n, b, lv=9): open(f'{OUT}/{n}', 'wb').write(gzip.compress(b, lv, mtime=0)); print(n, os.path.getsize(f'{OUT}/{n}') >> 10, 'KB (was', os.path.getsize(f'{BASE}/{n}') >> 10, end=')\n', flush=True)
 cm = lambda v: int(round(float(v) * 100))

@@ -2,6 +2,7 @@
 // Made when first needed, each of them stopped the picture while playing (turning the camera brings new things into view). Safari also gives up on a page whose drawing waits 15 seconds for them.
 // So: first the passes that finish the picture, with the world hidden; then all that can be seen from the start, behind the loading screen; the rest is ordered there too and comes in the background.
 // A thing whose shader is not there yet is left out of the picture (the library checks), nothing waits for it. tools/hanover/shaders.js times them, COLD=1 phonecost.mjs plays a first start.
+import { warmSky } from './sky.js';
 import { THREE, PHONE } from './core.js';
 import * as Cars from './cars.js';
 import { Helpers } from './helpers.js'; import { readyCockpit } from './cockpit.js';
@@ -28,7 +29,7 @@ export async function warmUp(h, say) {
   for (let i = 0; i < rest.length; i += 8) await pass(rest.slice(i, i + 8), 'rest');
   t = performance.now(); while (Warm.made < Warm.asked && performance.now() - t < 90000) { say(`Preparing graphics, ${Warm.made} of ${Warm.asked}. Only after an update`, .96 + .04 * Warm.made / Warm.asked); await tick(50); } log('waited', t, t); Helpers.stop();
   // and once more now that everything is there
-  await steps(h.steps); post.fullClouds = true; await draw('clouds'); post.fullClouds = false; await round();
+  await steps(h.steps); await steps([['reflections', () => warmSky(renderer)]]); post.fullClouds = true; await draw('clouds'); post.fullClouds = false; await round();
   camera.rotation.copy(at); csm.keep = null; post.u.reset.value = 1; h.free = free; h.pause = held; playing = true; Warm.ms = Math.round(performance.now() - t0);
 }
 // Safari on an iPhone sometimes runs the game but does not put its picture on the screen: the page's own background shows (v17, v26). Reading the canvas back cannot see that, it is filled

@@ -1,4 +1,5 @@
 # Tileable 128^3 cloud volume (R: billowy shape, G: fine worley erosion) and the packed river/pond surface.
+from datadir import DATA
 import numpy as np, gzip
 from scipy.spatial import cKDTree
 N = 128; r = np.random.default_rng(7); g = (np.mgrid[0:N, 0:N, 0:N].reshape(3, -1).T + .5) / N
@@ -10,4 +11,4 @@ def grad(lo, p): n = np.fft.ifftn(np.fft.fftn(r.standard_normal((N, N, N))) * np
 w = [worley(c) for c in (4, 8, 16, 32)]; base = w[0] * .55 + w[1] * .28 + w[2] * .17; R = base * .62 + (.5 + grad(2, 2.6) * .17) * .38; R = (R - R.mean()) / R.std() * .17 + .5
 G = w[1] * .30 + w[2] * .42 + w[3] * .28; G = (G - G.min()) / (G.max() - G.min())
 u = lambda a: np.round(np.clip(a, 0, 1) * 255).astype('u1'); b = gzip.compress(np.stack([u(R), u(G)], -1).tobytes(), 9, mtime=0); open('../../apps/hanover/data/cloud.bin', 'wb').write(b); print('cloud', round(len(b) / 1e6, 2), 'MB')
-v = np.load('data/mid/wl.npy'); b = gzip.compress(np.concatenate([(v & 255).astype('u1').ravel(), (v >> 8).astype('u1').ravel()]).tobytes(), 9, mtime=0); open('../../apps/hanover/data/water.bin', 'wb').write(b); print('water', round(len(b) / 1e6, 2), 'MB', int((v > 0).sum()), 'cells')
+v = np.load(DATA + '/mid/wl.npy'); b = gzip.compress(np.concatenate([(v & 255).astype('u1').ravel(), (v >> 8).astype('u1').ravel()]).tobytes(), 9, mtime=0); open('../../apps/hanover/data/water.bin', 'wb').write(b); print('water', round(len(b) / 1e6, 2), 'MB', int((v > 0).sum()), 'cells')

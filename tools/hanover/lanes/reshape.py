@@ -1,10 +1,11 @@
 """After align_roads.py, build_surfaces.py and build_lanes.py: the 4 m ground under roads that moved and under steep farm lanes, and trees where a road or a phantom building used to stand. Everything else is left byte for byte.
 In: data/mid/height.npy (roads as first imported), lidar, roads.json.gz. Out: height.bin, trees.bin (trees are added, and tops of standing corn taken out; a second run changes nothing)."""
+import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from datadir import DATA
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ent import *
 from scipy.spatial import cKDTree
 from scipy.ndimage import maximum_filter, gaussian_filter
-G = 5632; MID = f'{os.path.dirname(LANES)}/data/mid'; h4 = np.load(f'{MID}/height.npy').astype('f4'); kl = np.load(f'{MID}/klass.npy'); old = json.load(open(f'{MID}/roads.json'))['edges']; dt = rasterio.open(f'{RAW}/dtm.tif').read(1).astype('f4') / 100; raw = dt.reshape(G, 2, G, 2).mean((1, 3))
+G = 5632; MID = f'{DATA}/mid'; h4 = np.load(f'{MID}/height.npy').astype('f4'); kl = np.load(f'{MID}/klass.npy'); old = json.load(open(f'{MID}/roads.json'))['edges']; dt = rasterio.open(f'{RAW}/dtm.tif').read(1).astype('f4') / 100; raw = dt.reshape(G, 2, G, 2).mean((1, 3))
 FIX = json.loads(gzip.open(f'{os.path.dirname(LANES)}/roadfix.json.gz').read()); H = lambda x, z: map_coordinates(dt, [(np.asarray(z) + HALF) / 2 - .5, (np.asarray(x) + HALF) / 2 - .5], order=1, mode='nearest')
 def three(P): X, q, L = resample(P[:, [0, 2]], 2.); d = np.r_[0, np.cumsum(np.hypot(*np.diff(P[:, [0, 2]], axis=0).T))]; return np.c_[X[:, 0], np.interp(q, d, P[:, 1]), X[:, 1]]
 Q, mvd = [], []

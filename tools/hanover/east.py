@@ -2,10 +2,11 @@
 New roads, junctions, buildings and lanes go to the END of the lists, because seeds, corrections and styles count on their numbers. Old cells change only beside a road or a house that crosses the old edge.
   python east.py prep       rasters and map data of the square, and a copy of the present game data (data/east/base) that every later step starts from
   python east.py all        everything after that, in order; run it again after a change to one of the lists in lanes/*_east.json"""
+from datadir import DATA
 import sys, os, json, gzip, math, numpy as np
 import geo
 from geo import HALF, SIZEZ, SOUTH, EAST, SIZEX, HERE, RAW, OUT, MID, CRS
-D = f'{HERE}/data/east'; SR, SM, SO, BASE = f'{D}/raw', f'{D}/mid', f'{D}/out', f'{D}/base'; FH, MX, MZ = 12800, 6656, 1536      # half the square, and where its middle lies on the map
+D = f'{DATA}/east'; SR, SM, SO, BASE = f'{D}/raw', f'{D}/mid', f'{D}/out', f'{D}/base'; FH, MX, MZ = 12800, 6656, 1536      # half the square, and where its middle lies on the map
 OX, NX, NZ = 2 * HALF // 4, SIZEX // 4, SIZEZ // 4      # 4 m cells: columns of the old map and of the new one, rows
 C0 = (HALF - MX + FH) // 4                      # the first new column, counted in the square; its rows are the map's rows
 hand = lambda n: json.load(open(f'{HERE}/lanes/{n}_east.json')) if os.path.exists(f'{HERE}/lanes/{n}_east.json') else []
@@ -53,7 +54,7 @@ def prep():
 def known():
     """Where each junction of the present network lay when it was imported (they were slid onto the photo afterwards). The strip in the south added its own in the order of its roads: the same loop as in south.roads, without its print"""
     from scipy.spatial import cKDTree
-    O = json.load(open(f'{MID}/roads.json')); P = [(n[0], n[2]) for n in O['nodes']]; q = f'{HERE}/data/south'; S = json.load(open(f'{q}/mid/roads.json')); old = json.loads(gzip.open(f'{q}/base/roads.json.gz').read()); extra = len(old['nodes']) - len(P); P += [(1e9, 1e9)] * extra; X = np.array([[n[0], n[2]] for n in S['nodes']]) + [0, SOUTH - HALF]; d, j = cKDTree(np.array(P)).query(X); same = {i: int(j[i]) for i in range(len(X)) if d[i] < .05}; have = {(e['id'], e['a'], e['b']) for e in O['edges']}; ix, twice = {}, set()
+    O = json.load(open(f'{MID}/roads.json')); P = [(n[0], n[2]) for n in O['nodes']]; q = f'{DATA}/south'; S = json.load(open(f'{q}/mid/roads.json')); old = json.loads(gzip.open(f'{q}/base/roads.json.gz').read()); extra = len(old['nodes']) - len(P); P += [(1e9, 1e9)] * extra; X = np.array([[n[0], n[2]] for n in S['nodes']]) + [0, SOUTH - HALF]; d, j = cKDTree(np.array(P)).query(X); same = {i: int(j[i]) for i in range(len(X)) if d[i] < .05}; have = {(e['id'], e['a'], e['b']) for e in O['edges']}; ix, twice = {}, set()
     for e in S['edges']:
         if (e['id'], same.get(e['a'], -1), same.get(e['b'], -1)) in have or max(p[2] for p in e['p']) + SOUTH - HALF < HALF - 24: continue
         k = (*sorted((e['a'], e['b'])), round(float(np.hypot(*np.diff(np.array(e['p'])[:, [0, 2]], axis=0).T).sum())), e['c'])

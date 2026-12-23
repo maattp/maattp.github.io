@@ -1,5 +1,6 @@
 """Aerial photo straightened along the strip's frame E, ruled in metres.  estrip.py out s0 s1 v0 v1 [px per m] [h]     h: lidar heights instead of the photo
 estrip.py ? s0 s1 v0 v1 : roof heights in that box (percentiles 10 25 50 75 90 99)"""
+from datadir import DATA
 import sys, math, numpy as np, cv2, rasterio
 from rasterio.windows import Window
 A = (950, -234, 2550, -585); L = math.hypot(A[2] - A[0], A[3] - A[1]); ux, uz = (A[2] - A[0]) / L, (A[3] - A[1]) / L
@@ -9,7 +10,7 @@ def grab(s0, s1, v0, v1, k, hgt=False):
     f, r, o = ('ndsm.tif', 1, 11264) if hgt else ('orthotown.tif', 4, 2560); C = [at(s, v) for s in (s0, s1) for v in (v0, v1)]
     x0, z0 = min(c[0] for c in C) - 2, min(c[1] for c in C) - 2; x1, z1 = max(c[0] for c in C) + 2, max(c[1] for c in C) + 2
     p, q = int((x0 + o) * r), int((z0 + o) * r)
-    with rasterio.open('data/raw/' + f) as d: a = d.read(window=Window(p, q, int((x1 - x0) * r), int((z1 - z0) * r))).transpose(1, 2, 0)
+    with rasterio.open(DATA + '/raw/' + f) as d: a = d.read(window=Window(p, q, int((x1 - x0) * r), int((z1 - z0) * r))).transpose(1, 2, 0)
     W, H = int((s1 - s0) * k), int((v1 - v0) * k); S, V = np.meshgrid(s0 + (np.arange(W) + .5) / k, v0 + (np.arange(H) + .5) / k); X, Z = at(S, V)
     return cv2.remap(a, ((X + o) * r - p - .5).astype('f4'), ((Z + o) * r - q - .5).astype('f4'), cv2.INTER_NEAREST if hgt else cv2.INTER_CUBIC)
 if __name__ == '__main__':
@@ -27,7 +28,7 @@ def not_trees(lo=(-230, -345), hi=(1665, 115)):
     import gzip
     b = gzip.open('../../apps/hanover/data/trees.bin').read(); c = 88 * 88; cnt = np.frombuffer(b[:c * 4], 'u4'); A_ = np.frombuffer(b[c * 4:], 'u1').reshape(6, cnt.sum()); cell = np.repeat(np.arange(c), cnt)
     x = (cell % 88) * 256 - 11264 + A_[0].astype(int); z = (cell // 88) * 256 - 11264 + A_[1].astype(int); h = A_[2] * .2; s, v = inv(x + .5, z + .5); out = []
-    d = rasterio.open('data/raw/ndsm.tif'); o = rasterio.open('data/raw/orthotown.tif')
+    d = rasterio.open(DATA + '/raw/ndsm.tif'); o = rasterio.open(DATA + '/raw/orthotown.tif')
     for i in np.where((s > lo[0]) & (s < hi[0]) & (v > lo[1]) & (v < hi[1]))[0]:
         q = d.read(1, window=Window(int(x[i] + 11264) - 3, int(z[i] + 11264) - 3, 7, 7)) / 100; w = o.read(window=Window(int((x[i] + 2560.5) * 4) - 7, int((z[i] + 2560.5) * 4) - 7, 14, 14)).astype('f4'); L = w.mean(0); g = (2 * w[1] - w[0] - w[2]) / (L + 1)
         if (q > h[i] * .4).mean() < .2 or ((L > 112) & (g < .07)).mean() > .5: out.append(f'{x[i]},{z[i]}')

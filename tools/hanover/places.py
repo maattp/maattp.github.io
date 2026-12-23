@@ -1,12 +1,13 @@
 """Aerial photo and lidar of any site, straightened along a frame and ruled in metres (for src/places.js).  places.py out ax,az,deg s0 s1 v0 v1 [px per m] [h]     h: heights in place of the photo; deg: heading of s, 0 = east, 90 = south
 places.py ? ax,az,deg s0 s1 v0 v1 : roof heights in that box (percentiles 10 25 50 75 90 99)"""
+from datadir import DATA
 import sys, math, numpy as np, cv2, rasterio
 from rasterio.windows import Window
 def grab(A, s0, s1, v0, v1, k, hgt=False):
     ax, az, d = A; ux, uz = math.cos(math.radians(d)), math.sin(math.radians(d)); at = lambda s, v: (ax + ux * s - uz * v, az + uz * s + ux * v)
     f, r, o = ('ndsm.tif', 1, 11264) if hgt else ('orthotown.tif', 4, 2560); C = [at(s, v) for s in (s0, s1) for v in (v0, v1)]
     x0, z0 = min(c[0] for c in C) - 2, min(c[1] for c in C) - 2; x1, z1 = max(c[0] for c in C) + 2, max(c[1] for c in C) + 2; p, q = int((x0 + o) * r), int((z0 + o) * r)
-    with rasterio.open('data/raw/' + f) as d: a = d.read(window=Window(p, q, int((x1 - x0) * r), int((z1 - z0) * r))).transpose(1, 2, 0)
+    with rasterio.open(DATA + '/raw/' + f) as d: a = d.read(window=Window(p, q, int((x1 - x0) * r), int((z1 - z0) * r))).transpose(1, 2, 0)
     W, H = int((s1 - s0) * k), int((v1 - v0) * k); S, V = np.meshgrid(s0 + (np.arange(W) + .5) / k, v0 + (np.arange(H) + .5) / k); X, Z = at(S, V)
     return cv2.remap(a.astype('f4') if hgt else a, ((X + o) * r - p - .5).astype('f4'), ((Z + o) * r - q - .5).astype('f4'), cv2.INTER_NEAREST if hgt else cv2.INTER_CUBIC)
 if __name__ == '__main__':

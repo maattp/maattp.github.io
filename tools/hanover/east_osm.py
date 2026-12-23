@@ -1,10 +1,11 @@
 """OpenStreetMap with the strip in the east (raw/east/osm.json), joined to the rest by id. frame() is what the moved square is built from (FRAME=east, see geo.py), whole() the entire map as build_surfaces.py wants it."""
+from datadir import DATA
 import json, os
 import numpy as np
 from geo import *
 from south_osm import osm, streets_of
 WEST, TOP = 9000, 92 * 10 ** 14      # the moved square is filled from here on, everything further west is known already; made-up ids
-EXTRA = os.path.join(HERE, 'data', 'east', 'raw', 'extra.json')
+EXTRA = os.path.join(DATA, 'east', 'raw', 'extra.json')
 def joined(o, more):
     seen = {(e['type'], e['id']): i for i, e in enumerate(o)}
     for e in more:

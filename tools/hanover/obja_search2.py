@@ -1,4 +1,5 @@
 """Search Objaverse (Sketchfab CC models) annotations by name. Streams metadata shards, keeps only hits."""
+from datadir import DATA
 import requests, gzip, json, re
 from concurrent.futures import ThreadPoolExecutor
 from geo import *
@@ -18,4 +19,4 @@ def shard(i):
             out.append(dict(uid=u, name=t, faces=f, likes=m.get('likeCount'), views=m.get('viewCount'), lic=m.get('license'), user=(m.get('user') or {}).get('username'), tex=(m.get('archives') or {}).get('glb', {}).get('textureCount'), size=(m.get('archives') or {}).get('glb', {}).get('size'), url=m.get('viewerUrl'), thumb=((m.get('thumbnails') or {}).get('images') or [{}])[0].get('url')))
     return out
 with ThreadPoolExecutor(12) as p: hits = sum(p.map(shard, range(160)), [])
-json.dump(hits, open(f'{HERE}/data/obja/hits2.json', 'w')); print(len(hits), 'hits')
+json.dump(hits, open(f'{DATA}/obja/hits2.json', 'w')); print(len(hits), 'hits')

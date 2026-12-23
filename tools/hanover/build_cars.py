@@ -2,6 +2,7 @@
 usage: build_cars.py [names]   Frame: metres, y up, nose at -z, x right, origin on the ground midway between the axles.
 Vertex (20 bytes): pos i16x3 (scaled by hdr.s) part u8 k u8 | nrm i8x3 metal u8 | rgb u8x3 rough u8 | uv u16x2
 part: 0 body, i wheel i-1, 120+i what sits still inside wheel i-1 (calipers), 100 propeller, 110 the driver.  k: class + 16 textured + 32 inside the cabin."""
+from datadir import DATA
 import sys, re, io, json, gzip, math, numpy as np, meshoptimizer as mo
 from multiprocessing import Pool
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -13,7 +14,7 @@ from geo import *
 import ctypes as ct_; from meshoptimizer._loader import lib
 _v, _s, _f = ct_.c_void_p, ct_.c_size_t, ct_.c_float
 lib.meshopt_simplifyWithAttributes.argtypes = [_v, _v, _s, _v, _s, _s, _v, _s, _v, _s, _v, _s, _f, ct_.c_uint, _v]; lib.meshopt_simplifyWithAttributes.restype = _s   # the wrapper forgets these
-G = f'{HERE}/data/obja/glb'; O = f'{APP}/cars'; os.makedirs(O, exist_ok=True)
+G = f'{DATA}/obja/glb'; O = f'{APP}/cars'; os.makedirs(O, exist_ok=True)
 GEN, PAINT, CHROME, GLASS, HEAD, TAIL, BLINK, TYRE, OPT, ALLOY, LENS, PLATE, MIRROR, DISC, BEACON, REV = range(16)
 SHADOW, PROPDISC = 13, 14                          # classes of the see-through segment, next to GLASS and LENS; decals are a segment of their own
 NAMES = 'gen paint chrome glass head tail blink tyre optic alloy lens plate mirror disc beacon rev'.split()

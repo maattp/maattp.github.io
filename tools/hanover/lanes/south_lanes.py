@@ -1,9 +1,10 @@
 """Farm lanes, yards, entrances and tracks of the strip in the south: build_lanes.py on the moved square (FRAME=south), only for what lies beyond the old edge, added behind the old lanes, which stay as they are.
 Hand edits in true coordinates in edits_south.json, same words as edits.json. python south_lanes.py [w]"""
+import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); from datadir import DATA
 import sys, os; os.environ['FRAME'] = 'south'; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_lanes import *
 import fin
-Z = HALF - SHIFT; NEW = json.load(open(f'{MID}/new.json'))['first']; APPOUT = os.path.join(APP, 'data'); BASE = os.path.join(HERE, 'data/south/base')
+Z = HALF - SHIFT; NEW = json.load(open(f'{MID}/new.json'))['first']; APPOUT = os.path.join(APP, 'data'); BASE = os.path.join(HERE, DATA + '/south/base')
 if __name__ == '__main__':
     F = f'{WORK}/all.pkl'; t = time.time()
     if 'w' not in sys.argv:

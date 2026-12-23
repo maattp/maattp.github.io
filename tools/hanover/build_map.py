@@ -1,9 +1,10 @@
 """The land under the big map (apps/hanover/src/bigmap.js): fields, woods, water, paving and hill shade, 5.5 m to a pixel, drawn from the game's own data. Out: apps/hanover/data/map.webp
 Roads, houses and names are drawn on top by the game, sharp at any zoom."""
+from datadir import DATA
 import gzip, os, numpy as np, rasterio
 from PIL import Image
 from scipy.ndimage import gaussian_filter, zoom
-H = os.path.dirname(os.path.abspath(__file__)); D = f'{H}/../../apps/hanover/data'; RAW = f'{H}/data/raw'; G = 7680; GZ = 6400; N = 5584
+H = os.path.dirname(os.path.abspath(__file__)); D = f'{H}/../../apps/hanover/data'; RAW = f'{DATA}/raw'; G = 7680; GZ = 6400; N = 5584
 kl = np.frombuffer(gzip.open(f'{D}/klass.bin').read(), 'u1')[:G * GZ].reshape(GZ, G) & 15
 #        grass          wood          water          marsh          corn           beans          wheat          pasture        meadow         town           bare           lawn           stream         yard           scrub
 P = [[196, 205, 160], [138, 166, 116], [120, 168, 196], [160, 184, 158], [186, 203, 138], [201, 212, 150], [228, 214, 160], [203, 214, 162], [208, 214, 170], [226, 222, 212], [218, 210, 192], [205, 216, 172], [120, 168, 196], [222, 216, 200], [172, 188, 138]]

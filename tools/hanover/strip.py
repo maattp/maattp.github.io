@@ -1,6 +1,7 @@
 """Aerial photo straightened along a street, ruled in metres. usage: strip.py out x0 z0 x1 z1 s0 s1 v0 v1 [px per m]   (v>0 = right of travel)"""
+from datadir import DATA
 import sys, os, math, numpy as np, cv2
-D = 'data/raw/orthotown_tiles'; out = sys.argv[1]; x0, z0, x1, z1, s0, s1, v0, v1 = map(float, sys.argv[2:10]); k = float(sys.argv[10]) if len(sys.argv) > 10 else 14
+D = DATA + '/raw/orthotown_tiles'; out = sys.argv[1]; x0, z0, x1, z1, s0, s1, v0, v1 = map(float, sys.argv[2:10]); k = float(sys.argv[10]) if len(sys.argv) > 10 else 14
 L = math.hypot(x1 - x0, z1 - z0); ux, uz = (x1 - x0) / L, (z1 - z0) / L; nx, nz = -uz, ux
 W, H = int((s1 - s0) * k), int((v1 - v0) * k); cs = [(x0 + ux * s + nx * v, z0 + uz * s + nz * v) for s in (s0, s1) for v in (v0, v1)]
 a0, a1, b0, b1 = min(c[0] for c in cs), max(c[0] for c in cs), min(c[1] for c in cs), max(c[1] for c in cs); p0, q0 = int((a0 + 2560) * 4) - 4, int((b0 + 2560) * 4) - 4; w, h = int((a1 - a0) * 4) + 8, int((b1 - b0) * 4) + 8

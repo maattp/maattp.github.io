@@ -52,6 +52,8 @@ export const lightDir = new THREE.Vector3();
 // Everything at once only at the start and after a leap in time or weather.
 let G = null, A = null, B = null, job = -1;
 function bake(renderer) { const rt = renderer.getRenderTarget(); renderer.setRenderTarget(skyRT); bakeSky.render(renderer); renderer.setRenderTarget(envRT); bakeEnv.render(renderer); renderer.setRenderTarget(rt); }
+// behind the loading screen: the whole round once, or its shaders and second map are made on the first drive (0.3 s, v61)
+export function warmSky(renderer) { if (!A) return; bake(renderer); job = 0; while (job >= 0) blurStep(renderer); }
 function blurStep(renderer) {
   const k = job++, top = A.texture.mipmaps.length - 1, C = G._cubeMapGenerator;
   if (k === 0) { G._setSize(envRT.width / 4); if (!B) { B = G._allocateTarget(); B.texture.name = 'PMREM next'; } C.fromTexture(envRT.texture, G._getSourceTarget()); return; }

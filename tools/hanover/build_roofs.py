@@ -1,8 +1,9 @@
 """Roof colour of every building in town, and above-ground pools, from the 25 cm aerial photo.
 out: apps/hanover/data/roofs.bin  = 4 bytes per building in buildings.json order: r, g, b (sRGB, median of the roof), 1 if measured
      apps/hanover/data/pools.json = [[x, z, width, depth, angle, 0 above ground / 1 in the ground, rounded / 2 in the ground, square], ...]"""
+from datadir import DATA
 import cv2, gzip, json, numpy as np
-A = cv2.imread('data/raw/orthotown.tif', cv2.IMREAD_UNCHANGED)[:, :, :3][:, :, ::-1]; S, H = 4, 2560          # px per metre, half size
+A = cv2.imread(DATA + '/raw/orthotown.tif', cv2.IMREAD_UNCHANGED)[:, :, :3][:, :, ::-1]; S, H = 4, 2560          # px per metre, half size
 j = json.loads(gzip.open('../../apps/hanover/data/buildings.json.gz').read()); L = j
 out = np.zeros((len(L), 4), 'u1'); occ = np.zeros(A.shape[:2], 'u1')
 for i, b in enumerate(L):

@@ -4,6 +4,7 @@ Pavement = union of the road strips, closed around every junction, so a kerb ret
 Edges keep their strips (they carry lane coordinates) between ja and L - jb; the rest of the pavement is cut into pads.
 `build_surfaces.py pin`: the roads stay exactly where roads.json.gz has them (south.py put new ones at the end); only the outlines are made again. `pin east`: the same with the strip in the east (east.py).
 surf.bin: u32 header length, header JSON, then the arrays it lists (see add())."""
+from datadir import DATA
 import json, gzip, math, sys, zlib, numpy as np
 from collections import defaultdict
 from shapely.geometry import Polygon, Point, LineString, MultiPolygon, box
@@ -11,18 +12,18 @@ from shapely.ops import unary_union
 from shapely import STRtree, prepare, contains_xy, make_valid, set_precision
 import mapbox_earcut as earcut
 from geo import *
-PIN = 'pin' in sys.argv; ES = 'east' in sys.argv; r = json.load(open(f'{HERE}/data/mid/roads.json')); N = r['nodes']; E = r['edges']; BLD = json.load(open(f'{HERE}/data/mid/buildings.json'))
+PIN = 'pin' in sys.argv; ES = 'east' in sys.argv; r = json.load(open(f'{DATA}/mid/roads.json')); N = r['nodes']; E = r['edges']; BLD = json.load(open(f'{DATA}/mid/buildings.json'))
 if PIN:
     from south_osm import osm as _osm
     if ES: from east_osm import whole as _osm
-    osm = _osm(); BLD += json.load(open(f'{HERE}/data/south/mid/newb.json')) + (json.load(open(f'{HERE}/data/east/mid/newb.json')) if ES else [])
+    osm = _osm(); BLD += json.load(open(f'{DATA}/south/mid/newb.json')) + (json.load(open(f'{DATA}/east/mid/newb.json')) if ES else [])
 else: osm = json.load(open(f'{RAW}/osm.json'))['elements']
 XZ = {e['id']: ll2w(e['lon'], e['lat']) for e in osm if e['type'] == 'node' and 'lat' in e}
 h32 = lambda s: zlib.crc32(s.encode())
 # ---------------------------------------------------------------- widths
 import road10; FIXW = road10.prep(N, E); W0, PK = [], []            # 10th Street east of downtown, surveyed
-nOLD = len(E); E += json.load(open(f'{HERE}/data/south/mid/new.json'))['edges'] if PIN else []
-if ES: nOLD = len(E); E += json.load(open(f'{HERE}/data/east/mid/new.json'))['edges']      # the ones before are finished
+nOLD = len(E); E += json.load(open(f'{DATA}/south/mid/new.json'))['edges'] if PIN else []
+if ES: nOLD = len(E); E += json.load(open(f'{DATA}/east/mid/new.json'))['edges']      # the ones before are finished
 for i, e in enumerate(E):
     w, pk = e['w'], 0; P = e['P'] = np.round(np.array(e['p']), 2); e['X'] = P[:, [0, 2]]; e['S'] = np.r_[0, np.cumsum(np.hypot(*np.diff(e['X'], axis=0).T))]; e['L'] = e['S'][-1]; m = e['X'][len(P) // 2]
     if e['u'] and not e['g'] and not e['br']:
@@ -340,4 +341,4 @@ for q in ring_xy:
             for dx in (-9, 0, 9):
                 for dz in (-9, 0, 9): C.add((int((x + dx) // 16), int((z + dz) // 16)))
 print('fine tiles', len(C))
-import pickle; pickle.dump(dict(PV=PV, pads=pads, LOT=LOT, W=wk_xy, R=ring_xy, F=ring_f), open(f"{HERE}/data/{'east/' if ES else ''}mid/surf.pkl", 'wb'))
+import pickle; pickle.dump(dict(PV=PV, pads=pads, LOT=LOT, W=wk_xy, R=ring_xy, F=ring_f), open(f"{DATA}/{'east/' if ES else ''}mid/surf.pkl", 'wb'))
