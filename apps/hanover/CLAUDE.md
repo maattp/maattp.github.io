@@ -246,3 +246,6 @@ Raw data is gitignored in `data/`.
 - **Yards**: `laneIn` and `farLanes` told inside from outside by the nearest edge in a tile's list, which holds only edges within `REACH`. Farther away paving could appear 40 m from its yard; there `within` asks the whole outline now.
 - **Height above ground, never above a fixed level**: Mildmay lies 60 m higher than Hanover. homes.js took `p.y - 240` for the height of the eye, so on phones close detail never came there.
 - `mayGo` (traffic.js): a car that has just left the ring is still listed at the junction; only those in a turn count. FSD stopped there with an error.
+
+## v56
+- **A claim (`d.go`) is for the junction entered next, never for the one behind it.** At the double crossing in Walkerton a driver at a red light held the second half, so its cross traffic stood through whole greens: longest wait 83 to 179 s before, 26 to 29 s now (`reds.js`).
