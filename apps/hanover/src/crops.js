@@ -10,7 +10,7 @@ import { LeafMaterial, gust, motion, T } from './trees.js';
 import { Cards, cardMaterial, scatter, inView, rand4, rowTex, maskAt, pressAt, herbTex, flatten, pack } from './grass.js';
 import { cloudShadow } from './clouds.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, ivec2, attribute, instancedArray, instanceIndex, positionGeometry, texture, textureLoad, varying, mix, smoothstep, abs, floor, max, min, select, length, dot, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Return, Discard, clamp, pow, uv, fract, interleavedGradientNoise, screenCoordinate, positionWorld, mx_noise_float } from 'three/tsl';
-import { uniformArray, gpuOnly } from './fast.js';
+import { uniformArray, gpuOnly, together } from './fast.js';
 const F = { crop: null, ah: null, bales: null }; let ahT; const H2 = HN / 2, Z2 = NZ / 2;
 export async function loadCrops() {
   const b = await gz('data/fields.bin'), n = HN * NZ, m = H2 * Z2; F.crop = new Uint8Array(b, 0, n); const ah = F.ah = GR.on ? null : new Uint8Array(m * 2), a = new Uint8Array(b, n, m), h = new Uint8Array(b, n + m, m); if (ah) for (let i = 0; i < m; i++) { ah[i * 2] = a[i]; ah[i * 2 + 1] = h[i]; }
@@ -84,6 +84,6 @@ export function makeCrops(renderer, scene, rows) { // rows(x, z)[0]: how land.js
     for (const s of [-1, 1]) { const b = p.length / 3; p.push(0, .70, s * W); n.push(0, 0, s); u.push(...cell(29, .5, .5)); for (let i = 0; i <= N; i++) { const a = i / N * 6.2832, x = Math.cos(a), y = Math.sin(a); p.push(x * R, Math.max(-.70, y * R) + .70, s * W); n.push(0, 0, s); u.push(...cell(29, x * .5 + .5, y * .5 + .5)); if (i < N) s > 0 ? ix.push(b, b + 1 + i, b + 2 + i) : ix.push(b, b + 2 + i, b + 1 + i); } }
     const q = new THREE.BufferGeometry(); for (const [k, a, z] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2]]) q.setAttribute(k, new THREE.Float32BufferAttribute(a, z)); q.setIndex(ix); const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), [a, b, c] = sc.get(), ca = cos(c.x), sa = sin(c.x), rot = v => vec3(v.x.mul(ca).sub(v.z.mul(sa)), v.y, v.x.mul(sa).add(v.z.mul(ca))), v = varying(vec2(b.w.mul(.3).add(.75), smoothstep(-.1, .6, P0().y)));
     m.positionNode = a.xyz.add(rot(positionGeometry)).sub(vec3(0, .05, 0)); m.colorNode = vec4(texture(herbTex(), uv()).rgb.mul(vec3(1.02, .96, .86)).mul(v.x).mul(v.y.mul(.35).add(.65)).mul(mix(float(1), float(.7), U.wet)), 1); m.normalNode = cameraViewMatrix.mul(vec4(varying(rot(attribute('normal', 'vec3'))), 0)).xyz.normalize(); m.roughnessNode = float(.95); const o = sc.mesh(q, m, 7); o.castShadow = true; grp.add(o); grp.userData.bales = cull; }
-  grp.userData.sc = sc; grp.userData.tn = tn; grp.userData.update = () => { if (!grp.visible) return; for (const c of [sc.reset, treset, list, grow, grp.userData.bales, sc.finish]) renderer.compute(c); }; return grp;
+  grp.userData.sc = sc; grp.userData.tn = tn; grp.userData.update = () => { if (grp.visible) together(renderer, steps); }; const steps = [sc.reset, treset, list, grow, grp.userData.bales, sc.finish]; return grp;
 }
 const P0 = () => positionGeometry, step3 = k => smoothstep(2.4, 2.6, k);
