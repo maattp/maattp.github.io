@@ -1,5 +1,5 @@
 // The player: on foot, at the wheel, in the air. Input, cameras and the instruments on screen.
-import { THREE, U, S, Q, PHONE, clamp, lerp } from './core.js';
+import { THREE, U, S, Q, PHONE, clamp, lerp, TABLET } from './core.js';
 import { height, klass } from './ground.js';
 import { R, roadAt } from './roads.js';
 import { buildingsNear } from './city.js';
@@ -15,7 +15,7 @@ import { startAudio, muted, audible, sound, doubt } from './audio.js'; import { 
 import * as Pad from './pad.js';
 import { T, initTouch, showTouch, release, relayout } from './touch.js';
 import { next as nextQuality, title as quality } from './quality.js'; import * as Map2 from './bigmap.js'; export const Big = Map2.Big;
-document.body.classList.toggle('phone', PHONE);
+document.body.classList.toggle('phone', PHONE); document.body.classList.toggle('tablet', TABLET);
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = s => document.querySelector(s), keys = new Set(), PIO = Math.PI;
 export const P = { pos: v3(), v: v3(), yaw: 0, pitch: 0, car: null, view: 0, ox: 0, oy: 0, idle: 9, lights: false, flap: 0, thr: 0, on: false, cy: 0, cp: v3(), shake: 0, bob: 0, step: 0, mode: PHONE ? 'touch' : 'key', paused: false, wake: 0, go: null };
 // Keyboard, controller and touch all fill this one state; walking, driving and flying read nothing else.
@@ -120,7 +120,7 @@ export function camera(dt, cam) {
       P.fresh = false; const D = (L * .78 + 2.7 + sp * .022 + (c.plane ? 0 : P.surge)) * (P.zoom || 1), yaw = P.cy + P.ox + (I.back ? PIO : 0), pt = P.cpit - .15 + P.oy * -1 * -1; const el = clamp(-pt, -1.2, 1.4), H = c.top * .82 + .35, cx = c.b.pos.x + c.f.x * -c.cz * .5, cz = c.b.pos.z + c.f.z * -c.cz * .5; t2.set(cx, P.cyy + H, cz); cam.position.set(cx + Math.sin(yaw) * Math.cos(el) * D, t2.y + Math.sin(el) * D, cz + Math.cos(yaw) * Math.cos(el) * D); const gy = groundY(cam.position.x, cam.position.z, cam.position.y) + .45; if (cam.position.y < gy) cam.position.y = gy; cam.lookAt(t2); fov = 58 + Math.min(16, sp * .2); }
     else if (P.view === 1) { c.b.cockpit = true; seatAt(c.h, t1).sub(c.cg).applyQuaternion(c.q).add(c.p); cam.position.copy(t1); q1.setFromEuler(e1.set(P.oy - (c.h.look ?? .07), P.ox + (I.back ? PIO : 0), 0)); cam.quaternion.copy(c.q).multiply(q1); fov = 64; }
     else { const cock = P.view === 2; t1.set(cock && !c.plane ? 0 : 0, c.plane ? (c.h.n === 'cessna' ? 1.62 : 1.5) : cock ? (c.h.ws ? c.h.ws[1] + .16 : c.h.bar ? c.h.hood[0] : c.top * .8) : c.h.bar ? .62 : .75, c.plane ? c.zf - .3 : cock ? (c.h.ws ? c.h.ws[0] - .12 : c.h.bar ? c.h.hood[1] : c.zf * .5) : c.zf - .15).sub(c.cg).applyQuaternion(c.q).add(c.p); cam.position.copy(t1); q1.setFromEuler(e1.set(P.oy * -1 * -1, P.ox + (I.back ? PIO : 0), 0)); cam.quaternion.copy(c.q).multiply(q1); fov = 68; c.b.hidden = c.plane || !cock; } }
-  if (P.shake > .01) { cam.position.x += (Math.random() - .5) * P.shake * .16; cam.position.y += (Math.random() - .5) * P.shake * .16; } cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 6)); stepCockpit(c && P.view === 1 ? c : null, P);
+  if (P.shake > .01) { cam.position.x += (Math.random() - .5) * P.shake * .16; cam.position.y += (Math.random() - .5) * P.shake * .16; } if (cam.aspect < 1) fov = 2 * Math.atan(Math.tan(fov * Math.PI / 360) * Math.min(1.4, cam.aspect ** -.8)) * 180 / Math.PI;      /* held upright: open the lens, or the sides are cut off */ cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 6)); stepCockpit(c && P.view === 1 ? c : null, P);
 }
 export function seat(b, mode, cam, yaw = 0, pitch = -(b.model.h.look ?? .07), s = {}) {      // studio pictures: 1 bonnet, 2 driver's seat
   const h = b.model.h; b.cockpit = mode === 2; if (b.cockpit) { seatAt(h, t1); pose(b, { kmh: 82, rpm: 2300, steer: b.steer * -1, knots: 96, alt: 2350, vs: 300, hdg: .8, roll: .2, pitch: .08, turn: .08, yoke: .2, push: 0, ...s }); } else t1.set(0, h.ws ? h.ws[1] + .16 : h.hi[1] * .8, h.ws ? h.ws[0] - .12 : h.lo[2] * .5); cam.position.copy(t1.applyQuaternion(b.quat).add(b.pos)); cam.quaternion.copy(b.quat).multiply(q1.setFromEuler(e1.set(pitch, yaw, 0))); cam.fov = 64;
@@ -143,10 +143,10 @@ export function hud(dt, cam) {
 }
 // ---- the shell: pausing, menus, screen size
 const verb = n => /Cessna|Piper/.test(n) ? 'Fly' : /quad|Side-by-side|Harley/.test(n) ? 'Ride' : 'Drive', touchState = () => { const c = P.car, v = c ? c.v.length() : 0, n = P.near; return { fsd: FSD.able(c) ? FSD.on ? 2 : 1 : 0, set: !c ? 'f' : c.plane ? 'p' : 'c', near: n && { name: n.name, verb: verb(n.name) }, exit: c && (c.plane ? v < 5.5 : v < 11), lights: P.lights, rev: c && (c.rev || v < .8), tipped: c && !c.plane && (c.u.y < .55 && v < 3 || helpless(c)), stuck: c && !c.plane && helpless(c), power: P.thr, flap: P.flap, ground: c && c.on > 1 }; };
-const alone = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches, upr = () => PHONE && matchMedia('(orientation: portrait)').matches; let kept = null;
+const alone = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches, tall = () => matchMedia('(orientation: portrait)').matches, upr = () => PHONE && !TABLET && tall(); let kept = null;
 // The picture is always landscape on a phone: turning it upright must not rebuild the buffers. A home-screen app is given a wrong height at launch, so there the size comes from the screen itself.
 export function viewSize() {
-  if (!PHONE) return [innerWidth, innerHeight]; const a = Math.max(screen.width, screen.height), b = Math.min(screen.width, screen.height), w = alone ? [a, b] : upr() ? kept || [a, b] : kept = [innerWidth, innerHeight], r = document.documentElement.style; r.setProperty('--vw', w[0] + 'px'); r.setProperty('--vh', w[1] + 'px'); return w;
+  if (!PHONE) return [innerWidth, innerHeight]; const a = Math.max(screen.width, screen.height), b = Math.min(screen.width, screen.height), w = alone ? TABLET && tall() ? [b, a] : [a, b] : upr() ? kept || [a, b] : kept = [innerWidth, innerHeight], r = document.documentElement.style; r.setProperty('--vw', w[0] + 'px'); r.setProperty('--vh', w[1] + 'px'); return w;
 }
 let sel = null; const menu = () => $('#pause'), select = b => { sel?.classList.remove('sel'); sel = b; b?.classList.add('sel'); b?.scrollIntoView({ block: 'nearest' }); }, pickItem = m => { const L = items(); select(L[(L.indexOf(sel) + m + L.length) % L.length]); }, back = () => menu().classList.contains('help') ? choose('help') : pause(false), items = () => [...menu().querySelectorAll('button')].filter(b => b.offsetParent), clock = () => { const h = Math.floor(S.tod), m = Math.floor(S.tod % 1 * 60); return `${(h + 11) % 12 + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
 function label() { const t = (a, v) => { const e = menu().querySelector(`[data-a=${a}] i`); if (e) e.textContent = v; }; t('quality', quality()); t('view', ['Behind', 'Inside', 'Bonnet', 'Front'][P.view]); t('time', clock()); t('weather', { fair: 'Fair', clear: 'Clear', broken: 'Broken cloud', overcast: 'Overcast', rain: 'Rain' }[W.now]); t('lights', P.lights ? 'On' : 'Auto'); t('full', document.fullscreenElement ? 'On' : 'Off'); menu().querySelector('[data-a=full]').hidden = PHONE || !document.fullscreenEnabled; t('invert', inv < 0 ? 'Up climbs' : 'Down climbs'); for (const a of ['view', 'lights', 'reset']) menu().querySelector(`[data-a=${a}]`).hidden = !P.car || a === 'reset' && P.car.plane; menu().querySelector('[data-a=invert]').hidden = !PHONE && !Pad.G.on; }

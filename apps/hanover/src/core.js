@@ -7,6 +7,7 @@ export { THREE };
 export const HALF = 11264, SIZE = 22528, HN = 5632, CELL = 4;
 export const Q = new URLSearchParams(location.search);
 export const PHONE = Q.has('phone') ? Q.get('phone') !== '0' : /iPhone|iPad|Android/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches;   // smaller buffers, shorter ranges, touch controls
+export const TABLET = PHONE && Math.min(screen.width, screen.height) >= 700;      // room enough to play upright as well as sideways
 // phones with 6 GB or less, where a page may hold about 1.5 GB: iPhones up to the 15 Plus, told by their screen (Safari does not say how much memory there is; the 15 Pro and the 16 share a size with the 15), Androids by what the browser says
 export const ANDROID = PHONE && /Android/.test(navigator.userAgent); let DIED = null; try { DIED = localStorage.getItem('hanover-last') && (ANDROID ? 'Android' : 'yes'); if (DIED && ANDROID) localStorage.setItem('hanover-lean', 1); if (ANDROID && localStorage.getItem('hanover-lean')) DIED = 'Android'; } catch { /* private mode */ }      // main.js: the phone closed the game last time
 const side = Math.min(screen.width, screen.height); export const LEAN = Q.has('lean') ? Q.get('lean') !== '0' : PHONE && (/iPhone/.test(navigator.userAgent) ? side < 402 || side === 428 || side === 430 : (navigator.deviceMemory || 8) < 8 || DIED === 'Android');
