@@ -9,7 +9,7 @@ import { height, klass, pavedAt } from './ground.js';
 import { VP } from './cars.js';
 import { cloudShadow } from './clouds.js';
 import { Fn, vec2, vec3, vec4, float, int, uint, attribute, instancedArray, storage, instanceIndex, positionGeometry, texture, textureLoad, ivec2, varying, mix, smoothstep, abs, fract, floor, step, max, min, select, length, dot, cross, normalize, sin, cos, cameraViewMatrix, atomicAdd, atomicStore, atomicLoad, If, Discard, mrt, interleavedGradientNoise, screenCoordinate, clamp as tcl, pow, exp, normalView, diffuseColor, positionViewDirection, positionWorld, uv, output, outputStruct, property } from 'three/tsl';
-import { uniform, uniformArray, gpuOnly, send, together } from './fast.js';
+import { uniform, uniformArray, gpuOnly, send, together, calm } from './fast.js';
 export const T = { cells: null, X: null, Z: null, H: null, R: null, ty: null, sd: null, n: 0, CN: SIZE / 256, CZ: SIZEZ / 256, extra: null, old: null, pos: null, slim: null };
 export function slimTrees() { if (T.extra) { T.old = new Shelf(T.extra, 3); T.extra = new Map(); } T.slim?.(); }
 export async function loadTrees() {
@@ -138,7 +138,7 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
     const b0 = texture(big.textures[0]), b1 = texture(big.textures[1]), org = uniform(new THREE.Vector2()), dm = new THREE.NodeMaterial(), P = ivec2(floor(screenCoordinate.xy.sub(org))).mul(SSB); dm.depthTest = dm.depthWrite = false;
     const avg = t => Fn(() => { const s = vec4(0).toVar(); for (let j = 0; j < SSB; j++) for (let i = 0; i < SSB; i++) s.addAssign(textureLoad(t.value, P.add(ivec2(i, j)))); return s.div(SSB * SSB); })(); dm.fragmentNode = outputStruct(avg(b0), avg(b1)); const quad = new THREE.QuadMesh(dm), ac = renderer.autoClear;
     renderer.setMRT(null); renderer.setClearColor(0x000000, 0); renderer.setRenderTarget(atlas); renderer.clear();
-    head.forEach((h, k) => { um.value = k; ol.geometry.setDrawRange(h.first * 6, h.n * 6); ow.geometry.setDrawRange(...h.wood[0]); renderer.autoClear = true; renderer.setRenderTarget(big); renderer.render(sc, cam); renderer.autoClear = false; const x = k % GX * cw, y = (k / GX | 0) * cw; org.value.set(x, y); atlas.viewport.set(x, y, cw, cw); atlas.scissor.set(x, y, cw, cw); atlas.scissorTest = true; renderer.setRenderTarget(atlas); quad.render(renderer); });
+    /* one model after the other: all at once, the graphics process of a phone needed 250 MB more for a moment */ for (const [k, h] of head.entries()) { um.value = k; ol.geometry.setDrawRange(h.first * 6, h.n * 6); ow.geometry.setDrawRange(...h.wood[0]); renderer.autoClear = true; renderer.setRenderTarget(big); renderer.render(sc, cam); renderer.autoClear = false; const x = k % GX * cw, y = (k / GX | 0) * cw; org.value.set(x, y); atlas.viewport.set(x, y, cw, cw); atlas.scissor.set(x, y, cw, cw); atlas.scissorTest = true; renderer.setRenderTarget(atlas); quad.render(renderer); await calm(); }
     renderer.autoClear = ac; renderer.setRenderTarget(null); atlas.scissorTest = false; atlas.viewport.set(0, 0, AW, AH); big.dispose();
   }
   const gt = t => renderer.backend.get(t).texture, view0 = squeeze(gt(atlas.textures[0]), { aniso: 2 }) || atlas.textures[0], view1 = view0 === atlas.textures[0] ? atlas.textures[1] : squeeze(gt(atlas.textures[1]), { aniso: 2 }); if (view0 !== atlas.textures[0]) atlas.dispose();

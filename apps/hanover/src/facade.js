@@ -3,7 +3,7 @@
 import { THREE, U, rng, clamp, PHONE, free, squeeze, Grow, attr, indexOf } from './core.js';
 import { pieces, sorted } from './chunks.js';
 import { K, nearer } from './city.js';
-import { send } from './fast.js';
+import { send, calm } from './fast.js';
 import { height } from './ground.js';
 import { outerShops } from './outer.js';
 import { skyLookup } from './sky.js';
@@ -123,8 +123,9 @@ export class Fr {
         if (!h.rise) D.quad(this.p(h.t0, h.y1, -d), this.p(h.t1, h.y1, -d), this.p(h.t1, h.y1, o), this.p(h.t0, h.y1, o), [0, -1, 0], [h.t0, 0, h.t1, d], k, rc); else { const m = (h.t0 + h.t1) / 2, a = (h.t1 - h.t0) / 2, n = 10; for (let i = 0; i < n; i++) { const u0 = Math.PI * i / n, u1 = Math.PI * (i + 1) / n, x0 = m + Math.cos(u0) * a, x1 = m + Math.cos(u1) * a, z0 = yt + Math.sin(u0) * h.rise, z1 = yt + Math.sin(u1) * h.rise; D.room(4, 6); const i0 = D.nv; for (const [x, y] of [[x1, z1], [x0, z0], [x0, h.y1], [x1, h.y1]]) D.v(this.p(x, y, o), N, x, y + 5, k, 0, c); D.t(i0, i0 + 1, i0 + 2); D.t(i0, i0 + 2, i0 + 3); D.quad(this.p(x0, z0, o), this.p(x0, z0, -d), this.p(x1, z1, -d), this.p(x1, z1, o), [-R[0] * Math.cos(u0), -Math.sin(u0), -R[1] * Math.cos(u0)], [0, 0, d, .2], k, rc); } } } }
   }
 }
-export function facadeMeshes(scene) {
-  const T = squeeze(at.c, { srgb: true, aniso: 16 }) || free(new THREE.CanvasTexture(at.c)); T.colorSpace = THREE.SRGBColorSpace; T.flipY = false; T.anisotropy = 16; T.generateMipmaps = true; T.minFilter = THREE.LinearMipmapLinearFilter; const A = attribute('fc', 'vec4'), g = new THREE.Group(); g.name = 'shops';
+export async function facadeMeshes(scene) {
+  await calm();
+  const T = squeeze(at.c, { srgb: true, aniso: 16 }) || free(new THREE.CanvasTexture(at.c)); T.colorSpace = THREE.SRGBColorSpace; T.flipY = false; T.anisotropy = 16; T.generateMipmaps = true; T.minFilter = THREE.LinearMipmapLinearFilter; await calm(); const A = attribute('fc', 'vec4'), g = new THREE.Group(); g.name = 'shops';
   const s = new THREE.MeshStandardNodeMaterial(), t = texture(T, uv()); s.colorNode = vec4(t.rgb.mul(A.rgb).mul(.82), 1); s.roughnessNode = float(.45); s.emissiveNode = t.rgb.mul(A.w).mul(U.night.mul(.9).add(.05));
   s.positionNode = nearer(float(3.3)); const c = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); c.positionNode = nearer(float(3.6)); c.colorNode = vec4(t.rgb.mul(A.rgb).mul(.82), 1); c.opacityNode = t.a; c.alphaTest = .45; c.roughnessNode = float(.6); c.normalNode = normalize(cameraViewMatrix.mul(vec4(attribute('normal', 'vec3'), 0)).xyz); c.emissiveNode = t.rgb.mul(A.w).mul(U.night.mul(.9).add(.05));
   const G = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false }), v = normalize(U.cam.sub(positionWorld)), f = pow(float(1).sub(abs(dot(normalWorld, v))), 4); G.colorNode = vec4(.012, .016, .016, 1); G.opacityNode = mix(float(.20), float(.97), f); G.roughnessNode = float(.035); G.metalnessNode = float(0); G.envMapIntensity = 2.2;
@@ -133,6 +134,6 @@ export function facadeMeshes(scene) {
   // paint on the ground: worn, just clear of it, gone before it shimmers
   const P = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), q0 = attribute('position', 'vec3'), pd = length(positionWorld.sub(U.cam)); P.positionNode = q0.add(vec3(0, length(q0.sub(U.cam)).mul(.0016).min(3), 0)); P.colorNode = vec4(A.rgb, 1); P.roughnessNode = float(.8); P.opacityNode = t.a.mul(smoothstep(-.8, -.1, mx_noise_float(positionWorld.mul(1.7))).mul(.35).add(.55)).mul(smoothstep(330, 120, pd));
   const kinds = { mark: P, sign: s, cut: c, room: R, glass: G }, make = (k, gq) => { const m = kinds[k], o = pieces(new THREE.Mesh(gq, m), gq.pieces); o.matrixAutoUpdate = false; o.castShadow = false; o.receiveShadow = k !== 'room' && k !== 'glass'; o.renderOrder = k === 'glass' ? 2 : k === 'mark' ? 1 : 0; o.name = 'shop ' + k; o.userData.d = o.userData.lim = k === 'mark' ? 340 : k === 'cut' || k === 'sign' ? 900 : 700; g.add(o); return o; }; for (const k in kinds) for (const q of X[k].values()) if (q.i.length) make(k, q.geo(k)); outerShops(g, make);
-  for (const k in X) X[k].clear(); for (const f of MORE) f(g);
+  for (const k in X) X[k].clear(); for (const f of MORE) { await calm(); f(g); }
   g.userData.update = cam => { for (const o of g.children) { const d = o.geometry.boundingSphere.center.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.visible = d < o.userData.d && d >= (o.userData.n || -1e9); } }; scene.add(g); return g;
 }

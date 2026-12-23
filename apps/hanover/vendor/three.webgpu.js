@@ -49442,8 +49442,8 @@ class WebGPUPipelineUtils {
 		device.pushErrorScope( 'validation' );
 
 		const stages = [
-			{ program: vertexProgram, module: vertexModule.module },
-			{ program: fragmentProgram, module: fragmentModule.module }
+			{ program: vertexProgram, get module() { return vertexModule.module; } }, // HANOVER PATCH: asked for only after an error
+			{ program: fragmentProgram, get module() { return fragmentModule.module; } }
 		];
 		const pipelineLabel = _renderPipelineDescriptor.label;
 
@@ -49454,6 +49454,8 @@ class WebGPUPipelineUtils {
 			_renderPipelineDescriptor.reset();
 
 			device.popErrorScope().then( ( err ) => {
+
+				vertexModule.free(); fragmentModule.free(); // HANOVER PATCH
 
 				if ( err !== null ) {
 
@@ -49523,6 +49525,7 @@ class WebGPUPipelineUtils {
 
 					// Guarantee resolution so `compileAsync`'s Promise.all cannot hang on an
 					// unexpected throw from any await above.
+					vertexModule.free(); fragmentModule.free(); // HANOVER PATCH
 					resolve();
 
 				}
@@ -49616,13 +49619,15 @@ class WebGPUPipelineUtils {
 
 			device.popErrorScope().then( ( err ) => {
 
+				computeProgram.free(); // HANOVER PATCH
+
 				if ( err !== null ) {
 
 					pipelineGPU.error = true;
 
 					error( `WebGPURenderer: Compute pipeline creation failed (${ pipelineLabel }): ${ err.message }` );
 
-					this._reportShaderDiagnostics( [ { program: computeStage, module: computeProgram.module } ], pipelineLabel );
+					this._reportShaderDiagnostics( [ { program: computeStage, get module() { return computeProgram.module; } } ], pipelineLabel );
 
 				}
 
@@ -49676,7 +49681,7 @@ class WebGPUPipelineUtils {
 						const reason = ( errorScope && errorScope.message ) || ( asyncError && asyncError.message ) || 'unknown';
 						error( `WebGPURenderer: Async compute pipeline creation failed (${ pipelineLabel }): ${ reason }` );
 
-						await this._reportShaderDiagnostics( [ { program: computeStage, module: computeProgram.module } ], pipelineLabel );
+						await this._reportShaderDiagnostics( [ { program: computeStage, get module() { return computeProgram.module; } } ], pipelineLabel );
 
 					}
 
@@ -49684,6 +49689,7 @@ class WebGPUPipelineUtils {
 
 					// Guarantee resolution so `compileComputeAsync`'s Promise.all cannot hang on an
 					// unexpected throw from any await above.
+					computeProgram.free(); // HANOVER PATCH
 					resolve();
 
 				}
@@ -53465,10 +53471,21 @@ class WebGPUBackend extends Backend {
 		_shaderModuleDescriptor.label = program.stage + ( program.name !== '' ? `_${ program.name }` : '' );
 		_shaderModuleDescriptor.code = program.code;
 
+		// HANOVER PATCH: Safari's graphics process keeps about 1 MB for every shader module that a page still refers to (200 of them here). The pipeline does not need
+		// it any more once it is built, so it is let go then ( free() ), and made again in the rare case that another pipeline uses the same text.
+		const device = this.device, label = _shaderModuleDescriptor.label;
+		let held = device.createShaderModule( _shaderModuleDescriptor );
+
 		programGPU.module = {
-			module: this.device.createShaderModule( _shaderModuleDescriptor ),
+			get module() {
+
+				if ( held === null ) held = device.createShaderModule( { label, code: program.code } );
+				return held;
+
+			},
 			entryPoint: 'main'
 		};
+		Object.defineProperty( programGPU.module, 'free', { value: () => { held = null; } } );
 
 		_shaderModuleDescriptor.reset();
 

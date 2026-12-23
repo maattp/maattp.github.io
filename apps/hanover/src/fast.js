@@ -2,7 +2,7 @@
 // the shader), so matrices and settings are the same for every object: they are uploaded once per frame, not once per object and pass.
 import * as THREE from 'three/webgpu';
 import * as T from 'three/tsl';
-import { QL } from './quality.js';
+import { QL } from './quality.js'; import { PHONE } from './core.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 // Give memory back now. Safari collects dropped arrays late, so loading garbage counts against a phone's limit; moving a buffer empties it at once.
 export const drop = a => { const b = a?.buffer || a; try { b?.transfer?.(0); } catch {} };
@@ -12,6 +12,8 @@ const I4 = T.mat4(T.vec4(1, 0, 0, 0), T.vec4(0, 1, 0, 0), T.vec4(0, 0, 1, 0), T.
 export const still = T.overrideNodes([[T.modelWorldMatrix, () => I4], [T.modelNormalMatrix, () => I3]]);
 // Once a buffer is on the GPU the script's copy is dead weight: drop it. House swaps edit the index on the GPU (houses.js).
 export const R3 = { r: null };             // the renderer, once it runs
+// While loading on a phone: wait until the graphics chip has taken what was sent. Until then every upload and every picture being compressed is held twice, and iOS ends the graphics process of a page that holds too much
+export const calm = async () => { if (PHONE && R3.r) await R3.r.backend.device.queue.onSubmittedWorkDone(); };
 // this buffer attribute's array goes as soon as the GPU has it
 export const once = a => { a.once = true; a.onUploadCallback = function () { if (this.own) drop(this.array); this.array = new this.array.constructor(0); }; };
 export const shed = a => { a.own = true; once(a); return a; };

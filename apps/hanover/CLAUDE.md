@@ -340,3 +340,9 @@ Raw data is gitignored in `data/`.
 - **When the graphics chip stops the game** (`guard.js`): one line a second is noted, the last twenty are kept in `hanover-stop` with the reason, the errors and how long ago the game was last left. "Copy what happened" on the stop screen, later "Copy debug report" (LAST STOP).
 - A phone stopped v66 this way while flying the jet. Cause unknown: 13 minutes of hard flying in Safari's engine on a Mac (`tools/hanover/jetsafari.js`) never did, and graphics memory stayed level. Ask for the kept text before guessing.
 - Traffic no longer moves cars ahead of anyone faster than 270 km/h.
+
+## v68: smaller graphics process while loading
+- An iPhone 13 Pro stopped while loading ("Unable to create buffer": Safari only throws that once its graphics process is gone; `lost` then says "destroyed", which means the process died, not that anybody called destroy()). Others found iOS ending that process at about 300 MB on an iPhone 13 (three.js issue 35903). Our footprint on a Mac is far higher, so the numbers do not compare one to one: measure before and after.
+- `gpumem.mjs` counts buffers and textures only. The process itself (`footprint -p` on com.apple.WebKit.GPU) holds more: every shader module the page still refers to cost about 1 MB (200 of them, 220 MB of small pieces, now about 110). HANOVER PATCH in `createProgram`: `free()` when the pipeline is built, made again if needed.
+- `calm()` (fast.js) waits for the graphics chip between big uploads while loading. Without it every upload, every picture being compressed and all 64 views of every tree model were held at once (+500 MB for two seconds). New things that send much while loading should be followed by one.
+- Peak on a Mac, phone settings: 900 to about 780 MB, small phones (`lean=1`) 806 to about 750 (runs differ by 50).
