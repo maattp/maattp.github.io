@@ -370,10 +370,10 @@ def fj(l):
         from build_cars import person
         for p, n, col in person(EYE, [0, 1.085, -.285]): m.tri(p, n, np.zeros((len(p), 3, 2)), GEN | IN, col, ro=.8, part=110)
     return m
-def write(name='fj'):
+def write(name='fj', make=fj, head=None):         # build_c10.py writes with this too: `head` replaces entries of the file's header
     recs, spans, base = [], [], 0
     for l in range(3):
-        m = fj(l); rows = []
+        m = make(l); rows = []
         for p, n, uv, k, col, me, ro, part in m.T: q = np.zeros((len(p) * 3, 15)); q[:, :3] = p.reshape(-1, 3); q[:, 3:6] = unit(n.reshape(-1, 3)); q[:, 6:8] = uv.reshape(-1, 2); q[:, 8] = k; q[:, 9:12] = l2s(np.array(col, float)); q[:, 12] = me; q[:, 13] = ro; q[:, 14] = part; rows.append(q)
         Q = np.concatenate(rows); see = np.isin(Q[:, 8].astype(int) % 16, [GLASS, LENS])
         if l == 0: S = np.abs(Q[:, :3]).max() / 32767; b = Q[Q[:, 14] < 100]; lo, hi = b[:, :3].min(0), b[:, :3].max(0)
@@ -386,5 +386,6 @@ def write(name='fj'):
     for q in spans: lods.append([[at, len(q[0])], [at + len(q[0]), len(q[1])], [0, 0]]); at += len(q[0]) + len(q[1])
     I = np.concatenate([x for q in spans for x in q]); f3 = lambda a: [round(float(v), 3) for v in a]; tl = RE([(.80, 1.07)])[0]
     h = dict(n=name, s=S, nv=base, ni=len(I), lods=lods, wheels=[[x, RT, z, RT, .265] for x, z in WHEELS], lo=[f3(lo)[0], 0., f3(lo)[2]], hi=f3(hi), tex=False, ground=[.945, -2.235, 2.30], ws=[-.760, 1.290, -.455, 1.615, .690], eye=EYE, mir=[[s * .982, 1.335, -.403, .069, .094] for s in (-1, 1)], lamp=dict(h=[[s * .536, .957, -2.06, .095] for s in (-1, 1)], t=[[s * .83, 1.07, 1.86, .06] for s in (-1, 1)], r=[[s * .74, 1.07, 1.95, .035] for s in (-1, 1)]))
+    h.update(head or {})
     j = json.dumps(h, default=float).encode(); j += b' ' * (-(len(j) + 4) % 4); f = f'{APP}/cars/{name}.bin'; open(f, 'wb').write(gzip.compress(len(j).to_bytes(4, 'little') + j + b''.join(recs) + I.tobytes(), 9, mtime=0)); print(f"{name}: {np.round(hi - lo, 3).tolist()} m, tris {[(len(q[0]) + len(q[1])) // 3 for q in spans]}, verts {base}, {os.path.getsize(f) // 1024} kB, low point {lo[1]:.3f}")
 if __name__ == '__main__': write()

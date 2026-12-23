@@ -13,11 +13,11 @@ import { Body, loadModel, LIT, M, CAMO } from './cars.js';
 import { Car, overlap, bump, groundY, SPEC } from './physics.js';
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z), rnd = Math.random;
 import { STALLS, share, rankStalls } from './strip.js'; import { onRoad } from './folk.js'; import { prepLanes, lateral, laneAllows, nextLane, lastLane, joinClear, changeLane } from './lanes.js';
-const MIX = [['f150', 9], ['ram', 6], ['pickup90', 4], ['civic', 9], ['compact', 5], ['hatch', 5], ['minivan', 7], ['suvgen', 7], ['tucson', 7], ['compass', 6], ['q7', 2], ['model3', 3], ['cruze', 6], ['corolla', 6], ['fj', 1.6], ['passat', 4], ['sedan10', 5], ['suburban', 3], ['bronco', 1.4], ['mustang', 1], ['camaro', .8], ['corvette', .25]], WORK = [['sprinter', 3], ['service', 1.5], ['postvan', 1.5], ['schoolbus', .6], ['garbage', .6], ['towtruck', .8], ['cascadia', 2.2], ['dump', 1.6], ['crownvic', .7], ['ambulance', .3]];
+const MIX = [['f150', 9], ['ram', 6], ['pickup90', 4], ['civic', 9], ['compact', 5], ['hatch', 5], ['minivan', 7], ['suvgen', 7], ['tucson', 7], ['compass', 6], ['q7', 2], ['model3', 3], ['cruze', 6], ['corolla', 6], ['fj', 3], ['c10', 4], ['passat', 4], ['sedan10', 5], ['suburban', 3], ['bronco', 1.4], ['mustang', 1], ['camaro', .8], ['corvette', .25]], WORK = [['sprinter', 3], ['service', 1.5], ['postvan', 1.5], ['schoolbus', .6], ['garbage', .6], ['towtruck', .8], ['cascadia', 2.2], ['dump', 1.6], ['crownvic', .7], ['ambulance', .3]];
 const pick = (a, r) => { let t = a.reduce((s, q) => s + q[1], 0) * r; for (const q of a) if ((t -= q[1]) <= 0) return q[0]; return a[0][0]; };
 export const PAINT = [[0xd9d9d6, 24], [0x0c0d0f, 20], [0x4c4f53, 18], [0x9b9ea1, 14], [0x7a0d10, 8], [0x14305c, 8], [0x2f3b45, 4], [0x3d1c12, 2], [0x1f3a2a, 2], [0x8a7a5a, 2]];
 export const paint = r => pick(PAINT, r); const FIX = { crownvic: 0xf2f2f0, cascadia: 0x8c1414, sprinter: 0xe6e6e2 };
-const OWN = { corolla: [[0x96141c, 40], [0xb4b7ba, 20], [0xe4e4e1, 14], [0x111214, 12], [0x55595d, 8], [0x2a3f5c, 6]], fj: [[0xe0a81c, 22], [0x2d62a8, 20], [0xa3a7a9, 16], [0x111214, 16], [0x9c1b1b, 12], [0x6d6a4a, 14]] };   // the paints they were sold in
+const OWN = { corolla: [[0x96141c, 40], [0xb4b7ba, 20], [0xe4e4e1, 14], [0x111214, 12], [0x55595d, 8], [0x2a3f5c, 6]], c10: [[0x1f4a7c, 1]], fj: [[0xf0f0ec, 60], [0xe0a81c, 22], [0x2d62a8, 20], [0xa3a7a9, 16], [0x111214, 16], [0x9c1b1b, 12], [0x6d6a4a, 14]] };   // the paints they were sold in
 const colour = (n, r) => FIX[n] ?? (OWN[n] ? pick(OWN[n], r) : paint(r));
 export const cars = [], parked = new Map(), loose = [];
 export const self = { d: null };      // the player's car while it drives itself (fsd.js): to the others it is one more driver, with a place on the road and a turn at junctions
@@ -30,7 +30,7 @@ export function initTraffic() {
   prepLanes(laneOff);
   signals = R.nodes.filter(n => n.sig); for (const n of signals) { const a = away(n, n.E[0]); n.ax = a; n.off = (n.x * .37 + n.z * .11) % 60; }
   // a phone gets a dozen kinds, one at a time (warm.js): all of them at once is what closed it
-  if (PHONE) { const keep = new Set(['f150', 'pickup90', 'civic', 'minivan', 'suvgen', 'tucson', 'cruze', 'corolla', 'fj', 'hatch', 'sprinter', 'cascadia', 'schoolbus']); for (const L of [MIX, WORK]) L.splice(0, L.length, ...L.filter(([n]) => keep.has(n))); }
+  if (PHONE) { const keep = new Set(['f150', 'pickup90', 'civic', 'minivan', 'suvgen', 'tucson', 'cruze', 'corolla', 'fj', 'c10', 'hatch', 'sprinter', 'cascadia', 'schoolbus']); for (const L of [MIX, WORK]) L.splice(0, L.length, ...L.filter(([n]) => keep.has(n))); }
   else fetchKinds();
 }
 export const kinds = () => [...new Set([...MIX, ...WORK].map(([n]) => n))];
