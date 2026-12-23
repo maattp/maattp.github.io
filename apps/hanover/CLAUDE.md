@@ -218,3 +218,7 @@ Raw data is gitignored in `data/`.
 
 ## v52: one crossing with two halves
 - Where a divided road crosses another, the map has two junctions a few metres apart (Walkerton, −9624, 3987, the only pair with lights). `controls` marks the piece between (`e.link`) and the two nodes (`n.twin`): the same timing, no stop on the link, poles and crosswalks only for the arms that lead in. Before, each half had its own clock and cars queued up to 86 s.
+
+## v53: Walmart in one piece, icon
+- Walmart is two `put` blocks (bigstores.js). Where the front steps back 7 m between them, neither drew the side wall, so one looked into the shop and saw two buildings. `noL` / `noR` leave out the whole side: when two blocks do not line up, draw the piece that shows (`left` / `right`). Both have one height and one blue edge now.
+- The icon shows the C10 on 10th Street.
