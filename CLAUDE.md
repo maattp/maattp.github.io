@@ -296,7 +296,9 @@ through DOMPurify; user text renders as text nodes. Local testing:
 Desktop-only (Chrome, WebGPU, no fallback) open world of Hanover, Ontario at
 1:1 scale: drive, fly from CYHS, walk. Three.js r188 + TSL, vendored. Terrain,
 buildings, trees and roads are built from lidar and OSM by `tools/hanover/`.
-Shares nothing with Auto. Read `apps/hanover/CLAUDE.md` first.
+Shares nothing with Auto. Read `apps/hanover/CLAUDE.md` first. On a machine
+without a graphics chip (a cloud session), read `tools/hanover/CPU_NODE.md` before
+trying to run it.
 
 ## PWA App
 

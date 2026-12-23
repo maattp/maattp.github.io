@@ -48,7 +48,20 @@ Ground: roads (geometry from surveyed outlines, markings, gates, culverts) · ro
 - Headless Chrome has no screen to wait for: pictures queue up for most of a second, and uploads with them. Test streaming with `?ahead=2` (arrive.mjs and stream.mjs do), and never let a script queue more than 4 frames; more has restarted the Mac's graphics.
 - `node stream.mjs 200 phone` flies across town and reports late squares and slow frames. `safmem.sh` measures real Safari (`WK=1 RAM=2048` a bare WebKit with the phone's memory setting).
 
+## v59: how land vehicles drive and look while driving (planes and the map untouched)
+- **Every wheel has its own speed and angle** (`w.om`, `w.a` in `physics.js`): it rolls, slows a little under anti-lock brakes, locks (old vehicles without them, the handbrake: rear only) or spins up. `w.skid` is how fast the rubber slides over the road, m/s; marks, smoke and squeal come from it. `body.ang` hands the four angles to `cars.js`; vehicles on rails (`traffic.js`) have none and use `body.spin`, metres. `w.om = null` means "rolling with the road", set whenever a car is put somewhere.
+- **Springs by kind of vehicle** (`CHASSIS`, `KINDS`): swings per second front and rear, damping up and down, anti-roll share, electronics. A new vehicle not in `KINDS` rides as a family car. The body used to be frozen below 1.3 km/h and stood up to 8 mm too high after a stop; now only the tyres hold it and it settles. The slope under a wheel is asked for once a picture, not in each substep.
+- `w.gap` is to the ground that is felt (with small invisible bumps), `w.see` to the ground that is seen: draw only from the second, or wheels leave the road.
+- **`stills.js`** is written by `python calipers.py` (it reads `cars/*.bin`): which vertices are brake calipers, and what each rim looks like when it is a blur. **Run it again whenever a model file is built anew**, or the wrong vertices stand still.
+- **Rims at speed**: `rings()` in `cars.js` adds flat rings (parts 140 + wheel) that do not turn and slide out in front of the spokes between 13 and 35 rad/s. No blending and no Discard: that would switch off early depth tests for all bodywork on a phone. The same function adds arch liners (`LINER`) and round tyres over many-sided ones (`ROUND`), all inside the existing draw calls. The motion vector of a wheel is cut to .35 rad: over a longer arc the blur ran along a chord, straight across the wheel.
+- A record is 13 vec4 now (`REC`): 10 wheel angles, 11 the ones before, 12 how much of a blur.
+- The tyre is flat where it stands (`FLAT`, 3.4 % of its radius) and `b.sus` carries the hub down by as much; whoever sets `b.sus` for a road vehicle has to include it.
+- **`tyres.js`**: marks (a ring of quads, 2 minutes), smoke, gravel dust, spray. Two draw calls, none while there is nothing to see. The puffs are visible but empty for the first second so that `warm.js` builds their shader.
+- `node bench.mjs` drives the real physics on a test track without a browser, `node studio.mjs out.jpg "script"` photographs vehicles without the world in seconds; both take `APP=` another copy to compare.
+
 ## Checking (from `tools/hanover/`)
+**No graphics chip (cloud session)? `tools/hanover/CPU_NODE.md`**: how to run the game, take pictures and measure on the processor alone.
+
 `node corner.mjs` steady cornering · `node hill.mjs` undriven cars on a slope · `node pan.mjs` frame time while turning the view · `node flash.mjs dir x,z,yaw,speed` then `flash.py dir` finds things that blink · `node quick.mjs` frame time (`JSFLAGS=--jitless` for a Chrome without its compiler)
 
 `node shot.mjs out "x,z,up,yaw,pitch,tod"` headless pictures · `node hview.mjs out era n` houses from the street · `node play.mjs out foot drive fly climb night` the game itself · `node park.mjs out model...` vehicles · `node drive.mjs` physics, flight and traffic numbers · `node quad.mjs` quads: places, fields, ditches · `node revlamp.mjs` reverse and brake lamps while driving · `node cabview.mjs out car...` the driver's seat with traffic in the mirrors, and the turn signals · `node prof.mjs` frame cost.
