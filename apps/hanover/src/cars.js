@@ -5,7 +5,7 @@ import { uniform, uniformArray, shed } from './fast.js';
 import { skyLookup, envRT } from './sky.js';
 import { Fn, If, vec2, vec3, vec4, float, int, attribute, storage, texture, varying, property, pmremTexture, mix, smoothstep, select, step, max, min, abs, fract, floor, sin, cos, exp, atan, normalize, dot, cross, pow, reflect, cameraViewMatrix, positionWorld, mrt, length, dFdx, dFdy, Discard, instanceIndex } from 'three/tsl';
 export const MAXV = 640, REC = 10, data = new Float32Array(MAXV * REC * 4), M = new Map();
-const buf = new THREE.StorageBufferAttribute(data, 4), rec = storage(buf, 'vec4', MAXV * REC).toReadOnly();
+const buf = new THREE.StorageBufferAttribute(data, 4); export const rec = storage(buf, 'vec4', MAXV * REC).toReadOnly();
 export const VP = { cur: uniform(new THREE.Matrix4()), prev: uniform(new THREE.Matrix4()) };   // unjittered view-projection, for motion vectors
 let scene; const slots = [], free = []; for (let i = MAXV - 1; i >= 0; i--) free.push(i);
 export const LIT = { head: 1, brake: 2, left: 4, right: 8, siren: 16, reverse: 32 };
@@ -54,9 +54,9 @@ export async function loadModel(name) {
 }
 // ---- what shiny things see: the baked sky, clouds, a treeline that slides past as you drive, and the road or grass below
 export const lit0 = Fn(() => U.sunCol.mul(max(U.sunDir.y, 0)).mul(1 / Math.PI).add(skyLookup(vec3(0, 1, 0))));
-export const mirrorEnv = (R, lit, base) => Fn(() => {                      // R: world direction; base: xyz of the car on the ground
+export const mirrorEnv = (R, lit, base, glass) => Fn(() => {                      // R: world direction; base: xyz of the car on the ground
   const y = R.y, hl = max(length(R.xz), .001), az = R.xz.div(hl), up = max(y, .004), c = texture(NT, R.xz.div(up.add(.22)).mul(.085).add(U.time.mul(.0004))).level(1.5).x, sky = skyLookup(normalize(vec3(R.x, up, R.z))), cv = smoothstep(U.cloud.mul(-.62).add(.80), U.cloud.mul(-.62).add(1.02), c).mul(smoothstep(.02, .22, y)), clouds = mix(sky, vec3(dot(lit, vec3(.333))).mul(mix(float(.95), float(.62), smoothstep(.5, .95, U.cloud))), cv.mul(.85));
-  const q = positionWorld.xz.add(az.mul(30)), t = texture(NT, vec2(q.x.add(q.y.mul(.7)), q.y.sub(q.x.mul(.7))).mul(.011)).level(0), edge = t.x.mul(.20).add(t.y.mul(.05)).sub(.015), tree = vec3(.017, .027, .010).mul(t.y.mul(.9).add(.55)).mul(lit), above = mix(tree, clouds, smoothstep(edge, edge.add(.018), y));
+  const q = positionWorld.xz.add(az.mul(30)), t = texture(NT, vec2(q.x.add(q.y.mul(.7)), q.y.sub(q.x.mul(.7))).mul(.011)).level(0), fine = glass && texture(NT, vec2(atan(R.z, R.x).mul(5.1), y.mul(6))).level(0), edge = glass ? t.x.mul(.045).add(fine.y.mul(.030)).add(fine.x.mul(.022)).add(.004) : t.x.mul(.20).add(t.y.mul(.05)).sub(.015), tree = vec3(.017, .027, .010).mul((glass ? fine.y.mul(1.5).add(.25) : t.y.mul(.9).add(.55))).mul(lit), above = mix(tree, clouds, smoothstep(edge, edge.add(glass ? .006 : .018), y));      // in a mirror the trees are looked at, on paint they only glide past
   const h = max(positionWorld.y.sub(base.y), .06), dist = min(h.div(max(y.negate(), .003)), 400), gp = positionWorld.xz.add(az.mul(hl.mul(dist))), rad = length(gp.sub(base.xz)), gt = texture(NT, gp.mul(.13)).level(2).y, road = vec3(.085, .083, .080), gr = vec3(.021, .030, .010), g = mix(road, gr, smoothstep(5.5, 9.5, rad)).mul(gt.mul(.5).add(.75)).mul(lit).mul(smoothstep(-.4, 2.2, rad.sub(1.0)).mul(.6).add(.4));
   return mix(g, above, smoothstep(-.012, .004, y));
 })();
