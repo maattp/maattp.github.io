@@ -22,7 +22,7 @@ function work(t, until, all) {
   while (t.n < t.jobs.length) { const j = t.jobs[t.n++], back = keepLen(j.lists); t.D.cell(square(j.x, j.z)); into(t.X, null, j.rects); try { j.job(NONE, t.D); } finally { into(null); back(); } t.D.even(); if (!all && performance.now() > until) return false; }
   if (t.D && t.D.ni) { if (!t.feed) { const D = t.D; t.feed = new Feed(D.P, D.N, D.U, D.C, D.I, D.nv, D.ni); t.feed.g.pieces = D.parts(); if (globalThis.__sent) globalThis.__sent(D.geometry()); if (!all) return false; } if (all) t.feed.step(1e9); else if (!t.feed.step()) return false; const o = again(t.feed.g, 'city') || show(t.feed.g, 900); o.userData.kit = 'city'; t.made.push(o); t.feed = null; }
   if (t.D) { t.D.nv = t.D.ni = 0; t.D.M = null; FREE[0] ||= t.D; t.D = null; if (!all) return false; }
-  for (const k in t.X) { const m = [...t.X[k].values()][0]; delete t.X[k]; if (!m || !m.i.length) continue; const geo = m.geo(), o = again(geo, k) || KIT.make(k, geo); o.userData.kit = k; t.made.push(o); if (!all) return false; }
+  for (const k in t.X) { const m = [...t.X[k].values()][0]; delete t.X[k]; if (!m || !m.i.length) continue; const geo = m.geo(k), o = again(geo, k) || KIT.make(k, geo); o.userData.kit = k; t.made.push(o); if (!all) return false; }
   t.X = null; t.state = 2; return true;
 }
 export function outerReady(p) { for (const t of T.values()) if (away(t, p, 0) < QL.det) work(t, 0, true); }

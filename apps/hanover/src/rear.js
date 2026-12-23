@@ -3,10 +3,10 @@
 // cockpit.js lays the cells on the glass, over the road, trees and sky it traces itself. Only while someone sits in the driver's seat.
 import { THREE, U, PHONE, HALF, SIZE } from './core.js';
 import { uniformArray } from './fast.js';
-import { M, REC, rec, lit0 } from './cars.js'; import { ranged } from './chunks.js'; import { K } from './city.js';
+import { M, REC, rec, lit0, four8 } from './cars.js'; import { ranged } from './chunks.js'; import { K } from './city.js';
 import { LM } from './props.js'; import { skyLookup } from './sky.js';
 import { Fn, vec2, vec3, vec4, float, attribute, texture, varying, mix, smoothstep, select, step, max, abs, floor, fract, normalize, dot, reflect, pow, positionWorld, Discard, clamp, instanceIndex } from 'three/tsl';
-const W = PHONE ? 288 : 512, H = PHONE ? 192 : 320, NEAR = .3, MOST = 24, ID = 1024;
+const W = PHONE ? 264 : 512, H = PHONE ? 176 : 320, NEAR = .3, MOST = 24, ID = 1024;
 const four = () => uniformArray([0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 1)), 'vec4'), at = four(), right = four(), up = four(), ahead = four();      // w: scale across, scale up
 let RT, scene, cam, blank, n = 0, live = false; const sets = new Map();
 const target = () => RT ||= new THREE.RenderTarget(W * 3, H, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -16,7 +16,7 @@ export const behindAt = (p, c) => Fn(() => { const v = eyed(p, c), q = v.xy.div(
 function material(m) {
   const mat = new THREE.NodeMaterial(); mat.side = THREE.DoubleSide; mat.lights = false; mat.fog = false; mat.toneMapped = false;
   if (!blank) { blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.colorSpace = THREE.SRGBColorSpace; blank.needsUpdate = true; }
-  const raw = attribute('cid', 'uint').toInt(), id = raw.mod(ID), cell = raw.div(ID).mod(4), pane = raw.div(ID * 4), R = k => rec.element(id.mul(REC).add(k)), A = attribute('vA', 'uvec4'), p0 = attribute('position', 'vec3'), n0 = attribute('normal', 'vec4').xyz;
+  const raw = attribute('cid', 'uint').toInt(), id = raw.mod(ID), cell = raw.div(ID).mod(4), pane = raw.div(ID * 4), R = k => rec.element(id.mul(REC).add(k)), A = four8(), p0 = attribute('position', 'vec3'), n0 = attribute('normal', 'vec4').xyz;
   const app = (v, t) => vec3(dot(R(0).xyz, v).add(R(0).w.mul(t)), dot(R(1).xyz, v).add(R(1).w.mul(t)), dot(R(2).xyz, v).add(R(2).w.mul(t))), nobody = A.x.toInt().equal(110).and(R(9).y.toInt().notEqual(1)), wp = app(select(nobody, vec3(0, -9, 0), p0), 1), e = eyed(wp, cell), eV = varying(e);
   mat.positionNode = wp; mat.vertexNode = vec4(e.x.div(3).add(cell.toFloat().sub(1).mul(2 / 3).mul(e.z)), e.y, float(NEAR), e.z);
   const flat = v => varying(v).setInterpolation('flat', 'first'), kf = flat(vec3(A.y.toFloat(), pane.toFloat(), 0)), k = kf.x.mod(16).add(.5).floor(), textured = floor(kf.x.div(16)).mod(2).greaterThan(.5), is = v => k.sub(v).abs().lessThan(.5), vc = flat(pow(attribute('vC', 'vec4').rgb, vec3(2.2))), pc = flat(R(6)), nV = varying(app(n0, 0)), P = varying(wp), x = varying(p0.x), lit = varying(lit0()), uv = varying(attribute('vT', 'vec2'));

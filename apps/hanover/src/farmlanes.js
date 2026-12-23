@@ -1,7 +1,7 @@
 // Farm lanes, yards, field entrances and bush tracks: centrelines with width and material, traced from the aerial photo by tools/hanover/lanes. The ground itself carries them (field.js shapes and
 // uploads them near the camera, land.js draws them), so there is no strip laid on top. Far off they come from a coarse map of the whole country.
 // addLane({ p: [[x, z], ...], w: metres, m: material, r0, r1: starts / ends at a road, g: guessed, t: 0 lane 1 track 2 field entrance }) and addYard([[x, z], ...], material) before binLanes().
-import { THREE, gz, HALF, HN, CELL, clamp, PHONE, free } from './core.js';
+import { THREE, gz, HALF, HN, CELL, clamp, PHONE, free, upload } from './core.js';
 import { COVER } from './ground.js';
 import { Fn, vec2, vec3, float, int, ivec2, textureLoad, floor, mix, If, select } from 'three/tsl';
 export const GRAVEL = 0, ASPHALT = 1, CONCRETE = 2, TWOTRACK = 3, LN = { list: [], yards: [] };
@@ -46,7 +46,7 @@ export function laneAt(x, z, reach = 0) { const i = (x + HALF) / TS | 0, j = (z 
 export function lanesBy(x, z, r) { for (let d = 0; d <= r; d += 4.5) for (let i = 0, n = d ? Math.ceil(d * 6.283 / 7) : 1; i < n; i++) { const q = laneAt(x + d * Math.cos(i / n * 6.283), z + d * Math.sin(i / n * 6.283), 4); if (q && (q.y || q.l.t === 0)) return true; } return false; }
 // how the ground is raised: a crown on a lane, wheel tracks worn into a two-track
 export const lift = q => { if (q.e > 0) return 0; const k = Math.min(1, -q.e / .7); if (q.y) return .02 * k; const c = Math.max(0, 1 - (q.a / q.h) ** 2); return q.m === TWOTRACK ? k * (.03 - .055 * Math.exp(-(((Math.abs(q.a) - .82) / .34) ** 2))) : k * (.012 + .05 * c); };
-// ---- the whole map, 2 m to a texel, in 64 m squares where there are any: 0..127 how much of the texel is lane, + 128 where it is dark or paved
+// ---- the whole map, 2 m to a texel, in 64 m squares where there are any: 0..7 how much of the texel is lane, + 8 where it is dark or paved, two texels to a byte (the left one low)
 const FS = 64, FT = 352, FR = 32, FW = FR + 2; let pg, at;
 export function farLanes() {
   const id = new Int32Array(FT * FT).fill(-1), tiles = [], C = TS / 2, E = new Float64Array(C * C), H = new Float64Array(C * C), M = new Uint8Array(C * C), D0 = new Float64Array(C * C), S0 = new Float64Array(C * C), g = v => v < 0 ? 0 : v > C - 1 ? C - 1 : v;
@@ -58,18 +58,18 @@ export function farLanes() {
       for (; q < Q && YR[yl[q]] === r; q++) { const n = yl[q], j2 = YN[n], ax = YX[n * 2], az = YX[n * 2 + 1], dx = YX[j2 * 2] - ax, dz = YX[j2 * 2 + 1] - az, L = dx * dx + dz * dz || 1e-9; for (let j = 0, o = 0; j < C; j++) { const pz = Z0 + j * 2 - az, z2 = pz * dz, zx = dx * pz; for (let i = 0; i < C; i++, o++) { const px = X0 + i * 2 - ax; let u = px * dx + z2; u = u <= 0 ? 0 : u >= L ? 1 : u / L; const ox = px - dx * u, oz = pz - dz * u, d = ox * ox + oz * oz; if (d < D0[o] - 1e-9) { D0[o] = d; S0[o] = zx - dz * px; } } } }
       for (let o = 0; o < C * C; o++) { const d = S0[o] > 0 ? -Math.sqrt(D0[o]) : Math.sqrt(D0[o]); if (d < E[o] && !(E[o] < -.4 && M[o] && !m)) { E[o] = d; H[o] = 9; M[o] = m; } } }
     if (DEEP.has(t)) { const m = LN.yards[DEEP.get(t)].m; for (let o = 0; o < C * C; o++) if (E[o] > -REACH && !(E[o] < -.4 && M[o] && !m)) { E[o] = -REACH; H[o] = 9; M[o] = m; } }
-    let T = null; for (let o = 0; o < C * C; o++) { if (E[o] > .95) continue; const v = clamp(.5 - E[o] / 2, 0, 1) * Math.min(1, H[o]) * (M[o] === TWOTRACK ? .55 : 1); if (v <= .04) continue; if (!T) { const k = (tz >> 1) * FT + (tx >> 1); if (id[k] < 0) { id[k] = tiles.length; tiles.push(new Uint8Array(FW * FW)); } T = tiles[id[k]]; } T[((tz & 1) * C + (o / C | 0) + 1) * FW + (tx & 1) * C + o % C + 1] = Math.round(v * 127) | (M[o] === ASPHALT ? 128 : 0); } }
+    let T = null; for (let o = 0; o < C * C; o++) { if (E[o] > .95) continue; const v = clamp(.5 - E[o] / 2, 0, 1) * Math.min(1, H[o]) * (M[o] === TWOTRACK ? .55 : 1); if (v <= .04) continue; if (!T) { const k = (tz >> 1) * FT + (tx >> 1); if (id[k] < 0) { id[k] = tiles.length; tiles.push(new Uint8Array(FW * FW)); } T = tiles[id[k]]; } T[((tz & 1) * C + (o / C | 0) + 1) * FW + (tx & 1) * C + o % C + 1] = Math.round(v * 7) | (M[o] === ASPHALT ? 8 : 0); } }
   // the rim of each square repeats its neighbours, so that it can be blended; and which eighths (16 x 32 m) of a square hold anything at all
-  const n = Math.max(1, Math.ceil(Math.sqrt(tiles.length))), w = n * FW, D = new Uint8Array(w * w), I = new Uint8Array(FT * FT * 4), W = FW - 1;
+  const n = Math.max(1, Math.ceil(Math.sqrt(tiles.length))), w = n * FW, D = new Uint8Array(w * w / 2), I = new Uint8Array(FT * FT * 4), W = FW - 1;
   for (let k = 0; k < id.length; k++) { if (id[k] < 0) continue; const T = tiles[id[k]], X = k % FT, Y = k / FT | 0, nb = (dx, dz) => X + dx < 0 || Y + dz < 0 || X + dx >= FT || Y + dz >= FT ? undefined : tiles[id[k + dz * FT + dx]], l = nb(-1, 0), r = nb(1, 0), a = nb(0, -1), b = nb(0, 1);
     for (let i = 1; i <= FR; i++) { if (l) T[i * FW] = l[i * FW + FR]; if (r) T[i * FW + W] = r[i * FW + 1]; if (a) T[i] = a[FR * FW + i]; if (b) T[W * FW + i] = b[FW + i]; } for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const q = nb(dx, dz); if (q) T[(dz < 0 ? 0 : W) * FW + (dx < 0 ? 0 : W)] = q[(dz < 0 ? FR : 1) * FW + (dx < 0 ? FR : 1)]; }
     let m = 0; for (let c = 0; c < 8; c++) { const x0 = (c & 3) * 8, y0 = (c >> 2) * 16; q: for (let y = y0; y < y0 + 18; y++) for (let x = x0; x < x0 + 10; x++) if (T[y * FW + x]) { m |= 1 << c; break q; } }
-    const u = id[k] % n, v = id[k] / n | 0; for (let y = 0; y < FW; y++) D.set(T.subarray(y * FW, y * FW + FW), (v * FW + y) * w + u * FW); I[k * 4] = u; I[k * 4 + 1] = v; I[k * 4 + 2] = m; }
-  const mk = (d, n, f) => { const t = new THREE.DataTexture(d, n, n, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; }; pg = mk(I, FT, THREE.RGBAFormat); at = free(mk(D, w, THREE.RedFormat), true); LN.far = [tiles.length, D.length + I.length]; LN.tex = [pg, at];
+    const u = id[k] % n, v = id[k] / n | 0; for (let y = 0; y < FW; y++) for (let x = 0; x < FW; x += 2) D[((v * FW + y) * w + u * FW + x) / 2] = T[y * FW + x] | T[y * FW + x + 1] << 4; I[k * 4] = u; I[k * 4 + 1] = v; I[k * 4 + 2] = m; }
+  const mk = (d, n, f, wd = n) => { const t = new THREE.DataTexture(d, wd, n, f, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; }; pg = mk(I, FT, THREE.RGBAFormat); at = upload(free(mk(D, w, THREE.RedFormat, w / 2), true)); LN.far = [tiles.length, D.length + I.length]; LN.tex = [pg, at];
 }
 // shader: vec2(share of lane, share of that which is dark)
 export const farLane = Fn(([w]) => {
   const p = w.add(HALF).toVar(), r = vec2(0).toVar(), g = textureLoad(pg, ivec2(floor(p.div(FS))).clamp(ivec2(0), ivec2(FT - 1))).toVar();
-  const l = p.sub(floor(p.div(FS)).mul(FS)).toVar(), c8 = floor(l.div(vec2(16, 32))).toVar(); If(g.z.mul(255).add(.5).toInt().shiftRight(c8.x.add(c8.y.mul(4)).toInt()).bitAnd(int(1)).equal(int(1)), () => { const q = l.div(2).add(.5).toVar(), b = floor(q).toVar(), f = q.sub(b).toVar(), o = ivec2(g.xy.mul(255).add(.5)).mul(FW).add(ivec2(b)).toVar(), L = (x, y) => { const v = textureLoad(at, o.add(ivec2(x, y))).x.mul(255).add(.25), d = floor(v.div(128)), c = v.sub(d.mul(128)).div(127); return vec2(c, c.mul(d)); }; const m = mix(mix(L(0, 0), L(1, 0), f.x), mix(L(0, 1), L(1, 1), f.x), f.y).toVar(); r.assign(vec2(m.x, m.y.div(m.x.max(.01)))); });
+  const l = p.sub(floor(p.div(FS)).mul(FS)).toVar(), c8 = floor(l.div(vec2(16, 32))).toVar(); If(g.z.mul(255).add(.5).toInt().shiftRight(c8.x.add(c8.y.mul(4)).toInt()).bitAnd(int(1)).equal(int(1)), () => { const q = l.div(2).add(.5).toVar(), b = floor(q).toVar(), f = q.sub(b).toVar(), o = ivec2(g.xy.mul(255).add(.5)).mul(FW).add(ivec2(b)).toVar(), L = (x, y) => { const a = o.add(ivec2(x, y)).toVar(), v = textureLoad(at, ivec2(a.x.shiftRight(1), a.y)).x.mul(255).add(.5).toInt().shiftRight(a.x.bitAnd(1).mul(4)).toVar(), c = v.bitAnd(7).toFloat().div(7); return vec2(c, c.mul(v.shiftRight(3).bitAnd(1).toFloat())); }; const m = mix(mix(L(0, 0), L(1, 0), f.x), mix(L(0, 1), L(1, 1), f.x), f.y).toVar(); r.assign(vec2(m.x, m.y.div(m.x.max(.01)))); });
   return r;
 });

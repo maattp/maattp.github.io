@@ -199,3 +199,10 @@ Raw data is gitignored in `data/`.
 - The hiding test (`occ.js`) looks at the last picture. Leaves sway and have gaps, so a tree behind trees was hidden, seen and hidden again, and each time it came back a picture late: on a farm road some tree blinked in 67 of 70 pictures. Now a tree is drawn for `HOLD` = 30 pictures after it was last seen (`?hold=`). Whole part of `bC` = number of that picture (`tick`, 0 to 1023), fraction = cloud shadow: read it with `.fract()`. `U.frame` starts again at 64, so never use it for ages.
 - `slack` in occ.js: a moving eye looks a little further round edges. `top` in counts.js: cards ask for as many as were lately needed, sinking 2 % a picture.
 - `blink.js` counts what blinks and why. A counter with a limit hid most of it at first: read whole lists.
+
+## v49: graphics memory back under its limits (792 to about 727 MB on a phone)
+- Distant buildings stream on every phone, not only `LEAN` ones: within 7.5 km (`FAR` in city.js), so town.js keeps the packed file (`farDone`). Pauses at jumps are the same as before.
+- Shop geometry (`geo(k)` in facade.js) holds only what the material of its kind reads, normals as bytes, colours as half floats. Rooms need their normals although they are not lit: the contact shade reads them.
+- three.js widens byte attributes that are not normalized to 32 bits each. Pack four into one `uint` instead (`four8` in cars.js).
+- The far lane map (farmlanes.js) has 4 bits to a texel, two texels to a byte.
+- `gpumem.mjs` books a buffer on whoever draws it first: the mirrors' share is mostly vehicle models, so `rear` counts as vehicles.
