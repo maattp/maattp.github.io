@@ -319,3 +319,9 @@ Raw data is gitignored in `data/`.
 ## v63
 - `slim.js`: when everything stands, lists that were only needed for building are let go and the rarely read ones are packed into plain numbers (`H.slim()` in `main.js`, off with `?slim=0`). A million small lists kept became 285 000 (`kept.mjs`). A lane or yard has its outline flat in `f`; `p` is made when asked for, so do not read `l.p` in a hot loop. `T.extra` starts empty again after packing, for posts of farms built while driving; the packed ones are in `T.old`. New lists for building belong in `H.slim` too.
 - Checked with 40 000 random points before and after: roads, paving, lanes, obstacles identical.
+
+## v64
+- **What the remaining stalls are**: Safari's full clean-up of script memory. In its engine on a computer every slow picture of every test drive fell on one, to the hundredth of a second (about 27 ms, every 7 to 15 s). A million more kept objects add about 7 ms; 300 MB more of plain numbers add nothing. "Graphics" in the debug report looks long then, because that clock stops with the page.
+- `node garbage.mjs` lists what is thrown away while driving, by function. 2 MB a picture became .8 (Chrome's count): no small functions, lists or `for (const [a, b] of …)` in anything that runs thousands of times a picture (`field()`, `one1`, `pieces.js`). That made the script a fifth faster; it did not make full clean-ups rarer.
+- The debug report now says when full clean-ups happened and how long the page itself stood still.
+- Tried and left out: passes sharing work lists (24 lists a picture down to 5). The pictures were the same, and so were the stalls.

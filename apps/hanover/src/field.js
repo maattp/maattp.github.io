@@ -100,8 +100,8 @@ const P = { h: 0, d: 0, ld: 0, k: 0 };
 export function field(x, z) {
   const t = tileOf(x, z); if (!some(t)) return null; const s = slot(t);
   if (ids[s] !== t) { const on = near(t, x, z); P.h = shape(on, x, z); P.d = Q.d; P.ld = Q.ld; P.k = Q.k; return P; }
-  const u = x + HALF - (t % NT) * TS, v = z + HALF - (t / NT | 0) * TS, i = Math.min(u | 0, TS - 1), j = Math.min(v | 0, TS - 1), a = u - i, b = v - j, o = (s * W1 * W1 + j * W1 + i) * 4, o2 = o + W1 * 4, m = q => ((data[o + q] * (1 - a) + data[o + 4 + q] * a) * (1 - b) + (data[o2 + q] * (1 - a) + data[o2 + 4 + q] * a) * b), l = q => data[q + 3] & 63;
-  P.h = 200 + .005 * (m(0) + 256 * m(1)); P.d = m(2) / 16 - 4; if (P.d > 11.8) P.d = 1e3; P.ld = ((l(o) * (1 - a) + l(o + 4) * a) * (1 - b) + (l(o2) * (1 - a) + l(o2 + 4) * a) * b - 32) / 8; P.k = data[o + 3] >> 6; return P;
+  const u = x + HALF - (t % NT) * TS, v = z + HALF - (t / NT | 0) * TS, i = Math.min(u | 0, TS - 1), j = Math.min(v | 0, TS - 1), a = u - i, b = v - j, o = (s * W1 * W1 + j * W1 + i) * 4, o2 = o + W1 * 4, w0 = (1 - a) * (1 - b), w1 = a * (1 - b), w2 = (1 - a) * b, w3 = a * b;      /* written out: small functions in here were made anew for every call, thousands a picture */
+  P.h = 200 + .005 * (data[o] * w0 + data[o + 4] * w1 + data[o2] * w2 + data[o2 + 4] * w3 + 256 * (data[o + 1] * w0 + data[o + 5] * w1 + data[o2 + 1] * w2 + data[o2 + 5] * w3)); P.d = (data[o + 2] * w0 + data[o + 6] * w1 + data[o2 + 2] * w2 + data[o2 + 6] * w3) / 16 - 4; if (P.d > 11.8) P.d = 1e3; P.ld = ((data[o + 3] & 63) * w0 + (data[o + 7] & 63) * w1 + (data[o2 + 3] & 63) * w2 + (data[o2 + 7] & 63) * w3 - 32) / 8; P.k = data[o + 3] >> 6; return P;
 }
 setFine((x, z) => { const t = tileOf(x, z); return some(t) ? field(x, z).h : null; });
 const RAD = 13, ring = []; for (let z = -RAD; z <= RAD; z++) for (let x = -RAD; x <= RAD; x++) { const d = Math.hypot(x, z); if (d <= RAD + .3) ring.push([d, x, z]); } ring.sort((a, b) => a[0] - b[0]);
