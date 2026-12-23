@@ -2,8 +2,19 @@
 const KEY = 'hanover-picture'; export const Guard = { log: [] };
 const keep = s => { Guard.log.push(s); if (Guard.log.length > 6) Guard.log.shift(); try { localStorage.setItem(KEY, Guard.log.join(' | ')); } catch { /* private mode */ } };
 export const last = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
-export function makeGuard(renderer) {
+// What went on just before: one line a second, the last twenty. When the chip stops the game they are kept, with the debug report if one was being recorded, and can be copied from the stop screen or later from the menu.
+const LAST = 'hanover-stop', ring = []; export const stopped = () => { try { return localStorage.getItem(LAST) || ''; } catch { return ''; } };
+let shut = 0; addEventListener('visibilitychange', () => { if (document.hidden) shut = performance.now(); ring.push((document.hidden ? 'left the game' : 'came back') + ' at ' + Math.round(performance.now() / 1000) + ' s'); });
+function watchLast() { let n0 = 0, t0 = performance.now(); setInterval(() => { const h = window.__h, P = h?.P; if (!P || document.hidden) return; const t = performance.now(), n = h.pictures || 0, c = P.car, p = P.pos, i = h.renderer.info; let up = 0; try { up = p.y - h.G.height(p.x, p.z); } catch { /* outside the map */ }
+  ring.push(`${Math.round(t / 1000)} s: ${Math.round((n - n0) / (t - t0) * 1000)} fps, ${c ? c.b.name : P.air ? 'parachute' : 'on foot'} view ${P.view} ${Math.round((c ? c.v.length() : P.v.length()) * 3.6)} km/h at ${Math.round(p.x)},${Math.round(p.z)} up ${Math.round(up)} m, ${h.Tr?.cars.length} cars, ${(i.render.triangles / 1e6).toFixed(1)}M, ${i.memory.geometries} shapes ${i.memory.textures} pictures${P.paused ? ', menu' : ''}`); if (ring.length > 20) ring.splice(0, ring.length - 20); n0 = n; t0 = t; }, 1000); }
+export function makeGuard(renderer, more = () => '') { watchLast();
   const dv = renderer.backend.device, t0 = performance.now(), at = () => Math.round((performance.now() - t0) / 1000) + ' s'; let ne = 0;
   dv.addEventListener('uncapturederror', e => { if (ne++ < 3) keep(at() + ' ' + String(e.error?.message).slice(0, 220)); });
-  dv.lost.then(i => { keep(at() + ' graphics lost: ' + i.reason + ' ' + String(i.message).slice(0, 160)); const b = document.createElement('button'); b.textContent = 'The graphics chip stopped the game. Tap to start again.'; b.style.cssText = 'position:fixed;inset:0;z-index:99;background:#0b0d0c;color:#fff;border:0;font:600 19px system-ui'; b.onclick = () => location.reload(); document.body.append(b); });
+  dv.lost.then(i => {
+    keep(at() + ' graphics lost: ' + i.reason + ' ' + String(i.message).slice(0, 160)); let m = ''; try { m = more(); } catch (e) { m = String(e); }
+    const text = `STOPPED Hanover ${document.getElementById('ver')?.textContent}, ${new Date().toISOString().slice(0, 16)}, ${at()} after loading${shut ? ', last left ' + Math.round((performance.now() - shut) / 1000) + ' s before' : ''}\nreason: ${i.reason} ${String(i.message).slice(0, 400)}\nerrors: ${Guard.log.join(' | ')}\nscript errors: ${(window.__h?.errors || []).slice(0, 3).join(' | ')}\n${ring.join('\n')}`; try { localStorage.setItem(LAST, text); } catch { /* private mode */ }
+    const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;z-index:99;background:#0b0d0c;color:#fff;display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center;text-align:center;font:600 19px system-ui'; const b = (t, f) => { const e = document.createElement('button'); e.textContent = t; e.style.cssText = 'font:600 17px system-ui;color:#fff;background:#2a302c;border:0;border-radius:24px;padding:13px 26px'; e.onclick = f; return e; };
+    const pre = document.createElement('textarea'); pre.readOnly = true; pre.value = text + (m ? '\n\n' + m : ''); pre.style.cssText = 'display:none;width:80%;height:40%;font:11px ui-monospace,monospace;background:#161a17;color:#cfd6cf;border:0;user-select:text;-webkit-user-select:text';
+    o.append('The graphics chip stopped the game.', b('Copy what happened', async e => { const t = e.target; try { await navigator.clipboard.writeText(pre.value); t.textContent = 'Copied'; } catch { pre.style.display = 'block'; pre.select(); } }), pre, b('Start again', () => location.reload())); document.body.append(o);
+  });
 }

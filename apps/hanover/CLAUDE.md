@@ -335,3 +335,8 @@ Raw data is gitignored in `data/`.
 - How to judge without hearing: real engines have peaks of 3.5 to 5 times the mean and -9 to -15 dB above 1 kHz; the modelled ones had 2 and -30, a hum. Real tyres on grass are even (roughness .18) with a deep bottom; the modelled ones were choppy (.48) without one.
 - `cabin`: the road as heard inside a closed car.
 - **Tyres stood in the road**: traffic was level across a road that falls off to both sides, 2 cm in on one side, 2 cm up on the other. `pose()` in `traffic.js` now takes height, pitch and roll from the ground under the four wheels within 60 m. And the dark contact patch, drawn a little towards the eye, covered the foot of the tyre and cut it off flat: the foot now comes as far towards the eye (`lift` in `cars.js`).
+
+## v67
+- **When the graphics chip stops the game** (`guard.js`): one line a second is noted, the last twenty are kept in `hanover-stop` with the reason, the errors and how long ago the game was last left. "Copy what happened" on the stop screen, later "Copy debug report" (LAST STOP).
+- A phone stopped v66 this way while flying the jet. Cause unknown: 13 minutes of hard flying in Safari's engine on a Mac (`tools/hanover/jetsafari.js`) never did, and graphics memory stayed level. Ask for the kept text before guessing.
+- Traffic no longer moves cars ahead of anyone faster than 270 km/h.
