@@ -71,7 +71,7 @@ export async function initPlay(renderer) {
   // your Model 3, by the kerb on 10th Street
   if (PHONE) for (const n of ['model3', 'corolla', 'fj', ...(LEAN ? [] : ['rav4', ...PLANES])]) await loadModel(n); else await Promise.all(['model3', 'corolla', 'fj', 'rav4', 'cessna', 'piper', 'tutor'].map(loadModel)); const [sx, sz] = (Q.get('spawn') || '40,-14').split(',').map(Number), h = roadAt(sx, sz, e => e.c < 4, 60) || roadAt(40, -14, e => e.c < 4, 60), e = h.e, k = h.k, ax = e.P[k * 3], az = e.P[k * 3 + 2], dx = e.P[k * 3 + 3] - ax, dz = e.P[k * 3 + 5] - az, L = Math.hypot(dx, dz), px = ax + dx * h.t, pz = az + dz * h.t, o = e.w / 2 - 1.25, yaw = Math.atan2(-dx, -dz);
   const own = add('model3', px - dz / L * o, pz + dx / L * o, yaw, 0xe6e8ea); own.keep = true; P.pos.set(px - dz / L * (o + 3.4), 0, pz + dx / L * (o + 3.4)); P.pos.y = groundY(P.pos.x, P.pos.z); P.yaw = yaw + .5; P.home = own;
-  [['corolla', 0x96141c], ['fj', 0xe0a81c], ...(LEAN ? [] : [['rav4', 0x0c0d0f]])].forEach(([n, q], i) => { const s = (i + 1) * 7.2; const c = add(n, own.b.pos.x - dx / L * s, own.b.pos.z - dz / L * s, yaw, q); c.keep = true; c.b.dirt = .05; });      // more of them, washed, parked behind it
+  [['corolla', 0x96141c], ['fj', 0xf0f0ec], ...(LEAN ? [] : [['rav4', 0x0c0d0f]])].forEach(([n, q], i) => { const s = (i + 1) * 7.2; const c = add(n, own.b.pos.x - dx / L * s, own.b.pos.z - dz / L * s, yaw, q); c.keep = true; c.b.dirt = .05; });      // more of them, washed, parked behind it
   if (!LEAN) stand();
   return P;
 }

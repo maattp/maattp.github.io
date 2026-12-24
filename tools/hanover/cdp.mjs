@@ -16,4 +16,4 @@ export const chromium = { async launch({ executablePath = '/Applications/Google 
       async evaluate(x) { const r = await cdp('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; },
       async waitForFunction(x, _, { timeout = 30000 } = {}) { for (const t0 = Date.now(); Date.now() - t0 < timeout; await zz(100)) if (await page.evaluate(`!!(${x})`)) return; throw new Error('waited too long for ' + x); },
       async screenshot({ path: f, type = 'png', quality }) { const b = Buffer.from((await cdp('Page.captureScreenshot', { format: type, quality })).data, 'base64'); if (f) fs.writeFileSync(f, b); return b; } }; return page; },
-    async close() { ch.kill('SIGKILL'); } }; } };
+    async close() { const gone = new Promise(r => ch.once('exit', r)); ch.kill('SIGKILL'); await gone; await zz(300); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } }; } };      // its helpers write to the folder for a moment longer

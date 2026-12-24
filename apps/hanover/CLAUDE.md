@@ -443,3 +443,9 @@ Raw data is gitignored in `data/`.
 - cockpit.js: dash style 'rav4' (speedometer in the middle, framed vents beside the screen, two climate knobs, satin V in the wheel).
 - `studio.mjs` works without Playwright: `cdp.mjs` speaks to Chrome directly.
 - cars.js: models of fewer than 65,535 points keep their list of corners in 16 bits: about 4 MB less on a phone. A new model should stay below that.
+
+## v85: the Corolla again, a white FJ Cruiser at the start
+
+- `build_corolla.py`: the body was fitted to seven photographs with solved cameras (outlines and marked points, about 11 mm left over; before, the front corners were up to 7 cm short). The coefficients in `body0`, `NOSE`, `HALF`, `GLASSW`, `DECK`, `BT` come from that fit: change them only against photographs. Lamps, grille, intake, fog pocket, lip, badge and wing were traced onto the new skin.
+- Side views alone hide how far shoulders fall away (boot lid 8 cm too low, no outline showed it): check with silver paint from above.
+- The FJ parked at the start is white and the cars parked there are clean.
