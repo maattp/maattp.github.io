@@ -10,8 +10,9 @@ export function makeContacts(scene, bodies) {
   const at = (n, a, s) => { const b = new THREE.BufferAttribute(a, s); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, b); return b; }, bP = at('position', P, 3), bL = at('cL', L, 4), bW = at('cW', W, 4); g.setIndex(new THREE.BufferAttribute(I, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), l = varying(attribute('cL', 'vec4')), w = varying(attribute('cW', 'vec4'));      // cL: x across, z along, half width, half length.  cW: half track, front axle, rear axle, strength
   { const e = U.cam.sub(positionGeometry), d = max(length(e), .5); m.positionNode = positionGeometry.add(e.div(d).mul(min(d.mul(.004).add(.09), d.mul(.2)))); }      // a hand's breadth towards the eye: the same place on the screen, but never under the road
-  m.colorNode = vec4(.006, .006, .008, 1).rgb; m.opacityNode = Fn(() => {
-    const q = abs(l.xy).sub(vec2(l.z, l.w).sub(.42)), d = length(max(q, 0)).add(min(max(q.x, q.y), 0)), under = smoothstep(.62, -.25, d).mul(.62);
+  m.colorNode = vec4(.006, .006, .008, 1).rgb.mul(U.night.clamp(0, 1).mul(-.985).add(1));      /* the night's ground is darker than that grey: it shone under the cars, and they seemed to float */
+  m.opacityNode = Fn(() => {
+    const q = abs(l.xy).sub(vec2(l.z, l.w).sub(.42)), d = length(max(q, 0)).add(min(max(q.x, q.y), 0)), under = smoothstep(.62, -.25, d).mul(U.night.clamp(0, 1).mul(.2).add(.62));
     const tyre = z => { const e = vec2(abs(l.x).sub(w.x), l.y.sub(z)); return exp(e.x.mul(e.x).mul(-38).sub(e.y.mul(e.y).mul(17))); };
     return float(1).sub(float(1).sub(under).mul(float(1).sub(max(tyre(w.y), tyre(w.z)).mul(.75)))).mul(w.w); })(); m.mrtNode = mrt({ velocity: vec4(0, 0, 0, 0), normal: vec4(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.mul(.5).add(.5), .95) });
   const mesh = new THREE.Mesh(g, m); mesh.name = 'contacts'; mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.castShadow = false; scene.add(mesh);

@@ -31,7 +31,9 @@ export const cropGround = Fn(([w, macro, dist, n0, n1]) => {
   const shade = select(c.greaterThan(3), float(1), mix(float(.62), float(1), far)); return vec4(mix(soil, up, select(c.greaterThan(3), float(1), far)).mul(shade).mul(mix(float(1), l, .4)).mul(pt), select(c.greaterThan(3), .6, select(c.greaterThan(0), far.mul(.93), 0)));
 });
 // wheels press down what they roll over: called each frame with the player's car
-export function trample(c) { if (!c || c.plane || c.v.lengthSq() < .2) return; const p = c.b.pos; if (p.y > height(p.x, p.z) + 1.5) return; for (const s of [-1, 0, 1]) for (const e of [c.zf * .8, c.zb * .7]) { const x = p.x + c.r.x * s * c.hw * .8 - c.f.x * e, z = p.z + c.r.z * s * c.hw * .8 - c.f.z * e; if (cropAt(x, z) || [0, 3, 7, 12, 14].includes(klass(x, z))) flatten(x, z, .4); } }
+export function trample(c) { if (!c || c.plane || c.v.lengthSq() < .2) return; const p = c.b.pos; if (p.y > height(p.x, p.z) + 1.5) return;
+  /* the whole footprint and a hand's breadth beside it, and as far ahead as three frames go: a plant left standing between the axles comes up through a pickup's bed */
+  const go = c.v.x * c.f.x + c.v.z * c.f.z, a = c.zf - .5 - Math.max(0, go) * .06, b = c.zb + .3 + Math.max(0, -go) * .06, n = Math.ceil((b - a) / .7), m = Math.ceil(c.hw * 2 / .7); for (let i = 0; i <= n; i++) for (let k = 0; k <= m; k++) { const e = a + (b - a) * i / n, s = c.hw * (k / m * 2 - 1), x = p.x + c.r.x * s - c.f.x * e, z = p.z + c.r.z * s - c.f.z * e; if (cropAt(x, z) || [0, 3, 7, 12, 14].includes(klass(x, z))) flatten(x, z, .6); } }
 function plants() {
   const c = new Cards(), P = Math.PI; let s = 9; const r = (a = 1, b = 0) => { s = s * 16807 % 2147483647; return b + (a - b) * s / 2147483647; };
   const corn = (n, seg, tas) => { for (const a of tas ? [0, 1.05, 2.1] : [.5]) c.strip(20, [0, 0, 0], [.01, 1, 0], [Math.cos(a), 0, Math.sin(a)], tas ? .028 : .034, 1.78, 2, 0, 0, .16, t => 1.1 - t * .82);

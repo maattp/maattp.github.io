@@ -82,7 +82,7 @@ const fix = COVER.fix; COVER.fix = D => { fix?.(D); const N = COVER.n, n2 = N * 
 export function claimHouse(C) {
   const [cx, cz] = at(0, -8), dw = C.driveways; C.list = C.list.filter(b => b.k === 'dt' || Math.hypot(b.x - cx, b.z - cz) > 6); C.driveways = dw.filter(d => { const [x, z] = loc((d.x0 + d.x1) / 2, (d.z0 + d.z1) / 2); return Math.abs(x) > 7 || z < -4 || z > 13; });
   const a = Math.atan2(-NX, NZ), W = [[-5.05, .22, -8.05, 0], [-4.75, 4.75, -16.2, -1.75]].map(([x0, x1, z0, z1]) => { const [x, z] = at((x0 + x1) / 2, (z0 + z1) / 2); return { x, z, w: x1 - x0, d: z1 - z0, a, c: Math.cos(a), s: Math.sin(a), t: 0, e: 3, r: 5 }; }); C.list.push({ i: 1e6, k: 'dt', x: cx, z: cz, y: 0, lo: 0, top: 5, u: 1, p: [[-5.05, -16.2], [4.75, -16.2], [4.75, 0], [-5.05, 0]].map(p => at(...p)), W });
-  const [x, z] = at(-2.6, 3.2); STALLS.push({ x, z, yaw: Math.atan2(NX, NZ), m: ['compact'], c: 0xf0f0ee, sale: 1, h: [-1, 25], i: STALLS.length });
+  const [x, z] = at(-2.6, 3.2); STALLS.push({ x, z, yaw: Math.atan2(NX, NZ), m: ['civic'], c: 0xf0f0ee, sale: 1, h: [-1, 25], i: STALLS.length });
 }
 export function clearHouse(T) { const own = T.own, q = Math.floor((Z0 + HALF) / 256) * T.CN + Math.floor((X0 + HALF) / 256), x0 = q % T.CN * 256 - HALF, z0 = (q / T.CN | 0) * 256 - HALF; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const [x, z] = loc(x0 + T.X[i] + .5, z0 + T.Z[i] + .5); if (Math.abs(x) < 9.2 && z > -17.5 && z < 12.5) T.H[i] = T.R[i] = 0; }
   T.own = (x, z, H, sd) => { const [a, b] = loc(x, z); return Math.abs(a) < 12 && b < -17 && b > -32 && H > 6 ? 22 : own?.(x, z, H, sd); }; }

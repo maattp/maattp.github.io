@@ -469,3 +469,16 @@ Raw data is gitignored in `data/`.
 ## v88
 
 - Glass is back in every vehicle with a detailed driver (lost since v86). `data[o + 37]` in `cars.js` says how a vehicle is manned: 0 empty, .5 a figure from `riders.js`, 1 the model's own plain driver, 2 seen from the seat. The shader takes everything above 1.5 for "seen from the seat" (no glass, roof and dash cut open); v86 had used 3 for the figures. A new state must stay below 1.5.
+
+## v89
+
+- **1969 Camaro SS** (`camaro69`, replaces `hatch`) and **Amphicar** (`amphicar`, replaces `compact`): own models, `tools/hanover/build_camaro69.py`, `build_amphicar.py`. New cars replace old ones: the vehicle memory on phones is full.
+- `SPEC.camaro69.loose` (`physics.js`): full steering and full throttle from slow keep the rear wheels spinning and the car pivots about its nose. `node donut.mjs` measures the seconds per turn with keys, controller and thumbs.
+- `SPEC.amphicar.boat`: `Car.swim` floats and steers it by propeller; `BOAT` in `water.js` keeps the water out of the hull. `node boat.mjs` drives it in and out at several banks.
+- **Parking lots are paved for a tyre** (`pavedAt > .2`): they had counted as grass.
+- **Roofs** (`city.js` `roofAt`, `roofY`): what is well above the ground stands on the roof below it, on foot, on wheels or under a parachute. Hand-made shops used to have a collision box 9 m high whatever their height, an invisible wall above their roofs: `W.e`/`W.r` now come from the drawing. `Car.sink` lets a hard landing press the wheels below the roof before the springs answer. `node roofs.mjs`.
+- **Fences fall** (`knock.js`): thin yard walls (chain link d < .12, boards .12) give way above an impact energy; `lay()` in `nearer()` bends whatever is drawn in the line of the fence, so nothing is rebuilt. Six stretches are remembered. TSL `If` needs an `Fn` round it, since `nearer` also runs outside one.
+- **Campfire** (`campfire.js`): one instanced sheet for flames and embers in `post.over`; its light is a fourth colour in the signal-light list (`post.fires`, `sgD.w` = shines all round).
+- **Drive-in cartoon** (`show.js`): drawn on a small canvas 12 (phone) to 18 times a second while the camera is within 900 m and the show is on (21:00 to 1:30); starts from the beginning for whoever arrives. The tune goes with the scenes (`note`).
+- The dark patch under a vehicle (`contact.js`) is black by night: its grey was brighter than the unlit ground and every car seemed to float.
+- `node lots.mjs mcdonalds` drives both lanes of the drive-thru, drawn after the aerial photo.

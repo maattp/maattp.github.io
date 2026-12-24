@@ -5,7 +5,7 @@ import { chunked, look, beyond } from './chunks.js';
 import { loadBlock, blockWater, inside } from './block.js';
 import { setDams, cutDams } from './dams.js'; import { heightAt } from './terrain.js'; import { height, H16, KL, onGround } from './ground.js';
 import { gMean, gC, nz, raw } from './gtex.js';
-import { Fn, vec2, vec3, vec4, float, positionWorld, mix, smoothstep, cameraViewMatrix, normalize, length, attribute, varying, texture, fract, abs, exp, dFdx, dFdy, max, min, property, dot, refract, floor, If } from 'three/tsl';
+import { Fn, vec2, vec3, vec4, float, positionWorld, mix, smoothstep, cameraViewMatrix, normalize, length, attribute, varying, texture, fract, abs, exp, dFdx, dFdy, max, min, property, dot, refract, floor, If, Discard, select, sin, uniform } from 'three/tsl';
 // level (cm above 200 m, 0 = dry) and the three planes of the current, as blocks of 64 x 64 cells: whole grids would be 160 MB, nearly all of it dry land
 let WL, FL; export async function loadWater() { const n = HN * NZ, w = new Uint8Array(await gz('data/water.bin')); await loadBlock(); blockWater((i, j, v) => { const k = j * HN + i; w[k] = v & 255; w[k + n] = v >> 8; }); await onGround; banks(w, n); WL = new Blocks(Uint16Array, HN, 6, w, w.subarray(n), NZ); drop(w); const f = new Uint8Array(await gz('data/flow.bin')); FL = [0, 1, 2].map(i => new Blocks(Uint8Array, HN, 6, f.subarray(i * n), null, NZ)); drop(f); }
 // The survey carries the surface 12 m past every shore, so that it ends inside the bank; where the bank is flat or low it lay on lawns and round houses (29 ha of the map). There the first 4 m of bank are
@@ -48,11 +48,13 @@ function surface() {
   const p = P.take(), n = tiles.reduce((a, t) => a + (t?.length || 0), 0), I = new Uint32Array(n), Q = []; let q = 0; const p3 = new THREE.Vector3(); for (const t of tiles) if (t) { const i = t.take(); I.set(i, q); const bx = new THREE.Box3(); for (const k of i) bx.expandByPoint(p3.fromArray(p, k * 3)); Q.push([q, i.length, bx.getBoundingSphere(new THREE.Sphere()), 1e9]); q += i.length; drop(i); }
   FL = null; return { P: p, F: F.take(), I, Q };
 }
+// the amphibious car on the water: inside its hull there is none, and it draws a wake. A second material, used only while such a car is about: a hole in the water costs a phone more than it is worth
+export const BOAT = { c: null, at: uniform(new THREE.Vector4(0, 0, 0, 1)), go: uniform(new THREE.Vector4()) };      // x, z and heading; speed, propellers, curve of its track, how deep it floats (0 to 1)
 export function buildWater(scene) { if (BARE) { const o = new THREE.Group(); o.name = 'water'; o.userData.update = () => {}; return o; }
   const { P, F, I, Q } = surface(), n0 = P.length / 3, W = new Int8Array(n0 * 4);      // the current: the two directions as they were measured (1/127), then the speed in two halves
   for (let i = 0; i < n0; i++) { const v = Math.round(F[i * 3 + 2] * 248); W[i * 4] = Math.round(F[i * 3] * 127); W[i * 4 + 1] = Math.round(F[i * 3 + 1] * 127); W[i * 4 + 2] = v >> 1; W[i * 4 + 3] = v & 1; } drop(F);
-  const nor = new Int8Array(n0 * 4); for (let i = 1; i < nor.length; i += 4) nor[i] = 127; const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
-  const rip = ripples(), w0 = positionWorld.xz, dist = length(positionWorld.sub(U.cam)), flow = varying((f => vec3(f.xy, f.z.mul(2).add(f.w).mul(127 / 248)))(attribute('flow', 'vec4')), 'vFlow'), nrm = property('vec4', 'waterN');
+  const nor = new Int8Array(n0 * 4); for (let i = 1; i < nor.length; i += 4) nor[i] = 127; const rip = ripples(), mk = boat => { const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+  const w0 = positionWorld.xz, dist = length(positionWorld.sub(U.cam)), flow = varying((f => vec3(f.xy, f.z.mul(2).add(f.w).mul(127 / 248)))(attribute('flow', 'vec4')), boat ? 'vFlowB' : 'vFlow'), nrm = property('vec4', boat ? 'waterNB' : 'waterN');
   const col = Fn(() => {
     const w = w0.toVar(), dx = dFdx(w).toVar(), dy = dFdy(w).toVar(), px = max(length(dx), length(dy)).toVar(), sp = length(flow.xy).toVar(), t = U.time, n0 = nz(w.div(60), dx.div(60), dy.div(60)).toVar(), rf = smoothstep(.25, .85, flow.z.add(n0.x.sub(.5).mul(.5))).mul(smoothstep(.1, .3, sp)).toVar();
     const dep0 = positionWorld.y.sub(heightAt(w)).toVar(), vel = flow.xy.mul(rf.mul(1.1).add(.55)).toVar(), s = vec3(0).toVar();
@@ -60,6 +62,13 @@ export function buildWater(scene) { if (BARE) { const o = new THREE.Group(); o.n
     const lay = (L, T, k, a) => { const q = t.div(T).add(k).add(n0.y.mul(.6)), f0 = fract(q), f1 = fract(q.add(.5)), wt = abs(f0.mul(2).sub(1)), drift = vec2(.11, .07).mul(t).mul(k * .4 + .5), at = (f, o) => texture(rip, w.sub(vel.mul(f.sub(.5).mul(T))).sub(drift).div(L).add(o)).grad(dx.div(L), dy.div(L)); const v = mix(at(f0, k), at(f1, k + .37), wt).toVar(); s.addAssign(vec3(v.xy.sub(.502).mul(a), v.z.sub(.5).mul(a))); return v; };
     const calm = smoothstep(.05, .35, sp).mul(.65).add(.35), a1 = lay(11, 14, .1, .10).toVar(), a2 = lay(3.1, 5, .43, .16).toVar(), a3 = lay(.83, 2.4, .71, .13).toVar(), amp = calm.mul(rf.mul(2.2).add(1)).mul(U.wind.mul(.25).add(.75)).toVar(); s.mulAssign(amp);
     If(U.rain.greaterThan(.02), () => { const q = w.mul(1.7), r = nz(q.add(vec2(t.mul(1.3), t.mul(.9))), dx.mul(1.7), dy.mul(1.7)).xw.add(nz(q.mul(1.3).sub(vec2(t.mul(1.1), t.mul(1.7))), dx.mul(2.2), dy.mul(2.2)).wx).sub(1); s.addAssign(vec3(r.mul(.35).mul(U.rain).mul(smoothstep(80, 10, dist)), 0)); });
+    const wk = float(0).toVar(); if (boat) {
+      const { at, go } = BOAT, q = w.sub(at.xy).toVar(), v = dot(q, at.zw).toVar(), back = v.negate().sub(2.0).toVar(), u = q.y.mul(at.z).sub(q.x.mul(at.w)).add(back.max(0).pow(2).mul(go.z).mul(.5)).toVar(), a = abs(u).toVar(), k = go.x.abs().div(3.2).min(1.2).mul(go.w).toVar();
+      Discard(go.w.greaterThan(.02).and(a.lessThan(select(abs(v.add(.02)).lessThan(.70), float(.70), float(.50)))).and(abs(v).lessThan(1.72)));
+      If(abs(v).lessThan(22).and(a.lessThan(9)), () => {
+        const wide = back.max(0).mul(.27).add(.62), rim = exp(a.sub(wide).div(back.max(0).mul(.055).add(.16)).pow(2).negate()), fade = smoothstep(12, .5, back).mul(smoothstep(-.3, .4, back)), churn = exp(u.div(.55).pow(2).negate()).mul(exp(back.max(0).div(2.6).negate())).mul(smoothstep(-.2, .2, back)).mul(go.y);
+        const bow = exp(a.sub(smoothstep(2.1, .6, v).mul(.62).add(.22).add(smoothstep(.8, -2.2, v).mul(.22))).div(.11).pow(2).negate()).mul(smoothstep(-2.2, -1.2, v)).mul(smoothstep(2.35, 1.9, v));
+        wk.assign(rim.mul(fade).mul(k).mul(.66).add(churn.mul(.95)).add(bow.mul(k).mul(.8)).mul(go.w)); s.addAssign(vec3(vec2(at.w.negate(), at.z).mul(sin(a.sub(wide).mul(5.5))).mul(smoothstep(12, 1, back)).mul(smoothstep(-1, .5, back)).mul(exp(a.sub(wide).abs().mul(-.9))).mul(k).mul(.22), 0)); }); }
     const N = normalize(vec3(s.x.negate(), 1, s.y.negate())).toVar(), V = normalize(positionWorld.sub(U.cam)).toVar();
     // the bed, bent by the surface
     const R = refract(V, N, float(.752)).toVar(), w2 = w.add(R.xz.div(R.y.negate().max(.25)).mul(dep0.clamp(0, 2.2))).toVar(), dep = positionWorld.y.sub(heightAt(w2)).max(dep0.min(.04)).toVar(), path = dep.max(0).div(R.y.negate().max(.35)).toVar();
@@ -67,12 +76,12 @@ export function buildWater(scene) { if (BARE) { const o = new THREE.Group(); o.n
     const clr = smoothstep(27, 25, length(w.sub(vec2(4909, 1970)))).mul(.55).add(smoothstep(39, 37, length(w.sub(vec2(6152, 847))))).toVar(); bed.assign(mix(bed, vec3(.24, .215, .16).mul(peb.mul(.25).add(.75)), clr));      // two dug ponds with sand bottoms are clear
     const tr = exp(path.mul(mix(vec3(1.75, 1.25, 2.3), vec3(1.35, .50, .52), clr)).negate()), body = mix(mix(vec3(.026, .030, .015), vec3(.017, .026, .017), smoothstep(.05, .4, sp).oneMinus()).mul(n0.z.mul(.5).add(.75)), vec3(.017, .046, .050), clr), c = mix(body, bed, tr).toVar();
     // white water over riffles, a thin lip along the bank, flecks carried down
-    const lace = a2.z.mul(.50).add(a3.z.mul(.42)).add(a1.z.mul(.16)), foam = max(smoothstep(.66, .84, lace.add(rf.mul(.24)).sub(.10)).mul(smoothstep(.15, .7, rf)), smoothstep(.09, .015, dep0).mul(smoothstep(.5, .7, a3.z)).mul(sp.mul(.8).add(.05))).toVar(), fleck = smoothstep(.79, .86, a3.z.mul(.5).add(a2.z.mul(.4)).add(n0.w.mul(.12))).mul(smoothstep(.2, .5, sp)).mul(.18); foam.assign(max(foam, fleck).mul(mix(float(1), float(.45), smoothstep(.02, .4, px))));
+    const lace = a2.z.mul(.50).add(a3.z.mul(.42)).add(a1.z.mul(.16)), foam = max(smoothstep(.66, .84, lace.add(rf.mul(.24)).sub(.10)).mul(smoothstep(.15, .7, rf)), smoothstep(.09, .015, dep0).mul(smoothstep(.5, .7, a3.z)).mul(sp.mul(.8).add(.05))).toVar(), fleck = smoothstep(.79, .86, a3.z.mul(.5).add(a2.z.mul(.4)).add(n0.w.mul(.12))).mul(smoothstep(.2, .5, sp)).mul(.18); foam.assign(max(foam, fleck).mul(mix(float(1), float(.45), smoothstep(.02, .4, px)))); if (boat) foam.assign(max(foam, smoothstep(.42, .95, wk.add(lace.sub(.5).mul(.9))).mul(.85)));
     c.assign(mix(c, vec3(.50, .51, .48), foam.mul(.82)));
     const far = smoothstep(.02, .9, px); nrm.assign(vec4(N, max(mix(float(.045), float(.20), far).add(rf.mul(.06)), foam.mul(.6)))); return c;
   })().toVar();
-  m.colorNode = vec4(col, 1); m.roughnessNode = nrm.w.add(col.x.mul(0)); m.normalNode = Fn(() => cameraViewMatrix.mul(vec4(nrm.xyz.add(col.x.mul(0)), 0)).xyz.normalize())();
+  m.colorNode = vec4(col, 1); m.roughnessNode = nrm.w.add(col.x.mul(0)); m.normalNode = Fn(() => cameraViewMatrix.mul(vec4(nrm.xyz.add(col.x.mul(0)), 0)).xyz.normalize())(); return m; }, m = mk(false); let mb = null;
   const grp = chunked('water', { position: [P, 3], normal: [nor, 4, true], flow: [W, 4, true] }, I, Q, m), up = grp.userData.update;
   // from the ground a river far off lies hidden behind its banks and the woods. (This runs before the town's update, which asks for the same view)
-  grp.userData.update = cam => { look(cam, cam.position.y - height(cam.position.x, cam.position.z)); const far = beyond(2600); for (const q of Q) q[3] = far; up(cam); }; scene.add(grp); return grp;
+  grp.userData.update = cam => { const c = BOAT.c, on = c && !c.b.dead && c.b.pos.distanceTo(cam.position) < 160; if (on) { const h = Math.hypot(c.f.x, c.f.z) || 1; BOAT.at.value.set(c.b.pos.x, c.b.pos.z, c.f.x / h, c.f.z / h); BOAT.go.value.set(c.fwd, c.wash || 0, clamp(c.w.y / Math.max(Math.abs(c.fwd), .8), -.3, .3) * Math.min(1, Math.abs(c.fwd)), c.deep || 0); } grp.material = on ? mb ||= mk(true) : m; look(cam, cam.position.y - height(cam.position.x, cam.position.z)); const far = beyond(2600); for (const q of Q) q[3] = far; up(cam); }; scene.add(grp); return grp;
 }

@@ -2,7 +2,7 @@
 // planYards() decides once at boot; yard() draws a lot, coarse into the shared buffers or fully modelled for the close-up tier.
 import { THREE, U, rng, clamp } from './core.js';
 import { height, pavedAt } from './ground.js';
-import { K, C, inW, buildingsNear } from './city.js';
+import { K, C, inW, buildingsNear } from './city.js'; import { lay } from './knock.js';
 import { roadAt } from './roads.js';
 import { trunks } from './trees.js';
 import { laneAt } from './farmlanes.js';
@@ -10,7 +10,7 @@ import { attribute, vec2, vec3, vec4, float, fract, abs, max, min, length, posit
 const UP = [0, 1, 0], CON = [.40, .385, .355], GALV = [.42, .43, .44], BLK = [.028, .028, .030], WH = [.68, .68, .66], CEDAR = [[.27, .19, .115], [.23, .20, .165], [.31, .22, .13], [.18, .14, .105], [.24, .22, .20]];
 // chain-link mesh: coverage dithers into the temporal filter, so it thins out instead of crawling
 export function chainMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: .5 }), A = attribute('bU', 'vec4'), u = A.x, v = A.y, p = float(.055), a = u.add(v).div(p), b = u.sub(v).div(p), w = max(length(vec2(dFdx(a), dFdy(a))), .001), th = float(.055), ln = x => smoothstep(th.add(w.mul(.5)), th.sub(w.mul(.5)).max(0), abs(fract(x).sub(.5))).mul(min(float(1), th.mul(2).div(w)));
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: .5 }), A = attribute('bU', 'vec4'), u = A.x, v = A.y, p = float(.055), a = u.add(v).div(p), b = u.sub(v).div(p), w = max(length(vec2(dFdx(a), dFdy(a))), .001), th = float(.055), ln = x => smoothstep(th.add(w.mul(.5)), th.sub(w.mul(.5)).max(0), abs(fract(x).sub(.5))).mul(min(float(1), th.mul(2).div(w))); m.positionNode = lay(attribute('position', 'vec3'));
   const cov = max(ln(a), ln(b)); m.colorNode = vec4(attribute('bC', 'vec4').rgb, step(interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mul(5.588))), cov)); m.roughnessNode = float(.45); m.metalnessNode = float(.6); return m;
 }
 const solids = [];
@@ -46,7 +46,7 @@ function plan(b) {
   if (kind >= 0) {
     const run = (p, q, gate) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < .7) return; const st = kind === 5 ? .62 : 2.4, n = Math.max(1, Math.round(l / st)); for (let i = 0; i < n; i++) { const a = i / n, c = (i + 1) / n, A = [p[0] + (q[0] - p[0]) * a, p[1] + (q[1] - p[1]) * a], E = [p[0] + (q[0] - p[0]) * c, p[1] + (q[1] - p[1]) * c], M = [(A[0] + E[0]) / 2, (A[1] + E[1]) / 2]; if ([A, M, E].some(t => blocked(...t, .12, .25)) || street(...M)) continue; if (gate && i === n - 1) { P.fence.push([...W(...A), ...W(...E), 1]); continue; } if (kind === 5) { if (r() < .06) continue; const [x, z] = W(...M); C.shrubs.push([x, z, P.hh ||= 1.4 + r() * 1.1, .48, P.hs ||= r() < .7 ? 4 : 3]); used.push([...M, .4]); } else P.fence.push([...W(...A), ...W(...E), 0]); } };
     const taken = o => o && o.yard && o.yard.kind >= 0 && o.lot, vr = me.v0 + .6, lt = taken(nl), rt = taken(nr); run([me.u0, vr], [L, vr], r() < .8); if (!lt) run([L, vr], [L, B]); run([L, B], [R, B]); if (!rt) run([R, vr], [R, B]); run([me.u1, vr], [R, vr], r() < .5);
-    if (kind !== 5 && P.fence.length) { const y = b.y; solid(y, P.fence.filter(p => !p[4]).map(([x0, z0, x1, z1]) => { const l = Math.hypot(x1 - x0, z1 - z0); return rect((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / l, (z1 - z0) / l, l, .12, height(x0, z0) - y + P.fh); }).concat([rect(b.x, b.z, 1, 0, .01, .01, 0)])); }
+    if (kind !== 5 && P.fence.length) { const y = b.y; solid(y, P.fence.filter(p => !p[4]).map(([x0, z0, x1, z1]) => { const l = Math.hypot(x1 - x0, z1 - z0); return rect((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / l, (z1 - z0) / l, l, kind === 1 || kind === 3 ? .11 : .12, height(x0, z0) - y + P.fh); }).concat([rect(b.x, b.z, 1, 0, .01, .01, 0)])); }
   }
   // ---- outbuildings and big things first, then the small ones
   if (depth > 6) {

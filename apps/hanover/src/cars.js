@@ -41,7 +41,7 @@ function light(h, P, A, C, idx) {
 // A rim that turns too fast to see: eight flat rings a little outside the spokes, in the mean colour of what passes there (stills.js, by tools/hanover/calipers.py). They steer and ride with the wheel but do not turn (parts 140 and up), and
 // are pushed in behind the spokes until the wheel is fast enough. Without them the spokes stood razor sharp at any speed and seemed to turn backwards.
 // Along with them, for the models that need it: a dark liner in the wheel arch (LINER; daylight came through the body there) and a round tyre over a many-sided one (ROUND).
-const RN = 8, ALLOYS = new Set(['sedan10', 'suvgen']), LINER = new Set('model3 civic compass f150 camaro mustang suvgen bronco ram corvette'.split(' ')), ROUND = new Set('f150 pickup90 compact hatch minivan sedan10 suvgen crownvic sprinter'.split(' '));
+const RN = 8, ALLOYS = new Set(['sedan10', 'suvgen']), LINER = new Set('model3 civic compass f150 camaro mustang suvgen bronco ram corvette'.split(' ')), ROUND = new Set('f150 pickup90 minivan sedan10 suvgen crownvic sprinter'.split(' '));
 function rings(name, h, V, idx, raw) {
   const R = RIM[name]; if (!R || h.wheels.length > 9) return idx; const G = [26, 13], tri = [[], []]; let nv = V.P.length / 3;
   h.wheels.forEach((w, i) => { const L = R[1][R[0][i]], e = L[0] / 1000 * w[3], sd = Math.sign(w[0]) || 1, X = j => (L[1 + Math.min(j, RN - 1) * 6] + 4) / 1000;
@@ -185,7 +185,7 @@ const LIVERY = { crownvic: 0xf2f2f0, explorer: 0xf2f2f0, postvan: 0xeeeeea };   
 const flake = c => { const h = {}; c.getHSL(h); return h.l > .75 ? .15 : h.l < .012 ? .35 : .9; };
 // a drawable vehicle: set pos/quat etc, then draw() collects it for this frame
 export const CAMO = 0x4b5320; export class Body {
-  constructor(name, color = 0x888888) { this.name = name; color = LIVERY[name] ?? color; this.pos = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.color = new THREE.Color(color); this.spin = 0; this.steer = 0; this.sus = [0, 0, 0, 0]; this.lit = 0; this.id = free.pop(); this.fresh = true; this.model = null; this.flake = color === CAMO ? 2 : flake(this.color); this.dirt = .12 + Math.random() ** 2 * .5; this.driver = false; this.cockpit = false; this.rps = 0; this.prop = Math.random() * 6; slots[this.id] = this; const m = M.get(name); if (m && m.h) this.model = m; else loadModel(name).then(m => this.model = m); }
+  constructor(name, color = 0x888888) { this.name = name; color = LIVERY[name] ?? color; this.pos = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.color = new THREE.Color(color); this.spin = 0; this.steer = 0; this.sus = [0, 0, 0, 0]; this.lit = 0; this.id = free.pop(); this.fresh = true; this.model = null; this.flake = color === CAMO ? 2 : name === 'amphicar' ? 0 : flake(this.color); this.dirt = .12 + Math.random() ** 2 * .5; this.driver = false; this.cockpit = false; this.rps = 0; this.prop = Math.random() * 6; slots[this.id] = this; const m = M.get(name); if (m && m.h) this.model = m; else loadModel(name).then(m => this.model = m); }
   free() { if (slots[this.id] === this) { slots[this.id] = null; free.push(this.id); } this.dead = true; }
 }
 export function initCars(sc) { scene = sc; }

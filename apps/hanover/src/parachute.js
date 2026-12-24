@@ -1,7 +1,7 @@
 // Leaving an aeroplane in the air: a free fall, a ram-air canopy that is steered and flared, and the canopy left lying on the ground. Also what becomes of the aeroplane.
 import { THREE, U, clamp, lerp } from './core.js';
 import { height } from './ground.js'; import { waterY } from './water.js'; import { groundY } from './physics.js';
-import { buildingsNear } from './city.js';
+import { buildingsNear, roofAt } from './city.js';
 import { VP } from './cars.js'; import { chuteSound } from './audio.js'; import { hang } from './folk.js';
 import { trunks } from './trees.js';
 import { uniform } from './fast.js';
@@ -35,7 +35,8 @@ export function jumpOut(P, c, inside, say) {
   const yaw = Math.atan2(-c.f.x, -c.f.z); P.air = { open: false, k: 0, yaw, turn: 0, bank: 0, surge: 0, t: 0, n: c.h.n, first: P.air1 || false }; P.yaw = yaw; P.pitch = -.35; P.step = 0; P.wade = 0; P.swim = false; P.back = 0; lay = null; mine.mesh.visible = false; chuteSound('jump'); return true;
 }
 export function openChute(P) { const a = P.air; if (!a || a.open) return; a.open = true; a.yaw = P.yaw; if (P.pitch < -.25) a.level = 1; mine.tint(a.n); a.new = true; chuteSound('open'); }
-const roofs = p => { let y = null; for (const b of buildingsNear(p.x, p.z)) for (const w of b.W) { const a = p.x - w.x, c = p.z - w.z, u = a * w.c + c * w.s, v = -a * w.s + c * w.c, pu = w.w / 2 + .5 - Math.abs(u), pv = w.d / 2 + .5 - Math.abs(v); if (pu <= 0 || pv <= 0) continue; const top = b.y + w.r; if (p.y > top - 1) { if (p.y < top + .05) y = Math.max(y ?? -1e9, top); } else if (pu < pv) { p.x += w.c * Math.sign(u) * pu; p.z += w.s * Math.sign(u) * pu; } else { p.x -= w.s * Math.sign(v) * pv; p.z += w.c * Math.sign(v) * pv; } } return y; };
+/* walls turn one away; a roof is a place to land */
+const walls = p => { for (const b of buildingsNear(p.x, p.z)) for (const w of b.W) { const a = p.x - w.x, c = p.z - w.z, u = a * w.c + c * w.s, v = -a * w.s + c * w.c, pu = w.w / 2 + .5 - Math.abs(u), pv = w.d / 2 + .5 - Math.abs(v); if (pu <= 0 || pv <= 0) continue; if (p.y > roofAt(b, w, u, v) - 1) continue; if (pu < pv) { p.x += w.c * Math.sign(u) * pu; p.z += w.s * Math.sign(u) * pu; } else { p.x -= w.s * Math.sign(v) * pv; p.z += w.c * Math.sign(v) * pv; } } };
 // One step in the air. True once the feet are down.
 export function fall(dt, P, I) {
   const a = P.air, v = P.v, G = 9.81, up = above(P.pos); a.t += dt; const mx = I.mx, my = I.my;
@@ -45,7 +46,7 @@ export function fall(dt, P, I) {
     a.k = Math.min(1, a.k + dt / 1.7); a.turn += (mx - a.turn) * Math.min(1, dt * 2.2); const dy = -a.turn * 1.05 * a.k * dt; a.yaw += dy; P.yaw += dy; if (a.level) { P.pitch += (-.16 - P.pitch) * Math.min(1, dt * 1.8); if (P.pitch > -.2) a.level = 0; }
     const dive = Math.max(0, -my), hold = Math.max(0, my), sp = 9.5 + dive * 6 - hold * 6, sink = 5.4 + dive * 7.5 - hold * 3.4 + Math.abs(a.turn) * 1.6, e = a.k * a.k, k = 1 - Math.exp(-dt * (.15 + 2.1 * e)), tx = -Math.sin(a.yaw) * sp, tz = -Math.cos(a.yaw) * sp; v.x += (tx - v.x) * k; v.z += (tz - v.z) * k; v.y += (-sink - v.y) * k - G * dt * (1 - e) * .8; a.bank += (-a.turn * .5 - a.bank) * Math.min(1, dt * 2.4); a.surge += ((dive * .16 - hold * .20) + (1 - a.k) * .5 - a.surge) * Math.min(1, dt * 2);
   }
-  P.pos.addScaledVector(v, dt); const r = up < 60 ? roofs(P.pos) : null; if (r != null) { P.pos.y = r; v.y = Math.max(v.y, 0); if (Math.hypot(v.x, v.z) < 4) { v.x -= Math.sin(a.yaw) * 6 * dt; v.z -= Math.cos(a.yaw) * 6 * dt; } }      // feet slide over a roof and off its edge
+  P.pos.addScaledVector(v, dt); if (up < 60) walls(P.pos);
   if (up < 9) trunks(P.pos.x, P.pos.z, 2, (x, z, r) => { const dx = P.pos.x - x, dz = P.pos.z - z, d = Math.hypot(dx, dz) || 1, q = r + .34 - d; if (q > 0) { P.pos.x += dx / d * q; P.pos.z += dz / d * q; } });
   P.step = 0; const w = waterY(P.pos.x, P.pos.z), g = groundY(P.pos.x, P.pos.z, P.pos.y + 2), wet = w > g + 1.1 && P.pos.y <= w - 1; if (!wet && P.pos.y > g) return false;
   const hit = -v.y; if (!wet) P.pos.y = g; v.y = 0; v.x *= .45; v.z *= .45; P.shake = clamp((hit - 2.5) * .08, 0, .8); lay = { t: 0, yaw: a.yaw, pos: P.pos.clone(), surge: a.surge }; P.air = null; chuteSound('land', wet ? 1.4 : 1); return true;

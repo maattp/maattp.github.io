@@ -36,10 +36,13 @@ def body0(P):
     bt = step(1.45, 2.0, z); top = (y - (DECK(z) - CROWN(z) * (1 - bt) * x2 - bt * (BT[0] * x2 + BT[1] * x2 * x2))) * .95      # the boot lid is flat across and falls away at its sides
     u = step(.45, .72, y); w = step(.55, .72, y); front = (NOSE(y) + (0.410 - 0.132 * u) * x2 + (-0.045 - 0.114 * u) * x2 ** 3 - z) * .93; back = z - (TAIL_(y) - (0.189 - 0.077 * w) * x2 - (0.106 - 0.029 * w) * x2 ** 3)
     low = smax(side, top, 0.067 + 0.017 * step(-.9, -1.5, z) - BT[2] * bt); low = smax(low, front, 0.097 + 0.054 * step(.55, .85, x)); low = smax(low, back, .10 + 0.052 * step(.5, .8, x) - .072 * step(.90, 1.0, y) * step(.66, .52, x)); low = smax(low, BASE(z) - y, .03)
+    q = smax(y - .965, 0 * y, .04); t = BELT(z) - y; low = smax(low, (x - (GLASSW(z) - .36 * q - .45 * q * q) - SHOULDER(t) - .14 * step(1.04, 1.80, z) - .10 * step(.25, -.15, z)) * .93, .022)      # the shoulder ends at the window line: melted into the glass it bent the panes outwards
     k = 0.062 * step(-.1, -.9, z) - .13 * step(.6, 1.2, z); zz = z - k * x2; h = step(.4, -.3, z); roof = (y - (ROOF(zz) - .45 * step(1.75, 2.15, z) - (.085 - 0.068 * h) * x2 - (.12 - 0.072 * h) * x2 * x2)) * .90
     d = smax(y - .965, 0 * y, .04); w = GLASSW(z) - .36 * d - .45 * d * d; wall = (x - w) * .93
     cab = smax(smax(roof, wall, .045 + .04 * step(-.7, -.1, z)), .86 + .075 * dr - y, .05); return smin(low, cab, .035 + .10 * step(1.0, 1.5, z) + .05 * step(-.85, -1.15, z))
 GLASSW = cs((-1.4, 0.700), (-1.1, 0.775), (-0.95, 0.805), (-0.4, 0.838), (0.2, 0.827), (0.6, 0.811), (1, 0.784), (1.2, 0.761), (1.5, 0.709), (1.8, 0.643))
+BELT = pc((-.41, .966), (.209, 1.016), (.691, 1.035), (1.174, 1.050))       # lower edge of the side windows
+SHOULDER = pc((-.10, -.030), (-.03, -.022), (0, -.008), (.03, .016), (.07, .036), (.12, .052), (.20, .078), (.40, .20))      # how far the body stands out from the sheet of the glass, by the depth below that edge
 def line(*p): t, v = np.array(p, float).T; return lambda u: np.interp(u, t, v)
 RIDGE = pc((.50, .355), (.545, .384), (.590, .435), (.645, .486), (.719, .532), (.772, .560), (.82, .58))                      # x by y: the crease beside the lamp
 LIPF = pc((.32, .250), (.353, .265), (.398, .281), (.479, .289), (.595, .303), (.702, .313), (.733, .321), (.761, .338), (.779, .347), (.822, .346), (.90, .345)) # y by x: upper edge of the front lip

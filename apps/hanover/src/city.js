@@ -15,8 +15,8 @@ export const K = { shingle: 0, metalRoof: 1, membrane: 2, redBrick: 3, yellowBri
 // Kept under the 6 mm that real joints and boards stand out. tools/hanover/coplanar.mjs lists what is left.
 const OVER = (() => { const o = Array(40).fill(0); for (const k of [9, 20, 22, 24]) o[k] = 1; for (const k of [10, 11, 12, 15, 26, 27]) o[k] = 2; for (const k of [14, 25, 34]) o[k] = 3; return o; })(), tone = (r, g, b) => (r * 97 + g * 57 + b * 31) % 1 * 4;
 export const rank = (k, r, g, b) => (OVER[k] || 0) + Math.floor(tone(r, g, b)) / 4;
-export const nearer = w => { const p = attribute('position', 'vec3'), v = U.cam.sub(p), d = max(length(v), .3); return p.add(v.div(d).mul(d.mul(.00002).add(.0012)).mul(w)); };
-import { pieces, marked, morton, together, beyond, longer } from './chunks.js';
+export const nearer = w => { const p = attribute('position', 'vec3'), v = U.cam.sub(p), d = max(length(v), .3); return lay(p.add(v.div(d).mul(d.mul(.00002).add(.0012)).mul(w))); };
+import { lay } from './knock.js'; import { pieces, marked, morton, together, beyond, longer } from './chunks.js';
 import { send, Feed, retire } from './fast.js';
 import { TOWN, loadTown, checkTown, solidsAt, eachBox, eachHouse, extras as loadExtras, farList, farMesh, farDone, squares, records, farBytes, mostIn, allOf } from './town.js';
 import { classify, house as houseOne, streamHouses, hideRange } from './houses.js';
@@ -41,6 +41,14 @@ export async function loadCity(claim) {
 function index(L) { for (const b of L) { const c = b.p, x0 = Math.min(...c.map(p => p[0])), x1 = Math.max(...c.map(p => p[0])), z0 = Math.min(...c.map(p => p[1])), z1 = Math.max(...c.map(p => p[1])); for (let x = Math.floor(x0 / 32); x <= Math.floor(x1 / 32); x++) for (let z = Math.floor(z0 / 32); z <= Math.floor(z1 / 32); z++) { const q = x * 4096 + z; let h = C.solids.get(q); if (!h) C.solids.set(q, h = []); h.push(b); } } }
 export function buildingsNear(x, z) { const q = Math.floor(x / 32) * 4096 + Math.floor(z / 32), l = C.solids.get(q); return (TOWN.on ? solidsAt(q, l) : l) || NONE; }
 const NONE = [];
+// Roofs one can stand on. roofAt: how high the roof of one wall box is at a point (u along w, v along d); roofY: the highest roof under a point that is not above y
+export function roofAt(b, w, u = 0, v = 0) {
+  const base = b.k === 'dt' || b.k === 'yard' || b.lo == null ? b.y : Math.max(b.y, b.lo + .1), hw = w.w / 2, hd = w.d / 2, a = Math.max(0, hw - Math.abs(u)), c = Math.max(0, hd - Math.abs(v)), rise = w.r - w.e;
+  if (rise < .3 || !w.t && b.k !== 'dt') return base + w.e;      // flat
+  if (!w.t) return base + w.e + rise * (hw < hd ? a / hw : c / hd);      // hand-drawn houses only say how high: the ridge runs the long way
+  return base + w.e + rise * (w.t === 3 ? a / hw : w.t === 2 ? Math.min(a, c, hw, hd) / Math.min(hw, hd) : c / hd);
+}
+export function roofY(x, z, y) { let r = null; for (const b of buildingsNear(x, z)) for (const w of b.W) { if (w.w < 1.6 || w.d < 1.6) continue; const a = x - w.x, c = z - w.z, u = a * w.c + c * w.s, v = c * w.c - a * w.s; if (Math.abs(u) > w.w / 2 || Math.abs(v) > w.d / 2) continue; const h = roofAt(b, w, u, v); if (h <= y && (r === null || h > r)) r = h; } return r; }
 // every building of a kind, town and hand-made
 export const allKind = k => { const l = C.list.filter(b => b.k === k); return TOWN.on ? [...allOf(k), ...l] : l; };
 // every wall box in the world, and every house
