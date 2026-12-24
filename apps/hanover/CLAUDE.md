@@ -259,7 +259,7 @@ Raw data is gitignored in `data/`.
 - **A claim (`d.go`) is for the junction entered next, never for the one behind it.** At the double crossing in Walkerton a driver at a red light held the second half, so its cross traffic stood through whole greens: longest wait 83 to 179 s before, 26 to 29 s now (`reds.js`).
 - **`gateways.js`**: the welcome signs of Hanover, Walkerton, Neustadt, Ayton and Mildmay (as in 2009, not today's lit one), Stewart's Market's road sign and the block with The Beer Store in Walkerton. Own sheet, 2048 x 2048. `gate(frame, x, z, bearing the face looks to, fn, clear, mow)` puts one up; `shape(outline, paint)` with `cut` makes a board of any outline with painted faces and a real edge. Positions are measured from two street pictures (2 to 4 m); Hanover west and south, Walkerton west and the small blue ones from one (5 m or worse).
 - `fn.big = 2` on a sign's paint function gives it twice the usual limit of pixels on a village sheet. Fonts go through `txt`, which puts quotes round the name: give one family, not a list.
-- Mildmay's grocery is Stewart's Market as until 2014 (`mildmay-public.js`): the last third of the hall is only a roof on posts. The skatepark (`SM8`) lies where the photo shows a pad; its ramps are a guess.
+- Mildmay's grocery is Stewart's Market as until 2014 (`mildmay-public.js`): the last third of the hall is only a roof on posts. The skate park (`SKM`) lies between the street and the arena, built from street pictures; `SM8` behind the clinic park's outfield is only a paved pad.
 - Stop signs are real octagons with a bare metal back (`sign()` in props.js). They are baked.
 - `mow` class 10 is bare gravel, not grass: lawns are 9 and 11.
 
@@ -359,3 +359,8 @@ Raw data is gitignored in `data/`.
 - `n.ped` (`CROSSING` in roads.js: Jackson and Napier in Walkerton, Elora and Church in Mildmay): lights only for people crossing the main street. The main street is green but for one crossing a minute, side streets have stop signs and `sigState` gives -1 for them. Anything that asks `n.sig` for an approach must cope with that.
 - Puffs of dust, smoke and spray are cut away above the ground plan of the vehicle nearest to the camera (`BOX` in tyres.js): they face the camera and leaned over the open box of a pickup.
 - Most ATVs in one place (four within 360 m, near 9647,2794): `gpumem.mjs '&spawn=9647,2794'` gives the same 45 MB for vehicles as downtown.
+
+## v71: Rockwood Terrace's drive, Mildmay's skate park
+- The drive and lots of `RKT` (durham.js) are traced from the aerial photo in the lot's own frame. A lot's yard must reach into the street (about 1 m past the kerb) or a strip of grass stays across its mouth. Narrow concrete walks drawn as yards get ragged edges: lay a `patch` over them.
+- `facing(s, v, 'S')` has t along +s and o along +v; `it0` and `facing(…, 'N')` have both reversed. It matters for anything not symmetrical (ramps, stairs).
+- A small share of the hand-placed trees gets dark red leaves; spruces (kind 7) and cedars (4) are left out of that in trees.js.
