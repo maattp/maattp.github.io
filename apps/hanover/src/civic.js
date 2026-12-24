@@ -4,7 +4,7 @@ import { height } from './ground.js';
 import { txt, bg, lin } from './facade.js';
 import { bench, at, DK, WH, CON, ALU, HN, AV, GE } from './downtown.js';
 import { within, ZONES, it, ew, stalls, solid, glow, lens, light, tree, two, trees, fence, pave, lawn, letters, bays, gone, YEL, WHT, worn, dumps, LNK, arrow, hatch, island } from './strip.js';
-import { LEVEL } from './bigstores.js';
+import { LEVEL } from './bigstores.js'; import { HOLES } from './discflight.js';
 import { facing, site, block, strip, rows, exit, lobby, roofed, pole, flags, wallSign, mow, patch, PAD, SAND, CHIPS, swings, climber, quad3, bar } from './places.js';
 export const table = F => { const w = [.30, .22, .14]; F.box(-.9, .9, .72, .78, -.38, .38, K.board2, w); for (const o of [-.75, .75]) F.box(-.9, .9, .42, .47, o - .14, o + .14, K.board2, w); for (const t of [-.6, .6]) for (const z of [-.7, .7]) bar(F, [t, .72, 0], [t, 0, z], .04, w, K.board2); solid(F, 0, 0, .7); };
 
@@ -65,7 +65,6 @@ within('TP', 'TPq', () => {
   for (const [s, v] of [[-26, 2], [28, -8], [34, -22], [60, -30], [-20, -14]]) it(s, v, 'S', table); it(-60, -10, 'E', bench); it(4, 9, 'S', bench); wallSign(101, 27, 'E', 3.4, 1.5, (g, w, h) => { bg(g, w, h, '#24583a'); txt(g, 'HANOVER', w / 2, h * .34, h * .28, GE, '#f3eedd'); txt(g, 'TOWN PARK', w / 2, h * .7, h * .24, GE, '#f3eedd'); }, { c: [.36, .34, .30], k: K.stone });
 });
 // The nine-hole disc golf course (2023). Tees, baskets, pars and feet are read off the course map on the town's own sign and laid over the aerial photo by the pavilion and four play areas (within 2 m); TD is the world's own frame. Two baskets and a tee are moved a few metres off the water. Colours of the baskets and the look of the small signs are guessed
-const HOLES = [[3, 342, -577.5, -889, -609, -792.5], [4, 461, -594.4, -775.7, -451.6, -835.9], [3, 212, -500.8, -873, -555.4, -887.7], [3, 312, -595.5, -958, -661, -1022], [4, 456, -657, -1036, -520, -1030.8], [3, 301, -498.6, -1033.3, -403.5, -1027.7], [3, 235, -410.9, -1003.6, -392.5, -931], [3, 295, -450.2, -916.5, -440, -1003.4], [4, 585, -453.4, -1015.7, -620.3, -999.7]];
 const STEEL = [.50, .51, .53], DISC = lin('#e8b41c'), GRN = '#8fbf45', DGY = '#3a3b3d';
 const basket = n => F => { const A = (r, y, m, i, o = 0) => [Math.cos((i + o) / m * 6.2832) * r, y, Math.sin((i + o) / m * 6.2832) * r]; bar(F, [0, -.3, 0], [0, 1.42, 0], .028, STEEL, K.metal);
   for (let i = 0; i < 12; i++) { const P = (r, y) => F.p(...A(r, y, 12, i)), Q = (r, y) => F.p(...A(r, y, 12, i + 1)); for (const y of [.62, .82]) bar(F, A(.33, y, 12, i), A(.33, y, 12, i + 1), .009, STEEL, K.metal); bar(F, A(.33, .62, 12, i), A(.33, .82, 12, i), .005, STEEL, K.metal); if (i % 2) bar(F, [0, .62, 0], A(.33, .62, 12, i), .007, STEEL, K.metal); quad3(F.B, Q(.275, 1.27), P(.275, 1.27), P(.275, 1.41), Q(.275, 1.41), K.trim, DISC); quad3(F.B, P(.27, 1.27), Q(.27, 1.27), Q(.27, 1.41), P(.27, 1.41), K.trim, DISC); bar(F, A(.24, 1.28, 12, i), A(.12, .98, 12, i), .007, STEEL, K.metal); bar(F, A(.12, .98, 12, i), A(.035, .84, 12, i), .007, STEEL, K.metal); if (i % 3 === 0) bar(F, [0, 1.29, 0], A(.27, 1.29, 12, i), .008, STEEL, K.metal); }

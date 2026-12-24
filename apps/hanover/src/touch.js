@@ -7,22 +7,22 @@ const ICON = {
   exit: '<path d="M13 4.5H5v15h8M10 12h10.5M17 8.5l3.5 3.5-3.5 3.5"/>', horn: '<path d="M4 10v4h3.5l7 4.5v-13L7.5 10zM17.5 9.5c1.2 1.5 1.2 3.5 0 5M20 7.5c2.2 2.7 2.2 6.3 0 9"/>', jump: '<path d="M12 19.5V5M6 11l6-6 6 6"/>', run: '<path d="M5 6l6 6-6 6M12.5 6l6 6-6 6"/>',
   hb: '<circle cx="12" cy="12" r="6"/><path d="M4 5.5c-2.5 4-2.5 9 0 13M20 5.5c2.5 4 2.5 9 0 13M12 8.8v4M12 15v.2"/>', flap: '<path d="M3 11c4-3.5 9-3.5 12-1.5L3 11zM15.5 10.5l5.5 5"/>'
 };
-const B = [   // name, sets it belongs to (f on foot, c car, p plane, d under a parachute), class, content
-  ['pause', 'fcpd', 'sm', svg(ICON.pause)], ['view', 'cpd', 'sm', svg(ICON.view)], ['lights', 'cp', 'sm', svg(ICON.lights)], ['exit', 'cp', 'sm', svg(ICON.exit)],
+const B = [   // name, sets it belongs to (f on foot, c car, p plane, d under a parachute, g disc golf), class, content
+  ['pause', 'fcpdg', 'sm', svg(ICON.pause)], ['view', 'cpd', 'sm', svg(ICON.view)], ['lights', 'cp', 'sm', svg(ICON.lights)], ['exit', 'cp', 'sm', svg(ICON.exit)],
   ['chute', 'd', 'pill', '<span>Open the parachute</span>'], ['use', 'f', 'pill', '<span>Get in</span><b></b>'], ['jump', 'f', '', svg(ICON.jump)], ['run', 'f', '', svg(ICON.run)],
   ['gas', 'c', 'pedal', '<i></i><span>Gas</span>'], ['brk', 'c', 'pedal', '<i></i><span>Brake</span>'], ['hb', 'c', '', svg(ICON.hb)], ['horn', 'c', 'sm', svg(ICON.horn)], ['fsd', 'c', 'pill', '<span>FSD</span>'], ['reset', 'c', 'pill', '<span>Set upright</span>'],
-  ['lever', 'p', 'lever', '<i></i><span>Power</span><b></b>'], ['rud', 'p', 'rud', '<i></i><span>Rudder</span>'], ['flaps', 'p', '', svg(ICON.flap) + '<span>0°</span>'], ['wbrk', 'p', '', svg(ICON.hb) + '<span>Brakes</span>'], ['gear', 'p', 'pill', '<span>Gear up</span>'], ['smoke', 'p', 'pill', '<span>Smoke</span>'],
+  ['lever', 'p', 'lever', '<i></i><span>Power</span><b></b>'], ['rud', 'p', 'rud', '<i></i><span>Rudder</span>'], ['flaps', 'p', '', svg(ICON.flap) + '<span>0°</span>'], ['wbrk', 'p', '', svg(ICON.hb) + '<span>Brakes</span>'], ['throw', 'g', '', '<span>Throw</span>'], ['disc', 'g', 'pill', '<span>Driver</span>'], ['quit', 'g', 'pill', '<span>Stop playing</span>'], ['gear', 'p', 'pill', '<span>Gear up</span>'], ['smoke', 'p', 'pill', '<span>Smoke</span>'],
 ];
-export const T = { steer: 0, thr: 0, brk: 0, hb: 0, horn: 0, wbrk: 0, mx: 0, my: 0, run: false, look: false, yaw: 0, lever: null };
+export const T = { steer: 0, thr: 0, brk: 0, hb: 0, horn: 0, wbrk: 0, throw: 0, mx: 0, my: 0, run: false, look: false, yaw: 0, lever: null };
 const F = new Map(), el = {}, last = {}; let root, base, knob, cb, set = '', gas = 0, brk = 0, runLock = false;
-const HOLD = new Set(['hb', 'horn', 'wbrk']), LIFT = new Set(['fsd', 'gear', 'smoke', 'use', 'exit', 'reset', 'view', 'lights', 'pause']);      // held down; done when the finger lifts, and a drag that starts there only looks around
-const RX = { f: 58, c: 80, p: 66, d: 60 };
+const HOLD = new Set(['throw', 'hb', 'horn', 'wbrk']), LIFT = new Set(['disc', 'quit', 'fsd', 'gear', 'smoke', 'use', 'exit', 'reset', 'view', 'lights', 'pause']);      // held down; done when the finger lifts, and a drag that starts there only looks around
+const RX = { g: 60, f: 58, c: 80, p: 66, d: 60 };
 export function initTouch(callbacks) {
   cb = callbacks; root = document.createElement('div'); root.id = 'touch'; root.innerHTML = '<div id="base"><i></i></div>' + B.map(([n, s, c, h]) => `<div class="tb ${c}" id="t-${n}" data-b="${n}">${h}</div>`).join(''); $('#hud').after(root); base = $('#base'); knob = base.firstChild; for (const [n] of B) el[n] = $('#t-' + n);
   const o = { passive: false, capture: true }; for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(t, e => on(t, e), o);
   for (const t of ['gesturestart', 'gesturechange', 'contextmenu', 'selectstart', 'dblclick']) document.addEventListener(t, e => e.preventDefault(), { passive: false }); addEventListener('blur', release);
 }
-export function release() { F.clear(); gas = brk = 0; runLock = false; T.steer = T.thr = T.brk = T.hb = T.horn = T.wbrk = T.mx = T.my = T.yaw = 0; T.run = T.look = false; T.lever = null; if (root) { for (const [n] of B) mark(n, false); rest(); } }
+export function release() { F.clear(); gas = brk = 0; runLock = false; T.steer = T.thr = T.brk = T.hb = T.horn = T.wbrk = T.throw = T.mx = T.my = T.yaw = 0; T.run = T.look = false; T.lever = null; if (root) { for (const [n] of B) mark(n, false); rest(); } }
 const mark = (n, v) => el[n].classList.toggle('dn', v), rest = () => { base.style.transform = ''; knob.style.transform = ''; base.classList.remove('dn'); };
 function pick(x, y) { let b = null, bd = 20; for (const [n, s] of B) { if (!s.includes(set) || el[n].hidden) continue; const r = el[n].getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); if (d < bd) { bd = d; b = n; } } return b; }
 function on(type, e) {
@@ -40,10 +40,10 @@ function press(t) {
   sum();
 }
 function drag(t) { const f = F.get(t.identifier); if (!f) return; const x = t.clientX, y = t.clientY; if (LIFT.has(f.b) && Math.hypot(x - f.x0, y - f.y0) > 14) { mark(f.b, false); f.k = 'look'; f.b = null; } if (f.k === 'look') cb.look(x - f.x, y - f.y); f.x = x; f.y = y; if (f.k === 'pedal') { const a = el.gas.getBoundingClientRect(), b = el.brk.getBoundingClientRect(), n = x > (a.left + b.right) / 2 ? 'gas' : 'brk'; if (n !== f.b) { mark(f.b, false); mark(n, true); f.b = n; f.y0 = y; } } sum(); }
-function up(id, tap) { const f = F.get(id); if (!f) return; F.delete(id); if (f.b && ![...F.values()].some(q => q.b === f.b)) mark(f.b, false); if (f.k === 'stick') { rest(); if (set === 'f') runLock = false; } sum(); if (tap && LIFT.has(f.b)) cb.act(f.b); }
+function up(id, tap) { const f = F.get(id); if (!f) return; F.delete(id); if (f.b && ![...F.values()].some(q => q.b === f.b)) mark(f.b, false); if (f.k === 'stick') { rest(); if (set === 'f') runLock = false; } sum(); if (tap && LIFT.has(f.b)) cb.act({ disc: 'view', quit: 'use' }[f.b] || f.b); }
 // fingers to analog values
 function sum() {
-  let sx = 0, sy = 0, st = null; T.hb = T.horn = T.wbrk = T.yaw = gas = brk = 0; T.look = false; T.lever = null;
+  let sx = 0, sy = 0, st = null; T.hb = T.horn = T.wbrk = T.throw = T.yaw = gas = brk = 0; T.look = false; T.lever = null;
   for (const f of F.values()) {
     if (f.k === 'look') T.look = true; else if (f.k === 'btn') { if (f.b in T && f.b !== 'run') T[f.b] = 1; } else if (f.k === 'pedal') { if (f.b === 'gas') gas = Math.max(gas, clamp(1 - (f.y - f.y0 - 12) / 80, .3, 1)); else brk = 1; }   // sliding down eases the gas
     else if (f.k === 'lever') T.lever = clamp(f.v + (f.y0 - f.y) / (el.lever.clientHeight - 56), 0, 1); else if (f.k === 'rud') T.yaw = clamp((f.x - f.x0) / 55, -1, 1); else if (f.k === 'stick') st = f;
@@ -62,6 +62,7 @@ export function showTouch(dt, s) {
   if (!root) return; if (s.set !== set) { for (const [i, f] of [...F]) if (f.k !== 'stick') { if (f.b) mark(f.b, false); F.delete(i); } else { f.x0 = f.x; f.y0 = f.y; } runLock = false; set = s.set; root.dataset.set = set; for (const [n, q] of B) el[n].classList.toggle('in', q.includes(set)); measure(); sum(); }
   T.thr += clamp(gas - T.thr, -dt * 9, dt * 5); T.brk += clamp(brk - T.brk, -dt * 10, dt * 5);
   if (set === 'f') { const on = [...F.values()].some(f => f.b === 'use'); if (!on) put('use', 'hidden', !s.near); if (s.near && !on) { put('use', 'span', s.near.verb); put('use', 'b', s.near.name); } put('run', 'on', T.run); }
+  else if (set === 'g') { const q = s.golf, aim = q.phase === 'aim'; put('throw', 'hidden', !aim); put('disc', 'hidden', !aim); put('quit', 'hidden', !aim && q.phase !== 'card'); put('quit', 'span', aim ? 'Stop playing' : 'Done'); if (aim) put('disc', 'span', ['Driver', 'Midrange', 'Putter'][q.disc]); }
   else if (set === 'd') put('chute', 'hidden', s.open);
   else { put('exit', 'hidden', !s.exit); put('lights', 'on', s.lights); }
   if (set === 'c') { put('fsd', 'hidden', !s.fsd); put('fsd', 'on', s.fsd === 2); put('gas', 'p', T.thr.toFixed(2)); put('brk', 'p', T.brk.toFixed(2)); put('brk', 'span', s.rev ? 'Reverse' : 'Brake'); put('reset', 'hidden', !s.tipped); put('reset', 'span', s.stuck ? 'Back to road' : 'Set upright'); }

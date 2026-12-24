@@ -402,6 +402,11 @@ Raw data is gitignored in `data/`.
 - The trees are thinned after `landDone` (`T.trim`): the farms are laid out round all of them and the baked land is checked against that.
 
 ## v78
-- **Disc golf in the Hanover Town Park** (`HOLES` in `civic.js`): nine tees and baskets from the course map on the town's sign, fitted to the aerial photo by the pavilion and four play areas (scale .656 m a pixel, within 2 m). Frame `TD` is world x and z. Two baskets and one tee stand a few metres inland of the map, because the game's bank is. Basket colour and the small tee signs are guessed.
+- **Disc golf in the Hanover Town Park** (`HOLES` in `discflight.js`, built in `civic.js`): nine tees and baskets from the course map on the town's sign, fitted to the aerial photo by the pavilion and four play areas (scale .656 m a pixel, within 2 m). Frame `TD` is world x and z. Two baskets and one tee stand a few metres inland of the map, because the game's bank is. Basket colour and the small tee signs are guessed.
 - The pavilion's slab drooped at one corner: its `LEVEL` box must reach at least one 4 m ground cell past the slab.
 - `gone()` clears buildings, `trees()` clears surveyed trees, but only inside a `ZONES` entry of the same frame.
+
+## v79: disc golf can be played
+- `discflight.js` holds the course and the flight (lift, drag, and a roll that depends on speed: right when fast, left when slow). It imports nothing, so node can run it. A full throw carries 97, 70 and 37 m with driver, midrange and putter; the white mark on the strength bar comes from `table()`, over level ground.
+- `discgolf.js` is the round: `near()` in play.js offers it on foot at a tee, `Golf.step` replaces `walk`, `I.fire` is the throw (Space, mouse button, A, right trigger, the Throw button), use stops, view changes the disc. The river and roads cost a throw; trunks, walls, band and tray are hit in steps of 1/240 s; closer than 1.8 m a throw towards the basket drops in, because on a slope the disc met the band for ever.
+- `tools/hanover/golfbot.js` plays whole rounds in seconds (its first line says how): 23 without errors, 26 to 33 with some, par is 30. `touch.mjs golf` tests touch and pad.
