@@ -1,7 +1,7 @@
 // What stands along farm lanes and in farmyards: the service line and the yard light, mailbox and number plate, gates and fences, wagons, tanks, wrapped bales, wood piles, a name board now and then.
 // The lanes themselves are in farmlanes.js. The line and the lights are worked out while loading (the lamp map needs them). Everything else is placed square by square as the player comes near
 // (always the same way), and drawn as instances, one call for each kind of thing, so it costs next to nothing in memory. No real names on anything.
-import { THREE, U, HALF, SIZE, clamp, rng, seedAt, PHONE, gz } from './core.js';
+import { THREE, U, HALF, SIZE, clamp, rng, seedAt, PHONE, gz, squeeze } from './core.js';
 import { pieces, marked, morton } from './chunks.js';
 import { height, klass, crop } from './ground.js';
 import { field } from './field.js';
@@ -95,7 +95,7 @@ function place(cx, cz) {                       // everything in one square: { ki
   return O;
 }
 let byCell, yardsBy; const seen = new Set();
-function names() { const c = document.createElement('canvas'); c.width = 1024; c.height = 512 * 1; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; NAMES.forEach((n, i) => { const x = i % 4 * 256, y = (i >> 2) * 128, [a, b] = [['#efe9d8', '#23402b'], ['#24402c', '#f0ead6'], ['#e9e6dc', '#5a1f1a'], ['#5b2a1c', '#f1e7cf']][i * 7 % 4]; g.fillStyle = a; g.fillRect(x, y, 256, 128); g.strokeStyle = b; g.lineWidth = 4; g.strokeRect(x + 8, y + 8, 240, 112); g.fillStyle = b; const w = n.split(' '), h = Math.ceil(w.length / 2), L = n.length > 13 ? [w.slice(0, h).join(' '), w.slice(h).join(' ')] : [n]; g.font = `700 ${L.length > 1 ? 36 : 34}px Georgia, serif`; L.forEach((t, j) => g.fillText(t, x + 128, y + 66 + (j - (L.length - 1) / 2) * 42, 222)); }); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; }
+function names() { const c = document.createElement('canvas'); c.width = 1024; c.height = 512 * 1; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; NAMES.forEach((n, i) => { const x = i % 4 * 256, y = (i >> 2) * 128, [a, b] = [['#efe9d8', '#23402b'], ['#24402c', '#f0ead6'], ['#e9e6dc', '#5a1f1a'], ['#5b2a1c', '#f1e7cf']][i * 7 % 4]; g.fillStyle = a; g.fillRect(x, y, 256, 128); g.strokeStyle = b; g.lineWidth = 4; g.strokeRect(x + 8, y + 8, 240, 112); g.fillStyle = b; const w = n.split(' '), h = Math.ceil(w.length / 2), L = n.length > 13 ? [w.slice(0, h).join(' '), w.slice(h).join(' ')] : [n]; g.font = `700 ${L.length > 1 ? 36 : 34}px Georgia, serif`; L.forEach((t, j) => g.fillText(t, x + 128, y + 66 + (j - (L.length - 1) / 2) * 42, 222)); }); const t = squeeze(c, { srgb: true, aniso: 4 }) || new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; }
 // ---- silos and grain bins, measured in the lidar: [x, z, across, height, brightness]. Tall ones are concrete staves under a metal dome, low ones corrugated steel with a cone
 let SILO = []; export const loadFarms = async () => { SILO = JSON.parse(new TextDecoder().decode(await gz('data/silos.json'))); };
 export const siloAt = (x, z, m) => SILO.some(s => (s[0] - x) ** 2 + (s[1] - z) ** 2 < (s[2] / 2 + m) ** 2);

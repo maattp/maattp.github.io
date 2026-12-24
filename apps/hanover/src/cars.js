@@ -26,7 +26,7 @@ function kit() {
   const wide = (t, y, w) => { const n = x.measureText(t).width; x.save(); x.translate(512, y); x.scale(w / n, 1); x.fillText(t, 0, 0); x.restore(); }; x.font = '700 82px "Helvetica Neue",Arial'; wide('O N T A R I O', 72, 400); x.font = '700 52px "Helvetica Neue",Arial'; wide('YOURS TO DISCOVER', 452, 560);
   // the crown: a jewelled band, arches to an orb and a cross
   x.translate(565, 268); x.lineWidth = 7; x.strokeStyle = x.fillStyle; x.fillRect(-36, 34, 72, 14); x.beginPath(); x.moveTo(-34, 32); x.bezierCurveTo(-62, -30, -14, -34, 0, -14); x.bezierCurveTo(14, -34, 62, -30, 34, 32); x.moveTo(0, -14); x.lineTo(0, 32); x.moveTo(-18, 30); x.quadraticCurveTo(-26, 0, 0, -14); x.moveTo(18, 30); x.quadraticCurveTo(26, 0, 0, -14); x.stroke(); x.beginPath(); x.arc(0, -24, 9, 0, 7); x.fill(); x.fillRect(-3, -52, 6, 24); x.fillRect(-10, -45, 20, 6); x.restore(); x.fillStyle = '#8b8f92'; for (const q of [170, 854]) { x.beginPath(); x.arc(q, 566, 11, 0, 7); x.fill(); }
-  KT = new THREE.CanvasTexture(c); KT.colorSpace = THREE.SRGBColorSpace; KT.flipY = false; KT.generateMipmaps = true; KT.minFilter = THREE.LinearMipmapLinearFilter; KT.anisotropy = 8;
+  KT = squeeze(c, { srgb: true, aniso: 8 }) || new THREE.CanvasTexture(c); KT.colorSpace = THREE.SRGBColorSpace; KT.flipY = false; KT.generateMipmaps = true; KT.minFilter = THREE.LinearMipmapLinearFilter; KT.anisotropy = 8;
 }
 // Two lighter shapes for vehicles far away, made while loading: corners that fall into the same small box become one, and triangles left without an area go. The files stop at 3 000 to 20 000 triangles, far too many for a car across a lot.
 function light(h, P, A, C, idx) {

@@ -379,3 +379,8 @@ Raw data is gitignored in `data/`.
 - `loft` normals follow the order of rows and points: the doors of every vehicle were lit from outside until now (`flip: s > 0`). Look at both doors after changing one.
 - No blue band on the windscreen: the sky is drawn after everything transparent, so a tinted pane colours houses but not the sky.
 - `gpumem.mjs` books vehicle models on 'vehicles' by looking up who uses each buffer (before, about half of them counted as 'picture'); the two limits were divided anew, their sum is the same. `gpumem.mjs spots` measures five fixed places: run it for every release.
+
+## v74: 12 to 14 MB less on the graphics chip
+- The renderer is made with `depth: false`: three.js kept a depth buffer the size of the canvas for the last pass, a flat picture. Nothing with depth may be drawn straight to the canvas.
+- The sheets for licence plates and farm names go through `squeeze` like the others. A new static canvas texture belongs there too; `gpumem.mjs` lists what is left as 'rgba8unorm ... target'.
+- `gpumem.mjs spots` has to pass at all five places before a release. Vehicles at the Mildmay arena are at their limit (81 of 81 MB).
