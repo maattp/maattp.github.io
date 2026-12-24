@@ -400,3 +400,8 @@ Raw data is gitignored in `data/`.
 - At most two pictures wait for the graphics chip with LESS (not on Androids: Chrome reports a finished picture late).
 - The stop report says every second how many pictures were finished, how many wait and the longest wait. More than 3 s would be Safari's own limit for one job (Queue.mm).
 - The trees are thinned after `landDone` (`T.trim`): the farms are laid out round all of them and the baked land is checked against that.
+
+## v78
+- **Disc golf in the Hanover Town Park** (`HOLES` in `civic.js`): nine tees and baskets from the course map on the town's sign, fitted to the aerial photo by the pavilion and four play areas (scale .656 m a pixel, within 2 m). Frame `TD` is world x and z. Two baskets and one tee stand a few metres inland of the map, because the game's bank is. Basket colour and the small tee signs are guessed.
+- The pavilion's slab drooped at one corner: its `LEVEL` box must reach at least one 4 m ground cell past the slab.
+- `gone()` clears buildings, `trees()` clears surveyed trees, but only inside a `ZONES` entry of the same frame.
