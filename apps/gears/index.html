@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gears">
+<meta name="theme-color" content="#bfe6ff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Gears</title>
+<style>
+  :root { --ink:#26324a; --dim:#6d7a94; --card:#ffffffee; --blue:#2f86ff; --blue-d:#1c62c9; --red:#f2453d; --line:#dfe6f1;
+    --st:env(safe-area-inset-top); --sb:env(safe-area-inset-bottom); --sl:env(safe-area-inset-left); --sr:env(safe-area-inset-right); }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#bfe6ff; color:var(--ink); overscroll-behavior:none;
+    font-family:ui-rounded,"SF Pro Rounded","Nunito","Avenir Next",system-ui,sans-serif; font-weight:600;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  #app { position:fixed; left:0; top:0; width:100%; height:100%; overflow:hidden; }
+  canvas#c { display:block; width:100%; height:100%; touch-action:none; }
+  button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; touch-action:manipulation; }
+  button:focus-visible, input:focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+  svg { display:block; width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+
+  .bar { position:absolute; top:calc(var(--st) + 8px); display:flex; gap:6px; }
+  #barL { left:calc(var(--sl) + 10px); } #barR { right:calc(var(--sr) + 10px); }
+  .tb { width:44px; height:44px; border-radius:14px; background:#fff; display:grid; place-items:center; box-shadow:0 3px 0 #a9c6dd; font-size:15px; font-weight:800; }
+  .tb:active { transform:translateY(3px); box-shadow:none; }
+  .tb:disabled { opacity:.45; }
+  .tb.on { background:var(--blue); color:#fff; box-shadow:0 3px 0 var(--blue-d); }
+
+  #tray { position:absolute; left:0; right:0; bottom:0; background:var(--card); padding:8px calc(var(--sr) + 10px) calc(var(--sb) + 6px) calc(var(--sl) + 10px);
+    border-radius:20px 20px 0 0; display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; touch-action:none; }
+  #tray::-webkit-scrollbar { display:none; }
+  .it { flex:none; width:70px; text-align:center; font-size:12px; font-weight:700; border-radius:14px; padding-bottom:3px; touch-action:inherit; }
+  .it img { display:block; width:58px; height:58px; margin:0 auto; pointer-events:none; -webkit-user-drag:none; }
+  .it:active { background:#e6f1ff; }
+  #trash { position:absolute; inset:0; display:none; place-items:center; background:#ffe1de; color:#b3261e; border-radius:inherit; font-size:16px; pointer-events:none; }
+  #app.dragging #trash { display:grid; } #app.dragging #tray { overflow:hidden; }
+  #trayWrap { position:absolute; left:0; right:0; bottom:0; border-radius:20px 20px 0 0; overflow:hidden; }
+  #trayWrap #tray { position:static; }
+  #app.overtrash #trash { background:#f2453d; color:#fff; }
+
+  #panel { position:absolute; left:calc(var(--sl) + 10px); right:calc(var(--sr) + 10px); bottom:calc(var(--sb) + 102px); background:var(--card); border-radius:20px;
+    padding:12px 14px; display:none; max-width:460px; margin:0 auto; overflow-y:auto; touch-action:pan-y; }
+  #panel.on { display:block; } #app.dragging #panel { display:none; }
+  .ph { display:flex; align-items:center; gap:8px; margin-bottom:6px; } .ph b { font-size:17px; font-weight:800; }
+  #read { flex:1; font-size:13px; color:var(--dim); font-variant-numeric:tabular-nums; line-height:1.25; }
+  #read.jam { color:#c2231b; }
+  .x { width:36px; height:36px; display:grid; place-items:center; border-radius:12px; background:#edf2f9; margin:-4px -4px -4px 0; }
+  .row { display:flex; align-items:center; gap:8px; min-height:40px; font-size:14px; }
+  .row > label { width:66px; flex:none; } .row output { width:58px; text-align:right; font-variant-numeric:tabular-nums; flex:none; }
+  .step { width:36px; height:34px; border-radius:11px; background:#edf2f9; font-size:19px; line-height:1; flex:none; }
+  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:32px; background:none; touch-action:none; }
+  input[type=range]::-webkit-slider-runnable-track { height:10px; border-radius:5px; background:#d5e0ef; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:28px; height:28px; margin-top:-9px; border-radius:50%; background:var(--blue); box-shadow:0 2px 0 var(--blue-d); }
+  input[type=range]::-moz-range-track { height:10px; border-radius:5px; background:#d5e0ef; }
+  input[type=range]::-moz-range-thumb { width:28px; height:28px; border:0; border-radius:50%; background:var(--blue); }
+  .seg { display:flex; flex:1; background:#edf2f9; border-radius:12px; padding:3px; } .seg button { flex:1; height:32px; border-radius:10px; font-size:13px; }
+  .seg button.on { background:#fff; color:var(--blue-d); box-shadow:0 1px 3px #0002; }
+  .sw { display:flex; gap:4px; flex:1; min-width:0; justify-content:space-between; } .sw button { flex:0 1 28px; min-width:0; aspect-ratio:1; border-radius:50%; border:3px solid #fff; box-shadow:0 0 0 1px #0001; }
+  .sw button.on { box-shadow:0 0 0 3px var(--ink); }
+  .acts { display:flex; gap:6px; margin-top:8px; } .acts button { flex:1; height:38px; border-radius:12px; background:#edf2f9; font-size:13px; white-space:nowrap; }
+  .acts button.on { background:var(--blue); color:#fff; } .acts .del { color:#c2231b; background:#ffe9e7; } .acts { flex-wrap:wrap; } .acts button { flex:1 0 auto; padding:0 9px; } .acts .fit { background:#dff6e5; color:#12733a; flex:1 0 45%; }
+
+  #toast { position:absolute; left:50%; top:calc(var(--st) + 64px); transform:translate(-50%,-12px); background:var(--ink); color:#fff; padding:10px 16px; border-radius:14px;
+    font-size:14px; line-height:1.35; opacity:0; transition:opacity .2s, transform .2s; pointer-events:none; max-width:min(340px,84vw); text-align:center; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+
+  #menu { position:absolute; inset:0; background:#20345a66; display:none; place-items:center; }
+  #menu.on { display:grid; }
+  #sheet { width:min(520px,calc(100% - 28px)); max-height:calc(100% - var(--st) - var(--sb) - 32px); overflow-y:auto; background:#fff; border-radius:24px; padding:18px; touch-action:pan-y; }
+  #sheet h1 { font-size:24px; font-weight:800; display:flex; align-items:baseline; gap:8px; } #sheet h1 span { font-size:13px; color:var(--dim); flex:1; }
+  #sheet h2 { font-size:15px; margin:18px 0 8px; font-weight:800; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; }
+  .card { text-align:left; background:#eef6ff; border-radius:16px; padding:12px; font-size:14px; line-height:1.3; position:relative; } .card small { display:block; color:var(--dim); font-weight:600; margin-top:2px; }
+  .card img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:10px; margin-bottom:6px; display:block; }
+  .card .rm { position:absolute; right:6px; top:6px; width:34px; height:34px; border-radius:11px; background:#fff; color:#c2231b; display:grid; place-items:center; }
+  .big { width:100%; min-height:46px; border-radius:14px; background:var(--blue); color:#fff; font-size:15px; box-shadow:0 3px 0 var(--blue-d); }
+  .two { display:flex; gap:10px; margin-top:12px; } .plain { background:#edf2f9; color:var(--ink); box-shadow:0 3px 0 #cbd7e6; }
+
+  @media (orientation:landscape) and (max-height:700px), (min-width:900px) {
+    #trayWrap { right:auto; top:calc(var(--st) + 62px); left:0; border-radius:0 20px 20px 0; }
+    #trayWrap #tray { flex-direction:column; height:100%; width:calc(var(--sl) + 86px); overflow:hidden auto; padding:8px 8px calc(var(--sb) + 8px) calc(var(--sl) + 8px); border-radius:inherit; }
+    #trash { font-size:13px; }
+    #panel { left:auto; right:calc(var(--sr) + 10px); bottom:auto; top:calc(var(--st) + 62px); width:316px; overflow-x:hidden; max-height:calc(100% - var(--st) - var(--sb) - 74px); }
+    .acts button { flex:1 0 28%; } #panel .row { min-height:38px; gap:6px; } #panel .step { width:32px; } #panel .row output { width:44px; } #panel::-webkit-scrollbar { display:none; }
+  }
+  @media (prefers-reduced-motion:reduce) { #toast { transition:none; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="c"></canvas>
+  <div class="bar" id="barL">
+    <button class="tb" id="bMenu" aria-label="Machines"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button class="tb" id="bUndo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2"/></svg></button>
+    <button class="tb" id="bRedo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 6 5 5-5 5M20 11H10a5 5 0 0 0 0 10h2"/></svg></button>
+  </div>
+  <div class="bar" id="barR">
+    <button class="tb" id="bLock" aria-label="Lock parts, look only"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path id="shk" d="M8 11V8a4 4 0 0 1 7.5-2"/></svg></button>
+    <button class="tb" id="bView" aria-label="Change view"><svg viewBox="0 0 24 24"><path d="M12 3 20 7.5v9L12 21l-8-4.500v-9zM12 12l8-4.500M12 12v9M12 12 4 7.500"/></svg></button>
+    <button class="tb" id="bSpeed" aria-label="Time speed">1×</button>
+    <button class="tb" id="bPlay" aria-label="Pause or play"></button>
+  </div>
+  <div id="panel"></div>
+  <div id="trayWrap"><div id="tray"></div><div id="trash">Drop here to remove</div></div>
+  <div id="toast" role="status"></div>
+  <div id="menu"><div id="sheet"></div></div>
+</div>
+<label id="hap" style="position:absolute;left:-99px;opacity:0;pointer-events:none" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
+<script type="module">
+import * as THREE from './vendor/three-0.160.0.module.js';
+const VERSION = 1;
+const $ = (id) => document.getElementById(id);
+
+/* ===== CORE: the machine. Pure data + geometry, no rendering =====
+   shaft {id, ax:0|1|2, p:[x,y,z], q:[axle, sleeve1, sleeve2]}  q = angle (racks: travel)
+   part  {id, type, shaft, t, flip:±1, sl:0..2, phi, col, ...params}
+   Every connection is DERIVED from geometry by contact(): nothing is stored. */
+const TAU = Math.PI * 2, EPS = 0.012;
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => add(a, b, -1);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a) => Math.hypot(...a);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const E = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+const dirAt = (ax, a) => add([0, 0, 0].map((_, i) => E[(ax + 1) % 3][i] * Math.cos(a)), E[(ax + 2) % 3], Math.sin(a));
+const angOf = (ax, d) => Math.atan2(d[(ax + 2) % 3], d[(ax + 1) % 3]);
+const wrap = (x, p) => x - p * Math.round(x / p);
+const SIZES = [0.15, 0.2, 0.3], WORM_R = 3.5, ADD = 0.9, DED = 1.1;
+
+let M = { shafts: {}, parts: {}, next: 1 };
+let net = { contacts: [], comps: [], body: new Map(), over: new Set() };
+const partsOf = (sid) => Object.values(M.parts).filter((p) => p.shaft === sid);
+const S = (p) => M.shafts[p.shaft];
+const center = (p) => add(S(p).p, E[S(p).ax], p.t);
+const R = (p) => p.type === 'worm' ? WORM_R * p.m : p.m * p.N / 2;
+const toothed = (p) => p.m !== undefined;
+
+const DEF = {
+  gear:   { name: 'Gear', d: { N: 20, m: 0.2, w: 0.7 } },
+  motor:  { name: 'Motor', d: { rpm: 20, dir: 1, on: true } },
+  bevel:  { name: 'Corner gear', d: { N: 16, m: 0.2, mate: 16 } },
+  worm:   { name: 'Worm', d: { starts: 1, m: 0.2, len: 2.4 } },
+  ring:   { name: 'Ring', d: { N: 44, m: 0.2, w: 0.7 } },
+  rack:   { name: 'Rack', d: { len: 9, m: 0.2, w: 0.7, n: 1, ns: 1 } },
+  axle:   { name: 'Axle', d: { len: 5 } },
+  crank:  { name: 'Crank', d: { arm: 1.6 } },
+  eyes:   { name: 'Googly', d: { size: 1.3 } },
+  fan:    { name: 'Pinwheel', d: { size: 2, blades: 6 } },
+  chime:  { name: 'Chime', d: { note: 4, pins: 1 } },
+  piston: { name: 'Piston', d: { stroke: 0.8, ang: 0, side: 1 } },
+  hand:   { name: 'Clock hand', d: { len: 3, ang: 0 } },
+  dial:   { name: 'Clock face', d: { size: 4.4 } },
+};
+// how far a part reaches behind / in front of its centre, along its own axis
+function ext(p) {
+  switch (p.type) {
+    case 'gear': return [p.w / 2 + 0.06, p.w / 2 + 0.06];
+    case 'ring': return [p.w / 2 + 0.3, p.w / 2];
+    case 'bevel': { const b = bevelDims(p); return [b.back, b.front]; }
+    case 'worm': case 'axle': return [p.len / 2, p.len / 2];
+    case 'motor': return [0.85, 0.85];
+    case 'crank': return [0.2, 0.3];
+    case 'eyes': return [0.2, 0.45];
+    case 'fan': return [0.3, 0.3];
+    case 'chime': return [0.25, 0.45];
+    case 'piston': return [0.25, 0.5];
+    case 'hand': return [0.14, 0.14];
+    default: return [0.12, 0.12];
+  }
+}
+const span = (p, t = p.t) => { const [b, f] = ext(p); return p.flip > 0 ? [t - b, t + f] : [t - f, t + b]; };
+function bevelDims(p) {
+  const r = R(p), rm = p.m * p.mate / 2, L = Math.hypot(r, rm), sin = r / L, cos = rm / L;
+  const F = Math.min(0.34 * L, 1.1), s = 1 - F / L;
+  return { r, rm, sin, cos, s, back: DED * p.m * sin + 0.3, front: rm - (rm - ADD * p.m * sin) * s + 0.02 };
+}
+
+/* contact(a,b): do these two parts mesh, and how? Surface speed along the shared
+   tangent is c*dq/dt on both sides; o() is where the teeth sit along it. */
+function contact(a, b) {
+  if (!toothed(a) || !toothed(b) || a.shaft === b.shaft || Math.abs(a.m - b.m) > 1e-6) return null;
+  const rank = { gear: 0, bevel: 0, ring: 1, worm: 2, rack: 3 };
+  if (a.type !== 'ring' && (b.type === 'ring' || rank[a.type] > rank[b.type])) [a, b] = [b, a]; // ring first, else gear first
+  const A = S(a), B = S(b), ca = center(a), cb = center(b), rel = sub(cb, ca), za = E[A.ax], pitch = Math.PI * a.m;
+  const mk = (kind, dir, cA, alA, cB, alB, off, eB = 0, tau = null) => ({ a, b, kind, dir, tau, cA, cB, alA, alB, eB, pitch, off });
+  if (b.type === 'gear' && (a.type === 'gear' || a.type === 'ring')) {
+    if (A.ax !== B.ax) return null;
+    const ax = dot(rel, za); if (Math.abs(ax) > (a.w + b.w) / 2 - 0.1) return null;
+    const flat = add(rel, za, -ax), d = len(flat); if (d < 0.01) return null;
+    const dir = flat.map((v) => v / d), al = angOf(A.ax, dir);
+    if (a.type === 'ring') {
+      if (Math.abs(d - (R(a) - R(b))) > EPS || b.N > a.N - 8) return null;
+      return mk('ring', dir, R(a), al, R(b), al, () => add(dir.map((v) => v * (R(a) - R(b))), za, ax));
+    }
+    if (Math.abs(d - R(a) - R(b)) > EPS) return null;
+    return mk('gear', dir, R(a), al, -R(b), al + Math.PI, () => add(dir.map((v) => v * (R(a) + R(b))), za, ax));
+  }
+  if (A.ax === B.ax) return null;
+  if (a.type === 'bevel' && b.type === 'bevel') {
+    const av = za.map((v) => v * a.flip), u = E[B.ax].map((v) => -v * b.flip);
+    if (a.mate !== b.N || b.mate !== a.N) return null;
+    if (len(sub(rel, add(av.map((v) => v * R(b)), u, R(a)))) > EPS) return null;
+    const tau = cross(za, u), neg = av.map((v) => -v);
+    return mk('bevel', u, R(a), angOf(A.ax, u), R(b) * Math.sign(dot(cross(E[B.ax], neg), tau)), angOf(B.ax, neg),
+      () => add(av.map((v) => v * R(b)), u, R(a)));
+  }
+  if (a.type === 'gear' && (b.type === 'worm' || b.type === 'rack')) {
+    const third = 3 - A.ax - B.ax, sgn = Math.sign(rel[third]) || 1, dir = E[third].map((v) => v * sgn), u = E[B.ax];
+    if (Math.abs(rel[A.ax]) > (b.type === 'worm' ? a.w * 0.3 : (a.w + b.w) / 2 - 0.1)) return null;
+    const tau = cross(za, dir), tu = dot(tau, u), z = rel[A.ax];
+    if (b.type === 'worm') {
+      const sl = rel[B.ax]; if (Math.abs(Math.abs(rel[third]) - R(a) - R(b)) > EPS || Math.abs(sl) > b.len / 2 - b.m) return null;
+      return mk('worm', dir, R(a), angOf(A.ax, dir), -b.starts * b.m / 2 * tu, angOf(B.ax, dir.map((v) => -v)),
+        () => add(add(dir.map((v) => v * (R(a) + R(b))), u, sl), za, z), dot(tau, rel));
+    }
+    if (b.n !== third || b.ns !== -sgn) return null;
+    const sl = rel[B.ax], here = sl + B.q[0];
+    if (Math.abs(Math.abs(rel[third]) - R(a)) > EPS || Math.abs(here) > b.len / 2) return null;
+    return mk('rack', dir, R(a), angOf(A.ax, dir), tu, 0, () => add(add(dir.map((v) => v * R(a)), u, sl), za, z), dot(tau, rel), tau);
+  }
+  return null;
+}
+// two toothed discs in the same plane that pass through each other
+function overlap(a, b) {
+  if (a.shaft === b.shaft || !['gear', 'ring'].includes(a.type) || !['gear', 'ring'].includes(b.type) || S(a).ax !== S(b).ax) return false;
+  const rel = sub(center(b), center(a)), ax = rel[S(a).ax]; if (Math.abs(ax) > (a.w + b.w) / 2 - 0.04) return false;
+  rel[S(a).ax] = 0; const d = len(rel);
+  if (a.type === 'gear' && b.type === 'gear') return d < R(a) + R(b) - EPS * 1.5;
+  const [r, g] = a.type === 'ring' ? [a, b] : [b, a];
+  if (g.type === 'ring') return d < R(a) + R(b) + 0.6;
+  return d + R(g) > R(r) + EPS * 1.5 && d - R(g) < R(r) + 0.55;
+}
+const bodyKey = (p) => p.shaft + ':' + (p.type === 'rack' ? 0 : p.sl);
+
+function rebuild() {
+  for (const id of Object.keys(M.shafts)) if (!partsOf(+id).length) delete M.shafts[id];
+  const ps = Object.values(M.parts), teeth = ps.filter(toothed), contacts = [], over = new Set();
+  for (const p of ps) if (p.type === 'rack') { S(p).p[S(p).ax] += S(p).q[0]; S(p).q[0] = 0; } // bake travel
+  for (let i = 0; i < teeth.length; i++) for (let j = i + 1; j < teeth.length; j++) {
+    const c = contact(teeth[i], teeth[j]);
+    if (c) contacts.push(c); else if (overlap(teeth[i], teeth[j])) { over.add(teeth[i].id); over.add(teeth[j].id); }
+  }
+  const body = new Map();
+  for (const p of ps) { if (p.type === 'dial') continue; const k = bodyKey(p); if (!body.has(k)) body.set(k, { k, sh: S(p), sl: p.type === 'rack' ? 0 : p.sl, parts: [], cs: [], rate: null }); body.get(k).parts.push(p); }
+  for (const c of contacts) { body.get(bodyKey(c.a)).cs.push(c); body.get(bodyKey(c.b)).cs.push(c); }
+  const comps = [], seen = new Set();
+  for (const b0 of body.values()) {
+    if (seen.has(b0)) continue;
+    const bodies = [], st = [b0]; seen.add(b0);
+    while (st.length) { const b = st.pop(); bodies.push(b); for (const c of b.cs) for (const x of [c.a, c.b]) { const o = body.get(bodyKey(x)); if (!seen.has(o)) { seen.add(o); st.push(o); } } }
+    comps.push(solve(bodies, body));
+  }
+  net = { contacts, comps, body, over };
+  align(body, comps);
+}
+function solve(bodies, map) {
+  const all = bodies.flatMap((b) => b.parts), motors = all.filter((p) => p.type === 'motor' && p.on), cranks = all.filter((p) => p.type === 'crank');
+  const comp = { bodies, motors, crank: motors.length ? null : cranks[0] || null, jam: null, blame: new Set(), racks: [], thr: 0, sgn: 1, seed: null };
+  const jam = (why, ...ids) => { if (!comp.jam) { comp.jam = why; ids.forEach((i) => comp.blame.add(i)); } };
+  const seeds = motors.length ? motors : comp.crank ? [comp.crank] : [];
+  const cs = new Set(bodies.flatMap((b) => b.cs));
+  for (const s of seeds) {
+    const b = map.get(bodyKey(s)), w = s.type === 'motor' ? s.rpm * s.dir * TAU / 60 : 1;
+    comp.seed ||= b;
+    if (b.rate !== null) { if (Math.abs(b.rate - w) > 1e-6 * Math.abs(w)) jam('motors', s.id, ...motors.map((x) => x.id)); continue; }
+    b.rate = w; const q = [b];
+    while (q.length) {
+      const x = q.shift();
+      for (const c of x.cs) {
+        const fromA = map.get(bodyKey(c.a)) === x; if (c.kind === 'worm' && fromA) continue; // wheel can't push a worm
+        const y = map.get(bodyKey(fromA ? c.b : c.a)), r = x.rate * (fromA ? c.cA / c.cB : c.cB / c.cA);
+        if (y.rate === null) { y.rate = r; q.push(y); } else if (Math.abs(y.rate - r) > 1e-6 * Math.max(Math.abs(r), Math.abs(y.rate))) jam('fight', c.a.id, c.b.id);
+      }
+    }
+  }
+  for (const c of cs) {
+    if (c.kind === 'worm' && map.get(bodyKey(c.a)).rate !== null) {
+      const wb = map.get(bodyKey(c.b));
+      if (wb.rate === null) jam('worm', c.a.id, c.b.id);
+      else { const r = wb.rate * c.cB / c.cA, y = map.get(bodyKey(c.a)).rate; if (Math.abs(y - r) > 1e-6 * Math.max(Math.abs(r), Math.abs(y))) jam('fight', c.a.id, c.b.id); }
+    }
+    if (c.kind === 'rack') comp.racks.push(c);
+  }
+  for (const m of motors) if (Math.abs(m._thr || 0) >= Math.abs(comp.thr)) { comp.thr = m._thr || 0; comp.sgn = m._sgn || 1; }
+  return comp;
+}
+// Turn each gear a hair on its axle so every tooth lands in a gap.
+function align(map, comps) {
+  const done = new Set(), seen = new Set();
+  const o = (c, isA) => { const p = isA ? c.a : c.b, q = S(p).q[p.type === 'rack' ? 0 : p.sl] || 0; return (isA ? c.cA : c.cB) * (q + p.phi - (isA ? c.alA : c.alB)) + (isA ? 0 : c.eB); };
+  for (const comp of comps) for (const b0 of [comp.seed, ...comp.bodies]) {
+    if (!b0 || seen.has(b0)) continue; const q = [b0]; seen.add(b0);
+    while (q.length) for (const [i, b] of [[0, q.shift()]]) for (const c of b.cs) {
+      const aHere = map.get(bodyKey(c.a)) === b, near = aHere ? c.a : c.b, far = aHere ? c.b : c.a, fb = map.get(bodyKey(far));
+      const fix = !done.has(far.id) ? far : !done.has(near.id) ? near : null;
+      if (fix) { const err = wrap(o(c, true) - o(c, false) - c.pitch / 2, c.pitch); fix.phi += fix === c.b ? err / c.cB : -err / c.cA; }
+      done.add(far.id); done.add(near.id);
+      if (!seen.has(fb)) { seen.add(fb); q.push(fb); }
+    }
+  }
+}
+// everything joined to this shaft by meshes (not by luck)
+function machineOf(sid, skip = null) {
+  const out = new Set([sid]), st = [sid];
+  while (st.length) { const s = st.pop(); for (const c of net.contacts) for (const [x, y] of [[c.a, c.b], [c.b, c.a]]) if (x.shaft === s && !out.has(y.shaft) && y.shaft !== skip) { out.add(y.shaft); st.push(y.shaft); } }
+  return out;
+}
+// Change sizes, then push the neighbours so every mesh still fits. The motor stays put.
+function resize(p, change) {
+  const cs = net.contacts, group = machineOf(p.shaft), motor = Object.values(M.parts).find((x) => x.type === 'motor' && group.has(x.shaft));
+  const anchor = motor ? motor.shaft : p.shaft, before = [...M.shafts[anchor].p];
+  if (change.N !== undefined && p.type === 'bevel') {
+    const side = new Map([[p.id, 0]]), st = [p];
+    while (st.length) { const x = st.pop(); for (const c of cs) if (c.kind === 'bevel' && (c.a === x || c.b === x)) { const y = c.a === x ? c.b : c.a; if (!side.has(y.id)) { side.set(y.id, 1 - side.get(x.id)); st.push(y); } } }
+    for (const [id, s] of side) if (s) M.parts[id].mate = change.N; else M.parts[id].N = change.N;
+  } else if (change.m !== undefined) {
+    const set = new Set([p]), st = [p];
+    while (st.length) { const x = st.pop(); for (const c of cs) if (c.a === x || c.b === x) { const y = c.a === x ? c.b : c.a; if (!set.has(y)) { set.add(y); st.push(y); } } }
+    for (const x of set) x.m = change.m;
+  }
+  Object.assign(p, change);
+  const seen = new Set([p.shaft]), q = [p.shaft];
+  while (q.length) { const s = q.shift(); for (const c of cs) for (const [x, y, k] of [[c.a, c.b, 1], [c.b, c.a, -1]]) if (x.shaft === s && !seen.has(y.shaft)) {
+    seen.add(y.shaft); q.push(y.shaft); const sh = M.shafts[y.shaft]; sh.p = add(sh.p, sub(add(center(x), c.off(), k), center(y))); } }
+  const d = sub(before, M.shafts[anchor].p); for (const s of group) M.shafts[s].p = add(M.shafts[s].p, d);
+  spread(p.shaft); rebuild();
+}
+// Could one gear touch both a (surface speed ka*rate) and b without a fight?
+function agree(a, b, ka, kb) {
+  const x = net.body.get(bodyKey(a)), y = net.body.get(bodyKey(b)); if (x === y) return false;
+  if (x.rate !== null && y.rate !== null) return Math.abs(x.rate * ka - y.rate * kb) < 1e-6 * Math.abs(x.rate * ka);
+  return !net.comps.some((c) => c.bodies.includes(x) && c.bodies.includes(y));
+}
+// parts on one axle never share space: slide newcomers to the nearest gap
+function freeT(p, sid, want) {
+  const [b, f] = p.flip > 0 ? ext(p) : [...ext(p)].reverse(), others = partsOf(sid).filter((x) => x.id !== p.id).map((x) => span(x)), g = 0.06;
+  const ok = (t) => others.every(([lo, hi]) => t + f <= lo + 1e-6 || t - b >= hi - 1e-6);
+  return [want, ...others.flatMap(([lo, hi]) => [lo - f - g, hi + b + g])].filter(ok).sort((x, y) => Math.abs(x - want) - Math.abs(y - want))[0];
+}
+function spread(sid) { // after a part gets wider, slide only unmeshed neighbours out of its way
+  for (const p of partsOf(sid)) if (!toothed(p)) p.t = freeT(p, sid, p.t);
+}
+/* Every way part p can mesh with h. ang/slide come from the finger; without them, the tidy options. */
+function placements(p, h, ang = null, slide = () => 0) {
+  const c = center(h), H = S(h), out = [], put = (ctr, ax, x = {}) => out.push({ ctr, ax, m: h.m, ...x }), q = { ...p, m: h.m };
+  const four = (ax) => [0, 1, 2, 3].map((i) => dirAt(ax, i * Math.PI / 2)), axisOf = (d) => d.findIndex((v) => Math.abs(v) > 0.5);
+  const angs = ang === null ? [0, 0.5, 1, 1.5, 0.25, 0.75, 1.25, 1.75].map((v) => v * Math.PI) : [ang];
+  const pair = p.type + '>' + h.type;
+  if (pair === 'gear>gear') for (const a of angs) put(add(c, dirAt(H.ax, a), R(q) + R(h)), H.ax);
+  else if (pair === 'gear>ring' && p.N <= h.N - 8) for (const a of angs) put(add(c, dirAt(H.ax, a), R(h) - R(q)), H.ax);
+  else if (pair === 'ring>gear' && h.N <= p.N - 8) for (const a of angs) put(add(c, dirAt(H.ax, a), R(q) - R(h)), H.ax);
+  else if (pair === 'worm>gear') for (const d of four(H.ax)) { const u = 3 - H.ax - axisOf(d), c0 = add(c, d, R(q) + R(h)); put(add(c0, E[u], slide(c0, u, p.len / 2 - h.m * 2)), u); }
+  else if (pair === 'gear>worm') for (const d of four(H.ax)) { const w = 3 - H.ax - axisOf(d), c0 = add(c, d, R(q) + R(h)); put(add(c0, E[H.ax], slide(c0, H.ax, h.len / 2 - h.m * 2)), w); }
+  else if (pair === 'rack>gear') for (const d of four(H.ax)) { const n = axisOf(d), u = 3 - H.ax - n, c0 = add(c, d, R(h)); put(add(c0, E[u], slide(c0, u, p.len / 2 - 0.5)), u, { n, ns: -Math.sign(d[n]) }); }
+  else if (pair === 'gear>rack') { const c0 = add(add(c, E[H.ax], H.q[0]), E[h.n], h.ns * R(q)); put(add(c0, E[H.ax], slide(c0, H.ax, h.len / 2 - 0.5)), 3 - H.ax - h.n); }
+  else if (pair === 'bevel>bevel') {
+    const taken = net.contacts.some((k) => k.kind === 'bevel' && (k.a === h || k.b === h) && k.a !== p && k.b !== p);
+    const N = taken ? h.mate : p.N, rp = h.m * N / 2, av = E[H.ax].map((v) => v * h.flip);
+    for (const u of four(H.ax)) { const ax = axisOf(u); put(add(add(c, av, rp), u, R(h)), ax, { flip: -Math.sign(u[ax]), N, mate: h.N, hmate: N }); }
+  }
+  return out;
+}
+/* ===== END CORE ===== */
+
+/* ===== GEOMETRY: chunky toy parts ===== */
+const cache = new Map(), memo = (k, f) => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k); };
+function smooth(pos, deg = 35) { // crease-aware normals on a triangle soup
+  const n = pos.length / 9, fn = new Float32Array(n * 3), at = new Map(), keys = new Array(n * 3), nor = new Float32Array(pos.length), cs = Math.cos(deg * Math.PI / 180);
+  for (let i = 0; i < n; i++) {
+    const o = i * 9, ux = pos[o + 3] - pos[o], uy = pos[o + 4] - pos[o + 1], uz = pos[o + 5] - pos[o + 2], vx = pos[o + 6] - pos[o], vy = pos[o + 7] - pos[o + 1], vz = pos[o + 8] - pos[o + 2];
+    fn[i * 3] = uy * vz - uz * vy; fn[i * 3 + 1] = uz * vx - ux * vz; fn[i * 3 + 2] = ux * vy - uy * vx;
+    for (let k = 0; k < 3; k++) { const key = Math.round(pos[o + k * 3] * 2e3) + ',' + Math.round(pos[o + k * 3 + 1] * 2e3) + ',' + Math.round(pos[o + k * 3 + 2] * 2e3); keys[i * 3 + k] = key; const l = at.get(key); l ? l.push(i) : at.set(key, [i]); }
+  }
+  for (let i = 0; i < n; i++) { const ax = fn[i * 3], ay = fn[i * 3 + 1], az = fn[i * 3 + 2], al = Math.hypot(ax, ay, az) || 1;
+    for (let k = 0; k < 3; k++) { let x = 0, y = 0, z = 0; for (const j of at.get(keys[i * 3 + k])) { const bx = fn[j * 3], by = fn[j * 3 + 1], bz = fn[j * 3 + 2], bl = Math.hypot(bx, by, bz); if (bl && (ax * bx + ay * by + az * bz) / al / bl > cs) { x += bx; y += by; z += bz; } }
+      const l = Math.hypot(x, y, z) || 1, o = i * 9 + k * 3; nor[o] = x / l; nor[o + 1] = y / l; nor[o + 2] = z / l; } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); return g;
+}
+const soup = (g) => { const n = g.index ? g.toNonIndexed() : g; return n.attributes.position.array; };
+const mix = (list, deg) => { const out = []; for (const a of list) for (let i = 0; i < a.length; i++) out.push(a[i]); return smooth(out, deg); };
+function slab(shape, w, b = 0.05, z = 0, seg = 28) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth: w - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 2, curveSegments: seg });
+  g.translate(0, 0, z - w / 2 + b); return soup(g);
+}
+const disc = (r, holes = []) => { const s = new THREE.Shape(); s.absarc(0, 0, r, 0, TAU); for (const [x, y, q] of holes) { const h = new THREE.Path(); h.absarc(x, y, q, 0, TAU, true); s.holes.push(h); } return s; };
+const rbox = (w, h, r) => { const s = new THREE.Shape(), x = w / 2, y = h / 2; s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.absarc(x - r, -y + r, r, -Math.PI / 2, 0); s.lineTo(x, y - r); s.absarc(x - r, y - r, r, 0, Math.PI / 2); s.lineTo(-x + r, y); s.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI); s.lineTo(-x, -y + r); s.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5); return s; };
+// one tooth as [angle, height/m], root middle to root middle; 20 degree involute flanks
+function toothProfile(N, hr, ht, slack) {
+  const inv = (x) => Math.tan(x) - x, r = N / 2, rb = r * Math.cos(20 * Math.PI / 180), out = [], hs = [hr, -0.4, 0.25, ht];
+  const half = (h) => { const q = Math.max(r + h, rb); return Math.max(0.12 / r, Math.PI / 2 / N + inv(20 * Math.PI / 180) - inv(Math.acos(Math.min(1, rb / q))) - slack / r); };
+  out.push([-Math.PI / N, hr]); for (const h of hs) out.push([-half(h), h]); for (const h of [...hs].reverse()) out.push([half(h), h]); return out;
+}
+function outline(N, m, hr, ht, slack, turn = 0) { const pts = [], t = toothProfile(N, hr, ht, slack); for (let i = 0; i < N; i++) for (const [a, h] of t) { const q = a + turn + i * TAU / N, r = m * (N / 2 + h); pts.push(new THREE.Vector2(r * Math.cos(q), r * Math.sin(q))); } return pts; }
+const gearGeo = (N, m, w) => memo(`g${N},${m},${w}`, () => {
+  const s = new THREE.Shape(outline(N, m, -DED, ADD, 0.04)), root = m * (N / 2 - DED), list = [], b = Math.min(0.05, m * 0.2), inner = root - Math.max(0.22, m * 1.5);
+  if (inner > 1.0) {
+    const h = new THREE.Path(); h.absarc(0, 0, inner, 0, TAU, true); s.holes.push(h); list.push(slab(s, w, b, 0, 40));
+    const k = inner > 3.5 ? 7 : inner > 2 ? 6 : inner > 1.4 ? 5 : 4, mid = (inner + 0.42) / 2, q = Math.min(0.37 * (inner - 0.42), mid * Math.sin(Math.PI / k) * 0.8);
+    list.push(slab(disc(inner + 0.05, Array.from({ length: k }, (_, i) => [mid * Math.cos(i * TAU / k), mid * Math.sin(i * TAU / k), q])), w * 0.5, 0.05));
+    list.push(slab(disc(0.45), w + 0.1, 0.05));
+  } else { list.push(slab(s, w, b)); if (root > 0.4) list.push(slab(disc(Math.min(0.42, root * 0.8)), w + 0.1, 0.04)); }
+  return mix(list);
+});
+const ringGeo = (N, m, w) => memo(`r${N},${m},${w}`, () => {
+  const Ro = m * (N / 2 + 1.1) + 0.4, s = disc(Ro); s.holes.push(new THREE.Path(outline(N, m, -ADD, DED, -0.04, Math.PI / N).reverse()));
+  const list = [slab(s, w, 0.04, 0, 64)], z = -w / 2 - 0.12;
+  for (let i = 0; i < 3; i++) { const g = new THREE.ExtrudeGeometry(rbox(Ro * 2 - 0.3, 0.55, 0.2), { depth: 0.16, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1 }); g.translate(0, 0, z - 0.08 + i * 0.002); g.rotateZ(i * Math.PI / 3); list.push(soup(g)); }
+  list.push(slab(disc(0.6), 0.34, 0.05, z)); return mix(list);
+});
+const bevelGeo = (p) => memo(`b${p.N},${p.mate},${p.m}`, () => {
+  const d = bevelDims(p), Nv = p.N / d.cos, t = toothProfile(Nv, -DED, ADD, 0.04).map(([a, h]) => [a * Nv / p.N, h * p.m]), pos = [];
+  const ring = (f) => { const o = []; for (let i = 0; i < p.N; i++) for (const [a, h] of t) { const [r, z] = f(h), q = a + i * TAU / p.N; o.push([r * Math.cos(q), r * Math.sin(q), z]); } return o; };
+  const big = (h) => [d.r + h * d.cos, h * d.sin], small = (h) => { const [r, z] = big(h); return [r * d.s, d.rm + (z - d.rm) * d.s]; };
+  const [br] = big(-DED * p.m), [sr, sz] = small(-DED * p.m), hub = Math.min(0.42, sr * 0.8);
+  const rs = [ring(() => [0, -d.back]), ring(() => [br - 0.08, -d.back]), ring(() => [br, -d.back + 0.08]), ring(big), ring(small), ring(() => [hub, sz]), ring(() => [hub, d.front]), ring(() => [0, d.front])];
+  for (let k = 0; k + 1 < rs.length; k++) for (let j = 0, n = rs[0].length; j < n; j++) { const a = rs[k][j], b = rs[k][(j + 1) % n], c = rs[k + 1][(j + 1) % n], e = rs[k + 1][j]; pos.push(...a, ...b, ...c, ...a, ...c, ...e); }
+  return smooth(pos, 32);
+});
+const wormGeo = (n, m, L) => memo(`w${n},${m},${L}`, () => {
+  const pitch = Math.PI * m, lead = pitch * n, seg = 30, r = WORM_R * m, prof = [[-0.34, -DED], [-0.14, ADD], [0.14, ADD], [0.34, -DED]], pos = [], e = L / 2 - 0.14;
+  const K = Math.ceil((e + lead) / pitch) + 1, sj = []; for (let k = -K; k <= K; k++) for (const [s, h] of prof) sj.push([(k + s) * pitch, r + h * m]);
+  const P = (i, j) => { const a = i * TAU / seg, [s, q] = sj[j]; return [q * Math.cos(a), q * Math.sin(a), Math.max(-e, Math.min(e, s + lead * i / seg))]; };
+  for (let i = 0; i < seg; i++) for (let j = 0; j + 1 < sj.length; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1); if (a[2] === d[2] && b[2] === c[2]) continue; pos.push(...a, ...b, ...c, ...a, ...c, ...d); }
+  return mix([pos, slab(disc(r + m), 0.16, 0.04, L / 2 - 0.08), slab(disc(r + m), 0.16, 0.04, -L / 2 + 0.08)], 40);
+});
+const rackGeo = (L, m, w) => memo(`k${L},${m},${w}`, () => {
+  const p = Math.PI * m, n = Math.floor((L / 2 - 0.3 * p) / p), s = new THREE.Shape(), y0 = -DED * m; s.moveTo(-L / 2, y0 - 0.5); s.lineTo(L / 2, y0 - 0.5); s.lineTo(L / 2, y0);
+  for (let i = n; i >= -n; i--) { s.lineTo((i + 0.33) * p, y0); s.lineTo((i + 0.13) * p, ADD * m); s.lineTo((i - 0.13) * p, ADD * m); s.lineTo((i - 0.33) * p, y0); } s.lineTo(-L / 2, y0); return mix([slab(s, w, 0.03)]);
+});
+
+/* ===== RENDERER ===== */
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(), SKY = new THREE.Color('#bfe6ff'); scene.background = SKY; scene.fog = new THREE.Fog(SKY, 60, 160);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 600);
+scene.add(new THREE.HemisphereLight('#ffffff', '#c6d3e6', 1.75));
+const sun = new THREE.DirectionalLight('#fff4e0', 2.3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; scene.add(sun, sun.target);
+const envMap = (() => { // softbox reflections: 8-bit canvases, no float targets (iOS)
+  const face = (i) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), l = g.createLinearGradient(0, 0, 0, 64);
+    if (i === 2) { g.fillStyle = '#9fb4cc'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#fff'; g.fillRect(12, 16, 40, 30); } else if (i === 3) { g.fillStyle = '#8390a6'; g.fillRect(0, 0, 64, 64); }
+    else { l.addColorStop(0, '#b9cbe0'); l.addColorStop(0.5, '#8fa3bd'); l.addColorStop(1, '#7e8aa0'); g.fillStyle = l; g.fillRect(0, 0, 64, 64); if (i !== 5) { g.fillStyle = '#fff'; g.fillRect(14, 8, 14, 32); } } return c; };
+  const t = new THREE.CubeTexture([0, 1, 2, 3, 4, 5].map(face)); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; })();
+const plastic = (color) => { const m = new THREE.MeshPhongMaterial({ color, shininess: 70, specular: '#4a4a4a', envMap, combine: THREE.AddOperation, reflectivity: 0.32 });
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <envmap_fragment>', 'float fr = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 3.0);\n' + THREE.ShaderChunk.envmap_fragment.replaceAll('specularStrength * reflectivity', 'specularStrength * reflectivity * (0.3 + 1.5 * fr)')); }; return m; };
+const COLORS = ['#ff3b3b', '#ff8a1f', '#ffc914', '#2fc55c', '#13b9c4', '#2f7dff', '#8d5bff', '#ff5fae'];
+const WHITE = plastic('#f7f7f2'), DARK = plastic('#2b3142'), STEEL = plastic('#aab4c4');
+const floor = new THREE.Mesh(new THREE.CircleGeometry(400, 48), (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d3eeff'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#a9d8f5'; g.beginPath(); g.arc(64, 64, 9, 0, TAU); g.fill();
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(400, 400); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshLambertMaterial({ map: t }); })());
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const world = new THREE.Group(); scene.add(world);
+
+const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.position.set(x, y, z); return o; };
+const BASIS = [0, 1, 2].map((a) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(...[1, 2, 3].map((k) => new THREE.Vector3(...E[(a + k) % 3])))));
+const FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
+const cyl = (r, h, n = 24) => memo(`c${r},${h},${n}`, () => mix([slab(disc(r), h, Math.min(0.05, h / 4, r / 3), 0, n / 2)]));
+const box = (w, h, d, r = 0.1) => memo(`x${w},${h},${d},${r}`, () => mix([slab(rbox(w, h, r), d, Math.min(0.06, d / 4), 0, 6)]));
+const ball = memo('ball', () => new THREE.SphereGeometry(1, 24, 16));
+const NOTES = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], NOTE_NAMES = ['C', 'D', 'E', 'G', 'A', "C'", "D'", "E'", "G'", "A'", "C''"];
+
+// A view = {root, spin (turns with the axle), tick(angle, dt)?}
+function buildView(p) {
+  const root = new THREE.Group(), spin = new THREE.Group(), mat = plastic(COLORS[p.col]); root.add(spin); const v = { root, spin, mat };
+  const S1 = (...a) => { const m = mesh(...a); spin.add(m); return m; }, S0 = (...a) => { const m = mesh(...a); root.add(m); return m; };
+  if (p.type === 'gear') { S1(gearGeo(p.N, p.m, p.w), mat); const r = p.m * (p.N / 2 - DED) - Math.max(0.12, p.m * 0.7), q = Math.min(0.1, p.m * 0.5); if (r > 0.5) S1(cyl(q, p.w + 0.05, 12), WHITE, r); }
+  else if (p.type === 'ring') { S1(ringGeo(p.N, p.m, p.w), mat); S1(cyl(0.13, p.w + 0.05, 12), WHITE, p.m * (p.N / 2 + 1.1) + 0.2); }
+  else if (p.type === 'bevel') S1(bevelGeo(p), mat);
+  else if (p.type === 'worm') S1(wormGeo(p.starts, p.m, p.len), mat);
+  else if (p.type === 'rack') { spin.add(mesh(rackGeo(p.len, p.m, p.w), mat)); }
+  else if (p.type === 'axle') { S1(cyl(0.27, p.len, 6), mat); }
+  else if (p.type === 'motor') {
+    S0(box(2.1, 2.1, 1.25, 0.45), mat); S0(cyl(0.8, 1.5), DARK); S0(box(1.3, 0.35, 0.9, 0.12), DARK, 0, -1.08);
+    for (const s of [1, -1]) { const k = new THREE.Group(); k.add(mesh(cyl(0.52, 0.16), WHITE), mesh(box(0.9, 0.16, 0.2, 0.07), mat)); k.position.z = s * 0.76; spin.add(k); }
+    v.led = S0(ball, new THREE.MeshBasicMaterial({ color: '#4dff88' }), 0.78, 0.78, 0.62); v.led.scale.setScalar(0.11);
+  } else if (p.type === 'crank') {
+    S1(cyl(0.42, 0.4), mat); S1(box(p.arm + 0.6, 0.55, 0.26, 0.26), mat, p.arm / 2); const k = S1(memo('knob', () => mix([slab(disc(0.3), 1.2, 0.12, 0.7), slab(disc(0.4), 0.5, 0.15, 1.2)])), WHITE, p.arm); k.userData.handle = true;
+  } else if (p.type === 'hand') {
+    const s = new THREE.Shape(); s.moveTo(-0.17, -0.7); s.lineTo(0.17, -0.7); s.lineTo(0.13, p.len - 0.35); s.lineTo(0, p.len); s.lineTo(-0.13, p.len - 0.35);
+    S1(memo('h' + p.len, () => mix([slab(s, 0.18, 0.03), slab(disc(0.42), 0.26, 0.05)])), mat);
+  } else if (p.type === 'dial') {
+    const R0 = p.size, s = disc(R0, [[0, 0, R0 * 0.74]]); S0(memo('d' + R0, () => mix([slab(s, 0.2, 0.05, 0, 48)])), WHITE); S0(memo('dr' + R0, () => mix([slab(disc(R0 + 0.22, [[0, 0, R0 - 0.06]]), 0.34, 0.06, 0, 48)])), mat);
+    for (let i = 0; i < 60; i++) { const big = i % 5 === 0, a = i * TAU / 60; const t = S0(box(big ? 0.18 : 0.07, big ? R0 * 0.13 : R0 * 0.05, 0.06, 0.03), i ? DARK : mat, Math.sin(a) * R0 * (big ? 0.86 : 0.9), Math.cos(a) * R0 * (big ? 0.86 : 0.9), 0.11); t.rotation.z = -a; t.castShadow = false; }
+  } else if (p.type === 'fan') {
+    const R0 = p.size, s = new THREE.Shape(); s.moveTo(0.1, -0.08); s.quadraticCurveTo(R0 * 0.6, -R0 * 0.34, R0, 0); s.quadraticCurveTo(R0 * 0.6, R0 * 0.34, 0.1, 0.08);
+    const g = memo(`f${R0}`, () => mix([slab(s, 0.12, 0.03)])); for (let i = 0; i < p.blades; i++) { const a = new THREE.Group(), b = mesh(g, i % 2 ? WHITE : mat); b.rotation.x = 0.5; a.rotation.z = i * TAU / p.blades; a.add(b); spin.add(a); } S1(cyl(0.38, 0.5), mat);
+  } else if (p.type === 'eyes') {
+    const r = p.size; S1(memo('fc' + r, () => mix([slab(disc(r), 0.36, 0.12, 0, 40)])), mat);
+    const mouth = S1(memo('mo' + r, () => new THREE.TorusGeometry(r * 0.42, r * 0.06, 8, 20, Math.PI * 0.8)), DARK, 0, -r * 0.12, 0.18); mouth.rotation.z = Math.PI * 1.1;
+    const eyes = [-1, 1].map((s) => { const x = s * r * 0.4, y = r * 0.3; S1(memo('ey' + r, () => mix([slab(disc(r * 0.36), 0.16, 0.05)])), WHITE, x, y, 0.22); const pu = S1(memo('pu' + r, () => mix([slab(disc(r * 0.17), 0.05, 0.015)])), DARK, x, y, 0.33); return { x, y, pu, px: 0, py: -0.1, vx: 0, vy: 0, wx: null }; });
+    v.tick = (a, dt) => { // pupils really rattle: gravity plus the eye's own motion
+      const c = Math.cos(a), s = Math.sin(a), lim = r * 0.16, G = -14 * v.up; let busy = false;
+      for (const e of eyes) { const wx = e.x * c - e.y * s, wy = e.x * s + e.y * c; if (e.wx === null) { e.wx = wx; e.wy = wy; }
+        const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n; e.px -= Math.max(-lim, Math.min(lim, (wx - e.wx) * 0.5)); e.py -= Math.max(-lim, Math.min(lim, (wy - e.wy) * 0.5)); e.wx = wx; e.wy = wy;
+        for (let i = 0; i < n; i++) { e.vy += G * h; e.vx *= 1 - 1.2 * h; e.vy *= 1 - 1.2 * h; e.px += e.vx * h; e.py += e.vy * h; const d = Math.hypot(e.px, e.py); if (d > lim) { const nx = e.px / d, ny = e.py / d, vn = e.vx * nx + e.vy * ny; e.px = nx * lim; e.py = ny * lim; if (vn > 0) { e.vx -= 1.5 * vn * nx; e.vy -= 1.5 * vn * ny; } } }
+        if (Math.hypot(e.vx, e.vy) > 0.15) busy = true; e.pu.position.x = e.x + e.px * c + e.py * s; e.pu.position.y = e.y - e.px * s + e.py * c; }
+      return busy; };
+  } else if (p.type === 'chime') {
+    S1(cyl(0.95, 0.26), mat); for (let i = 0; i < p.pins; i++) { const a = i * TAU / p.pins; S1(cyl(0.12, 0.6, 12), WHITE, 0.76 * Math.cos(a), 0.76 * Math.sin(a), 0.2); }
+    const bell = new THREE.Group(), L = 1.7 - p.note * 0.08; bell.add(mesh(box(0.5, L, 0.18, 0.12), STEEL), mesh(cyl(0.09, 0.26, 12), DARK, 0, L * 0.3), mesh(cyl(0.09, 0.26, 12), DARK, 0, -L * 0.3)); bell.position.set(0, 0.95 + L / 2, 0.3); root.add(bell);
+    S0(box(0.16, 1.2 + L, 0.14, 0.06), DARK, 0, (1.2 + L) / 2, -0.16);
+    v.hit = 0; v.count = null;
+    v.tick = (a, dt) => { const n = Math.floor((a - Math.PI / 2) * p.pins / TAU + 1e-6); if (v.count !== null && n !== v.count && dt > 0) { v.hit = 1; ping(p.note); } v.count = n; v.hit *= Math.exp(-dt * 7); if (v.hit < 0.01) v.hit = 0; bell.rotation.x = Math.sin(v.hit * 22) * v.hit * 0.22; bell.scale.setScalar(1 + v.hit * 0.12); return v.hit > 0; };
+  } else if (p.type === 'piston') {
+    const e = p.stroke, L = e * 2 + 1.4, g = new THREE.Group(), ang = (p.side - 1 + 1) * Math.PI / 2; root.add(g); g.rotation.z = ang; v.side = ang;
+    S1(cyl(e + 0.32, 0.3), mat); S1(cyl(0.16, 0.5, 14), WHITE, e, 0, 0.3); S1(cyl(0.3, 0.44), DARK);
+    const rod = mesh(memo('ro' + L, () => { const q = slab(rbox(L + 0.44, 0.34, 0.16), 0.14, 0.03); for (let i = 0; i < q.length; i += 3) q[i] += L / 2; return mix([q]); }), STEEL), head = mesh(cyl(0.55, 1.0), mat); head.rotation.y = Math.PI / 2; g.add(rod, head);
+    for (const y of [-0.68, 0.68]) g.add(mesh(box(e * 2 + 1.4, 0.18, 0.7, 0.08), WHITE, L, y, 0.34));
+    v.tick = (a) => { const b = a - ang, x = e * Math.cos(b), y = e * Math.sin(b), h = x + Math.sqrt(L * L - y * y); rod.position.set(x, y, 0.42); rod.rotation.z = Math.atan2(-y, h - x); head.position.set(h, 0, 0.42); return false; };
+  }
+  root.traverse((o) => { if (o.isMesh) o.userData.part = p.id; });
+  return v;
+}
+const views = new Map(), rods = new Map(), hexGeo = (r) => memo('hx' + r, () => { const g = new THREE.CylinderGeometry(r, r, 1, 6).toNonIndexed(); g.rotateX(Math.PI / 2); g.computeVertexNormals(); return g; }), tubeGeo = (r) => memo('tb' + r, () => { const g = new THREE.CylinderGeometry(r, r, 1, 10).toNonIndexed(); g.rotateX(Math.PI / 2); g.computeVertexNormals(); return g; });
+const viewKey = (p) => { const { id, shaft, t, flip, sl, phi, _thr, _sgn, _v, rpm, dir, on, ang, ...k } = p; return JSON.stringify(k); };
+function syncViews() {
+  for (const [id, v] of views) if (!M.parts[id] || v.key !== viewKey(M.parts[id])) { world.remove(v.root); v.mat.dispose(); views.delete(id); }
+  for (const p of Object.values(M.parts)) {
+    let v = views.get(p.id); if (!v) { v = buildView(p); v.key = viewKey(p); views.set(p.id, v); world.add(v.root); }
+    if (p.type === 'rack') v.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...E[S(p).ax]), new THREE.Vector3(...E[p.n]).multiplyScalar(p.ns), new THREE.Vector3(...cross(E[S(p).ax], E[p.n].map((x) => x * p.ns)))));
+    else { v.root.quaternion.copy(BASIS[S(p).ax]); if (p.flip < 0) v.root.quaternion.multiply(FLIP); }
+    v.up = new THREE.Vector3(0, 1, 0).applyQuaternion(v.root.quaternion).y; v.root.position.set(...center(p));
+    if (v.led) v.led.material.color.set(p.on ? '#4dff88' : '#7a8296');
+  }
+  for (const [id, r] of rods) if (!M.shafts[id]) { world.remove(r.g); rods.delete(id); }
+  for (const s of Object.values(M.shafts)) {
+    const ps = partsOf(s.id); let r = rods.get(s.id);
+    if (!r) { const g = new THREE.Group(); r = { g, m: [mesh(hexGeo(0.19), STEEL), mesh(tubeGeo(0.29), WHITE), mesh(tubeGeo(0.38), STEEL)] }; r.m.forEach((m) => g.add(m)); rods.set(s.id, r); world.add(g); }
+    r.g.position.set(...s.p); r.g.quaternion.copy(BASIS[s.ax]);
+    r.m.forEach((m, i) => { const on = ps.filter((p) => p.type !== 'rack' && (i === 0 || p.sl === i) && !(i && p.type === 'dial')); m.visible = on.length > 0; if (!on.length) return;
+      const lo = Math.min(...on.map((p) => span(p)[0])) - (i ? 0.06 * (3 - i) : 0.3), hi = Math.max(...on.map((p) => span(p)[1])) + (i ? 0.06 * (3 - i) : 0.3); m.position.z = (lo + hi) / 2; m.scale.z = hi - lo; });
+  }
+  dirty = true;
+}
+let dirty = true, time = 0, jamShake = 0;
+function pose(dt) {
+  let busy = false;
+  for (const comp of net.comps) for (const b of comp.bodies) { const j = comp.jam && !paused ? Math.sin(time * 70) * 0.012 : 0; for (const p of b.parts) {
+    const v = views.get(p.id); if (!v) continue; const s = b.sh, q = (s.q[b.sl] || 0) + (p.type === 'rack' ? p.phi : p.phi - (p.ang || 0) * Math.PI / 180) + j;
+    if (p.type === 'rack') v.root.position.set(...add(center(p), E[s.ax], q)); else { const a = p.flip * q; v.spin.rotation.z = a; if (v.tick && v.tick(a, dt)) busy = true; }
+    const bad = comp.blame.has(p.id), warn = net.over.has(p.id), sel = p.id === selId;
+    v.mat.emissive.set(bad ? '#ff0000' : warn ? '#ff7a00' : sel ? '#ffffff' : '#000000'); v.mat.emissiveIntensity = bad ? 0.45 + 0.3 * Math.sin(time * 9) : warn ? 0.35 : sel ? 0.2 + 0.08 * Math.sin(time * 5) : 0;
+    if (bad || sel) busy = true; } }
+  for (const p of Object.values(M.parts)) if (p.type === 'dial') { const v = views.get(p.id); v.mat.emissive.set(p.id === selId ? '#444444' : '#000000'); v.mat.emissiveIntensity = 1; }
+  for (const [id, r] of rods) { const s = M.shafts[id]; if (s) r.m.forEach((m, i) => { m.rotation.z = s.q[i] || 0; }); }
+  return busy;
+}
+
+/* ===== RUNNING ===== */
+let paused = false, speed = 1, held = null;
+function step(dt) {
+  let moving = false;
+  for (const comp of net.comps) {
+    let k = 0;
+    if (comp.motors.length) {
+      const goal = comp.jam ? 0 : comp.sgn; comp.thr += (goal - comp.thr) * (1 - Math.exp(-dt * 5)); if (comp.jam && Math.abs(comp.thr) < 0.01) comp.thr = 0;
+      k = comp.jam || paused ? 0 : comp.thr * dt * speed;
+    } else if (comp.crank) {
+      const c = comp.crank; if (held && held.id === c.id) { const d = Math.max(-0.6, Math.min(0.6, wrap(held.ang - held.off - (S(c).q[c.sl] + c.phi), TAU))); c._v = (c._v || 0) * 0.5 + 0.5 * d / Math.max(dt, 0.004); k = d; }
+      else { c._v = (c._v || 0) * Math.exp(-dt * 0.8); if (Math.abs(c._v) < 0.1) c._v = 0; k = c._v * dt; }
+      if (comp.jam) { k = 0; c._v = 0; }
+    }
+    if (k) for (const c of comp.racks) { // end of a rack: motors turn round, cranks just stop
+      const rb = net.body.get(bodyKey(c.b)), d = rb.rate * k, u = E[rb.sh.ax], x = dot(sub(center(c.a), center(c.b)), u) - rb.sh.q[0];
+      if (Math.abs(x) > c.b.len / 2 - c.b.m * 2 && Math.sign(x) === -Math.sign(d)) { k = 0; if (comp.crank) comp.crank._v = 0; else { comp.sgn = -Math.sign(comp.thr); comp.thr = 0; } break; }
+    }
+    for (const m of comp.motors) { m._thr = comp.thr; m._sgn = comp.sgn; }
+    if (k) { moving = true; for (const b of comp.bodies) if (b.rate !== null) b.sh.q[b.sl] += b.rate * k; }
+  }
+  return moving;
+}
+const liveRate = (p) => { const b = net.body.get(bodyKey(p)); return b ? net.comps.find((c) => c.bodies.includes(b)) : null; };
+
+/* ===== SOUND ===== */
+let ac = null, muted = false; try { muted = localStorage.getItem('gears-mute') === '1'; } catch {}
+let lastPing = 0;
+function wake() { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch {} }
+function tone(f, t = 0.1, type = 'sine', vol = 0.2, to = f, at = 0) { if (muted || !ac || ac.state !== 'running') return; const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, n); o.frequency.exponentialRampToValueAtTime(to, n + t); g.gain.setValueAtTime(0.0001, n); g.gain.exponentialRampToValueAtTime(vol, n + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, n + t); o.connect(g).connect(ac.destination); o.start(n); o.stop(n + t + 0.02); }
+function ping(i) { const n = performance.now(); if (n - lastPing < 25) return; lastPing = n; const f = 392 * 2 ** (NOTES[i] / 12); tone(f, 1.1, 'sine', 0.2); tone(f * 3.98, 0.25, 'sine', 0.06); tone(f * 9.6, 0.06, 'sine', 0.03); }
+const snd = { snap: () => { tone(760, 0.05, 'triangle', 0.25, 420); tone(1500, 0.03, 'square', 0.04, 900); }, pop: () => tone(320, 0.09, 'sine', 0.3, 620), gone: () => tone(420, 0.14, 'sine', 0.25, 120), jam: () => { tone(110, 0.22, 'sawtooth', 0.12, 80); tone(90, 0.22, 'sawtooth', 0.12, 70, 0.18); } };
+function tick() { try { if (navigator.vibrate) navigator.vibrate(8); else $('hap').click(); } catch {} }
+
+/* ===== CAMERA ===== */
+const cam = { yaw: 0.42, pitch: 0.3, dist: 24, t: [0, 0, 0], g: null }; let W = 1, H = 1, off = [0, 0];
+const camAxis = () => { const d = [Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch)]; return d; };
+function placeCamera() {
+  const d = camAxis(); camera.position.set(...add(cam.t, d, cam.dist)); camera.up.set(0, 1, 0); camera.lookAt(...cam.t); scene.fog.near = cam.dist * 2; scene.fog.far = cam.dist * 5 + 60;
+  camera.setViewOffset(W, H, off[0], off[1], W, H); camera.updateMatrixWorld();
+}
+const reach = (p) => p.type === 'rack' ? 0.6 : p.type === 'worm' ? R(p) + 0.2 : toothed(p) ? R(p) + (p.type === 'ring' ? 0.7 : 0.25) : p.type === 'piston' ? p.stroke * 3 + 2 : p.type === 'chime' ? 2.6 : p.type === 'hand' ? p.len : p.type === 'crank' ? p.arm + 0.4 : p.type === 'axle' ? 0.3 : p.type === 'motor' ? 1.3 : p.size;
+const along = (p) => p.type === 'rack' ? [-p.len / 2, p.len / 2] : span(p).map((x) => x - p.t);
+function extent(e) { // how far the machine reaches along direction e
+  let lo = 1e9, hi = -1e9; for (const p of Object.values(M.parts)) { const k = e[S(p).ax], c = dot(center(p), e), r = reach(p) * Math.sqrt(Math.max(0, 1 - k * k)), z = along(p).map((x) => x * k); lo = Math.min(lo, c - r + Math.min(...z)); hi = Math.max(hi, c + r + Math.max(...z)); }
+  return lo > hi ? [-3, 3] : [lo, hi];
+}
+const bounds = () => { const x = E.map(extent); return [x.map((v) => v[0]), x.map((v) => v[1])]; };
+function freeArea() { const land = $('trayWrap').offsetWidth < W * 0.5, pn = $('panel').classList.contains('on') && !drag ? $('panel') : null;
+  return land ? { l: $('trayWrap').offsetWidth, r: pn ? pn.offsetWidth + 10 : 0, t: 56, b: 0 } : { l: 0, r: 0, t: 100, b: $('trayWrap').offsetHeight + (pn ? pn.offsetHeight + 8 : 0) }; }
+function frameAll(yaw = cam.yaw, pitch = cam.pitch, snap = false) {
+  const a = freeArea(), w = W - a.l - a.r, h = Math.max(120, H - a.t - a.b), tan = Math.tan(camera.fov * Math.PI / 360);
+  const d = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)], rt = [Math.cos(yaw), 0, -Math.sin(yaw)], up = cross(d, rt), axes = [rt, up, d], mid = axes.map((e) => { const [l, u] = extent(e); return (l + u) / 2; }); let c = [0, 0, 0], dist = 8;
+  axes.forEach((e, i) => { c = add(c, e, mid[i]); });
+  for (const p of Object.values(M.parts)) { const k = S(p).ax, r = reach(p), v = sub(center(p), c), ex = (e) => r * Math.sqrt(Math.max(0, 1 - e[k] ** 2)) + Math.max(...along(p).map(Math.abs)) * Math.abs(e[k]), z = dot(v, d) + ex(d) * 0.6;
+    dist = Math.max(dist, z + (Math.abs(dot(v, rt)) + ex(rt)) / (tan * w / H) * 1.07, z + (Math.abs(dot(v, up)) + ex(up)) / (tan * h / H) * 1.07); }
+  const g = { yaw, pitch, dist: Math.min(dist, 260), t: c }; if (snap) { Object.assign(cam, g); cam.g = null; } else cam.g = g; dirty = true;
+}
+const V3 = new THREE.Vector3();
+const screen = (P) => { V3.set(...P).project(camera); return [(V3.x + 1) / 2 * W, (1 - V3.y) / 2 * H]; };
+const caster = new THREE.Raycaster();
+function ray(x, y) { caster.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), camera); const r = caster.ray; return { o: r.origin.toArray(), d: r.direction.toArray() }; }
+const onPlane = (r, P, n) => { const k = dot(r.d, n); if (Math.abs(k) < 0.1) return null; const t = dot(sub(P, r.o), n) / k; return t > 0 ? add(r.o, r.d, t) : null; };
+const alongLine = (r, P, u) => { const b = dot(r.d, u), w = sub(P, r.o), den = 1 - b * b; return den < 0.06 ? null : (b * dot(w, r.d) - dot(w, u)) / den; };
+function pick(x, y) {
+  const roots = [...views.values()].map((v) => v.root), pad = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]];
+  for (const [dx, dy] of pad) { ray(x + dx, y + dy); const h = caster.intersectObjects(roots, true)[0]; if (h) return { part: M.parts[h.object.userData.part], handle: !!h.object.userData.handle }; }
+  return null;
+}
+
+/* ===== EDITING ===== */
+let selId = null, locked = false, wholeMove = false, drag = null, colorNext = 0;
+const undo = [], redo = [];
+const pack = () => JSON.stringify(M, (k, v) => k[0] === '_' ? undefined : v);
+function mark(s = pack()) { if (undo[undo.length - 1] !== s) undo.push(s); if (undo.length > 80) undo.shift(); redo.length = 0; bars(); }
+function load(json, keepAngles = false) { const old = M; M = typeof json === 'string' ? JSON.parse(json) : json; if (keepAngles) for (const s of Object.values(M.shafts)) if (old.shafts[s.id]) s.q = [...old.shafts[s.id].q];
+  for (const p of Object.values(M.parts)) { const o = old.parts?.[p.id]; if (keepAngles && o) { p._thr = o._thr; p._sgn = o._sgn; } } if (!M.parts[selId]) select(null); refresh(); }
+function hop(from, to) { if (!from.length) return; to.push(pack()); load(from.pop(), true); snd.pop(); bars(); panel(); }
+let saveT = 0, wasJam = false;
+function refresh() { rebuild(); syncViews(); jamNews(); clearTimeout(saveT); saveT = setTimeout(save, 500); }
+const save = () => { try { localStorage.setItem('gears-current', pack()); } catch {} };
+const JAMS = { fight: 'Jammed! The flashing gears want different speeds.', motors: 'Jammed! Two motors disagree about the speed.', worm: 'Jammed! A gear can’t push a worm. Drive the worm instead.' };
+function jamNews() { const j = net.comps.find((c) => c.jam); if (j && !wasJam) { snd.jam(); toast(JAMS[j.jam]); } wasJam = !!j; }
+function make(type, over = {}) { return { id: M.next++, type, shaft: 0, t: 0, flip: 1, sl: 0, phi: 0, col: colorNext++ % COLORS.length, ...structuredClone(DEF[type].d), ...over }; }
+function newShaft(ax, p) { const id = M.next++; M.shafts[id] = { id, ax, p: [...p], q: [0, 0, 0] }; return id; }
+function put(p, ctr, ax) { p.shaft = newShaft(ax, ctr); p.t = 0; M.parts[p.id] = p; return p; }
+function applyPlace(p, c, h) { for (const k of ['m', 'n', 'ns', 'N', 'mate', 'flip']) if (c[k] !== undefined && (k !== 'N' || p.type === 'bevel')) p[k] = c[k]; if (c.hmate && h) h.mate = c.hmate; }
+const facing = () => { const d = camAxis(), a = d.map(Math.abs), ax = a.indexOf(Math.max(...a)); return [ax, Math.sign(d[ax]) || 1]; };
+
+// Where would this part like to go, given the finger? Judged by distance on screen, so depth never matters.
+function seek(p, x, y, isNew) {
+  const r = ray(x, y), list = [], others = Object.values(M.parts).filter((q) => q.id !== p.id), near = (P) => { const [a, b] = screen(P); return Math.hypot(a - x, b - y); };
+  const slide = (c0, u, lim) => { const s = alongLine(r, c0, E[u]); return s === null || Math.abs(s) < 0.35 ? 0 : Math.max(-lim, Math.min(lim, s)); };
+  const crowded = (c, h) => { const s0 = p.shaft, t0 = p.t, keep = { ...p }, hm = h?.mate; applyPlace(p, c, h); p.shaft = 0; p.t = 0; M.shafts[0] = { id: 0, ax: c.ax, p: c.ctr, q: [0, 0, 0] }; const bad = others.some((q) => overlap(p, q)); delete M.shafts[0]; Object.assign(p, keep); p.shaft = s0; p.t = t0; if (h && hm !== undefined) h.mate = hm; return bad; };
+  if (toothed(p)) {
+    for (const h of others) { if (!toothed(h)) continue; let angs = [null];
+      if (['gear', 'ring'].includes(h.type) && ['gear', 'ring'].includes(p.type)) { const c = center(h), ax = S(h).ax, P = onPlane(r, c, E[ax]); if (P) { let a = angOf(ax, sub(P, c)); const g = Math.PI / 4, near45 = wrap(a, g); if (Math.abs(near45) < 0.07) a -= near45; angs = [a]; } }
+      for (const a of angs) for (const c of placements(p, h, a, slide)) list.push({ ...c, h, s: near(c.ctr) - 6, key: 'm' + h.id + (a === null ? c.ax : '') }); }
+    if (p.type === 'gear') { const gs = others.filter((h) => h.type === 'gear'); // cradle between two gears
+      for (let i = 0; i < gs.length; i++) for (let j = i + 1; j < gs.length; j++) { const a = gs[i], b = gs[j], ax = S(a).ax; if (S(b).ax !== ax || a.shaft === b.shaft || a.m !== b.m || !agree(a, b, R(a), R(b))) continue; const d0 = sub(center(b), center(a)); if (Math.abs(d0[ax]) > 0.05) continue; d0[ax] = 0;
+        const d = len(d0), r1 = R(a) + p.N * a.m / 2, r2 = R(b) + p.N * a.m / 2; if (d > r1 + r2 || d < Math.abs(r1 - r2) || d < 0.01) continue; const k = (d * d + r1 * r1 - r2 * r2) / 2 / d, hh = Math.sqrt(Math.max(0, r1 * r1 - k * k)), u = d0.map((v) => v / d), v = cross(E[ax], u);
+        for (const s of [1, -1]) { const ctr = add(add(center(a), u, k), v, s * hh); list.push({ ctr, ax, m: a.m, h: a, s: near(ctr) - 26, key: 'd' + a.id + b.id + s }); } } }
+  }
+  if (p.type !== 'rack') for (const s of Object.values(M.shafts)) {
+    const ps = partsOf(s.id).filter((q) => q.id !== p.id); if (!ps.length || ps[0].type === 'rack') continue;
+    const lo = Math.min(...ps.map((q) => span(q)[0])), hi = Math.max(...ps.map((q) => span(q)[1])), raw = alongLine(r, s.p, E[s.ax]), side = Math.sign(dot(camAxis(), E[s.ax])) || 1;
+    let want = raw === null ? (p.type === 'motor' ? -side : side) * 1e3 : Math.max(lo - 6, Math.min(hi + 6, raw)); if (raw === null) want = want > 0 ? hi + 0.5 : lo - 0.5;
+    const aim = raw === null ? (lo + hi) / 2 : want; let d = near(add(s.p, E[s.ax], aim));
+    if (!toothed(p) && ps.some((q) => q.id === seek.over)) d = Math.min(d, 24);
+    const f = isNew && p.type !== 'bevel' ? side : p.flip, keep = { t: p.t, shaft: p.shaft, flip: p.flip, m: p.m }; p.flip = f;
+    let t = freeT(p, s.id, want), bonus = 0, m;
+    if (toothed(p)) { p.shaft = s.id; let best = 1e9; // does some spot on this axle also mesh with a neighbour?
+      for (const h of others) if (toothed(h) && h.shaft !== s.id) { const z = center(h)[s.ax] - s.p[s.ax]; p.m = h.m; for (const zz of p.type === 'bevel' ? [z + R(h) * -p.flip, z] : [z]) { p.t = zz; if (contact(p, h) && Math.abs(freeT(p, s.id, zz) - zz) < 0.01) { const e = raw === null ? 0 : Math.abs(zz - want); if (e < 1.6 && e < best) { best = e; t = zz; m = h.m; bonus = 14; } } } } }
+    Object.assign(p, keep); if (t === undefined) continue;
+    list.push({ shaft: s.id, t, flip: f, m: m ?? p.m, ax: s.ax, ctr: add(s.p, E[s.ax], t), s: d - bonus, key: 's' + s.id });
+  }
+  const lim = drag?.touch ? 62 : 46; let best = null;
+  for (const c of list) { if (c.s > lim) continue; if (!c.shaft && crowded(c, c.h)) c.s += 45; if (c.key === drag?.key) c.s -= 12; if (c.s <= lim && (!best || c.s < best.s)) best = c; }
+  return best;
+}
+function startDrag(p, e, isNew) {
+  const before = pack(); drag = { p, isNew, before, touch: e.pointerType !== 'mouse', pid: e.pointerId, key: null, base: { m: p.m, n: p.n, ns: p.ns, N: p.N, mate: p.mate, flip: p.flip, sl: p.sl }, hm: null };
+  const [ax, side] = facing();
+  if (isNew) { drag.off = [0, drag.touch ? -58 : 0]; drag.ax = ax; drag.plane = ax; drag.base.flip = side; const near = M.parts[selId] || Object.values(M.parts).at(-1); drag.ref = near ? center(near) : [...cam.t]; if (p.type === 'rack') { drag.ax = ax === 0 ? 2 : 0; drag.base.n = ax === 1 ? 2 : 1; drag.base.ns = ax === 1 ? -1 : 1; } if (p.type === 'bevel') drag.base.flip = 1; }
+  else { const c = center(p), s = screen(c); drag.off = [s[0] - e.clientX, s[1] - e.clientY]; drag.ref = c; drag.ax = S(p).ax; drag.plane = ax;
+    if (wholeMove) { drag.group = machineOf(p.shaft); drag.from = new Map([...drag.group].map((i) => [i, [...M.shafts[i].p]])); } }
+  $('app').classList.add('dragging'); snd.pop(); select(p.id);
+}
+function moveDrag(e) {
+  const d = drag, p = d.p, x = e.clientX + d.off[0], y = e.clientY + d.off[1], over = inTray(e.clientX, e.clientY); $('app').classList.toggle('overtrash', over); d.over = over;
+  const P = onPlane(ray(x, y), d.ref, E[d.plane]) || d.ref, free = P.map((v, i) => i === d.plane ? d.ref[i] : Math.round(v * 4) / 4);
+  if (d.group) { const k = sub(free, d.ref); for (const [i, v] of d.from) M.shafts[i].p = add(v, k); refresh(); return; }
+  if (d.hm) { d.hm[0].mate = d.hm[1]; d.hm = null; }
+  Object.assign(p, d.base);
+  if (over) { if (M.parts[p.id]) { delete M.parts[p.id]; d.key = null; refresh(); } return; }
+  const root = views.get(p.id)?.root; if (root) world.remove(root); const under = pick(x, y); if (root) world.add(root); seek.over = under?.part?.id;
+  const c = seek(p, x, y, d.isNew), q = M.shafts[d.sh]?.q;
+  if (c && c.h?.mate !== undefined && c.hmate) d.hm = [c.h, c.h.mate];
+  if (c) applyPlace(p, c, c.h);
+  if (c?.shaft) { p.shaft = c.shaft; p.t = c.t; }
+  else { p.sl = 0; const id = d.sh ||= M.next++; M.shafts[id] = { id, ax: c ? c.ax : d.ax, p: c ? [...c.ctr] : free, q: q || [0, 0, 0] }; p.shaft = id; p.t = 0; }
+  M.parts[p.id] = p; const key = c?.key || null; if (key !== d.key) { if (key) { snd.snap(); tick(); } d.key = key; } refresh();
+}
+function endDrag(cancel) {
+  const d = drag; drag = null; $('app').classList.remove('dragging', 'overtrash');
+  if (cancel) { load(d.before, true); if (d.isNew) select(null); }
+  else if (d.over && !d.group) { delete M.parts[d.p.id]; mark(d.before); select(null); snd.gone(); refresh(); if (d.isNew) undo.pop(); }
+  else { mark(d.before); refresh(); if (net.over.has(d.p.id)) toast('Those gears overlap. Slide one along or resize it.'); }
+  bars(); panel();
+}
+// Tap in the tray: put it somewhere sensible next to whatever is selected.
+function autoAdd(p) {
+  const before = pack(), base = M.parts[selId], [ax, side] = facing(); let done = false;
+  const tryAt = (c, h) => { const keep = { ...p }, hm = h.mate; applyPlace(p, c, h); put(p, c.ctr, c.ax); if (!Object.values(M.parts).some((q) => q.id !== p.id && overlap(p, q)) && clearOf(p, h)) return true; delete M.shafts[p.shaft]; delete M.parts[p.id]; Object.assign(p, keep); if (hm !== undefined) h.mate = hm; return false; };
+  if (base && toothed(p) && toothed(base)) for (const c of placements(p, base)) if (tryAt(c, base)) { done = true; break; }
+  if (!done && base && p.type !== 'rack' && base.type !== 'rack') { const s = S(base), f = Math.sign(dot(camAxis(), E[s.ax])) || 1; p.flip = f; p.shaft = s.id; const t = freeT(p, s.id, base.t + (p.type === 'motor' ? -f : f) * 1.2); if (t !== undefined) { p.t = t; M.parts[p.id] = p; done = true; } }
+  if (!done) { const [lo, hi] = bounds(), any = Object.keys(M.parts).length, c = any ? lo.map((v, i) => (v + hi[i]) / 2) : [0, 0, 0], u = ax === 0 ? 2 : 0; if (any) c[u] = hi[u] + (toothed(p) && p.N ? R(p) : 1.5) + 1;
+    p.flip = side; if (p.type === 'rack') { p.n = ax === 1 ? 2 : 1; p.ns = ax === 1 ? -1 : 1; if (any) c[u] += p.len / 2; } put(p, c, p.type === 'rack' ? u : ax); }
+  mark(before); snd.snap(); tick(); refresh(); select(p.id); const [x, y] = screen(center(p)), a = freeArea(); if (x < a.l + 20 || x > W - a.r - 20 || y < a.t || y > H - a.b - 10) frameAll();
+}
+const clearOf = (p, h) => !Object.values(M.parts).some((q) => q.id !== p.id && q.id !== h.id && q.shaft !== h.shaft && len(sub(center(q), center(p))) < 0.9);
+function removePart(p) { mark(); delete M.parts[p.id]; select(null); snd.gone(); refresh(); }
+function turnMachine(p) { mark(); const c = center(p), rot = (v) => [v[2], v[0], v[1]]; for (const i of machineOf(p.shaft)) { const s = M.shafts[i]; s.p = add(c, rot(sub(s.p, c))); s.ax = (s.ax + 1) % 3; for (const q of partsOf(i)) if (q.type === 'rack') q.n = (q.n + 1) % 3; } snd.snap(); refresh(); }
+function fits(p) { // tooth counts that would make this gear reach a neighbouring axle
+  const out = []; if (p.type !== 'gear') return out; const s = S(p);
+  for (const h of Object.values(M.parts)) { if (h.type !== 'gear' || h.shaft === p.shaft || h.m !== p.m || S(h).ax !== s.ax) continue; const rel = sub(center(h), center(p)), dz = rel[s.ax]; if (Math.abs(dz) > 0.5) continue; rel[s.ax] = 0;
+    const N = 2 * len(rel) / p.m - h.N, n = Math.round(N); if (Math.abs(N - n) * p.m / 2 < EPS && n >= 6 && n <= 90 && n !== p.N && agree(p, h, n * p.m / 2, -R(h)) && !out.some((o) => o.n === n)) out.push({ n, t: p.t + dz }); }
+  return out.slice(0, 2);
+}
+
+/* ===== PANEL ===== */
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function select(id) { if (selId !== id) wholeMove = false; selId = id; dirty = true; panel(); }
+const RPMS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200];
+const F = { // field: [label, min, max, step, format]
+  N: ['Teeth', 6, 90, 1, (v) => v], w: ['Width', 0.4, 2, 0.1, (v) => Math.round(v * 10)], len: ['Length', 1.2, 24, 0.2, (v) => Math.round(v * 5)], starts: ['Threads', 1, 4, 1, (v) => v], arm: ['Arm', 0.8, 4, 0.2, (v) => Math.round(v * 10)],
+  size: ['Size', 0.6, 9, 0.2, (v) => Math.round(v * 10)], blades: ['Blades', 2, 14, 1, (v) => v], pins: ['Pins', 1, 12, 1, (v) => v], note: ['Note', 0, 10, 1, (v) => NOTE_NAMES[v]], stroke: ['Stroke', 0.4, 2, 0.1, (v) => Math.round(v * 10)], ang: ['Angle', 0, 355, 5, (v) => Math.round(v) + '°'],
+  rpm: ['Speed', 0, RPMS.length - 1, 1, (v) => RPMS[v] + ' rpm'] };
+const LIM = { ring: { N: [20, 120] }, bevel: { N: [8, 50] }, rack: { len: [3, 30] }, hand: { len: [1, 9] } };
+function panel() {
+  const el = $('panel'), p = M.parts[selId]; el.classList.toggle('on', !!p); if (!p) { el.innerHTML = ''; return; }
+  const seg = (k, opts, v) => `<div class="seg" data-k="${k}">${opts.map(([val, n]) => `<button data-v="${val}" class="${String(val) === String(v) ? 'on' : ''}">${n}</button>`).join('')}</div>`; let h = `<div class="ph"><b>${DEF[p.type].name}</b><span id="read"></span><button class="x" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
+  for (const k of Object.keys(DEF[p.type].d)) if (F[k]) { let [n, lo, hi, st, fmt] = F[k]; [lo, hi] = LIM[p.type]?.[k] || [lo, hi]; const v = k === 'rpm' ? Math.max(0, RPMS.indexOf(p.rpm)) : p[k];
+    h += `<div class="row"><label for="f-${k}">${n}</label><button class="step" data-s="${k}" data-d="-1" aria-label="${n} down">−</button><input type="range" id="f-${k}" data-f="${k}" min="${lo}" max="${hi}" step="${st}" value="${v}"><button class="step" data-s="${k}" data-d="1" aria-label="${n} up">+</button><output>${fmt(v)}</output></div>`; }
+  if (toothed(p)) h += `<div class="row"><label>Tooth size</label>${seg('m', [[0.15, 'Small'], [0.2, 'Medium'], [0.3, 'Large']], p.m)}</div>`;
+  if (p.type === 'motor') h += `<div class="row"><label>Motor</label>${seg('on', [[true, 'On'], [false, 'Off']], p.on)}${seg('dir', [[1, '↺'], [-1, '↻']], p.dir)}</div>`;
+  if (p.type === 'piston') h += `<div class="row"><label>Points</label>${seg('side', [[1, '1'], [2, '2'], [3, '3'], [0, '4']], p.side)}</div>`;
+  if (!['rack', 'dial'].includes(p.type) && (p.sl || partsOf(p.shaft).length > 1)) h += `<div class="row"><label>Turns with</label>${seg('sl', [[0, 'Axle'], [1, 'Sleeve 1'], [2, 'Sleeve 2']], p.sl)}</div>`;
+  h += `<div class="row"><label>Colour</label><div class="sw">${COLORS.map((c, i) => `<button data-c="${i}" aria-label="Colour ${i + 1}" class="${i === p.col ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div></div><div class="acts">`;
+  for (const f of fits(p)) h += `<button class="fit" data-fit="${f.n},${f.t}">Fit: ${f.n} teeth</button>`;
+  h += `${p.type === 'rack' ? '' : '<button data-a="flip">Flip</button>'}<button data-a="turn">Turn</button><button data-a="copy">Copy</button><button data-a="whole" class="${wholeMove ? 'on' : ''}">Move all</button><button class="del" data-a="del">Delete</button></div>`;
+  el.innerHTML = h; readout();
+}
+function period(sec) { const y = 31557600; for (const [n, d] of [['second', 1], ['minute', 60], ['hour', 3600], ['day', 86400], ['year', y], ['thousand years', y * 1e3], ['million years', y * 1e6], ['billion years', y * 1e9], ['trillion years', y * 1e12]].reverse()) if (sec >= d) { const v = sec / d; return v >= 1e4 ? 'longer than anyone can say' : (v < 9.95 ? v.toFixed(1).replace('.0', '') : Math.round(v)) + ' ' + n + (/year$|day|hour|minute|second/.test(n) && Math.abs(v - 1) > 0.04 ? 's' : ''); } return sec.toFixed(2) + ' seconds'; }
+function readout() {
+  const el = $('read'), p = M.parts[selId]; if (!el || !p) return; if (p.type === 'dial') { el.textContent = ''; return; } const c = liveRate(p), b = net.body.get(bodyKey(p)); let t = 'Not connected to a motor';
+  el.classList.toggle('jam', !!c?.jam); if (c?.jam) t = 'Jammed'; else if (net.over.has(p.id)) t = 'Overlapping another gear';
+  else if (c?.motors.length && b.rate !== null) { const w = Math.abs(b.rate), rpm = w * 60 / TAU, s = Math.abs(c.seed.rate) / w; if (p.type === 'rack') t = 'Slides back and forth'; else { t = rpm >= 1 ? `${rpm < 10 ? rpm.toFixed(1) : Math.round(rpm)} rpm` : `One turn takes ${period(TAU / w)}`; if (rpm >= 1 && Math.abs(s - 1) > 0.001) t += s > 1 ? `, ${+s.toFixed(2)}× slower than the motor` : `, ${+(1 / s).toFixed(2)}× faster than the motor`; } }
+  else if (c?.crank) t = 'Turn the crank handle'; if (el.textContent !== t) el.textContent = t;
+}
+let editing = null;
+function setField(p, k, v) { editing ||= pack(); if (k === 'rpm') { p.rpm = RPMS[v]; refresh(); } else if (k === 'ang') { p.ang = v; refresh(); } else { const keep = p.t; resize(p, { [k]: k === 'N' || k === 'note' ? Math.round(v) : +v.toFixed(3) }); if (!toothed(p)) p.t = freeT(p, p.shaft, keep); syncViews(); jamNews(); if (k === 'note') { ping(p.note); } } clearTimeout(saveT); saveT = setTimeout(save, 500); }
+const commit = () => { if (editing) { mark(editing); editing = null; } };
+$('panel').addEventListener('input', (e) => { const k = e.target.dataset.f, p = M.parts[selId]; if (!k || !p) return; setField(p, k, +e.target.value); e.target.closest('.row').querySelector('output').textContent = F[k][4](+e.target.value); readout(); });
+$('panel').addEventListener('change', () => { commit(); panel(); });
+$('panel').addEventListener('click', (e) => {
+  const b = e.target.closest('button'), p = M.parts[selId]; if (!b || !p) return; const d = b.dataset; wake();
+  if (d.s) { const i = $('f-' + d.s), v = Math.max(+i.min, Math.min(+i.max, +i.value + d.d * i.step)); setField(p, d.s, v); commit(); panel(); tick(); }
+  else if (d.c) { mark(); p.col = +d.c; refresh(); panel(); }
+  else if (d.fit) { mark(); const [n, t] = d.fit.split(',').map(Number); p.N = n; p.t = t; refresh(); panel(); snd.snap(); }
+  else if (d.v !== undefined) { mark(); const k = b.parentNode.dataset.k, v = JSON.parse(d.v); if (k === 'm') { resize(p, { m: v }); syncViews(); jamNews(); } else { p[k] = v; if (k === 'dir' || k === 'on') p._thr = 0, p._sgn = 1; refresh(); } panel(); tick(); }
+  else if (d.a === 'close') select(null); else if (d.a === 'del') removePart(p); else if (d.a === 'turn') { turnMachine(p); panel(); }
+  else if (d.a === 'flip') { mark(); p.flip *= -1; if (!toothed(p)) p.t = freeT(p, p.shaft, p.t); refresh(); panel(); snd.snap(); }
+  else if (d.a === 'whole') { wholeMove = !wholeMove; panel(); if (wholeMove) toast('Now drag this part to move everything joined to it.'); }
+  else if (d.a === 'copy') { const { id, shaft, t, phi, _thr, _sgn, _v, ...rest } = structuredClone(p); autoAdd({ ...make(p.type), ...rest }); }
+});
+
+/* ===== INPUT ===== */
+const inTray = (x, y) => { const r = $('trayWrap').getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+const ptr = new Map(); let gest = null, spin = [0, 0], lastTap = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  wake(); e.preventDefault(); cam.g = null; spin = [0, 0]; try { canvas.setPointerCapture(e.pointerId); } catch {} if (drag || held) return;
+  ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, btn: e.button });
+  if (ptr.size === 1) { const hit = pick(e.clientX, e.clientY); gest = { hit, moved: false };
+    if (hit?.handle) { const c = hit.part, comp = liveRate(c); if (comp?.crank === c) { const a = handleAng(c, e); if (a !== null) { held = { id: c.id, pid: e.pointerId, ang: a, off: wrap(a - S(c).q[c.sl] - c.phi, TAU) }; ptr.clear(); if (comp.jam) toast(JAMS[comp.jam]); } } } }
+  else gest = { moved: true };
+});
+const handleAng = (c, e) => { const P = onPlane(ray(e.clientX, e.clientY), center(c), E[S(c).ax]); return P ? angOf(S(c).ax, sub(P, center(c))) : null; };
+window.addEventListener('pointermove', (e) => {
+  if (held?.pid === e.pointerId) { const c = M.parts[held.id], a = c && handleAng(c, e); if (typeof a === 'number') held.ang = a; dirty = true; return; }
+  if (drag) { if (drag.pid === e.pointerId) moveDrag(e); return; }
+  if (trayGrab?.pid === e.pointerId) { const dx = e.clientX - trayGrab.x, dy = e.clientY - trayGrab.y, land = $('trayWrap').offsetWidth < W * 0.5, out = land ? dx : -dy, side = Math.abs(land ? dy : dx);
+    if ((out > 10 && out > side * 0.7 && !trayGrab.slid) || !inTray(e.clientX, e.clientY)) { const g = trayGrab; trayGrab = null; wake(); startDrag(make(g.type), e, true); moveDrag(e); } else if (trayGrab.slid || side > 10) { const at = land ? e.clientY : e.clientX, k = trayGrab.last - at; trayGrab.slid = true; land ? $('tray').scrollTop += k : $('tray').scrollLeft += k; trayGrab.v = k; trayGrab.last = at; } return; }
+  const q = ptr.get(e.pointerId); if (!q) return; const dx = e.clientX - q.x, dy = e.clientY - q.y;
+  if (ptr.size === 1) {
+    if (!gest.moved && Math.hypot(e.clientX - q.x0, e.clientY - q.y0) < 8) return;
+    if (!gest.moved) { gest.moved = true; if (gest.hit && !locked && q.btn === 0) { ptr.clear(); startDrag(gest.hit.part, { pointerType: e.pointerType, pointerId: e.pointerId, clientX: q.x0, clientY: q.y0 }, false); moveDrag(e); return; } }
+    if (q.btn === 2) pan(dx, dy); else { orbit(dx, dy); spin = [dx, dy]; }
+  } else { const o = [...ptr.entries()].find(([k]) => k !== e.pointerId)[1], d0 = Math.hypot(q.x - o.x, q.y - o.y), d1 = Math.hypot(e.clientX - o.x, e.clientY - o.y); zoom(d0 / Math.max(20, d1)); pan(dx / 2, dy / 2); }
+  q.x = e.clientX; q.y = e.clientY; dirty = true;
+});
+const orbit = (dx, dy) => { cam.yaw -= dx * 0.007; cam.pitch = Math.max(-1.35, Math.min(1.5, cam.pitch + dy * 0.007)); };
+const zoom = (k) => { cam.dist = Math.max(4, Math.min(300, cam.dist * k)); dirty = true; };
+const pan = (dx, dy) => { const k = 2 * cam.dist * Math.tan(camera.fov * Math.PI / 360) / H, e = camera.matrixWorld.elements; cam.t = add(add(cam.t, [e[0], e[1], e[2]], -dx * k), [e[4], e[5], e[6]], dy * k); };
+function lift(e, cancel) {
+  if (held?.pid === e.pointerId) { held = null; return; } if (drag) { if (drag.pid === e.pointerId) endDrag(cancel); return; }
+  if (trayGrab?.pid === e.pointerId) { const g = trayGrab; trayGrab = null; trayV = g.slid ? g.v : 0; if (!cancel && !g.slid && inTray(e.clientX, e.clientY)) { wake(); autoAdd(make(g.type)); } return; }
+  const q = ptr.get(e.pointerId); if (!q) return; ptr.delete(e.pointerId);
+  if (!cancel && gest && !gest.moved && !ptr.size) { const h = gest.hit?.part, n = performance.now(); if (h) select(h.id); else { select(null); if (n - lastTap < 320) frameAll(); lastTap = n; } spin = [0, 0]; }
+}
+window.addEventListener('pointerup', (e) => lift(e, false)); window.addEventListener('pointercancel', (e) => lift(e, true));
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); cam.g = null; zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false }); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+let trayGrab = null, trayV = 0;
+$('tray').addEventListener('pointerdown', (e) => { const b = e.target.closest('.it'); if (b && !drag && !ptr.size) trayGrab = { type: b.dataset.t, pid: e.pointerId, x: e.clientX, y: e.clientY, last: $('trayWrap').offsetWidth < W * 0.5 ? e.clientY : e.clientX, v: 0 }; trayV = 0; });
+$('tray').addEventListener('click', (e) => { const b = e.target.closest('.it'); if (b && e.detail === 0) autoAdd(make(b.dataset.t)); }); // keyboard
+$('tray').addEventListener('contextmenu', (e) => e.preventDefault()); $('tray').addEventListener('dragstart', (e) => e.preventDefault());
+window.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? hop(redo, undo) : hop(undo, redo); } else if ((e.key === 'Delete' || e.key === 'Backspace') && M.parts[selId]) removePart(M.parts[selId]); else if (e.key === 'Escape') { $('menu').classList.remove('on'); select(null); } });
+
+/* ===== BUTTONS + MENU ===== */
+function bars() { $('bUndo').disabled = !undo.length; $('bRedo').disabled = !redo.length; $('bLock').classList.toggle('on', locked); $('shk').setAttribute('d', locked ? 'M8 11V8a4 4 0 0 1 8 0v3' : 'M8 11V8a4 4 0 0 1 7.5-2'); $('bSpeed').textContent = speed + '×'; $('bSpeed').classList.toggle('on', speed > 1); $('bPlay').innerHTML = paused ? '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg>'; $('bPlay').classList.toggle('on', paused); }
+let toastT; function toast(s) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 3200); }
+$('bUndo').onclick = () => hop(undo, redo); $('bRedo').onclick = () => hop(redo, undo);
+$('bPlay').onclick = () => { wake(); paused = !paused; dirty = true; bars(); }; $('bSpeed').onclick = () => { speed = { 1: 5, 5: 60, 60: 1 }[speed]; bars(); };
+$('bLock').onclick = () => { locked = !locked; bars(); toast(locked ? 'Parts locked. Drag anywhere to look around.' : 'Parts unlocked.'); };
+const VIEWS = [[0, 0], [Math.PI / 2, 0], [0, 1.5], [0.42, 0.3]]; let viewI = 3; $('bView').onclick = () => { viewI = (viewI + 1) % 4; cam.yaw = wrap(cam.yaw, TAU); frameAll(...VIEWS[viewI]); toast(['Front', 'Side', 'Top', 'Corner'][viewI] + ' view'); };
+const saves = () => { try { return JSON.parse(localStorage.getItem('gears-saves')) || []; } catch { return []; } };
+function shotURL() { const s = selId; selId = null; pose(0); renderer.render(scene, camera); selId = s; const c = document.createElement('canvas'); c.width = 240; c.height = 180; const k = Math.min(canvas.width / 4, canvas.height / 3); c.getContext('2d').drawImage(canvas, (canvas.width - k * 4) / 2, (canvas.height - k * 3) / 2, k * 4, k * 3, 0, 0, 240, 180); return c.toDataURL('image/jpeg', 0.8); }
+function menu() {
+  const sv = saves(); $('sheet').innerHTML = `<h1>Gears <span>v${VERSION}</span><button class="x" data-a="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h1>
+  <h2>Try one of these</h2><div class="grid">${EXAMPLES.map((e, i) => `<button class="card" data-e="${i}">${e[0]}<small>${e[1]}</small></button>`).join('')}</div>
+  <h2>My machines</h2>${sv.length ? `<div class="grid">${sv.map((s, i) => `<div class="card" role="button" tabindex="0" data-l="${i}"><img src="${esc(s.img)}" alt="">${esc(s.name)}<button class="rm" data-r="${i}" aria-label="Delete ${esc(s.name)}"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button></div>`).join('')}</div>` : '<p style="font-size:14px;color:var(--dim)">Machines you save show up here.</p>'}
+  <div class="two"><button class="big" data-a="save">Save this machine</button><button class="big plain" data-a="new">Start empty</button></div>
+  <div class="two"><button class="big plain" data-a="mute">Sound: ${muted ? 'off' : 'on'}</button>${document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen),(display-mode: standalone)').matches ? '<button class="big plain" data-a="fs">Full screen</button>' : ''}</div>`;
+  $('menu').classList.add('on');
+}
+$('bMenu').onclick = menu;
+function open(data, yaw = 0.42) { mark(); selId = null; load(data); panel(); frameAll(yaw, 0.3); $('menu').classList.remove('on'); snd.pop(); }
+$('menu').addEventListener('click', (e) => {
+  if (e.target === $('menu')) return $('menu').classList.remove('on'); const d = (e.target.closest('[data-r]') || e.target.closest('[data-e],[data-l],[data-a]'))?.dataset; if (!d) return; wake(); const sv = saves(), keep = () => { try { localStorage.setItem('gears-saves', JSON.stringify(sv)); return true; } catch { toast('No room left to save. Delete a machine first.'); return false; } };
+  if (d.r) { const [gone] = sv.splice(+d.r, 1); if (keep()) { menu(); toast(`Deleted ${gone.name}`); } } else if (d.e) { open(example(+d.e), EXAMPLES[d.e][3]); toast(EXAMPLES[d.e][1]); } else if (d.l) open(structuredClone(sv[+d.l].data));
+  else if (d.a === 'x') $('menu').classList.remove('on'); else if (d.a === 'new') open({ shafts: {}, parts: {}, next: 1 });
+  else if (d.a === 'save') { const n = Math.max(0, ...sv.map((s) => +s.name.match(/^Machine (\d+)$/)?.[1] || 0)) + 1; sv.unshift({ name: 'Machine ' + n, img: shotURL(), data: JSON.parse(pack()) }); if (keep()) { menu(); toast('Saved as Machine ' + n); } }
+  else if (d.a === 'mute') { muted = !muted; try { localStorage.setItem('gears-mute', muted ? '1' : '0'); } catch {} menu(); } else if (d.a === 'fs') { document.documentElement.requestFullscreen().catch(() => {}); $('menu').classList.remove('on'); }
+});
+
+/* ===== EXAMPLES: built with the same placement maths as your finger ===== */
+const on = (h, type, t, o = {}) => { const p = make(type, o); p.shaft = h.shaft; p.t = h.t + t; M.parts[p.id] = p; return p; };
+const at = (type, ctr, ax, o = {}) => put(make(type, o), ctr, ax);
+const meshTo = (h, type, i, o = {}, ang = null) => { const p = make(type, { m: h.m, ...o }), c = placements(p, h, ang)[ang === null ? i : 0]; applyPlace(p, c, h); return put(p, c.ctr, c.ax); };
+const EXAMPLES = [
+  ['Hello gears', 'A motor, three gears and a dizzy friend', () => {
+    const a = at('gear', [0, 0, 0], 2, { N: 12, col: 0 }); on(a, 'motor', -1.6, { col: 2, rpm: 30 }); const b = meshTo(a, 'gear', 0, { N: 28, col: 5 }, 0.35); on(b, 'eyes', 0.75, { col: 2, size: 1.5 }); const c = meshTo(b, 'gear', 0, { N: 16, col: 3 }, 1.35); on(c, 'fan', 1, { col: 7 }); }],
+  ['Real clock', 'Shows the right time. Press 1× to hurry it along', () => {
+    const n = new Date(), s = n.getSeconds(), m = n.getMinutes() + s / 60, h = n.getHours() % 12 + m / 60, k = 0.15, w = 0.6;
+    const a = at('gear', [0, 0, -2.6], 2, { N: 7, m: k, w, col: 0 }); on(a, 'motor', -1.6, { rpm: 1, dir: -1, col: 2 });
+    const b = meshTo(a, 'gear', 0, { N: 70, w, col: 5 }, 0), b2 = on(b, 'gear', 1, { N: 11, m: k, w, col: 0 }), mn = on(a, 'gear', 1, { N: 66, m: k, w, sl: 1, col: 3 });
+    const m2 = on(a, 'gear', 2, { N: 10, w, sl: 1, col: 1 }), c = meshTo(m2, 'gear', 0, { N: 30, w, col: 6 }, Math.PI); on(c, 'gear', 1, { N: 8, w, col: 1 }); on(a, 'gear', 3, { N: 32, w, sl: 2, col: 7 });
+    on(a, 'dial', 3.9, { size: 5.6, col: 5 }); on(a, 'hand', 4.3, { sl: 2, len: 2.8, col: 5, ang: h * 30 }); on(a, 'hand', 4.7, { sl: 1, len: 4.2, col: 5, ang: m * 6 }); on(a, 'hand', 5.1, { len: 4.6, col: 0, ang: s * 6 }); }],
+  ['Music box', 'Four chimes at 3 : 4 : 5 : 6 drift in and out of step', () => {
+    const a = at('gear', [0, 0, 0], 2, { N: 20, col: 5 }); on(a, 'motor', -1.6, { rpm: 40, col: 2 }); on(a, 'chime', 0.9, { note: 2, pins: 2, col: 0 });
+    const b = meshTo(a, 'gear', 0, { N: 24, col: 3 }, 0); on(b, 'chime', 0.9, { note: 0, pins: 2, col: 1 }); const c = meshTo(a, 'gear', 0, { N: 30, col: 6 }, Math.PI); on(c, 'chime', 0.9, { note: 5, pins: 2, col: 7 }); const d = meshTo(b, 'gear', 0, { N: 40, col: 4 }, 0); on(d, 'chime', 0.9, { note: 8, pins: 2, col: 2 }); }],
+  ['Round the corner', 'Corner gears, a worm and a rack that turns back', () => {
+    const a = at('bevel', [0, 0, 0], 0, { N: 14, mate: 14, flip: 1, col: 0 }); on(a, 'motor', -1.8, { rpm: 60, col: 2 }); const b = meshTo(a, 'bevel', 0, { N: 24, col: 5 });
+    const wm = on(b, 'worm', b.flip * -3, { col: 1 }), g = meshTo(wm, 'gear', 0, { N: 24, col: 3 }); on(g, 'eyes', 0.75, { col: 7 }); const g2 = on(g, 'gear', -1.2, { N: 40, col: 6 }); meshTo(g2, 'rack', 3, { len: 12, col: 4 }); }, -0.5],
+  ['Four-piston engine', 'Turn it by hand: grab the white crank handle', () => {
+    const a = at('gear', [0, 0, 0], 0, { N: 24, col: 5 }); for (let i = 0; i < 4; i++) on(a, 'piston', 1.1 + i * 1.3, { side: i % 2 ? 2 : 0, ang: [0, 90, 180, 270][i], stroke: 0.7, col: i, side: 1 }); const g = meshTo(a, 'gear', 0, { N: 12, col: 1 }, Math.PI / 2 * 3); on(g, 'crank', -1.1, { flip: -1, col: 0, arm: 2 }); on(a, 'fan', -1.2, { flip: -1, col: 7, size: 2.4, blades: 8 }); }],
+  ['Million-year machine', 'Ten worms in a row. The last gear needs a million years per turn', () => {
+    let w = at('worm', [0, 0, 0], 0, { col: 0, len: 2 }); on(w, 'motor', -2.2, { rpm: 120, col: 2 });
+    for (let i = 0; i < 10; i++) { const up = i % 2, p = make('gear', { N: 24, col: (i + 1) % 8 }), c = placements(p, w).find((q) => Math.sign(q.ctr[1] - center(w)[1]) === (up ? 1 : -1)); put(p, c.ctr, c.ax); if (i < 9) w = on(p, 'worm', 3.6, { col: i % 8, len: 2 }); else on(p, 'eyes', 0.8, { col: 2 }); } }, -0.55],
+];
+function example(i) { const keep = M, cn = colorNext; M = { shafts: {}, parts: {}, next: 1 }; EXAMPLES[i][2](); const out = M; M = keep; colorNext = cn; return out; }
+
+/* ===== LOOP ===== */
+let pr = Math.min(window.devicePixelRatio || 1, 2), slow = 0, last = 0, readT = 0, floorY = null;
+function layout() {
+  const st = navigator.standalone === true, land = innerWidth > innerHeight; W = innerWidth; H = innerHeight;
+  if (st) { const a = Math.max(window.screen.width, window.screen.height), b = Math.min(window.screen.width, window.screen.height); H = Math.max(H, land ? b : a); } // iOS reports a short viewport on first launch
+  $('app').style.height = H + 'px'; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); camera.aspect = W / H; camera.fov = W < H ? 44 : 36; camera.updateProjectionMatrix(); dirty = true;
+}
+window.addEventListener('resize', () => { layout(); setTimeout(layout, 300); });
+function tweak(dt) {
+  let m = false; const a = freeArea(), wx = (a.r - a.l) / 2, wy = (a.b - a.t) / 2, k = 1 - Math.exp(-dt * 9);
+  if (!drag && Math.hypot(wx - off[0], wy - off[1]) > 0.5) { off = [off[0] + (wx - off[0]) * k, off[1] + (wy - off[1]) * k]; m = true; }
+  if (cam.g) { const g = cam.g, s = (x, y) => x + (y - x) * k; cam.yaw = s(cam.yaw, g.yaw); cam.pitch = s(cam.pitch, g.pitch); cam.dist = s(cam.dist, g.dist); cam.t = cam.t.map((v, i) => s(v, g.t[i])); if (Math.abs(cam.dist - g.dist) + len(sub(cam.t, g.t)) + Math.abs(cam.yaw - g.yaw) + Math.abs(cam.pitch - g.pitch) < 0.01) cam.g = null; m = true; }
+  if (!ptr.size && Math.hypot(...spin) > 0.2) { orbit(...spin); spin = spin.map((v) => v * Math.exp(-dt * 6)); m = true; }
+  const [lo, hi] = bounds(), fy = lo[1] - 1.2; if (floorY === null) floorY = fy; if (Math.abs(fy - floorY) > 0.01) { floorY += (fy - floorY) * k; m = true; } floor.position.y = floorY;
+  const c = lo.map((v, i) => (v + hi[i]) / 2), r = Math.max(5, len(sub(hi, lo)) / 2 + 3), key = c.concat(r, floorY).map((v) => v.toFixed(1)).join();
+  if (key !== tweak.k) { tweak.k = key; sun.target.position.set(...c); sun.position.set(c[0] + r * 0.7, c[1] + r * 1.7, c[2] + r * 1.1); const s = sun.shadow.camera; s.left = s.bottom = -r * 1.25; s.right = s.top = r * 1.25; s.near = 0.1; s.far = r * 5; s.updateProjectionMatrix(); m = true; }
+  floor.material.map.offset.set(0, 0); return m;
+}
+function draw(dt) { placeCamera(); renderer.render(scene, camera); }
+function frame(now) {
+  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; const dt = Math.min(0.05, Math.max(0, raw)); time += dt;
+  const a = step(dt), c = tweak(dt), b = pose(dt); if (a || b || c || dirty) { dirty = false; draw(dt);
+    if (raw > 0.024 && raw < 0.2) slow++; else slow = Math.max(0, slow - 0.5); if (slow > 60 && pr > 1.25) { pr -= 0.25; slow = 0; layout(); } } // warm phone: fewer pixels
+  if (Math.abs(trayV) > 0.3) { $('tray').scrollLeft += trayV; $('tray').scrollTop += trayV; trayV *= Math.exp(-dt * 4); }
+  if (now - readT > 300) { readT = now; readout(); }
+}
+function thumbs() {
+  const keep = M, v = 176, tray = $('tray'); renderer.setPixelRatio(1); renderer.setSize(v, v, false); const cam2 = new THREE.PerspectiveCamera(30, 1, 0.1, 100), g = new THREE.Group(), bg = scene.background; world.visible = floor.visible = false; scene.background = null; renderer.setClearColor(0, 0); scene.add(g); const cn = [5, 2, 0, 1, 6, 4, 3, 0, 2, 7, 1, 3, 5, 6];
+  sun.position.set(4, 9, 8); sun.target.position.set(0, 0, 0); sun.castShadow = false;
+  Object.keys(DEF).forEach((type, i) => { M = { shafts: {}, parts: {}, next: 1 }; const p = make(type, { col: cn[i], ...(type === 'gear' ? { N: 14 } : type === 'ring' ? { N: 24 } : type === 'rack' ? { len: 4 } : type === 'axle' ? { len: 4 } : {}) }); put(p, [0, 0, 0], 2);
+    const w = buildView(p); w.up = 1; if (w.tick) w.tick(0.6, 0); if (type === 'piston') w.spin.rotation.z = 0.6; if (type === 'axle') w.root.add(mesh(hexGeo(0.19), STEEL)), w.root.children.at(-1).scale.z = 5; w.root.rotation.set(0.35, type === 'axle' || type === 'worm' ? 1.1 : -0.55, 0); g.add(w.root); const b = new THREE.Box3().setFromObject(w.root), s = b.getBoundingSphere(new THREE.Sphere()); cam2.position.copy(s.center).add(new THREE.Vector3(0, 0, s.radius * 3.6)); cam2.lookAt(s.center); renderer.render(scene, cam2);
+    const c = document.createElement('canvas'); c.width = c.height = v; c.getContext('2d').drawImage(canvas, 0, 0); g.remove(w.root); const el = document.createElement('button'); el.className = 'it'; el.dataset.t = type; el.innerHTML = `<img alt="" src="${c.toDataURL()}">${DEF[type].name}`; tray.append(el); });
+  M = keep; colorNext = 0; scene.remove(g); scene.background = bg; world.visible = floor.visible = true; sun.castShadow = true;
+}
+thumbs(); layout(); let first = true; try { const s = localStorage.getItem('gears-current'); if (s) { load(s); first = false; } } catch {}
+if (first) { load(example(0)); setTimeout(() => toast('Drag a part up from the tray, or just tap it.'), 1200); }
+bars(); frameAll(0.42, 0.3, true); { const a = freeArea(); off = [(a.r - a.l) / 2, (a.b - a.t) / 2]; }
+requestAnimationFrame((t) => { last = t; frame(t); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else { last = performance.now(); wake(); } });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+window.__gears = { get M() { return M; }, get net() { return net; }, cam, step, pose, rebuild, refresh, load, example, open, EXAMPLES, openEx: (i) => open(example(i), EXAMPLES[i][3]), screen: (id) => { placeCamera(); return screen(center(M.parts[id])); }, center: (id) => center(M.parts[id]), project: (P) => screen(P), select, make, autoAdd, resize: (id, c) => { resize(M.parts[id], c); syncViews(); }, frameAll, period, contact, bounds, info: renderer.info, get sel() { return selId; }, get drag() { return drag; }, pause: (v) => { paused = v; bars(); },
+  teeth() { let w = 0; for (const c of net.contacts) { const o = (p, k, al) => k * (S(p).q[p.type === 'rack' ? 0 : p.sl] + p.phi - al); w = Math.max(w, Math.abs(wrap(o(c.a, c.cA, c.alA) - o(c.b, c.cB, c.alB) - c.eB - c.pitch / 2, c.pitch)) / c.pitch); } return w; } };
+</script>
+</body>
+</html>
