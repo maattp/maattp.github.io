@@ -66,6 +66,20 @@ def sit(t, s, c, s2, lean=0, wide=.12):         # on a bench, seat .45 m up; the
     Q = base(); off = np.array([0, .515 - J[0][1], -.40]); Q[0] = E(-9 + lean); Q[1] = E(4 + lean * .4, 2 * s, 0); Q[2] = E(6 + .5 * s2 + lean * .4, 2 * s); Q[3] = E(1); Q[4] = E(-2 - lean, 9 * s, 0); feet(Q, off, (wide, .04), (-wide * .95, -.02), 12, -10, (.12, -.12))
     for sd in (1, -1): limb(Q, off, ID[AR[sd][0]], np.array([sd * .10, .64, -.115 + .02 * sd]), np.array([sd * .9, -.3, -.6])); Q[ID[AR[sd][2]]] = E(16, 0, sd * 14)
     return Q, off
+EYE = np.array([0, .097, .092])                 # from the joint of the head to between the eyes
+def seat(turn=0., drive=True, s=0., s2=0.):     # in a vehicle, the heels at 0; turn: the steering wheel, degrees to the left
+    Q = base(); off = np.array([0, .36 - J[0][1], 0]); Q[0] = E(-17); Q[1] = E(3 + .4 * s, -turn * .03, 0); Q[2] = E(6 + .5 * s, -turn * .03, 0); Q[3] = E(5); Q[4] = E(1 + .5 * s2, 0, 0)
+    for sd, n, x, z, tilt in ((1, 'thighL', .17, .70, -28), (-1, 'thighR', -.10, .76, -34)):
+        up = ID[n]; W = limb(Q, off, up, np.array([x, .10, z]), np.array([sd * .16, 1, .25])); Q[up + 2] = qm(qc(W), E(tilt, sd * 6)); Q[up + 3] = np.array([0, 0, 0, 1.])
+    R, P = fk(Q, off); eye = P[4] + qr(R[4], EYE)
+    if drive:
+        hub = eye + np.array([0, -.345, .50]); t = np.radians(24)
+        for sd in (1, -1):
+            a = np.radians(14 + turn * sd * -1); r = np.array([sd * np.cos(a), np.sin(a) * np.cos(t), np.sin(a) * np.sin(t)]) * .185; limb(Q, off, ID[AR[sd][0]], hub + r + np.array([sd * .012, -.02, -.085]), np.array([sd * .8, -1, -.35])); Q[ID[AR[sd][2]]] = E(-8, 0, sd * (6 + 0 * a))
+    else:
+        for sd in (1, -1): limb(Q, off, ID[AR[sd][0]], np.array([sd * .10, .50 + .003 * s, .30 + .03 * sd]), np.array([sd * .9, -.5, -.6])); Q[ID[AR[sd][2]]] = E(14, 0, sd * 12)
+    return Q, off
+def seateye(): Q, off = seat(); R, P = fk(Q, off); return (P[4] + qr(R[4], EYE)).tolist()
 def mow(F):                                     # pushing: both hands on the bar
     for Q, off in F:
         for sd in (1, -1): limb(Q, off, ID[AR[sd][0]], np.array([sd * .215, 1.00, .42]), np.array([sd * .5, -.8, -.5])); Q[ID[AR[sd][2]]] = E(-45, 0, 0)
@@ -81,6 +95,7 @@ def hold(fl, fr):
     def g(t, s, c, s2): Q = base(); fl(Q, s); fr(Q, s); return Q, np.zeros(3)
     return still(g)
 def reach(sd, tg, pole, hand): return lambda Q, s: (limb(Q, np.zeros(3), ID[AR[sd][0]], np.array(tg) + np.array([0, .004 * s, 0]), np.array(pole)), Q.__setitem__(ID[AR[sd][2]], E(*hand)))
+SEATED = dict(drive=lambda: ([seat(-60 + 120 * i / (NF - 1)) for i in range(NF)], 0), ride=lambda: still(lambda t, s, c, s2: seat(0, False, s, s2)))      # drive: the frame is how far the wheel is turned, 0 right, 31 left
 CLIPS = dict(
     walk=lambda: walk(), walkf=lambda: walk(1.40, swing=18, width=.030, hipz=6.5, sway=.018, elbow=15, out=9, lean=2, bob=.017), old=lambda: walk(.92, st=.68, lift=.03, swing=10, width=.07, sway=.026, stoop=11, lean=5, hipz=3, chest=3, elbow=24, hs=9, to=30, bob=.008, crouch=.02),
     jog=lambda: walk(1.95, st=.42, lift=.16, swing=34, width=.04, lean=9, bob=.030, elbow=78, hs=8, to=58, crouch=.045, run=True, chest=9), idle=lambda: still(idleA), fold=lambda: still(idleB), hip=lambda: still(idleH), talk=lambda: still(talk), sit=lambda: still(sit), sitl=lambda: still(lambda *a: sit(*a, lean=14, wide=.16)), mow=lambda: (lambda w: (mow(w[0]), w[1]))(walk(1.05, st=.66, swing=0, lean=13, sway=.02, hs=12, to=40)), garden=lambda: still(garden), dodge=lambda: still(dodge),
@@ -88,7 +103,7 @@ CLIPS = dict(
     brolly=lambda: hold(reach(1, (.13, 1.20, .24), (.8, -.8, -.3), (0, 0, 0)), reach(-1, (-.13, 1.20, .24), (-.8, -.8, -.3), (0, 0, 0))), pocket=lambda: hold(reach(1, (.205, .985, .035), (1, 0, -.6), (0, 0, 14)), reach(-1, (-.205, .985, .035), (-1, 0, -.6), (0, 0, -14))), lead=lambda: hold(reach(1, (.24, 1.02, .30), (.6, -.8, -.5), (0, 0, 0)), reach(-1, (-.24, 1.02, .30), (-.6, -.8, -.5), (0, 0, 0))), call=lambda: hold(reach(1, (.115, 1.585, .055), (.75, -.65, .1), (0, -30, 0)), reach(-1, (-.115, 1.585, .055), (-.75, -.65, .1), (0, 30, 0))))
 def all_clips():
     o = {}
-    for n, f in CLIPS.items():
+    for n, f in {**CLIPS, **SEATED}.items():
         F, st = f(); a = np.array([[*Q, [*off, 1]] for Q, off in F], np.float32)
         for i in range(19):
             for t in range(1, NF):

@@ -13,7 +13,7 @@ class Engine {
   }
 }
 let S = null; const B = {}, any = k => B[k + (Math.random() * COUNT[k] | 0)], COUNT = { step: 4, stepgrass: 4, stepgravel: 4, stepwater: 4, bump: 4, crash: 3, robin: 3, chickadee: 2, sparrow: 2, crow: 2 };
-const LOOPS = { asphalt: 1, cabin: 0, soil: 1, grass: 1, crop: 1, gravel: 1, spray: 1, squeal: 1, wind: 1, rain: 0, roof: 0, leaves: 0, crickets: 0, horn: 0 };      // 1: heard through the body of the car when inside
+const LOOPS = { asphalt: 1, cabin: 0, soil: 1, grass: 1, crop: 1, gravel: 1, spray: 1, squeal: 1, scrub: 1, wind: 1, rain: 0, roof: 0, leaves: 0, crickets: 0, horn: 0 };      // 1: heard through the body of the car when inside
 // An iPhone that has been to the home screen and back may say the sound is running while nothing is heard, or its clock stands still, and asking it to resume changes nothing.
 // So after the page has been hidden, or the clock has stopped, the first real touch throws the whole output away and builds a new one. The samples are kept.
 let born = 0, stale = false, clock = -1, since = 0;
@@ -70,7 +70,7 @@ export function stepAudio(dt, P, Tr, cam) {
   const gnd = c && c.on ? Math.min(1, c.on / 2) : 0, f = c?.surf === 2 ? soft(c.p.x, c.p.z) : c?.surf || 0, M = MIX[f], v = clamp(sp / 24, 0, 1.25), slip = c ? clamp(c.slip * .8, 0, 1) * clamp(sp / 5, 0, 1) : 0, loud = f ? .75 : .62;
   for (const k of GROUND) { to(k, gnd * (M[k] || 0) * loud * (v ** .75 + (f ? slip * .35 : 0)) * (k === 'gravel' ? .8 : 1), .13); rate(k, .62 + .55 * v + slip * .1); }
   { const v1 = inside ? clamp(sp / 28, 0, 1.3) : 0; to('cabin', gnd * v1 ** .9 * .8, .15); rate('cabin', .72 + .4 * v1); }      // what is heard of the road in a closed car
-  const wet = U.wet.value; to('spray', gnd * (f ? .25 : 1) * wet * v * v * .8); rate('spray', .8 + .3 * v); to('squeal', gnd && !f ? slip * .55 * (1 - wet * .7) : 0, .05); rate('squeal', .84 + slip * .16 + v * .12); { const a = P.air, w = a ? a.open ? .16 + sp * .012 : clamp(sp / 50, 0, 1.2) ** 1.5 * 1.1 : c?.plane ? clamp(sp / 90, 0, 1.5) ** 1.3 * (inside ? .16 : .3) : clamp(sp / 60, 0, 1.3) ** 1.7 * (open ? 1.1 : .62); to('wind', w, a ? .25 : .1); rate('wind', Math.min(1.9, .7 + sp / 110)); } to('horn', c && P.honk ? .55 : Net.horn, .012); if (c) L.horn.s.playbackRate.value = kind_ === 'diesel' ? .62 : c.s.m > 1900 ? .88 : 1.04;
+  const wet = U.wet.value; to('spray', gnd * (f ? .25 : 1) * wet * v * v * .8); rate('spray', .8 + .3 * v); { const hard = gnd && !f ? 1 - wet * .7 : 0, cry = clamp((slip - .42) / .58, 0, 1); to('scrub', hard * Math.min(1, slip * 1.6) * .34, .09); rate('scrub', .8 + v * .35); to('squeal', hard * cry ** 1.4 * .30, .08); rate('squeal', .86 + cry * .12 + v * .10); } { const a = P.air, w = a ? a.open ? .16 + sp * .012 : clamp(sp / 50, 0, 1.2) ** 1.5 * 1.1 : c?.plane ? clamp(sp / 90, 0, 1.5) ** 1.3 * (inside ? .16 : .3) : clamp(sp / 60, 0, 1.3) ** 1.7 * (open ? 1.1 : .62); to('wind', w, a ? .25 : .1); rate('wind', Math.min(1.9, .7 + sp / 110)); } to('horn', c && P.honk ? .55 : Net.horn, .012); if (c) L.horn.s.playbackRate.value = kind_ === 'diesel' ? .62 : c.s.m > 1900 ? .88 : 1.04;
   // the four nearest vehicles: engine and tyres
   const Q = []; for (const d of Tr.cars) if (!d.crash) { const q = d.b.pos.distanceTo(cam.position); if (q < 110) Q.push([q, d]); } for (const d of Net.snd) { const q = d.b.pos.distanceTo(cam.position); if (q < 110) Q.push([q, d]); } Q.sort((a, b) => a[0] - b[0]); const e = cam.matrixWorld.elements;
   S.near.forEach((n, i) => {

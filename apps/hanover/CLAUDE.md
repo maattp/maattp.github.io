@@ -449,3 +449,11 @@ Raw data is gitignored in `data/`.
 - `build_corolla.py`: the body was fitted to seven photographs with solved cameras (outlines and marked points, about 11 mm left over; before, the front corners were up to 7 cm short). The coefficients in `body0`, `NOSE`, `HALF`, `GLASSW`, `DECK`, `BT` come from that fit: change them only against photographs. Lamps, grille, intake, fog pocket, lip, badge and wing were traced onto the new skin.
 - Side views alone hide how far shoulders fall away (boot lid 8 cm too low, no outline showed it): check with silver paint from above.
 - The FJ parked at the start is white and the cars parked there are clean.
+
+## v86: people in the cars, the roundabout as a ramp, corrections to the Corolla and the C10
+- `src/riders.js`: the figures of the town (people.bin) sit in every driven vehicle near the camera (24 m on a phone, 48 m elsewhere): two seated clips (`SEATED` in `tools/hanover/people/clips.py`), hands that follow the wheel, glances, some passengers. Record slot 37 is 3 when such a figure is in the seat and hides the plain one that is part of the model. Farther away and in mirrors the plain one stays.
+- The island of the roundabout is a hill (`HILL` in roundabout.js, `mound` in slabs.js: one profile for what is drawn and what is driven on). In the air a vehicle eases back to level (physics.js). `node ramp.mjs corvette` drives over it from all four sides and prints height, length and landing; steeper than this and cars land on their roofs.
+- Corolla: the doors are one full curve (`DOOR`), the hollow under the windows is gone; badges are shapes with the maker's proportions (`glyph`, `badge`), the S is red.
+- C10: the wheel houses in the box are domed pressings on a bolted flange (`tub`). It has wheel wells of its own, so it is not in `LINER` in cars.js.
+- `node signroad.mjs` lists posts, signs, pumps and lamps that stand on a street. Anything placed in a straight frame along a bent street needs it. (Under .8 m is usually the parking strip, whose edge is drawn narrower than the road's width says.)
+- Tyres: `scrub` (no note, from ordinary hard cornering) and `squeal` (only in a real slide) replace one steady 690 Hz tone.

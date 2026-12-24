@@ -21,8 +21,9 @@ ROOF = sm(3e-4, (-1.40, .845), (-1.25, .930), (-1.11, 1.012), (-1.0, 1.077), (-.
 DECK = sm(2e-4, (-2.3, 0.724), (-2.185, 0.754), (-2.09, 0.798), (-2.029, 0.820), (-1.926, 0.857), (-1.778, 0.907), (-1.63, 0.948), (-1.482, 0.981), (-1.334, 1.000), (-1.2, 1.003), (-1, 1.019), (-0.6, 1.049), (0., 1.16), (1.0, 1.16), (1.5, 1.135), (1.7, 1.113), (1.85, 1.097), (1.98, 1.088), (2.10, 1.081), (2.2, 1.076), (2.35, 1.068))
 NOSE = sm(2e-6, (0.1, -2.155), (0.17, -2.175), (0.235, -2.190), (0.353, -2.199), (0.46, -2.222), (0.56, -2.173), (0.641, -2.101), (0.73, -2.098), (0.82, -2.100))
 TAIL_ = sm(1e-7, (0.1, 2.218), (0.2, 2.243), (0.3, 2.279), (0.4, 2.319), (0.5, 2.313), (0.57, 2.314), (0.615, 2.307), (0.65, 2.279), (0.68, 2.248), (0.72, 2.221), (0.8, 2.189), (0.9, 2.198), (1, 2.193), (1.1, 2.185))
-HALF = cs((-2.3, 0.791), (-1.9, 0.825), (-1.3, 0.854), (-0.9, 0.857), (-0.2, 0.853), (0.6, 0.850), (1.3, 0.856), (1.6, 0.843), (1.9, 0.822), (2.3, 0.786))
+HALF = cs((-2.3, 0.791), (-1.9, 0.825), (-1.3, 0.854), (-0.9, 0.857), (-0.2, 0.861), (0.6, 0.861), (1.3, 0.857), (1.6, 0.843), (1.9, 0.822), (2.3, 0.786))
 SIDE = sm(6e-9, (.12, .030), (.20, .010), (.27, .006), (.34, .014), (.44, .013), (.56, .003), (.66, .000), (.75, .010), (.82, .027), (.88, .048), (.93, .066), (.965, .086), (1.0, .120), (1.05, .19), (1.10, .28))
+DOOR = sm(6e-9, (.12, .030), (.20, .010), (.27, .006), (.34, .009), (.44, .002), (.54, -.009), (.64, -.0135), (.72, -.0115), (.80, -.004), (.88, .008), (.93, .0175), (.965, .026), (1.0, .040), (1.05, .070), (1.10, .11))      # the doors: one full curve from the sill to the glass, never hollow (dent.py)
 BASE = pc((-2.3, .235), (-2.1, .225), (-1.6, .215), (-.9, .200), (.9, .205), (1.7, .235), (2.0, .265), (2.3, .300))
 CROWN = lambda z: -0.012 + 0.230 * step(-.95, -2.15, z)
 belt = lambda z: -.014 * np.clip(z, -1.0, 1.7) + .0345 * (np.clip(z, -1.0, 1.7) + np.sqrt(np.clip(z, -1.0, 1.7) ** 2 + .12) - .15)      # the waist line climbs only behind the front door
@@ -31,13 +32,13 @@ def body0(P):
     x, y, z = np.abs(P[..., 0]), P[..., 1], P[..., 2]; x2 = x * x
     rf, rr = np.hypot(z + ZW, y - .315), np.hypot(z - ZW + .012, y - .335)
     flare = .013 * bell((rf - .405) / .045) * step(.2, .42, y) + .013 * bell((rr - .405) / .050) * step(.2, .45, y)
-    side = x - (HALF(z) - SIDE(y - belt(z) * step(.45, .85, y)) + flare)
+    yb = y - belt(z) * step(.45, .85, y); dr = step(-1.12, -.72, z) * step(1.30, .85, z); side = x - (HALF(z) - SIDE(yb) * (1 - dr) - DOOR(yb) * dr + flare)
     bt = step(1.45, 2.0, z); top = (y - (DECK(z) - CROWN(z) * (1 - bt) * x2 - bt * (BT[0] * x2 + BT[1] * x2 * x2))) * .95      # the boot lid is flat across and falls away at its sides
     u = step(.45, .72, y); w = step(.55, .72, y); front = (NOSE(y) + (0.410 - 0.132 * u) * x2 + (-0.045 - 0.114 * u) * x2 ** 3 - z) * .93; back = z - (TAIL_(y) - (0.189 - 0.077 * w) * x2 - (0.106 - 0.029 * w) * x2 ** 3)
     low = smax(side, top, 0.067 + 0.017 * step(-.9, -1.5, z) - BT[2] * bt); low = smax(low, front, 0.097 + 0.054 * step(.55, .85, x)); low = smax(low, back, .10 + 0.052 * step(.5, .8, x) - .072 * step(.90, 1.0, y) * step(.66, .52, x)); low = smax(low, BASE(z) - y, .03)
     k = 0.062 * step(-.1, -.9, z) - .13 * step(.6, 1.2, z); zz = z - k * x2; h = step(.4, -.3, z); roof = (y - (ROOF(zz) - .45 * step(1.75, 2.15, z) - (.085 - 0.068 * h) * x2 - (.12 - 0.072 * h) * x2 * x2)) * .90
     d = smax(y - .965, 0 * y, .04); w = GLASSW(z) - .36 * d - .45 * d * d; wall = (x - w) * .93
-    cab = smax(smax(roof, wall, .045 + .04 * step(-.7, -.1, z)), .86 - y, .05); return smin(low, cab, .035 + .10 * step(1.0, 1.5, z) + .05 * step(-.85, -1.15, z))
+    cab = smax(smax(roof, wall, .045 + .04 * step(-.7, -.1, z)), .86 + .075 * dr - y, .05); return smin(low, cab, .035 + .10 * step(1.0, 1.5, z) + .05 * step(-.85, -1.15, z))
 GLASSW = cs((-1.4, 0.700), (-1.1, 0.775), (-0.95, 0.805), (-0.4, 0.838), (0.2, 0.827), (0.6, 0.811), (1, 0.784), (1.2, 0.761), (1.5, 0.709), (1.8, 0.643))
 def line(*p): t, v = np.array(p, float).T; return lambda u: np.interp(u, t, v)
 RIDGE = pc((.50, .355), (.545, .384), (.590, .435), (.645, .486), (.719, .532), (.772, .560), (.82, .58))                      # x by y: the crease beside the lamp
@@ -333,10 +334,23 @@ def word(m, text, u, v, h, view, w, gap=.16, flip=1, slant=0., wide=1., F=body, 
     for ch in text:
         st, a = strokes(ch); L += [sg.LineString([((x + p * wide + slant * q), q) for p, q in s]).buffer(w / 2 / h, cap_style='flat', join_style='mitre') for s in st]; x += a * wide + gap
     g = shapely.affinity.affine_transform(shapely.union_all(L), [h * flip, 0, 0, h, u, v]); decal(m, g, view, lift, thick=lift, seg=.02, F=F, **{**CHR, **o})
-def emblem(m, c, n, h):                                                      # three ovals on a small dish
+def emblem(m, c, n, h):                                                      # an oval ring; a wide oval that meets it high on both sides, a tall one that meets it above and below
     n = unit(n); x = V3(1, 0, 0); y = unit(np.cross(n, x)); y = y if y[1] > 0 else -y; r = h * .062
-    def oval(cy, a, b, t): q = np.linspace(0, 2 * pi, 27)[:, None]; m.tube(c + x * a * h * np.cos(q) + y * h * (cy + b * np.sin(q)) + n * (.004 - .004 * abs(np.sin(q)) * 0), r * t, seg=5, cap=False, **CHR)
-    oval(0, .70, .47, 1.25); oval(.13, .40, .20, 1.); oval(-.02, .165, .43, 1.)
+    def oval(cy, a, b, t): q = np.linspace(0, 2 * pi, 33)[:, None]; m.tube(c + x * a * h * np.cos(q) + y * h * (cy + b * np.sin(q)) + n * .004, r * t, seg=5, cap=False, **CHR)
+    oval(0, .70, .47, 1.); oval(.155, .575, .185, .85); oval(0, .185, .44, .85)
+def glyph(ch):                                                              # the maker's lettering: wide, heavy, square with round corners; 1 high
+    rr = lambda a, b, c, d, r: sg.box(a + r, b + r, c - r, d - r).buffer(r, 5); X = .24; Y = .215
+    ring = lambda w: rr(0, 0, w, 1, .27).difference(rr(X, Y, w - X, 1 - Y, .09))
+    if ch == 'O': return ring(1.12), 1.12
+    if ch == 'C': return ring(1.12).difference(sg.box(.72, Y, 2, 1 - Y)).difference(sg.box(1.0, 0, 2, 1)), 1.0
+    if ch == 'L': return sg.box(0, 0, X, 1).union(sg.box(0, 0, .84, Y)), .84
+    if ch == 'R': return rr(0, .36, 1.04, 1, .24).union(sg.box(0, 0, .5, 1)).difference(sg.box(X, .36 + Y * .9, .80, 1 - Y)).difference(sg.box(X, -1, .5, .36)).union(sg.Polygon([(.44, .40), (.76, .40), (1.10, 0), (.78, 0)])), 1.06
+    if ch == 'A': return sg.Polygon([(0, 0), (.50, 1), (1.10, 1), (1.10, 0), (1.10 - X, 0), (1.10 - X, .20), (.40, .20), (.30, 0)]).difference(sg.Polygon([(.50, .40), (1.10 - X, .40), (1.10 - X, 1 - Y), (.685, 1 - Y)])), 1.10
+    if ch == 'S': return rr(0, 0, 1.02, 1, .24).difference(sg.box(X, 1 - .40, 2, 1 - Y)).difference(sg.box(-1, Y, 1.02 - X, .40)), 1.02
+def badge(m, text, u, v, h, view, gap=.10, flip=1, slant=.22, grow=0., F=body, lift=.0025, thick=None, **o):
+    L = []; x = 0
+    for ch in text: g, a = glyph(ch); L.append(shapely.affinity.translate(g.buffer(grow, join_style='mitre') if grow else g, x)); x += a + gap
+    g = shapely.affinity.affine_transform(shapely.union_all(L), [h * flip, h * slant * flip, 0, h, u, v]); decal(m, g, view, lift, thick=lift if thick is None else thick, seg=.02, F=F, **{**CHR, **o})
 def liners(m, l):
     for s in both:
         for k, (a, b) in dict(archF=(-1.70, -.90), archR=(.89, 1.68)).items():
@@ -385,12 +399,12 @@ def outside(m, M, l):
         slats(m, 'intake', [[(0, y), (.6, y)] for y in (.318, .341, .364, .387)], .0085, .012, (.035, .035, .037), thick=.016, ro=.45)
         L = [[(x - .4, y0), (x + .4, y0 + q * .40)] for q in both for x in np.arange(-.6, 1.2, .0475) for y0 in ((.6475 - .2 if q > 0 else .6475 + .2),)]; slats(m, 'grille', L, .0052, .008, (.040, .040, .043), thick=.014, ro=.35, me=.4)
         g = S['grille'].g; slats(m, 'grille', [list(g.exterior.coords)], .014, .005, (.030, .030, .032), thick=.016, ro=.3)
-        zc = cast('front', [(0, .700)])[0][2] - .006; polar(m, V3(0, .700, zc + .004), V3(0, .12, -1), [(.006, .002), (.006, .044), (-.004, .052), (-.02, .054)], 24, k=GEN, col=(.03, .03, .032), ro=.3); emblem(m, V3(0, .700, zc - .004), V3(0, .12, -1), .074)
-        word(m, 'S', -.285, .616, .034, 'front', .0065, flip=-1, F=proud(lambda x, y, z: -.004), k=GEN, col=(.45, .012, .015), me=.2, ro=.3, slant=.2)
+        zc = cast('front', [(0, .700)])[0][2] - .006; polar(m, V3(0, .700, zc + .004), V3(0, .12, -1), [(.004, .002), (.004, .030), (-.004, .033), (-.02, .034)], 24, k=GEN, col=(.03, .03, .032), ro=.3); emblem(m, V3(0, .700, zc - .004), V3(0, .12, -1), .074)
+        badge(m, 'S', -.285, .612, .036, 'front', flip=-1, F=proud(lambda x, y, z: -.004), lift=.0025, grow=.07); badge(m, 'S', -.285, .612, .036, 'front', flip=-1, F=proud(lambda x, y, z: -.004), lift=.0034, thick=.001, k=GEN, col=(.50, .008, .012), me=.1, ro=.25)
         F = proud(lambda x, y, z: -.004 - .030 * step(0, .035, -S['fog'](np.stack([x, y, z], -1)))); sheet(m, M, 'fog', F, .002, GEN, (.024, .024, .026), ro=.5)
         def fog(m): c = cast('front', [(.733, .399)])[0] + V3(0, 0, .010); ax = V3(.40, 0, -1); polar(m, c, ax, [(-.03, .046), (.010, .042), (.012, .038), (.004, .036)], 22, k=GEN, col=(.05, .05, .053), ro=.35); disc(m, c + unit(ax) * .002, ax, .036, 20, HEAD, (.55, .55, .57), 2, .010)
         twin(m, fog)
-        word(m, 'COROLLA', -.548, 1.000, .024, 'rear', .0058, wide=1.25, gap=.20, slant=.12, k=GEN, col=(.66, .66, .67), me=.55, ro=.38); word(m, 'S', .500, 1.000, .030, 'rear', .0062, slant=.2, k=GEN, col=(.66, .66, .67), me=.55, ro=.38)
+        badge(m, 'COROLLA', -.556, .998, .0215, 'rear', k=GEN, col=(.70, .70, .71), me=.8, ro=.22); badge(m, 'S', .498, .996, .029, 'rear', grow=.07, k=GEN, col=(.70, .70, .71), me=.8, ro=.22); badge(m, 'S', .498, .996, .029, 'rear', lift=.0034, thick=.001, k=GEN, col=(.50, .008, .012), me=.1, ro=.25)
         q = cast('rear', [(0, 1.018)])[0]; emblem(m, q + normal(q[None])[0] * .001, normal(q[None])[0], .062)
         edge = lambda q: S[q].g.difference(S[q].g.buffer(-.0045))
         def lens(m):                                                        # rings and streaks inside the tail lamp
@@ -399,8 +413,6 @@ def outside(m, M, l):
                 decal(m, C_(.036).difference(C_(.031)), 'rear', .0016, k, a, seg=.03, ro=.15); decal(m, C_(.0225).difference(C_(.019)), 'rear', .0016, k, a, seg=.03, ro=.15); decal(m, C_(.010), 'rear', .0016, k, b, seg=.03, ro=.15)
                 for i in range(12):
                     t = 2 * pi * i / 12; w = sg.Polygon([(cx + r * math.cos(t + d), cy + r * math.sin(t + d)) for r, d in ((.0235, -.07), (.0305, -.07), (.0305, .07), (.0235, .07))]); decal(m, w.intersection(g), 'rear', .0016, k, b, seg=.03, ro=.12)
-            for z0, z1, y0, y1 in ((1.915, 2.035, .922, .934), (1.925, 2.045, .900, .908), (1.945, 2.055, .872, .884)): decal(m, sg.box(z0, y0, z1, y1), 'side', .0024, TAIL, (.62, .06, .05), seg=.03, ro=.12)
-            decal(m, sg.Polygon([(2.045, .80), (2.055, .945), (2.10, .955), (2.10, .80)]).buffer(-.004), 'side', .0020, TAIL, (.13, .002, .003), seg=.03, ro=.12)
         twin(m, lens)
         for q, w in (('amberR', .004), ('rev', .004)): twin(m, lambda m: decal(m, S[q].g.buffer(w).difference(S[q].g), 'rear', .0012, GEN, (.10, .006, .006), .002, seg=.02, ro=.2))
     def lamps2(m):                                                          # farther away a lamp is painted on
@@ -410,7 +422,7 @@ def outside(m, M, l):
         elif l == 2: decal(m, sg.box(.60, .835, .665, .895), 'rear', .008, BLINK, (.55, .17, .015), seg=1); decal(m, sg.box(.46, .815, .535, .875), 'rear', .008, REV, (.55, .56, .58), seg=1); decal(m, sg.box(.60, .655, .735, .735), 'front', .006, HEAD, (.55, .55, .57), seg=1); decal(m, sg.box(.76, .705, .82, .76), 'front', .008, BLINK, (.55, .17, .015), seg=1)
     if l: twin(m, lamps2)
     # plates
-    for y, sg_, tilt in ((.803, 1, .12), (.448, -1, .10)):
+    for y, sg_, tilt in ((.821, 1, .12), (.448, -1, .10)):
         v = 'rear' if sg_ > 0 else 'front'; F = OWN['pocket'] if sg_ > 0 and fine else body; e = .010
         gy = np.linspace(-.076, .076, 9); gz = np.array([cast(v, [(x, y + t) for x in (0, .08, .15)], F)[:, 2] * sg_ for t in gy]).max(1); k_ = np.polyfit(gy, gz, 1)[0]; k0 = (gz - k_ * gy).max(); zt, zb = (k0 + k_ * .076) * sg_, (k0 - k_ * .076) * sg_; q = np.array([(-.1525, y + .076, zt + sg_ * e), (.1525, y + .076, zt + sg_ * e), (.1525, y - .076, zb + sg_ * e), (-.1525, y - .076, zb + sg_ * e)]); n = unit(np.cross(q[1] - q[0], q[2] - q[0])); n = n * np.sign(n[2] * sg_); U = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], float)
         if sg_ < 0: U[:, 0] = 1 - U[:, 0]

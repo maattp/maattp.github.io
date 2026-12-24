@@ -74,7 +74,14 @@ def tie(x, y, w, h, k=.17): a, b, c = w / 2, h / 2, w * .20; s = h * k * 2; retu
 RIMF = dict(col=(.012, .012, .013), k=GEN)
 def well(m, A, z0):                                    # the dark inside of a wheel house, and the turned-in lip in the body colour
     l = m.l; A = A[A[:, 1] > .405]; a = A[::[1, 2, 5][l]]; a = a if tuple(a[-1]) == tuple(A[-1]) else np.concatenate([a, A[-1:]]); X = .950; r = lambda x, d=0.: np.stack([np.full(len(a), x), a[:, 1] + d, a[:, 0]], 1)
-    G_ = np.array([r(X), r(.60, .02)]); m.grid(G_, GEN, (.012, .012, .013), out=np.tile([.8, 9., z0], (2, 1)), ro=.95); w = G_[1]; c = V(.60, .55, z0); m.tri(np.stack([np.repeat(c[None], len(w) - 1, 0), w[:-1], w[1:]], 1), np.tile([1., 0, 0], (len(w) - 1, 3, 1)), np.zeros((len(w) - 1, 3, 2)), GEN, (.012, .012, .013), ro=.95)
+    xi = .60 if z0 < 0 else .665; G_ = np.array([r(X), r(xi, .02 if z0 < 0 else 0)]); m.grid(G_, GEN, (.012, .012, .013), out=np.tile([.8, 9., z0], (2, 1)), ro=.95); w = G_[1]; c = V(xi, .55, z0); m.tri(np.stack([np.repeat(c[None], len(w) - 1, 0), w[:-1], w[1:]], 1), np.tile([1., 0, 0], (len(w) - 1, 3, 1)), np.zeros((len(w) - 1, 3, 2)), GEN, (.012, .012, .013), ro=.95)
+def tub(m, x0, W=.222, H=.285, S=.485, Y=.668):        # the wheel house in the box: one pressing, arched along the box, its inner edge well rounded, on a flat flange bolted to the floor
+    l = m.l; s = np.sin(ys(-pi / 2, pi / 2, [29, 13, 7][l])); t = ys(0, pi / 2, [13, 7, 4][l]); h = H * np.abs(1 - np.abs(s) ** 2.5) ** .56; w = W * np.abs(1 - np.abs(s) ** 7) ** .30; e = 2 / 3.3
+    R_ = [np.stack([x0 - w * np.cos(q).clip(0) ** e, Y + .004 + h * np.sin(q).clip(0) ** e, ZR + S * s], 1) for q in t]; m.grid(np.array(R_), PAINT, BLK, out=np.tile([x0, Y - .1, ZR], (len(t), 1)))
+    if l == 2: return
+    d = .030; a = np.concatenate([[(x0, ZR - S - d)], [(x0 - W - d + .06 * (1 - math.sin(q)), ZR - S - d + .06 * (1 - math.cos(q))) for q in ys(0, pi / 2, 6)], [(x0 - W - d + .06 * (1 - math.sin(q)), ZR + S + d - .06 * (1 - math.cos(q))) for q in ys(pi / 2, 0, 6)], [(x0, ZR + S + d)]]); g = lambda k, y: np.stack([x0 - (x0 - a[:, 0]) * k, np.full(len(a), y), ZR + (a[:, 1] - ZR) * k], 1)
+    m.grid(np.array([g(1., Y - .001), g(.998, Y + .005), g(.80, Y + .005)]), PAINT, BLK, out=np.tile([x0, Y - .4, ZR], (3, 1)))
+    if l == 0: [m.rod((x, Y + .004, z), (x, Y + .0095, z), .0075, k=PAINT, col=BLK, seg=7) for x, z in [*[(x0 - W - .016, ZR + q) for q in ys(-.40, .40, 6)], *[(x0 - q, ZR + i * (S + .016)) for q in (.05, .15) for i in (-1, 1)]]]
 def body(m):                                           # one side
     l = m.l; P2 = m.panel2; cut = WELL; er = dict(r=.004, depth=.022)
     # fender: the side, the shoulder, round the corner to the face; its rear edge is the door seam
@@ -100,7 +107,7 @@ def body(m):                                           # one side
     b = Polygon([(B0, .400), (B0, RAIL), (2.99, RAIL), (2.99, .470), (2.52, .420)]); P2(BOX, b.difference(cut), open_=LineString([(2.99, 0), (2.99, 2)]), h=[.060, .08, .045][l], eh=[.030, .05, .025][l], **er)
     x0, x1, z0, z1 = .795, .872, B0 + .002, 2.882; m.quad([(x0, RAIL + .003, z0), (x1, RAIL + .003, z0), (x1, RAIL + .003, z1), (x0, RAIL + .003, z1)], PAINT, BLK, n=(0, 1, 0)); m.quad([(x0, .655, z0), (x0, RAIL + .003, z0), (x0, RAIL + .003, z1), (x0, .655, z1)], PAINT, BLK, n=(-1, 0, 0)); m.quad([(x0, .45, z0), (.90, .45, z0), (x1, RAIL, z0), (x0, RAIL, z0)], PAINT, BLK, n=(0, 0, -1))
     if l < 2: m.tube([(x1 - .004, RAIL + .001, z0), (x1 - .004, RAIL + .001, z1)], .006, PAINT, BLK, cap=False)
-    m.box((.69, .790, ZR), (.115, .135, .47), PAINT, BLK, b=[.045, .03, 0][l])
+    tub(m, x0)
     if l == 0: [m.box((x0 - .002, .95, z), (.007, .27, .022), PAINT, BLK, b=.004) for z in (.62, 1.00, 2.56, 2.82)]
     # tail lamp: clear above, red below, in a bright frame
     cr = Polygon([(.876, .47), *[(float(BOX([(2.99, t)])[0, 0]) + .0005, t) for t in ys(.47, RAIL, 16)], (.80, RAIL), (.80, 1.05), (.876, 1.05)]).buffer(0); P2(TAIL_, cr.difference(rect(0, 1.05, .876, 2)), open_=NO, h=.07, r=0, depth=.02)

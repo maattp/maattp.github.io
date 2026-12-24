@@ -20,6 +20,12 @@ def rustle(lo, hi, ms, amp):                                 # a leaf or blade d
     m = max(16, int(rs.uniform(.5, 1.5) * ms * FS / 1000)); w = np.hanning(m) ** .8; y = rs.normal(0, 1, m + 64); f = np.exp(rs.uniform(np.log(lo), np.log(hi))); F = np.fft.rfft(y); q = np.fft.rfftfreq(m + 64, 1 / FS) + 1; F *= np.exp(-(np.log(q / f) / .5) ** 2); y = np.fft.irfft(F, m + 64)[:m]; return amp * y / (y.std() + 1e-9) * w
 def put(name, y, level, loop=True): y = y * level / np.sqrt((y ** 2).mean()) if loop else y * level / np.abs(y).max(); y = np.tanh(y * 1.02) if not loop else np.where(abs(y) > .7, np.sign(y) * (.7 + .3 * np.tanh((abs(y) - .7) / .3)), y); S[name] = (y, loop)
 ln = lambda s=.7: rs.lognormal(0, s)
+# a tyre near its limit is a dull tearing with no note in it; only one that really slides cries, and then several patches of tread at once, each wandering and coming and going
+def scrub(n): g = grains(n, 700, lambda: rustle(220, 900, 9, ln(.6))); return filt(g, band(150, 1000, 1.5, 1.5)) / g.std() * slow(n, 9, .22) + .5 * shape(n, band(110, 420, 2, 1.5)) * slow(n, 5, .2)
+def voice(n, f):
+    j = 1 + .045 * shape(n, band(.2, 3, 1, 2)) + .016 * shape(n, band(8, 60, 1, 2)) + .02 * shape(n, band(80, 400, 1, 2)); ph = np.cumsum(f * j); ph *= round(ph[-1] / FS) * FS / ph[-1]; a = 2 * np.pi * ph / FS
+    e = np.clip(shape(n, band(.3, 4, 1, 2)) * .5 + .55, 0, 1.6) * slow(n, 45, .28); return e * (np.sin(a) + .30 * np.sin(2 * a + 1) + .10 * np.sin(3 * a + 2))
+def squeal(n): v = sum(w * voice(n, f) for f, w in ((742, 1), (861, .8), (1010, .55), (1190, .3))); return filt(v, band(300, 2200, 1, 2)) / v.std() + .55 * shape(n, lambda f: np.exp(-(np.log(f / 900) / .38) ** 2)) * slow(n, 20, .3)
 def world():
     n = FS * 5
     # tyres on asphalt: a low roar, the air ring of the tyre near 210 Hz, a little grain; smooth, dark
@@ -36,8 +42,7 @@ def world():
     bed = shape(n, band(220, 1300, 1.3, 1.3)) * slow(n, 14, .35); st = grains(n, 520, lambda: tap(np.exp(rs.uniform(np.log(700), np.log(3400))), rs.uniform(1.5, 4), ln(.8), .9)); pg = grains(n, 5, lambda: tap(rs.uniform(300, 900), rs.uniform(6, 14), ln(.4), .3)); put('gravel', bed + 1.1 * filt(st, band(300, 3600, 1, 2)) / st.std() + .32 * pg / pg.std() + .5 * shape(n, band(35, 200)), .15)
     # water thrown up by the tyres
     put('spray', shape(n, band(900, 4200, 1.4, 1.3)) * slow(n, 16, .22) + .25 * shape(n, band(150, 700)), .12)
-    # a tyre sliding: rubber sticks and lets go some 700 times a second, never quite evenly
-    ph = np.cumsum(690 * (1 + .035 * shape(n, band(.3, 7, 1, 2)) + .012 * shape(n, band(20, 120)))); ph *= round(ph[-1] / FS) * FS / ph[-1]; a = 2 * np.pi * ph / FS; q = sum(c * np.sin(k * a + o) for k, c, o in [(1, 1, 0), (2, .55, 1), (3, .33, 2), (4, .16, .5), (5, .08, 3)]) * slow(n, 11, .3); put('squeal', q / q.std() + .7 * shape(n, band(500, 2100, 2, 2)) * slow(n, 20, .3), .15)
+    put('scrub', scrub(FS * 5), .12); put('squeal', squeal(FS * 5), .10)
     # air past the car: low, with buffets
     put('wind', shape(n, band(60, 420, 1.4, 1)) * slow(n, 4, .3) + .18 * shape(n, band(700, 2400, 2, 1.5)) * slow(n, 7, .35), .15)
     m = FS * 9; gust = slow(m, .35, .75); gust /= gust.max()
