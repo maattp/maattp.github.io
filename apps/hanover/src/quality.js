@@ -1,7 +1,7 @@
 // Picture quality: Auto, Low, Medium, High, Ultra. All but the shadow map size changes while the game runs; that is taken at the start (a new size would leave the old map in use for a frame: errors, black picture).
 // So Auto remembers the level it found for the next start.
 // Auto times a few frames behind the loading screen to choose a level, then meter.js steps down the same ladder if the frame rate does not hold.
-import { U, S, Q, PHONE, LEAN, ANDROID, FRAIL } from './core.js';
+import { U, S, Q, PHONE, LEAN, ANDROID, FRAIL, LESS } from './core.js';
 // scale: share of the output size that is drawn, out: most output pixels, plant and thick: range and density of grass and flowers, tree: distance at which trees get simpler, wood: how many of the far trees are drawn,
 // shadow: pixels of a shadow map, turns: frames between redraws of the four shadow layers, ao: contact shade slices, blur: motion blur, cars: traffic near you, home: range of hand-made detail, det: how far off window frames, trim and fences are drawn (m), side: range of kerbs, sidewalks and road paint
 const PX = (w, h) => w * h, ALL = {
@@ -12,6 +12,7 @@ const PX = (w, h) => w * h, ALL = {
 };
 const FONE = { low: { ...ALL.low, scale: .5, out: PX(1311, 603), plant: .65, thick: .6, tree: .6, wood: .1, home: .6, det: 300, side: .32, turns: [1, 3, 6, 12], glow: 2 }, medium: { ...ALL.medium, scale: .6, out: PX(1520, 700), plant: .85, thick: .8, tree: .75, wood: .16, turns: [1, 2, 4, 8], ao: 0, blur: 0, cars: 45, det: 380, side: .38 }, high: { ...ALL.high, scale: .7, out: PX(1748, 804), tree: .9, wood: .25, shadow: 1024, turns: [1, 2, 4, 8], blur: 0, cars: 45, det: 460, side: .45 } };
 if (LEAN) { Object.assign(FONE.high, { out: FONE.medium.out, det: 340, side: .36, home: .8 }); Object.assign(FONE.medium, { det: 320, side: .34 }); for (const k in FONE) FONE[k].shadow = 768; }
+if (LESS) for (const k in FONE) { const t = FONE[k]; t.shadow = 512; t.det = [0, 220, 160][LESS]; t.side = Math.min(t.side, .26); t.home = Math.min(t.home, .55); }      // what is held in memory follows these ranges
 const T = PHONE ? FONE : ALL, KEY = 'hanover-quality', NAMES = ['auto', ...Object.keys(T)];
 // what Auto walks down, best first: a level, or a level with a smaller picture
 export const LADDER = PHONE ? [['high'], ['high', .6, 1], ['medium'], ['medium', .54, .85], ['low'], ['low', .45, .9], ...(LEAN || ANDROID || !PHONE ? [['medium', 0, 1, 30]] : [])] : [['ultra'], ['high'], ['high', .6, .77], ['medium'], ['medium', .54, .8], ['low'], ['low', .5, .75], ['low', .5, .5], ...(LEAN || ANDROID || !PHONE ? [['low', 0, 1, 30]] : [])];

@@ -1,5 +1,5 @@
 // Street furniture: hydro poles and their wires, cobra and downtown lamps, signals, stop and speed signs. Also the lamp-light map.
-import { THREE, U, HALF, SIZE, SIZEZ, clamp, rng, seedAt, PHONE, squeeze, free, Grow, upload } from './core.js';
+import { THREE, U, HALF, SIZE, SIZEZ, clamp, rng, seedAt, PHONE, LESS, squeeze, free, Grow, upload } from './core.js';
 import { height } from './ground.js';
 import { ROUND, R, roadAt, frame, surface } from './roads.js';
 import { field } from './field.js';
@@ -81,4 +81,5 @@ export function buildProps() {
   return { prop: m, wire: wm, glow: { heads: GLOW, states }, update: () => stepSignals(heads, states.array, sigEdge) };
 }
 const sigEdge = (n, x) => { const e = n.E.find(e => { const s = R.nodes[e.a] === n ? 0 : e.n - 1, t = s ? e.n - 2 : 1, dx = e.P[t * 3] - e.P[s * 3], dz = e.P[t * 3 + 2] - e.P[s * 3 + 2], l = Math.hypot(dx, dz); return (Math.abs(dx * n.ax[0] + dz * n.ax[1]) / l > .7 ? 0 : 1) === x; }); return e; };
-function lampTex() { const t = LM.tex = new THREE.DataTexture(lm, LM.n, LM.nz, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return upload(free(t, true)); }
+function lampTex() { let px = lm, W = LM.n, H = LM.nz; if (LESS) { W >>= 1; H >>= 1; px = new Uint8Array(W * H); for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = (z * LM.n + x) * 2; px[z * W + x] = lm[i] + lm[i + 1] + lm[i + LM.n] + lm[i + LM.n + 1] + 2 >> 2; } }
+  const t = LM.tex = new THREE.DataTexture(px, W, H, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return upload(free(t, true)); }

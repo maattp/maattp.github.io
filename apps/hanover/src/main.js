@@ -1,5 +1,5 @@
 import { QL, first, judge, tryLevels, TRIES } from './quality.js';
-import { THREE, U, S, Q, loadScans, clamp, lerp, PHONE, LEAN, ANDROID } from './core.js';
+import { THREE, U, S, Q, loadScans, clamp, lerp, PHONE, LEAN, ANDROID, stoppedAgain } from './core.js';
 import * as G from './ground.js';
 import { makeTerrain } from './terrain.js'; import { outskirts } from './outskirts.js';
 import { makePost } from './post.js';
@@ -28,7 +28,7 @@ import { initWeather, stepWeather, W as Weather } from './weather.js';
 import * as Cars from './cars.js';
 import { initSmoke, stepSmoke } from './smoke.js'; import { initTyres, stepTyres } from './tyres.js'; import * as Para from './parachute.js'; const { initChute, drawChute, stepEmpty } = Para; import { readCounts } from './counts.js'; import { initCockpit } from './cockpit.js'; import { drawRear, warmRear } from './rear.js';
 import { makeMeter } from './meter.js'; import * as Dbg from './debug.js'; const DB = Dbg.D;
-import { makeGuard, stopped } from './guard.js';
+import { makeGuard, stopped, countHeld, Held } from './guard.js';
 import { makeHelpers, Helpers } from './helpers.js';
 import { warmUp, Warm, relayer, layerStep, Layer } from './warm.js';
 import { makeContacts } from './contact.js'; import { loadPeople, initPeople, info as folkInfo } from './people.js'; import * as Folk from './folk.js';
@@ -50,14 +50,14 @@ let step = ''; const say = (t, f) => { step = t; if (PHONE) trail(t); msg.textCo
 // lets the page breathe, and on a phone waits until the graphics chip has taken what was sent: until then every upload is held twice, and iOS ends the graphics process of a page that holds too much
 const tick = async () => { await new Promise(r => setTimeout(r)); await calm(); };
 // the graphics process went away while loading: nothing made after that works, so say where it was and offer another try (a page on the home screen has no reload button)
-let over = false; function stopped0(why) { if (over) return; over = true; const at = step; try { if (LEAN) localStorage.setItem('hanover-small', 1); } catch { /* private mode */ } msg.textContent = `The phone stopped the graphics while loading (${VER}, ${at}, ${Math.round(performance.now() / 1000)} s, ${why.trim()}${FRAIL ? ', smallest' : LEAN ? ', small' : ''}). Close other apps, then tap to try again.`; try { localStorage.setItem('hanover-stop', `${VER} while loading, at: ${msg.textContent}`); } catch { /* private mode */ } $('#load').addEventListener('click', () => location.reload(), { once: true }); }
+let over = false; function stopped0(why) { if (over) return; over = true; const at = step; stoppedAgain(); msg.textContent = `The phone stopped the graphics while loading (${VER}, ${at}, ${Math.round(performance.now() / 1000)} s, about ${Math.round((Held.buf + Held.tex) / 1e6)} MB, ${why.trim()}${FRAIL ? ', smallest' : LEAN ? ', small' : ''}). Close other apps, then tap to try again.`; try { localStorage.setItem('hanover-stop', `${VER} while loading, at: ${msg.textContent}`); } catch { /* private mode */ } $('#load').addEventListener('click', () => location.reload(), { once: true }); }
 async function boot() {
   if (left) { trail(); msg.textContent = 'Last time the phone closed the game at: ' + left + '. Tap to try again.'; await new Promise(k => $('#load').addEventListener('click', k, { once: true })); }
   if (!navigator.gpu) throw new Error('This game needs WebGPU. Open it in a current version of Chrome.');
   const lim = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.limits.maxSampledTexturesPerShaderStage ?? 16;      // the ground reads 26 textures
   if (navigator.gpu && (+Q.get('textures') || lim) < 26) throw new Error('This graphics chip, or its driver, cannot draw this game: it reads 16 pictures at once and the ground needs 26. A newer version of the browser or of the system may help.');
   const renderer = H.renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, powerPreference: 'high-performance', reversedDepthBuffer: true, trackTimestamp: Q.has('perf'), requiredLimits: { maxSampledTexturesPerShaderStage: Math.min(+Q.get('textures') || lim, 32) } });
-  await renderer.init(); R3.r = renderer; renderer.backend.device.lost.then(i => { if (!H.ready && !document.querySelector('#stop')) stopped0(i.reason + ' ' + i.message); }); if (PHONE) makeHelpers(renderer.backend.device, LEAN ? 0 : 5); if (Q.get('raw') !== 'tex') startSqueeze(renderer); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
+  await renderer.init(); R3.r = renderer; renderer.backend.device.lost.then(i => { if (!H.ready && !document.querySelector('#stop')) stopped0(i.reason + ' ' + i.message); }); countHeld(renderer.backend.device); H.Held = Held; H.Warm = Warm; if (PHONE) makeHelpers(renderer.backend.device, LEAN ? 0 : 5); if (Q.get('raw') !== 'tex') startSqueeze(renderer); if (!renderer.backend.isWebGPUBackend) throw new Error('WebGPU is not available in this browser.');
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; $('#view').append(renderer.domElement); renderer.autoClear = true;
   const scene = H.scene = new THREE.Scene(), camera = H.camera = new THREE.PerspectiveCamera(60, 1, .12, 60000);
   say('Lidar terrain', .1); // one at a time keeps the peak down on a phone
@@ -70,8 +70,8 @@ async function boot() {
   const post = H.post = makePost(renderer, scene, camera); post.glow = props.glow; const fit = () => { post.scale = QL.scale; post.maxOut = QL.out; if (!post.resize(...Play.viewSize())) return; relayer(); csm.updateFrustums?.(); csm.keep = null; refresh(); }; fit(); addEventListener('resize', fit);
   const [px, pz, py, yaw, pitch] = (Q.get('at') || '0,60,40,0,-8').split(',').map(Number); camera.rotation.order = 'YXZ'; camera.position.set(px, G.height(px, pz) + py, pz); camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0); if (Q.has('tod')) S.tod = +Q.get('tod');
   H.look = (x, z, up, yaw, pitch, tod) => { camera.position.set(x, G.height(x, z) + up, z); camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0); if (tod != null) S.tod = tod; post.u.reset.value = 1; };
-  initWeather(post); initSmoke(post); initTyres(scene, post); H.Weather = Weather; { const v = (Q.get('at') || Q.get('spawn') || '40,-14').split(',').map(Number); await gridsReady({ x: v[0], z: v[1] }); await city.userData.ready?.({ x: v[0], z: v[1] }); await land.userData.ready({ x: v[0], y: G.height(v[0], v[1]), z: v[1] }); } say('Vehicles', .95); await Play.initPlay(renderer); const P = H.P = Play.P; H.Tr = Tr; H.Play = Play; H.air = AIR; H.road = roadAt; H.gy = groundY; H.free = (Q.has('test') || Q.has('at')) && !Q.has('play');
-  const t0 = performance.now(); let last = t0, n = 0; H.ft = []; const contacts = makeContacts(scene, Cars.bodies); const meter = makeMeter(post, fit); makeGuard(renderer, () => DB.on ? Dbg.report() : '', () => step);
+  initWeather(post); initSmoke(post); initTyres(scene, post); H.Weather = Weather; { const v = (Q.get('at') || Q.get('spawn') || '40,-14').split(',').map(Number); await gridsReady({ x: v[0], z: v[1] }); await city.userData.ready?.({ x: v[0], z: v[1] }); await H.shops.userData.ready?.({ x: v[0], z: v[1] }); await land.userData.ready({ x: v[0], y: G.height(v[0], v[1]), z: v[1] }); } say('Vehicles', .95); await Play.initPlay(renderer); const P = H.P = Play.P; H.Tr = Tr; H.Play = Play; H.air = AIR; H.road = roadAt; H.gy = groundY; H.free = (Q.has('test') || Q.has('at')) && !Q.has('play');
+  const t0 = performance.now(); let last = t0, n = 0; H.ft = []; const contacts = makeContacts(scene, Cars.bodies); const meter = makeMeter(post, fit); makeGuard(renderer, () => DB.on ? Dbg.report() : '', () => step + (Warm.part && !P.on ? ' (' + Warm.part + ')' : ''));
   const frame = H.frame = now => { H.pictures = (H.pictures || 0) + 1;
     if (Play.resting(n)) return; if (P.moved) { P.moved = false; post.u.reset.value = 1; csm.keep = null; }
     const begun = performance.now();

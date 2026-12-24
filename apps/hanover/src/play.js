@@ -1,5 +1,5 @@
 // The player: on foot, at the wheel, in the air. Input, cameras and the instruments on screen.
-import { HALF, SOUTH, EAST, inEdge, THREE, U, S, Q, PHONE, clamp, lerp } from './core.js';
+import { HALF, SOUTH, EAST, inEdge, THREE, U, S, Q, PHONE, LEAN, clamp, lerp } from './core.js';
 import { height, klass } from './ground.js';
 import { R, roadAt } from './roads.js';
 import { buildingsNear } from './city.js';
@@ -66,11 +66,17 @@ export async function initPlay(renderer) {
   initShell(el); Map2.initBig({ size: viewSize, mode: () => P.mode, me: () => ({ x: P.pos.x, z: P.pos.z, yaw: P.car ? Math.atan2(-P.car.f.x, -P.car.f.z) : P.yaw, home: P.home && P.home !== P.car ? [P.home.b.pos.x, P.home.b.pos.z] : null }), closed: () => choose('resume'), go: goTo }); $('#map').addEventListener('click', () => act('map'));
   addEventListener('wheel', e => { if (!P.paused) P.zoom = clamp((P.zoom || 1) * (1 + e.deltaY * .001), .6, 2.6); }, { passive: true });
   // your Model 3, by the kerb on 10th Street
-  if (PHONE) for (const n of ['model3', 'corolla', 'fj', 'cessna', 'piper', 'tutor']) await loadModel(n); else await Promise.all(['model3', 'corolla', 'fj', 'cessna', 'piper', 'tutor'].map(loadModel)); const [sx, sz] = (Q.get('spawn') || '40,-14').split(',').map(Number), h = roadAt(sx, sz, e => e.c < 4, 60) || roadAt(0, 0, e => e.c < 4, 60), e = h.e, k = h.k, ax = e.P[k * 3], az = e.P[k * 3 + 2], dx = e.P[k * 3 + 3] - ax, dz = e.P[k * 3 + 5] - az, L = Math.hypot(dx, dz), px = ax + dx * h.t, pz = az + dz * h.t, o = e.w / 2 - 1.25, yaw = Math.atan2(-dx, -dz);
+  if (PHONE) for (const n of ['model3', 'corolla', 'fj', ...(LEAN ? [] : PLANES)]) await loadModel(n); else await Promise.all(['model3', 'corolla', 'fj', 'cessna', 'piper', 'tutor'].map(loadModel)); const [sx, sz] = (Q.get('spawn') || '40,-14').split(',').map(Number), h = roadAt(sx, sz, e => e.c < 4, 60) || roadAt(0, 0, e => e.c < 4, 60), e = h.e, k = h.k, ax = e.P[k * 3], az = e.P[k * 3 + 2], dx = e.P[k * 3 + 3] - ax, dz = e.P[k * 3 + 5] - az, L = Math.hypot(dx, dz), px = ax + dx * h.t, pz = az + dz * h.t, o = e.w / 2 - 1.25, yaw = Math.atan2(-dx, -dz);
   const own = add('model3', px - dz / L * o, pz + dx / L * o, yaw, 0xe6e8ea); own.keep = true; P.pos.set(px - dz / L * (o + 3.4), 0, pz + dx / L * (o + 3.4)); P.pos.y = groundY(P.pos.x, P.pos.z); P.yaw = yaw + .5; P.home = own;
   [['corolla', 0x96141c], ['fj', 0xe0a81c]].forEach(([n, q], i) => { const s = (i + 1) * 7.2; add(n, own.b.pos.x - dx / L * s, own.b.pos.z - dz / L * s, yaw, q).keep = true; });      // two more parked behind it
-  const a = AIR.apron; if (a) for (const [n, t] of [['cessna', .22], ['piper', .5], ['tutor', .8]]) { const z = a.z0 + (a.z1 - a.z0) * t; let x0 = 1e9, x1 = -1e9; for (let x = a.x0; x < a.x1; x += 2) if (a.has(x, z)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } if (x1 > x0) { const c = add(n, (x0 + x1) / 2, z, PIO / 2, 0xffffff); c.keep = true; c.stand = [(x0 + x1) / 2, z, PIO / 2]; } }
+  if (!LEAN) stand();
   return P;
+}
+// the aircraft on the apron. A small phone fetches them when you come near the airfield: 12 MB that a drive through town does not need
+const PLANES = ['cessna', 'piper', 'tutor']; let stood = !LEAN;
+function fetchPlanes() { const a = AIR.apron; if (stood || !a || Math.hypot(P.pos.x - (a.x0 + a.x1) / 2, P.pos.z - (a.z0 + a.z1) / 2) > 1800) return; stood = true; (async () => { for (const n of PLANES) await loadModel(n); stand(); })().catch(() => { stood = false; }); }
+function stand() {
+  const a = AIR.apron; if (a) for (const [n, t] of [['cessna', .22], ['piper', .5], ['tutor', .8]]) { const z = a.z0 + (a.z1 - a.z0) * t; let x0 = 1e9, x1 = -1e9; for (let x = a.x0; x < a.x1; x += 2) if (a.has(x, z)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } if (x1 > x0) { const c = add(n, (x0 + x1) / 2, z, PIO / 2, 0xffffff); c.keep = true; c.stand = [(x0 + x1) / 2, z, PIO / 2]; } }
 }
 export function add(name, x, z, yaw, color) { const b = new Body(name, color); b.pos.set(x, 0, z); const m = b.model, c = new Car(b, m.h, yaw); Tr.loose.push(c); return c; }
 let offer = null, offerT = 0, offerD = 0;               // an offer stays good for a moment, or a slow car rolls away between reading the button and pressing it
@@ -122,7 +128,7 @@ function turnBack(c, i) {
   i.roll = clamp((want - bank) * 1.6 + c.w.dot(c.f) * -.3, -1, 1); i.pitch = clamp(.10 * Math.abs(want) / 1 - c.v.y * .05 + .25 * (1 / Math.max(.5, Math.cos(bank)) - 1), -.4, .6); i.yaw = 0; i.brk = 0; i.thr = Math.max(i.thr, .7);
 }
 export function stepPlay(dt, cam) {
-  if (!P.on) return; gather(dt, performance.now()); const car = P.car; P.idle += dt; if (car) { let i; if (car.plane) { P.thr = T.lever ?? clamp(P.thr + dt * .55 * I.power, 0, 1); i = { thr: P.thr, brk: I.wheel * .8 + (P.thr < .02 && car.on > 1 ? I.idle * .6 : 0), pitch: I.pitch, roll: I.roll, yaw: I.yaw, flap: P.flap }; i.steer = clamp(i.yaw + (car.on > 1 ? i.roll : 0), -1, 1); }
+  if (!P.on) return; fetchPlanes(); gather(dt, performance.now()); const car = P.car; P.idle += dt; if (car) { let i; if (car.plane) { P.thr = T.lever ?? clamp(P.thr + dt * .55 * I.power, 0, 1); i = { thr: P.thr, brk: I.wheel * .8 + (P.thr < .02 && car.on > 1 ? I.idle * .6 : 0), pitch: I.pitch, roll: I.roll, yaw: I.yaw, flap: P.flap }; i.steer = clamp(i.yaw + (car.on > 1 ? i.roll : 0), -1, 1); }
     else i = { thr: I.thr, brk: I.brk, steer: I.steer, hb: I.hb };
     if (P.auto) i = { ...i, ...P.auto(car) }; if (FSD.on) i = { ...i, ...drive(car, dt, i) }; { const m = FSD.why(); if (m) say(m); } if (car.plane) turnBack(car, i); P.in = i; if (QL.half) { car.step(dt / 2, i); const hit = car.hit; car.step(dt / 2, i); car.hit = Math.max(hit, car.hit); } else car.step(dt, i);      /* at 30 pictures a second two steps, or cars drive differently */ if (!car.plane) atEdge(car.p, car.v); let l = P.lights || U.night.value > .3 ? LIT.head : 0; if (!car.plane) { car.back = car.rev && i.brk > .05 || car.fwd < -.3 ? true : i.thr > .05 || car.fwd > .5 ? false : car.back; if (i.brk > .05 && !car.rev || i.hb || i.thr > .05 && car.fwd < -.8) l |= LIT.brake; if (car.back) l |= LIT.reverse; l |= signals(car, i.steer); } car.b.lit = l; if (!car.plane) { P.sunk = car.wet ? (P.sunk || 0) + dt : 0; if (P.sunk > 4) rescue(car); const m = helpless(car); if (m !== P.stuck) { P.stuck = m; if (m && P.mode !== 'touch') say(P.mode === 'pad' ? 'Stuck? Hold B to get back on the road' : 'Stuck? Press R to get back on the road'); else if (!m) say(''); } } P.pos.copy(car.b.pos); P.v.copy(car.v); P.honk = I.honk; if (car.hit > 2) P.shake = Math.min(1, P.shake + car.hit * .04); } else { if (P.air) fall(dt, P, I); else walk(dt); atEdge(P.pos, P.v); } leapHint(dt, car); if (car) P.indoor = false; W.roof = P.indoor; stepDoors(dt, P);
   P.shake *= Math.exp(-dt * 5); if (PHONE) showTouch(dt, touchState());

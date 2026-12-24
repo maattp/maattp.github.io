@@ -1,5 +1,5 @@
 // Buildings from surveyed footprints and lidar-fitted roofs. Geometry carries metres in uv; the shader draws the material.
-import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze, drop, PHONE, LEAN, Q } from './core.js'; import { QL } from './quality.js';
+import { THREE, gz, U, S, HALF, rng, clamp, resize, squeeze, drop, PHONE, LEAN, LESS, Q } from './core.js'; import { QL } from './quality.js';
 import { height, pavedAt } from './ground.js';
 import { R as RD, roadAt } from './roads.js';
 import { lanesBy } from './farmlanes.js';
@@ -22,6 +22,7 @@ import { TOWN, loadTown, checkTown, solidsAt, eachBox, eachHouse, extras as load
 import { classify, house as houseOne, streamHouses, hideRange } from './houses.js';
 import { outerCity, outerReady, outerUpdate } from './outer.js';
 import { planYards, yard } from './yards.js';
+import { Paged } from './paged.js';
 let extras = null;
 export async function loadCity(claim) {
   if (await loadTown()) { extras = await loadExtras(); C.list = []; claim?.(C); index(C.list); return; }
@@ -77,7 +78,7 @@ export class Buf {
   // the finished index, square by square
   parts() { const M = this.M || [[0, 0]]; this.M = null; M[0][1] = 0; return marked(M, this.I, this.P, this.ni); }
   // take: hand the arrays over instead of copying them; this store is finished afterwards
-  geometry(take) { const q = new THREE.BufferGeometry(), n = this.nv; q.pieces = this.parts(); const cut = (a, m) => take ? resize(a, m) : a.slice(0, m), A = (a, w, z) => { const t = new THREE.BufferAttribute(cut(a, n * w), w, z); t.own = !!take; return t; }; q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); { const i = cut(this.I, this.ni), s = new THREE.BufferAttribute(take && n < 65535 ? new Uint16Array(i) : i, 1); if (s.array !== i) drop(i); s.own = !!take; q.setIndex(s); } q.computeBoundingSphere(); if (take) { this.P = this.N = this.U = this.C = this.I = null; send(q); } return q; }
+  geometry(take, wait) { const q = new THREE.BufferGeometry(), n = this.nv; q.pieces = this.parts(); const cut = (a, m) => take ? resize(a, m) : a.slice(0, m), A = (a, w, z) => { const t = new THREE.BufferAttribute(cut(a, n * w), w, z); t.own = !!take; return t; }; q.setAttribute('position', A(this.P, 3)); q.setAttribute('normal', A(this.N, 3, true)); q.setAttribute('bU', A(this.U, 4)); q.setAttribute('bC', A(this.C, 4)); { const i = cut(this.I, this.ni), s = new THREE.BufferAttribute(take && n < 65535 ? new Uint16Array(i) : i, 1); if (s.array !== i) drop(i); s.own = !!take; q.setIndex(s); } q.computeBoundingSphere(); if (take) { this.P = this.N = this.U = this.C = this.I = null; if (!wait) send(q); } return q; }
 }
 // takes everything and keeps nothing
 class Sink { constructor() { this.nv = this.ni = 0; } cell() {} room() {} v() { return 0; } t() {} quad() {} tri() {} poly() {} box() {} bar() {} even() {} }
@@ -85,7 +86,7 @@ const ROOFS = [[.085, .082, .08], [.13, .12, .11], [.10, .085, .072], [.15, .145
 const BARNS = [[.33, .335, .33], [.40, .40, .385], [.27, .045, .03], [.22, .19, .16], [.10, .20, .13], [.55, .55, .52]];
 // how far off windows, trim and fences still throw a shadow
 const castTo = () => PHONE ? 90 * Math.min(1.5, longer()) : 250 * longer();
-const IN = PHONE ? 130 : 350, OUT = PHONE ? 200 : 600;
+const IN = LESS ? 60 : PHONE ? 130 : 350, OUT = LESS ? 110 : PHONE ? 200 : 600;
 export function buildCity(scene, atlas, extra) {
   const near = new Map(), far = new Map(), get = (m, x, z, ch) => { const k = clamp((x + HALF) / ch | 0, 0, 99) + 100 * clamp((z + HALF) / ch | 0, 0, 99); let c = m.get(k); if (!c) m.set(k, c = new Buf()); return c; };
   // where each house sits in the shared index buffers, so its close-up version can take its place
@@ -98,8 +99,8 @@ export function buildCity(scene, atlas, extra) {
     if (Q.get('bake') === '1') { C.bake = { names, shrubs, most: [...near.values()].reduce((m, c) => [Math.max(m[0], c.nv), Math.max(m[1], c.ni)], [0, 0]), far: [...far].sort((a, b) => a[0] - b[0]).filter(e => e[1].ni).map(([k, c]) => ({ x: k % 100, z: k / 100 | 0, c })) }; return g; } houses = C.list.filter(b => b.k === 'house');
   }
   const m = cityMaterial(atlas), show = (q, d) => { const o = pieces(new THREE.Mesh(q, m), q.pieces); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.d = d; o.userData.c = q.boundingSphere.center; g.add(o); return o; }, mk = (map, dist) => { for (const c of map.values()) if (c.ni) { c.mesh = show(c.geometry(true), dist); big.push(c.mesh); } }, big = [];
-  mk(far, 1e9); mk(own, 1e9); mk(near, 900); const st = streamHouses(g, m, houses); if (TOWN.on) baked = streamTown(g, big, show, st, atlas); outerCity(g, show, Buf, sq); scene.add(g); g.userData.ready = async p => { await baked?.ready(p); outerReady(p); };
-  g.userData.update = cam => { const cast = castTo(); outerUpdate(cam, cast); for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius, u = o.userData, fine = u.d < 1e8; u.limS = fine ? cast : 900; u.lim = fine ? QL.det : beyond(4500); o.castShadow = d < u.limS; o.visible = d < u.lim; } if (baked) { baked.clock('squares', () => baked.update(cam)); baked.clock('close houses', () => st(cam)); } else st(cam); }; return g;
+  mk(far, 1e9); mk(own, 1e9); const detail = LEAN && TOWN.on ? new Paged() : null; if (detail) { for (const c of near.values()) if (c.ni) detail.add(c.geometry(true, true), () => QL.det, q => { const o = show(q, 900); big.push(o); return o; }, o => { big.splice(big.indexOf(o), 1); g.remove(o); }); } else mk(near, 900); const st = streamHouses(g, m, houses); if (TOWN.on) baked = streamTown(g, big, show, st, atlas); outerCity(g, show, Buf, sq); scene.add(g); g.userData.ready = async p => { await detail?.ready(p); await baked?.ready(p); outerReady(p); };
+  g.userData.update = cam => { const cast = castTo(); detail?.update(cam.position); outerUpdate(cam, cast); for (const o of big) { const d = o.userData.c.distanceTo(cam.position) - o.geometry.boundingSphere.radius, u = o.userData, fine = u.d < 1e8; u.limS = fine ? cast : 900; u.lim = fine ? QL.det : beyond(4500); o.castShadow = d < u.limS; o.visible = d < u.lim; } if (baked) { baked.clock('squares', () => baked.update(cam)); baked.clock('close houses', () => st(cam)); } else st(cam); }; return g;
 }
 // The baked town around the camera. Distant meshes come in once, nearest first. The detail of the houses (windows, trim, fences: three quarters of the town's size) is modelled only for the
 // 512 m squares near enough to see it in, from their records, a little each frame, and is let go again behind you. Until a square is done its distant mesh stands there alone.
@@ -112,7 +113,7 @@ export function streamTown(g, big, show, st, atlas) {
   const put = (geo, d) => { const o = shells.pop(); if (!o) return show(geo, d); pieces(o, geo.pieces); o.geometry = geo; o.userData.c = geo.boundingSphere.center; o.userData.dirty = 4; g.add(o); return o; }, take = o => { g.remove(o); retire(o.geometry); shells.push(o); };
   const bring = async (e, wait, mark = wait) => { const d = farMesh(e.f, await farBytes(e.f)); if (wait) while (!d.step()) await wait(); else d.step(1e9); e.mesh = show(d.g, 13000); big.push(e.mesh); if (mark) for (const t of tiles) for (const b of t.list || []) if (b.off) for (const q of b.at) if (q[0] === e) hideRange(q, true); };
   // a phone with little memory holds the distant meshes of the land around it only: they come and go one at a time, but after a jump on the map all within 3 km come at once, or windows and doors hang in the air
-  const FAR = LEAN ? 5600 : PHONE ? 7500 : 1e9, away = (e, p) => Math.hypot(e.f.p[0] / 1024 - p.x, e.f.p[2] / 1024 - p.z); let moving = false, turn = 0, leap = false; const shift = async (p, jump) => { if (moving) return; moving = true; try { for (const e of F) if (e.mesh && away(e, p) > FAR + 1500) { const o = e.mesh; big.splice(big.indexOf(o), 1); g.remove(o); e.mesh = null; retire(o.geometry); } if (jump) for (const e of F.filter(e => !e.mesh && away(e, p) < 3000).sort((a, b) => away(a, p) - away(b, p))) await bring(e, null, true); let n = null; for (const e of F) if (!e.mesh && away(e, p) < FAR && (!n || away(e, p) < away(n, p))) n = e; if (n) await bring(n, () => new Promise(requestAnimationFrame)); } finally { moving = false; } };
+  const FAR = LEAN ? [5600, 3800, 2600][LESS] : PHONE ? 7500 : 1e9, away = (e, p) => Math.hypot(e.f.p[0] / 1024 - p.x, e.f.p[2] / 1024 - p.z); let moving = false, turn = 0, leap = false; const shift = async (p, jump) => { if (moving) return; moving = true; try { for (const e of F) if (e.mesh && away(e, p) > FAR + 1500) { const o = e.mesh; big.splice(big.indexOf(o), 1); g.remove(o); e.mesh = null; retire(o.geometry); } if (jump) for (const e of F.filter(e => !e.mesh && away(e, p) < 3000).sort((a, b) => away(a, p) - away(b, p))) await bring(e, null, true); let n = null; for (const e of F) if (!e.mesh && away(e, p) < FAR && (!n || away(e, p) < away(n, p))) n = e; if (n) await bring(n, () => new Promise(requestAnimationFrame)); } finally { moving = false; } };
   const free = t => { if (t.list) { st.remove(t.list.filter(house)); t.list = t.at = null; } t.text = null; if (t.feed) { retire(t.feed.g); t.feed = null; } if (t.buf) { t.buf.nv = t.buf.ni = 0; t.buf.M = null; if (!stores.length) stores.push(t.buf); t.buf = null; } if (t.mesh) { take(t.mesh); t.mesh = null; } t.n = t.o = t.state = 0; };
   let asked = 0; const get = async t => { t.state = 1; asked++; try { const x = await records(t.r); if (t.state === 1) { t.text = x; t.o = 0; t.list = []; t.at = []; t.state = 2; } } finally { asked--; } };
   // one building after the other until the time is up: first the houses, then their yards, then a slice of the finished mesh. true when the square is done

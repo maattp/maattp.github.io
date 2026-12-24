@@ -42735,7 +42735,10 @@ function writeTextureLayer( device, textureGPU, mipLevel, layerIndex, mipmap, da
 	_texelCopyTextureInfo.mipLevel = mipLevel;
 	_texelCopyTextureInfo.origin.z = layerIndex;
 
-	_texelCopyBufferLayout.offset = dataOffset;
+	// HANOVER PATCH: only the bytes of this layer (see _copyBufferToTexture)
+	const part = new Uint8Array( mipmap.data.buffer, mipmap.data.byteOffset + dataOffset, Math.min( bytesPerRow * rowsPerImage, mipmap.data.byteLength - dataOffset ) );
+
+	_texelCopyBufferLayout.offset = 0;
 	_texelCopyBufferLayout.bytesPerRow = bytesPerRow;
 	_texelCopyBufferLayout.rowsPerImage = rowsPerImage;
 
@@ -42744,7 +42747,7 @@ function writeTextureLayer( device, textureGPU, mipLevel, layerIndex, mipmap, da
 
 	device.queue.writeTexture(
 		_texelCopyTextureInfo,
-		mipmap.data,
+		part,
 		_texelCopyBufferLayout,
 		_extent3D$1
 	);
@@ -43782,7 +43785,11 @@ class WebGPUTextureUtils {
 		_texelCopyTextureInfo.mipLevel = mipLevel;
 		_texelCopyTextureInfo.origin.z = originDepth;
 
-		_texelCopyBufferLayout.offset = image.width * image.height * bytesPerTexel * depth;
+		// HANOVER PATCH: hand over only the bytes of this layer. Safari copies all of the array it is given, for every layer: a 4 MB noise volume of 128 layers sent 536 MB
+		const bytesPerLayer = bytesPerRow * image.height, layerStart = bytesPerLayer * depth;
+		const part = new Uint8Array( data.buffer, data.byteOffset + layerStart, Math.min( bytesPerLayer, data.byteLength - layerStart ) );
+
+		_texelCopyBufferLayout.offset = 0;
 		_texelCopyBufferLayout.bytesPerRow = bytesPerRow;
 
 		_extent3D$1.width = image.width;
@@ -43790,7 +43797,7 @@ class WebGPUTextureUtils {
 
 		device.queue.writeTexture(
 			_texelCopyTextureInfo,
-			data,
+			part,
 			_texelCopyBufferLayout,
 			_extent3D$1
 		);

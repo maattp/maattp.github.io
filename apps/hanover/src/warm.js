@@ -6,7 +6,7 @@ import { warmSky } from './sky.js';
 import { THREE, PHONE } from './core.js';
 import * as Cars from './cars.js';
 import { Helpers } from './helpers.js'; import { readyCockpit } from './cockpit.js';
-export const Warm = { before: null, late: 0, made: 0, asked: 0, log: [] };
+export const Warm = { part: '', before: null, late: 0, made: 0, asked: 0, log: [] };
 const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
 export async function warmUp(h, say) {
   const { scene, camera, renderer, csm, post } = h, q = renderer.backend.device.queue, free = h.free, held = h.pause, at = camera.rotation.clone(), b = renderer.backend, make = b.createRenderPipeline.bind(b), finish = new Set(Object.values(post.quads).map(x => x.material)), t0 = performance.now(); h.free = h.pause = true;
@@ -14,8 +14,9 @@ export async function warmUp(h, say) {
   let playing = false, busy = 0, slow = 0; const line = [], next = () => { while (busy < (PHONE ? Helpers.n + 1 : 8) && line.length) { const f = line.shift(), l = [], t = performance.now(); busy++; const end = () => { busy--; Warm.made++; if (!playing && performance.now() - t > 200 && ++slow > 2) Helpers.start(); next(); }; try { f(l); } catch (e) { console.warn(e); } Promise.all(l).then(end, end); } }, order = f => { Warm.asked++; line.push(f); next(); };
   b.createRenderPipeline = (o, p) => { if (p || !(o.scene === scene || !playing && finish.has(o.material))) return make(o, p); if (playing) Warm.late++; order(l => make(o, l)); };
   const makeC = b.createComputePipeline.bind(b), run = b.compute.bind(b); b.createComputePipeline = (c, g, p) => p || playing ? makeC(c, g, p) : order(l => makeC(c, g, l)); b.compute = (n, c, g, p, s) => { if (b.get(p).pipeline) run(n, c, g, p, s); };
-  const done = () => Promise.race([q.onSubmittedWorkDone(), tick(20000)]), log = (w, t, c) => Warm.log.push([w, Math.round(c - t), Math.round(performance.now() - c)]), draw = async w => { const t = performance.now(); csm.keep = null; h.frame(t); const c = performance.now(); await done(); log(w, t, c); await tick(); };
-  const steps = async L => { for (const [w, f] of L) { const t = performance.now(); renderer._nodes.nodeFrame.update(); f(); const c = performance.now(); await done(); log(w, t, c); } }, round = async () => { for (let i = 1; i <= 8; i++) { camera.rotation.set(0, i * Math.PI / 4, 0); camera.updateMatrixWorld(); await draw('turn'); } };
+  const done = () => Promise.race([q.onSubmittedWorkDone(), tick(20000)]), log = (w, t, c) => Warm.log.push([w, Math.round(c - t), Math.round(performance.now() - c)]), draw = async w => { note(w); const t = performance.now(); csm.keep = null; h.frame(t); const c = performance.now(); await done(); log(w, t, c); await tick(); };
+  const note = w => { Warm.part = w; };      // the stop screen names it (guard.js)
+  const steps = async L => { for (const [w, f] of L) { note(w); const t = performance.now(); renderer._nodes.nodeFrame.update(); f(); const c = performance.now(); await done(); log(w, t, c); } }, round = async () => { for (let i = 1; i <= 8; i++) { camera.rotation.set(0, i * Math.PI / 4, 0); camera.updateMatrixWorld(); await draw('turn'); } };
   // Everything is asked for first, in short steps; the frames drawn meanwhile leave out what is not there yet. The sky's two small shaders tell whether this is a first start
   const [sky, ...counts] = h.steps; let t = performance.now(); await steps([sky]); if (performance.now() - t > 120) Helpers.start(); await steps(counts);
   // the picture's own passes, with the world hidden

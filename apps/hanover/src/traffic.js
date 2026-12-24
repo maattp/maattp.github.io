@@ -1,5 +1,5 @@
 // Drivers on a lane graph: car-following, curve speeds, stop signs, signals, gaps for left turns. Cars you hit become real bodies.
-import { THREE, U, S, clamp, rng, PHONE, HALF, EAST, SOUTH } from './core.js';
+import { THREE, U, S, clamp, rng, PHONE, LESS, HALF, EAST, SOUTH } from './core.js';
 import { R, roadAt, pave, controls } from './roads.js';
 import { C, buildingsNear, allKind, inW } from './city.js';
 import { height, klass } from './ground.js';
@@ -30,7 +30,7 @@ export function initTraffic() {
   prepLanes(laneOff);
   signals = R.nodes.filter(n => n.sig); for (const n of signals) { const a = away(n, n.ped ? n.E.reduce((p, q) => q.c < p.c ? q : p) : n.E[0]); n.ax = a; n.off = (n.x * .37 + n.z * .11) % 60; } for (const n of signals) if (n.twin && n.i < n.twin.i) { n.twin.ax = n.ax; n.twin.off = n.off; }
   // a phone gets a dozen kinds, one at a time (warm.js): all of them at once is what closed it
-  if (PHONE) { const keep = new Set(['f150', 'pickup90', 'civic', 'minivan', 'suvgen', 'tucson', 'cruze', 'corolla', 'fj', 'c10', 'hatch', 'sprinter', 'cascadia', 'schoolbus']); for (const L of [MIX, WORK]) L.splice(0, L.length, ...L.filter(([n]) => keep.has(n))); }
+  if (PHONE) { const keep = new Set(LESS ? ['pickup90', 'minivan', 'suvgen', 'tucson', 'cruze', 'corolla', 'fj', 'hatch', 'sprinter', 'schoolbus'] : ['f150', 'pickup90', 'civic', 'minivan', 'suvgen', 'tucson', 'cruze', 'corolla', 'fj', 'c10', 'hatch', 'sprinter', 'cascadia', 'schoolbus']); for (const L of [MIX, WORK]) L.splice(0, L.length, ...L.filter(([n]) => keep.has(n))); }
   else fetchKinds();
 }
 export const kinds = () => [...new Set([...MIX, ...WORK].map(([n]) => n))];

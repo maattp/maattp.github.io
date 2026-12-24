@@ -1,6 +1,6 @@
 // Kit for hand-modelled main-street buildings: walls with real openings, shopfronts with rooms behind the glass, trim, awnings and painted signs.
 // Facade coordinates: t metres left to right as seen from the street, y up from the sidewalk, o outward from the wall.
-import { THREE, U, rng, clamp, PHONE, free, squeeze, Grow, attr, indexOf } from './core.js';
+import { THREE, U, rng, clamp, PHONE, LEAN, LESS, free, squeeze, Grow, attr, indexOf } from './core.js';
 import { pieces, sorted } from './chunks.js';
 import { K, nearer } from './city.js';
 import { send, calm } from './fast.js';
@@ -9,13 +9,14 @@ import { outerShops } from './outer.js';
 import { skyLookup } from './sky.js';
 import { cloudShadow } from './clouds.js';
 import { attribute, texture, uv, vec3, vec4, float, mix, dot, pow, abs, normalize, normalWorld, positionWorld, max, cameraViewMatrix, smoothstep, length, mx_noise_float, floor } from 'three/tsl';
+import { Paged } from './paged.js';
 export const lin = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 class Mesh { constructor() { this.p = new Grow(); this.n = new Grow(); this.c = new Grow(); this.u = new Grow(Float32Array, 128); this.i = new Grow(Uint32Array, 96); }
   quad(a, b, c, d, n, col, x = 0, uvs) { const o = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); for (let i = 0; i < 4; i++) { this.n.push(...n); this.c.push(col[0], col[1], col[2], x); } this.u.push(...(uvs || [0, 1, 1, 1, 1, 0, 0, 0])); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
   // only what the material of this kind reads (kinds in facadeMeshes): rooms have no picture, glass has no colour
-  geo(k) { const g = new THREE.BufferGeometry(), nv = this.p.length / 3, a = (n, b, w, z) => { const t = new THREE.BufferAttribute(b, w, z); t.own = true; g.setAttribute(n, t); }; g.setIndex(indexOf(this.i, nv)); g.setAttribute('position', attr(this.p, 3));
+  geo(k, wait) { const g = new THREE.BufferGeometry(), nv = this.p.length / 3, a = (n, b, w, z) => { const t = new THREE.BufferAttribute(b, w, z); t.own = true; g.setAttribute(n, t); }; g.setIndex(indexOf(this.i, nv)); g.setAttribute('position', attr(this.p, 3));
     { const N = this.n, b = new Int8Array(nv * 4); for (let i = 0; i < nv; i++) for (let j = 0; j < 3; j++) b[i * 4 + j] = Math.round(N.a[i * 3 + j] * 127); a('normal', b, 4, true); } this.n.take(); if (k !== 'glass') a('fc', this.c.take(Float16Array), 4); if (k !== 'room' && k !== 'glass') g.setAttribute('uv', attr(this.u, 2)); else this.u.take();
-    g.pieces = sorted(g.index.array, g.attributes.position.array, 64); return send(g); } }
+    g.pieces = sorted(g.index.array, g.attributes.position.array, 64); return wait ? g : send(g); } }
 export const X = { sign: new Map(), cut: new Map(), glass: new Map(), room: new Map(), mark: new Map() };
 export const MORE = [];      // more meshes for the shops' group
 let XT = X, REC = null, PLAY = null, at1 = 0; const nil = { quad() {} }; export const NIL = { sign: 0, cut: 0, glass: 0, room: 0, mark: 0 };
@@ -23,7 +24,7 @@ let XT = X, REC = null, PLAY = null, at1 = 0; const nil = { quad() {} }; export 
 export function into(x, rec = null, play = null) { if (PLAY && at1 !== PLAY.length) console.warn('signs of a town differ: ' + at1 + ' of ' + PLAY.length); XT = x || X; REC = rec; PLAY = play; at1 = 0; }
 const tile = m => { if (!m) return nil; const k = 0;      /* one mesh of each kind for the whole town: chunks.js draws the pieces in view */ let q = m.get(k); if (!q) m.set(k, q = new Mesh()); return q; };
 // ---- one big sign sheet, packed in shelves
-const AS = PHONE ? 2 : 1; export const AT = 5120, AH = 8192, at = { c: new OffscreenCanvas(AT / AS, AH / AS), x: 0, y: 0, h: 0 }; at.g = at.c.getContext('2d'); at.g.scale(1 / AS, 1 / AS);
+const AS = LESS ? 4 : PHONE ? 2 : 1; export const AT = 5120, AH = 8192, at = { c: new OffscreenCanvas(AT / AS, AH / AS), x: 0, y: 0, h: 0 }; at.g = at.c.getContext('2d'); at.g.scale(1 / AS, 1 / AS);
 // what stands on a shop's shelves, room(..., { g }): pitch, width, least and greatest height, colours; neighbours are mostly the same
 const GOODS = { bottle: [.115, .078, .25, .33, [[.02, .07, .03], [.07, .03, .015], [.34, .30, .20], [.03, .03, .045], [.36, .20, .05], [.24, .02, .03], [.42, .44, .42]]], drug: [.13, .115, .1, .24, [[.62, .62, .60], [.55, .60, .66], [.62, .50, .52], [.12, .25, .5], [.5, .1, .1], [.5, .55, .35], [.2, .42, .40]]], paint: [.21, .18, .2, .21, [[.55, .55, .54], [.6, .6, .58], [.5, .06, .05], [.08, .2, .42], [.55, .42, .08], [.12, .32, .16]]], tire: [.27, .22, .37, .38, [[.045, .045, .047], [.06, .06, .062]]], home: [.3, .26, .12, .3, [[.5, .46, .38], [.32, .36, .34], [.42, .28, .2], [.56, .54, .5], [.2, .24, .3]]] };
 // best fitting open shelf, else a new one a little taller than asked, so later cells of about that height share it
@@ -133,7 +134,8 @@ export async function facadeMeshes(scene) {
   const amb = dot(skyLookup(vec3(0, 1, 0)), vec3(.33)).mul(.35).add(U.sunCol.g.mul(max(U.sunDir.y, 0)).mul(.03)), on = smoothstep(-.9, -.1, A.w), lamp = vec3(1, .86, .68).mul(on.mul(U.night.mul(-.55).add(.80)).add(.012)); R.colorNode = vec4(A.rgb.mul(vec3(amb).add(lamp)).add(A.rgb.mul(max(A.w, 0)).mul(1.6)), 1);
   // paint on the ground: worn, just clear of it, gone before it shimmers
   const P = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), q0 = attribute('position', 'vec3'), pd = length(positionWorld.sub(U.cam)); P.positionNode = q0.add(vec3(0, length(q0.sub(U.cam)).mul(.0016).min(3), 0)); P.colorNode = vec4(A.rgb, 1); P.roughnessNode = float(.8); P.opacityNode = t.a.mul(smoothstep(-.8, -.1, mx_noise_float(positionWorld.mul(1.7))).mul(.35).add(.55)).mul(smoothstep(330, 120, pd));
-  const kinds = { mark: P, sign: s, cut: c, room: R, glass: G }, make = (k, gq) => { const m = kinds[k], o = pieces(new THREE.Mesh(gq, m), gq.pieces); o.matrixAutoUpdate = false; o.castShadow = false; o.receiveShadow = k !== 'room' && k !== 'glass'; o.renderOrder = k === 'glass' ? 2 : k === 'mark' ? 1 : 0; o.name = 'shop ' + k; o.userData.d = o.userData.lim = k === 'mark' ? 340 : k === 'cut' || k === 'sign' ? 900 : 700; g.add(o); return o; }; for (const k in kinds) for (const q of X[k].values()) if (q.i.length) make(k, q.geo(k)); outerShops(g, make);
+  const kinds = { mark: P, sign: s, cut: c, room: R, glass: G }, make = (k, gq) => { const m = kinds[k], o = pieces(new THREE.Mesh(gq, m), gq.pieces); o.matrixAutoUpdate = false; o.castShadow = false; o.receiveShadow = k !== 'room' && k !== 'glass'; o.renderOrder = k === 'glass' ? 2 : k === 'mark' ? 1 : 0; o.name = 'shop ' + k; o.userData.d = o.userData.lim = k === 'mark' ? 340 : k === 'cut' || k === 'sign' ? 900 : 700; g.add(o); return o; }; const near = LEAN ? new Paged() : null; for (const k in kinds) for (const q of X[k].values()) if (q.i.length) { if (near) near.add(q.geo(k, true), () => k === 'mark' ? 340 : k === 'cut' || k === 'sign' ? 900 : 700, r => make(k, r), o => g.remove(o)); else make(k, q.geo(k)); } outerShops(g, make);
   for (const k in X) X[k].clear(); for (const f of MORE) { await calm(); f(g); }
-  g.userData.update = cam => { for (const o of g.children) { const d = o.geometry.boundingSphere.center.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.visible = d < o.userData.d && d >= (o.userData.n || -1e9); } }; scene.add(g); return g;
+  g.userData.ready = p => near?.ready(p);
+  g.userData.update = cam => { near?.update(cam.position); for (const o of g.children) { const d = o.geometry.boundingSphere.center.distanceTo(cam.position) - o.geometry.boundingSphere.radius; o.visible = d < o.userData.d && d >= (o.userData.n || -1e9); } }; scene.add(g); return g;
 }
