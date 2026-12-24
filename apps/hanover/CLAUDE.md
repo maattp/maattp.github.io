@@ -465,3 +465,7 @@ Raw data is gitignored in `data/`.
 - Only houses drawn at run time (`homes.js`, `crescent.js`) register these; the baked town's steps are still scenery.
 - `node stairs.mjs` walks up and down behind every house of the street. Known: one front step on the street still cannot be climbed.
 - **Wires came and went** because the clouds were painted over them: whatever writes no depth (wires, dust, smoke, rain) counts as sky in the `combine` pass (`post.js`). It is now laid over the sky *after* the clouds, by its alpha (the scene's colour there is already multiplied by it). Wires are also 1.5 pixels wide of the picture as drawn (`U.pix`), whatever its size, and fade by the square root of their coverage.
+
+## v88
+
+- Glass is back in every vehicle with a detailed driver (lost since v86). `data[o + 37]` in `cars.js` says how a vehicle is manned: 0 empty, .5 a figure from `riders.js`, 1 the model's own plain driver, 2 seen from the seat. The shader takes everything above 1.5 for "seen from the seat" (no glass, roof and dash cut open); v86 had used 3 for the figures. A new state must stay below 1.5.
