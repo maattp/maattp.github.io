@@ -384,3 +384,8 @@ Raw data is gitignored in `data/`.
 - The renderer is made with `depth: false`: three.js kept a depth buffer the size of the canvas for the last pass, a flat picture. Nothing with depth may be drawn straight to the canvas.
 - The sheets for licence plates and farm names go through `squeeze` like the others. A new static canvas texture belongs there too; `gpumem.mjs` lists what is left as 'rgba8unorm ... target'.
 - `gpumem.mjs spots` has to pass at all five places before a release. Vehicles at the Mildmay arena are at their limit (81 of 81 MB).
+
+## v75: small phones look at one kind of thing after another
+- An iPhone 13 Pro (Safari 27.2) stopped twice at the same moment, the first picture of the whole world, once holding about 600 MB and once 488. That picture adds only 12 MB, so one thing that breaks the graphics process is more likely than too much memory. Not proven.
+- `oneByOne` in warm.js (with LESS, `?kinds=0` skips it): after the passes each material is drawn alone, its shader waited for, and drawn again. `Warm.part` names it (`=group/mesh attributes.number`), the stop report lists every step with times and memory.
+- A stop during such a step puts the name into `hanover-leave` and the next start leaves that kind out, for this version only. If every kind passes alone and it still stops ('everything', 'own', 'turn'), it is the sum of them.
