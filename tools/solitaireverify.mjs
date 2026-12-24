@@ -93,11 +93,20 @@ await Promise.all(['portrait', 'landscape'].flatMap((mode) => [1, 3].map(async (
   await page.tap('[data-a=x]');
   await page.evaluate(() => showStats()); await shot('scores'); await page.evaluate(() => closeSheet());
 
-  // Play the winning line to where Finish appears, press it, win
-  const left = await page.evaluate(() => { let k = 0; while (!finishLine(S, draw) && k++ < 3000) { const m = nextMove(); if (!m) return -1; hist.push(encode(S)); step(m); } render(); return k; });
-  check(left >= 0 && await page.evaluate(() => $('bHint').textContent === 'Finish'), `${tag}: following hints leads to Finish (${left} more moves)`);
+  // Play the winning line; the last real move must set the game finishing by itself
+  const left = await page.evaluate(() => {
+    for (let k = 1; k < 3000; k++) {
+      const m = nextMove();
+      if (!m) return -1;
+      if (finishLine(apply(S, m, draw), draw)) { doMove(m); return k; }
+      hist.push(encode(S)); step(m);
+    }
+  });
+  check(left > 0 && await page.evaluate(() => busy && !won), `${tag}: following hints leads to the automatic finish (${left} more moves)`);
+  const mid = await page.evaluate(() => encode(S));
   await page.waitForTimeout(300); await shot('finish');
-  await page.tap('#bHint');
+  await boot(); // closed and reopened just then: it must carry on
+  check(await page.evaluate((e) => encode(S) !== e && (busy || won), mid), `${tag}: a reopened game finishes too`);
   await page.waitForFunction(() => won, null, { timeout: 15000 });
   await page.waitForTimeout(3000); await shot('cascade');
   await page.waitForSelector('#modal.on'); await page.waitForTimeout(500); await shot('win');
@@ -121,6 +130,24 @@ await Promise.all(['portrait', 'landscape'].flatMap((mode) => [1, 3].map(async (
   });
   check(r.unique, 'a deal holds 52 different cards'); check(r.stuck, 'a dead position is recognised'); check(r.lists && !r.unsolved, `listed deals are winnable (slowest first hint ${Math.round(r.slow)} ms)`);
   await page.close();
+}
+{ // a home-screen launch as iOS does it: no safe areas yet, page short by the status bar
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 797 }, screen: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  await ctx.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { value: true }); });
+  const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push('launch: ' + e.message));
+  await page.goto(URL_); await page.waitForTimeout(1400);
+  const box = () => page.evaluate(() => ({ status: $('status').getBoundingClientRect().top, cards: slots[FOUND].getBoundingClientRect().top, bar: bar.getBoundingClientRect().bottom, fit: document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover') }));
+  const a = await box();
+  check(a.status >= 58 && a.cards > a.status && a.bar <= 797 && a.bar >= 785 && a.fit, `launch without safe areas: clear of the clock, buttons low ${JSON.stringify(a)}`);
+  await page.screenshot({ path: `${OUT}/launch.png` });
+  await page.evaluate(() => { document.documentElement.style.setProperty('--sat', '47px'); document.documentElement.style.setProperty('--sab', '34px'); });
+  await page.waitForTimeout(200);
+  const b = await box();
+  check(b.status === a.status - 3, `safe areas that arrive late are picked up ${JSON.stringify(b)}`);
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+  const c = await box();
+  check(c.bar > b.bar + 10 && c.bar <= 844 - 26, `buttons move down when the page gets its full height ${JSON.stringify(c)}`);
+  await ctx.close();
 }
 { // offline
   const ctx = await browser.newContext(), page = await ctx.newPage();

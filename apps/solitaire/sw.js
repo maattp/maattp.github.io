@@ -2,7 +2,7 @@
 // Same contract as solar/sw.js: answer from cache, then revalidate by URL with
 // cache:'no-cache' (WebKit rejects refetching a navigation-mode Request), so an
 // update shows on the next launch.
-const CACHE = 'solitaire-v1';
+const CACHE = 'solitaire-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -75,8 +75,6 @@
   #bar.side #bNew { display: none; }
   #bar button:active { background: rgba(0,0,0,.5); }
   #bar button:disabled { opacity: .42; }
-  #bar.side button.finish svg { display: none; }
-  #bar button.finish { background: var(--gold); color: #3a2900; }
 
   #toast { position: absolute; left: 50%; transform: translate(-50%, 12px); max-width: min(92vw, 560px); width: max-content; padding: 13px 22px; border-radius: 18px;
     background: rgba(12,22,17,.94); color: #fff; font-size: 20px; font-weight: 600; line-height: 1.25; text-align: center; box-shadow: 0 6px 24px rgba(0,0,0,.4);
@@ -133,7 +131,7 @@
 <div id="modal"><div class="sheet" role="dialog" aria-modal="true"></div></div>
 <script>
 'use strict';
-const VERSION = 1;
+const VERSION = 2;
 /*CORE-START*/
 // ---- Core rules (no DOM). tools/solitairedeals.mjs and solitaireverify.mjs load
 // this block by its markers, so keep it free of anything browser-specific.
@@ -399,15 +397,32 @@ const plan = new Map(); // state -> next move of a known winning line
 let busy = false, stuckTold = false, epoch = 0; // epoch cancels timers left over from an earlier game
 const save = () => store('game', { id, draw, s: encode(S), hist: hist.join('\n'), time, counted, won });
 
+// ---- The screen a home-screen app really gets. On launch iOS can report every safe
+// area as 0 and a page that is short by the status bar (photographed on a 13 Pro: the
+// cards ran under the clock). Until the real numbers arrive, use the phone's known ones.
+// The strip below a short page can't be relied on to draw, so nothing is placed there.
+const alone = navigator.standalone === true, LONG = Math.max(screen.width, screen.height), notched = Math.min(screen.width, screen.height) < 500 && LONG / Math.min(screen.width, screen.height) > 2;
+function insets(port, H) {
+  const cs = getComputedStyle($('safe')), px = (k) => parseFloat(cs[k]) || 0;
+  let st = px('paddingTop'), sb = px('paddingBottom'), sl = px('paddingLeft'), sr = px('paddingRight');
+  if (alone && notched) {
+    const notch = LONG >= 852 && LONG !== 896 && LONG !== 926 ? 62 : 50; // Dynamic Island, or notch
+    if (port) {
+      if (st < 20) st = notch;
+      sb = Math.max(0, (sb || 34) - Math.max(0, LONG - H)); // a short page already ends above the home bar
+    } else { if (Math.max(sl, sr) < 20) sl = sr = notch; sb = sb || 21; }
+  }
+  if (alone && port) st += 14; // iOS blurs what is just below the clock
+  return { st, sb, sl, sr };
+}
+
 // ---- Layout. Portrait: foundations and deck across the top, buttons along the
 // bottom. Landscape: foundations down the left, deck and buttons down the right,
 // so the columns get the whole height and cards about half as wide again.
 let L;
 function layout() {
-  const cs = getComputedStyle($('safe')), px = (k) => parseFloat(cs[k]) || 0;
   const W = game.clientWidth, H = game.clientHeight;
-  const st = px('paddingTop'), sb = px('paddingBottom'), sl = px('paddingLeft'), sr = px('paddingRight');
-  const port = H >= W, at = [];
+  const port = H >= W, at = [], { st, sb, sl, sr } = insets(port, H);
   let w, h, ix, bottom;
   if (port) {
     const gap = 3, info = opts.info ? 28 : 4, barH = 66;
@@ -511,8 +526,6 @@ function relayout() {
 }
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function controls() {
-  const fin = !won && !!finishLine(S, draw), b = $('bHint');
-  if (b.classList.contains('finish') !== fin) { b.classList.toggle('finish', fin); b.lastElementChild.textContent = fin ? 'Finish' : 'Hint'; }
   $('bUndo').disabled = !hist.length || won;
   $('stMoves').textContent = `${hist.length} ${hist.length === 1 ? 'move' : 'moves'}`;
   $('stTime').textContent = clock(time);
@@ -555,7 +568,7 @@ function doMove(m) {
   play(m[0] === STOCK ? 'flip' : m[2] >= FOUND ? 'home' : 'place');
   if (downs(S) < D) setTimeout(() => play('flip'), 120);
   render(); save();
-  if (isWon(S)) win(); else checkStuck();
+  if (isWon(S)) win(); else if (!finish()) checkStuck();
   return true;
 }
 function undo() {
@@ -573,19 +586,22 @@ function checkStuck() {
     if (line && !line.length) { stuckTold = true; showStuck(); }
   }, 450);
 }
+// Once every card is face up and the rest is certain, the game plays itself out.
 function finish() {
   const line = finishLine(S, draw);
-  if (!line) return;
-  clearHint(); busy = true; hist.push(encode(S));
+  if (!line) return false;
+  busy = true;
   const g = epoch;
-  (function next() {
+  const next = () => {
     if (g !== epoch) return;
     if (!line.length) { busy = false; save(); win(); return; }
     let m = line.shift();
     while (m[0] === STOCK) { step(m); m = line.shift(); } // leafing through the deck isn't worth watching
     step(m); play('home'); render();
     setTimeout(next, 85);
-  })();
+  };
+  setTimeout(next, 500); // let her own move land first
+  return true;
 }
 function win() {
   won = true;
@@ -710,7 +726,7 @@ for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventLi
 game.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
 $('bUndo').onclick = undo;
-$('bHint').onclick = () => { if (busy || won) return; if ($('bHint').classList.contains('finish')) finish(); else hint(); };
+$('bHint').onclick = () => { hint(); };
 $('bNew').onclick = () => { if (!busy) askNew(); };
 $('bMenu').onclick = () => { if (!busy) showMenu(); };
 addEventListener('keydown', (e) => {
@@ -857,7 +873,17 @@ function play(k) {
 setInterval(() => { if (counted && !won && !busy && !document.hidden && !modalOpen()) { time++; $('stTime').textContent = clock(time); } }, 1000);
 document.addEventListener('visibilitychange', () => { if (document.hidden && S) save(); });
 addEventListener('pagehide', () => { if (S) save(); });
-new ResizeObserver(relayout).observe(game);
+{
+  const watch = new ResizeObserver(relayout);
+  watch.observe(game);
+  watch.observe($('safe'), { box: 'border-box' }); // its padding is the safe area, which can arrive late
+}
+if (alone) addEventListener('load', () => setTimeout(() => { // ask iOS to work out a short page again
+  if (innerHeight < innerWidth || innerHeight >= LONG - 10) return;
+  const m = document.querySelector('meta[name=viewport]'), was = m.content;
+  m.content = was.replace('viewport-fit=cover', 'viewport-fit=auto');
+  setTimeout(() => { m.content = was; }, 60);
+}, 100));
 addEventListener('orientationchange', () => setTimeout(relayout, 350)); // safe areas can settle after the resize
 (function boot() {
   const g = load('game', {});
@@ -865,7 +891,7 @@ addEventListener('orientationchange', () => setTimeout(relayout, 350)); // safe 
     if (!g.s || g.won) throw 0;
     S = decode(g.s); id = g.id; draw = g.draw; hist = g.hist ? g.hist.split('\n') : []; time = g.time; counted = g.counted;
     if ([...S.t.join(''), ...S.q].length + founds(S) !== 52) throw 0;
-    relayout();
+    relayout(); finish();
   } catch { counted = false; won = false; newGame(); }
 })();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
