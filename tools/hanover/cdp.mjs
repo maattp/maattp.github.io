@@ -1,0 +1,19 @@
+// The few calls of Playwright that studio.mjs needs, spoken to Chrome directly, for machines without Playwright.
+import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+const zz = t => new Promise(r => setTimeout(r, t));
+export const chromium = { async launch({ executablePath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args = [] } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hst-')), ch = spawn(executablePath, ['--headless=new', `--user-data-dir=${dir}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', ...args, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] }); process.on('exit', () => { ch.kill('SIGKILL'); try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} });
+  const base = await new Promise((r, j) => { let s = ''; ch.stderr.on('data', d => { s += d; const m = s.match(/ws:\/\/([^/]+)\//); if (m) r(m[1]); }); setTimeout(() => j(new Error('Chrome did not start')), 20000).unref(); });
+  return { async newPage({ viewport: v, deviceScaleFactor = 1 }) {
+    const t = await (await fetch(`http://${base}/json/new?about:blank`, { method: 'PUT' })).json(), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let id = 0; const wait = {}, on = {}, fn = {};
+    const cdp = (m, p = {}) => new Promise((r, j) => { wait[++id] = [r, j]; ws.send(JSON.stringify({ id, method: m, params: p })); });
+    ws.onmessage = async e => { const m = JSON.parse(e.data), p = m.params; if (m.id) { const [r, j] = wait[m.id]; delete wait[m.id]; return m.error ? j(new Error(m.error.message)) : r(m.result); } on['#' + m.method]?.(p);
+      if (m.method === 'Runtime.consoleAPICalled') on.console?.({ type: () => p.type, text: () => p.args.map(a => a.value ?? a.description).join(' ') }); if (m.method === 'Runtime.exceptionThrown') on.console?.({ type: () => 'error', text: () => p.exceptionDetails.exception?.description || p.exceptionDetails.text });
+      if (m.method === 'Runtime.bindingCalled' && fn[p.name]) { const [k, ...a] = JSON.parse(p.payload); await fn[p.name](...a); cdp('Runtime.evaluate', { expression: `__cb[${k}]()` }); } };
+    await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Emulation.setDeviceMetricsOverride', { ...v, deviceScaleFactor, mobile: false }); const go = async f => { const l = new Promise(r => on['#Page.loadEventFired'] = r); await f(); await l; };
+    const page = { on: (n, f) => { on[n] = f; }, waitForTimeout: zz, goto: url => go(() => cdp('Page.navigate', { url })), setContent: async h => { await cdp('Runtime.evaluate', { expression: `document.open();document.write(${JSON.stringify(h)});document.close()` }); await zz(300); },
+      async exposeFunction(n, f) { fn[n] = f; await cdp('Runtime.addBinding', { name: n + '_' }); fn[n + '_'] = f; await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.__cb={};window.${n}=(...a)=>new Promise(r=>{const k=Object.keys(__cb).length;__cb[k]=r;${n}_(JSON.stringify([k,...a]))})` }); },
+      async evaluate(x) { const r = await cdp('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; },
+      async waitForFunction(x, _, { timeout = 30000 } = {}) { for (const t0 = Date.now(); Date.now() - t0 < timeout; await zz(100)) if (await page.evaluate(`!!(${x})`)) return; throw new Error('waited too long for ' + x); },
+      async screenshot({ path: f, type = 'png', quality }) { const b = Buffer.from((await cdp('Page.captureScreenshot', { format: type, quality })).data, 'base64'); if (f) fs.writeFileSync(f, b); return b; } }; return page; },
+    async close() { ch.kill('SIGKILL'); } }; } };

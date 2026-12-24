@@ -435,3 +435,11 @@ Raw data is gitignored in `data/`.
 - Front: painted block in dark navy (`B`), no ribs and no grey foot, a thin dark cap instead of the blue one; the long west wall has no blue stripe. Gable light blue with flat shoulders and a white edge. Pickup bay: spark before the word. The second flagpole carries no flag.
 - Lot: lamps 12 m with two floodlights at 7.6 m (`light` options `h`, `fl`), dark cart shelters without side boards or banners (`corral` option `open`), six Pickup signs on yellow posts, two yellow and four red.
 - Not seen in the photograph, kept as they were: yellow lamp bases, garden centre, goods along the walls, ice and pop machines.
+
+## v84: a 2013 Toyota RAV4
+- `tools/hanover/build_rav4.py` -> `cars/rav4.bin`, on the machinery of `build_corolla.py` (whose lists of seams `FLUSH LIPS HOST PANES OPEN POCKET` and `write` are now open to other cars; the Corolla comes out byte for byte the same). It replaces the Hyundai Tucson everywhere: vehicle memory had no room for one more.
+- The lines were read off four studio photographs whose cameras were solved together (34 points of a mirror-symmetric car, scaled by the wheelbase; 2 pixels off on average); drawn through the same cameras the outlines fall on the photographs. XLE: five broad spokes, roof rails, fog lamps, grey unpainted cladding (the regions in `CLAD`, a surface of their own 10 mm proud).
+- Paints in `OWN` (traffic.js), black the most common. A black one stands behind the FJ Cruiser at the start, not on phones with little memory (`LEAN`). A player on an older version does not see it.
+- cockpit.js: dash style 'rav4' (speedometer in the middle, framed vents beside the screen, two climate knobs, satin V in the wheel).
+- `studio.mjs` works without Playwright: `cdp.mjs` speaks to Chrome directly.
+- cars.js: models of fewer than 65,535 points keep their list of corners in 16 bits: about 4 MB less on a phone. A new model should stay below that.

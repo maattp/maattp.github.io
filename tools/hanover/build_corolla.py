@@ -192,7 +192,7 @@ def panels(M, err, w, fine):
     """thin the whole skin at once, every region with corners of its own, so neighbours keep the same border -> [name, points, normals, triangles, id of each point in the skin]"""
     V, T, R = M; k = T.ravel() * 64 + np.repeat(R, 3); u, inv = np.unique(k, return_inverse=True); T2 = inv.reshape(-1, 3); V2 = V[u // 64].copy(); r = u % 64; N = normal(V2)
     if fine:
-        for q in ('bowlF', 'bowlR', 'dimple'): m = r == I_[q]; V2[m] = onto(V2[m], 3, OWN[q]); N[m] = normal(V2[m], OWN[q])
+        for q in FLUSH: m = r == I_[q]; V2[m] = onto(V2[m], 3, OWN[q]); N[m] = normal(V2[m], OWN[q])
     T2 = thin(V2, T2, N, err, w); o = {}
     for i, q in enumerate(REG):
         t = T2[r[T2[:, 0]] == i]
@@ -200,6 +200,7 @@ def panels(M, err, w, fine):
     return o
 GLUE = {frozenset(p.split()) for p in ('glassW bandW', 'glassB bandB', 'tail amberR', 'tailL rev', 'tail rev', 'tailL amberR', 'doorF bowlF', 'doorR bowlR', 'bumpR dimple', 'lipR dimple')}
 DARK = (.012, .012, .013)
+FLUSH, LIPS, HOST, PANES, OPEN, POCKET = ('bowlF', 'bowlR', 'dimple'), ('lipF', 'lipR', 'skirt'), ('bumpF', 'bumpR', 'body'), ('gA', 'gB', 'gQ'), ('grille', 'intake', 'fog'), ('pocket',)     # build_rav4.py has its own
 def edges(O):
     """gives every panel a rounded edge and a wall going in -> [points 4 x 3, normals, painted?] strips, and moves the borders of the panels"""
     who = {}; out = []
@@ -208,26 +209,26 @@ def edges(O):
         E = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); third = np.concatenate([T[:, 2], T[:, 0], T[:, 1]]); u, inv, n = np.unique(np.sort(E, 1), axis=0, return_inverse=True, return_counts=True); m = n[inv.ravel()] == 1; B[q] = E[m], third[m]
         for a, b in E[m]: who.setdefault((min(id_[a], id_[b]), max(id_[a], id_[b])), []).append(q)
     at = {}
-    for q in ('lipF', 'lipR', 'skirt'): V, N, T, id_ = O[q]; at.update(zip(id_, onto(V, 3, OWN[q])))
+    for q in LIPS: V, N, T, id_ = O[q]; at.update(zip(id_, onto(V, 3, OWN[q])))
     V, N, T, id_ = O['under']
     for i, j in enumerate(id_):
         if j in at: V[i] = at[j]                                            # the floor follows the lips out
     for q, (V, N, T, id_) in O.items():
-        E, th = B[q]; P0 = V.copy(); own = OWN.get(q); flush = q in ('bowlF', 'bowlR', 'dimple')
+        E, th = B[q]; P0 = V.copy(); own = OWN.get(q); flush = q in FLUSH
         if own and not flush: V[:] = onto(V, 3, own); N[:] = normal(V, own)
         n = len(V); A = np.zeros((n, 3, 3)); rhs = np.zeros((n, 3)); g = np.zeros(n); bv = np.zeros(n); D = np.zeros(n); O_ = np.zeros((n, 3)); todo = []
         for (a, b), t in zip(E, th):
             if P0[a, 0] < 1e-6 and P0[b, 0] < 1e-6: w = None
             else: s = [x for x in who[(min(id_[a], id_[b]), max(id_[a], id_[b]))] if x != q]; w = s[0] if s else 'arch'
             d = V[b] - V[a]; m = np.cross(N[a] + N[b], d); m /= np.linalg.norm(m) + 1e-12; m *= np.sign(m @ (V[t] - V[a])) or 1
-            sink = q in ('gA', 'gB', 'gQ', 'grille', 'intake', 'pocket', 'fog'); e = None
+            sink = q in PANES + OPEN + POCKET; e = None
             if w is None or sink or frozenset((q, w)) in GLUE or 'under' in (q, w): pass
             elif w == 'arch': e = (0, .005, .024)
-            elif w in ('gA', 'gB', 'gQ'): e = (0, .001, .0055)
-            elif w in ('grille', 'intake', 'fog'): e = (0, .005, .0265)
-            elif w == 'pocket': e = (0, .003, .0245)
-            elif q in ('lipF', 'lipR', 'skirt'): e = (0, .003, .014 if w not in ('bumpF', 'bumpR', 'body') else .003)
-            elif w in ('lipF', 'lipR', 'skirt') and q in ('bumpF', 'bumpR', 'body'): pass
+            elif w in PANES: e = (0, .001, .0055)
+            elif w in OPEN: e = (0, .005, .0265)
+            elif w in POCKET: e = (0, .003, .0245)
+            elif q in LIPS: e = (0, .003, .014 if w not in HOST else .003)
+            elif w in LIPS and q in HOST: pass
             elif 'frame' in (q, w) or 'bandW' in (q, w) or 'bandB' in (q, w): e = (.0010, .0012, .010)
             else: e = (.0017, .0018, .015)
             for v in (a, b):
@@ -238,7 +239,7 @@ def edges(O):
         i = np.unique([t[:2] for t in todo]); A += np.einsum('ni,nj->nij', N, N) + np.eye(3) * 1e-3; s = np.linalg.solve(A[i], rhs[i][..., None])[..., 0]; L = np.linalg.norm(s, axis=1); cap = 2.2 * (g[i] + bv[i]); s *= np.minimum(1, cap / (L + 1e-9))[:, None]; f = (g[i] / (g[i] + bv[i] + 1e-9))[:, None]
         r0, r1, r2 = P0 * 0, P0 * 0, P0 * 0; w = unit(O_[i]); keep = V[i].copy(); r0[i] = keep + s; r1[i] = keep + s * f - N[i] * bv[i, None]; r2[i] = P0[i] - N[i] * D[i, None]; V[i] = r0[i]; nw = P0 * 0; nw[i] = w; n1 = unit(N * .45 + nw)
         for a, b, w in todo:
-            out.append((q, [r0[a], r0[b], r1[b], r1[a]], [N[a], N[b], n1[b], n1[a]], True)); out.append((q, [r1[a], r1[b], r2[b], r2[a]], [nw[a], nw[b], nw[b], nw[a]], q in ('lipF', 'lipR', 'skirt') or w in ('pocket', 'arch')))
+            out.append((q, [r0[a], r0[b], r1[b], r1[a]], [N[a], N[b], n1[b], n1[a]], True)); out.append((q, [r1[a], r1[b], r2[b], r2[a]], [nw[a], nw[b], nw[b], nw[a]], q in LIPS or w in POCKET + ('arch',)))
     return out
 # ---- things laid on the skin
 VIEW = dict(front=((0, 1, -2.6), (0, 0, 1)), rear=((0, 1, 2.6), (0, 0, -1)), side=((1.2, 1, 2), (-1, 0, 0)), top=((0, 1.7, 2), (0, -1, 0)))
@@ -458,8 +459,8 @@ def car(M, l):
     if l == 0:
         for p, n, col in person((-.36, 1.215, .10), (-.36, .885, -.415)): m.tri(p, n, np.zeros((len(p), 3, 2)), GEN + 32, col, ro=.8)
     m.part = 0; return m, ZZ
-def write(out):
-    M = skin(.0115); recs, segs, base = [], [], 0; head = None; n_ = []
+def write(out, skin_=lambda: skin(.0115), car=None, head=None, RT=RT):
+    M = skin_(); car = car or globals()['car']; recs, segs, base = [], [], 0; n_ = []
     for l in range(3):
         m, ZZ = car(M, l); rows = []
         for p, n, uv, k, col, me, ro, part in m.T:
@@ -474,5 +475,6 @@ def write(out):
     I = np.concatenate(segs).astype('<u4'); f3 = lambda a: [round(float(v), 3) for v in a]
     lamp = dict(h=[[s * .65, .682, -1.96, .06] for s in both], t=[[s * .70, .87, 2.10, .05] for s in both], r=[[s * .50, .846, 2.19, .04] for s in both])
     h = dict(n='corolla', s=Sc, nv=base, ni=len(I), lods=n_, wheels=[[x, RT, z, RT, w] for x, z, w in ZZ], lo=[f3(lo)[0], 0., f3(lo)[2]], hi=f3(hi), tex=False, ground=f3([.88, lo[2], hi[2]]), ws=[-1.10, 1.01, -.42, 1.375, .665], eye=[-.36, 1.215, .06], mir=[[-.912, 1.030, -.70, .092, .058], [.912, 1.030, -.70, .092, .058]], lamp=lamp)
-    j = json.dumps(h, default=float).encode(); j += b' ' * (-(len(j) + 4) % 4); f = f'{out}/corolla.bin'; open(f, 'wb').write(gzip.compress(len(j).to_bytes(4, 'little') + j + b''.join(recs) + I.tobytes(), 9, mtime=0)); print(f'corolla: {np.round(hi - lo, 3).tolist()} m, tris {[[s[1] // 3 for s in q[:2]] for q in n_]}, {base} points, {os.path.getsize(f) // 1024} KB')
+    if head: h.update(head); h['ground'] = f3([head['ground'], lo[2], hi[2]])
+    j = json.dumps(h, default=float).encode(); j += b' ' * (-(len(j) + 4) % 4); f = f"{out}/{h['n']}.bin"; open(f, 'wb').write(gzip.compress(len(j).to_bytes(4, 'little') + j + b''.join(recs) + I.tobytes(), 9, mtime=0)); print(f"{h['n']}: {np.round(hi - lo, 3).tolist()} m, tris {[[s[1] // 3 for s in q[:2]] for q in n_]}, {base} points, {os.path.getsize(f) // 1024} KB")
 if __name__ == '__main__': write(sys.argv[1] if len(sys.argv) > 1 else f'{APP}/cars')
