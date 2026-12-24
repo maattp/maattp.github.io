@@ -7,3 +7,8 @@ export const moundAt = (x, z) => { for (const m of M) { const r = Math.hypot(x -
 export function slabY(x, z) {
   for (const m of M) { const a = x - m.x, b = z - m.z; if (Math.abs(a) > m.r || Math.abs(b) > m.r) continue; const r = Math.hypot(a, b), P = m.P; if (r >= m.r) continue; let i = 1; while (P[i][0] < r) i++; const [r0, y0] = P[i - 1], [r1, y1] = P[i]; return m.land(x, z) + y0 + (y1 - y0) * (r - r0) / (r1 - r0); }
   for (const s of S) { if (Math.abs(x - s.x) > s.q || Math.abs(z - s.z) > s.q) continue; const a = x - s.a[0], b = z - s.a[1], t = a * s.r[0] + b * s.r[1], o = a * s.n[0] + b * s.n[1]; if (t > s.t0 && t < s.t1 && o > s.o0 && o < s.o1) return s.y; } }
+
+// Decks and stairs for people on foot: rectangles too high or too narrow for a wheel. One stands on the highest that is no more than a step above the feet, so the ground under a deck stays open.
+const D = new Map(); export const deckAt = (x, z, ux, uz, w, d, y, own, soft) => D.set(Math.round(x * 20) + ',' + Math.round(z * 20) + ',' + Math.round(y * 20), { x, z, ux, uz, w: w / 2, d: d / 2, y, own, soft, q: Math.hypot(w, d) / 2 });      // u: along w
+export const decks = () => [...D.values()];
+export function deckOn(x, z, y, e = 0) { let m; for (const s of D.values()) { const a = x - s.x, b = z - s.z; if (Math.abs(a) > s.q + e || Math.abs(b) > s.q + e || s.y > y + .42 || m?.y > s.y) continue; if (Math.abs(a * s.ux + b * s.uz) < s.w + e && Math.abs(a * s.uz - b * s.ux) < s.d + e) m = s; } return m; }

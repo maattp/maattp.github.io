@@ -1,5 +1,6 @@
 // Parts for hand-made houses (homes.js). Every house is written in its own frame: X to the right seen from the street, Y up from the garage slab,
 // Z towards the street with 0 at the garage front. All measures in metres. Nothing here keeps state: parts go into the store they are given.
+import { deckAt } from './slabs.js';
 import { K, Buf } from './city.js';
 import { height } from './ground.js';
 import { rng, PHONE } from './core.js';
@@ -155,7 +156,18 @@ export class House {
 
   // ---- porches, steps, rails
   slab(x0, x1, y0, y1, z0, z1, c = CONC) { this.box(x0, x1, y0, y1, z0, z1, K.concrete, c, 31); this.nr(() => this.box(x0 - .02, x1 + .02, y1 - .1, y1 + .001, z0, z1 + .02, K.concrete, c.map((v, i) => i < 3 ? v * [1.16, 1.04, .86][i] : v), 1 | 4 | 8 | 16 | 32)); }
-  steps(x0, x1, z, y0, y1, n, c = CONC, run = .3) { for (let i = 0; i < n; i++) this.box(x0, x1, y0 - .3, y0 + (y1 - y0) * (i + 1) / (n + 1), z, z + (n - i) * run, K.concrete, c, 29); }
+  // the same house seen with X pointing away from its back, from the line z
+  turned(z) { const t = Object.create(this), p = this.w([0, 0, z]); t.x = p[0]; t.z = p[2]; t.nx = this.nz; t.nz = -this.nx; return t; }
+  // what one can walk on, for people only
+  tread(x0, x1, z0, z1, y, soft) { const p = this.w([(x0 + x1) / 2, y, (z0 + z1) / 2]); deckAt(p[0], p[2], this.nz, -this.nx, Math.abs(x1 - x0), Math.abs(z1 - z0), p[1], this.seed, soft); }
+  // a wooden stair from the deck's edge (x, y) down to the lawn towards +x (dir 1) or -x: boards on two sawn sides, risers, a post and a rail on both sides
+  flight(x, y, z0, z1, c, o = {}) { const s = o.dir || 1, run = .28; let n = 2, g = 0; for (let i = 0; i < 6; i++) { g = Math.min(this.gy(x + s * n * run, z0), this.gy(x + s * n * run, z1)); n = Math.max(1, Math.ceil((y - g) / .185) - 1); } const h = (y - g) / (n + 1), X = i => x + s * i * run, dark = c.map((v, i) => i < 3 ? v * .82 : v);
+    for (let i = 0; i < n; i++) { const t = y - (i + 1) * h, a = X(i), b = X(i + 1); this.box(Math.min(a, b) - .02, Math.max(a, b) + .02, t - .04, t, z0 + .02, z1 - .02, K.deck, c, 63); this.box(Math.min(a, a + s * .025), Math.max(a, a + s * .025), t, t + h - (i ? .04 : .02), z0 + .05, z1 - .05, K.board, dark, 63); this.tread(a, b, z0 - .1, z1 + .1, t); }
+    this.box(Math.min(X(n), X(n) + s * .025), Math.max(X(n), X(n) + s * .025), g - .1, g + h - .04, z0 + .05, z1 - .05, K.board, dark, 63); const e = .29, sl = h / run;
+    for (const z of [z0, z1 - .05]) for (const w of [0, 1]) { const q = z + w * .05, A = [x, q, y - .02], P = [[x, y - .015], [X(n) + s * .06, y - (n + .2) * h - .015], [X(n) + s * .06, g - .12], [X(n) - s * .15, g - .12], [x, y - h - e]], Q = (w ? 1 : -1) * s < 0 ? P.slice().reverse() : P; this.f(Q.map(p => [p[0], p[1], q]), Q.flatMap(p => [p[0], p[1]]), K.board, c); if (w) for (const [a, b] of [[0, 1], [3, 4]]) { const r = [[P[a][0], P[a][1], z], [P[a][0], P[a][1], z + .05], [P[b][0], P[b][1], z + .05], [P[b][0], P[b][1], z]]; this.f(s > 0 === (a === 0) ? r : r.reverse(), [0, 0, .05, 0, .05, 1, 0, 1], K.board, dark); } }
+    if (y - g > .5 && !o.bare) for (const z of [z0 + .025, z1 - .025]) { const b = X(n) - s * .06, yb = y - (n - .2) * h; this.box(b - .045, b + .045, g - .25, yb + .98, z - .045, z + .045, K.board, c, 63); this.bar([x, y + .93, z], [b, yb + .93, z], .03, K.board, c); this.bar([x, y + .14, z], [b, yb + .14, z], .022, K.board, c); this.nr(() => { const m = Math.round(Math.abs(b - x) / .13); for (let i = 1; i < m; i++) { const u = i / m, xx = x + (b - x) * u, yy = y + (yb - y) * u; this.bar([xx, yy + .14, z], [xx, yy + .93, z], .012, K.board, c, 4); } }); }
+    return g; }
+  steps(x0, x1, z, y0, y1, n, c = CONC, run = .3) { this.tread(x0, x1, z - 1.6, z, y1, 1); for (let i = 0; i < n; i++) this.tread(x0, x1, z + (n - i - 1) * run, z + (n - i) * run, y0 + (y1 - y0) * (i + 1) / (n + 1), 2); for (let i = 0; i < n; i++) this.box(x0, x1, y0 - .3, y0 + (y1 - y0) * (i + 1) / (n + 1), z, z + (n - i) * run, K.concrete, c, 29); }
   // stone pier with a cap and a post on it
   pier(x, z, w, y0, y1, st, pt, ytop, o = {}) { const h = w / 2; this.box(x - h, x + h, y0, y1, z - h, z + h, st[0], [...st[1].slice(0, 3), this.r()], 15, st[2] || 0); this.box(x - h - .05, x + h + .05, y1, y1 + .08, z - h - .05, z + h + .05, K.concrete, o.cap || CONC); if (pt) this.post(x, z, pt[0], y1 + .08, ytop, pt[1], pt[2], pt[3]); }
   post(x, z, w, y0, y1, c, k = K.trim, flare = 0) { const h = w / 2; if (flare) { const a = h + flare, q = [[-a, h], [a, h]]; const P = (r, y) => [[x - r, y, z + r], [x + r, y, z + r], [x + r, y, z - r], [x - r, y, z - r]], A = P(a, y0), B = P(h, y1); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.f([A[i], A[j], B[j], B[i]], [0, 0, w, 0, w, y1 - y0, 0, y1 - y0], k, c); } } else this.box(x - h, x + h, y0, y1, z - h, z + h, k, c, 15); this.nr(() => { this.box(x - h - .025 - flare, x + h + .025 + flare, y0, y0 + .1, z - h - .025 - flare, z + h + .025 + flare, k, c, 31); this.box(x - h - .025, x + h + .025, y1 - .1, y1, z - h - .025, z + h + .025, k, c, 47); }); }

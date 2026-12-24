@@ -22,7 +22,7 @@ export const FRAIL = LEAN && (!!DIED || small || Q.has('frail'));      // and cl
 const SLIM = PHONE && !Q.has('lean') && /iPhone/.test(navigator.userAgent) && (side < 393 || side === 428);
 // 3, the bare version: no grass, no crops, a third of the trees, a short view, at most two pictures waiting for the graphics chip. Every version up to 2 was stopped on a 13 Pro, so those phones start with it
 export const LESS = !LEAN ? 0 : Q.has('frail') ? clamp3(+Q.get('frail') || 1) : SLIM ? 3 : Math.min(3, (FRAIL ? 1 : 0) + (small > 1 ? small - 1 : 0)), BARE = LESS > 2; function clamp3(v) { return Math.max(1, Math.min(3, v)); }
-export const U = {
+export const U = { pix: uniform(.0018),      /* how wide a pixel is, a metre away */
   time: uniform(0), dt: uniform(0.016), frame: uniform(0),
   sunDir: uniform(new THREE.Vector3(0.4, 0.7, 0.3).normalize()), sunCol: uniform(new THREE.Color(1, 1, 1)),
   cam: uniform(new THREE.Vector3()), night: uniform(0), wet: uniform(0), wind: uniform(1), cloud: uniform(0.2), haze: uniform(1), plant: uniform(1), thick: uniform(1), wood: uniform(1), cabin: uniform(0),

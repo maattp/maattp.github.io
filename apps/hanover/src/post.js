@@ -75,7 +75,6 @@ export function makePost(renderer, scene, camera) {
         const a = abs(dir), m = max(a.x, max(a.y, a.z)), f = select(a.y.equal(m), vec3(dir.xz.div(m), 1), select(a.x.equal(m), vec3(dir.yz.div(m), 2), vec3(dir.xy.div(m), 3))), g = f.xy.mul(170), id = floor(g), hs = k => fract(sin(dot(vec3(id, f.z), vec3(127.1, 311.7, 74.7)).add(k)).mul(43758.5453)), o = vec2(hs(1.7), hs(5.3)).mul(.7).add(.15), r = length(fract(g).sub(o)), mag = pow(hs(9.1), 22).mul(3).add(step2(.93, hs(3.3)).mul(.10)), st = smoothstep(.13, .0, r).mul(mag); c.addAssign(mix(vec3(1, .85, .7), vec3(.75, .85, 1), hs(2.2)).mul(st).mul(.11).mul(U.night).mul(smoothstep(0, .25, dir.y)));
         const md = normalize(vec3(-.4, .75, .35)), mc = dot(dir, md), on = smoothstep(.999962, .999972, mc), ph = smoothstep(-.35, .5, dot(normalize(dir.sub(md).add(vec3(0, 1e-7, 0))), normalize(vec3(.8, .2, -.5))).mul(length(dir.sub(md)).div(.0088))); c.addAssign(vec3(1, .97, .9).mul(on.mul(ph).mul(.9).add(pow(max(mc, 0), 1800).mul(.012))).mul(U.night));
       });
-      c.assign(mix(c, textureLoad(main.textures[0], px).rgb, textureLoad(main.textures[0], px).a));
     }).Else(() => {
       const a = PHONE ? (() => { const a1 = aoT.sample(p).x, q = vec2(1).div(u.res).mul(1.5); return a1.mul(2).add(aoT.sample(p.add(q)).x).add(aoT.sample(p.sub(q)).x).add(aoT.sample(p.add(vec2(q.x, q.y.negate()))).x).add(aoT.sample(p.add(vec2(q.x.negate(), q.y))).x).div(6); })() : aoUp(p, d); c.mulAssign(mix(vec3(a), vec3(1), c.mul(.06).min(.35)));
       If(U.night.greaterThan(.04), () => {
@@ -100,7 +99,9 @@ export function makePost(renderer, scene, camera) {
       });
       const dist = length(ray), H = 900, k = ray.y.div(H), dens = exp(U.cam.y.sub(u.fogY).max(-50).div(-H)).mul(select(abs(k).lessThan(.001), float(1), float(1).sub(exp(k.negate())).div(k))), od = dist.mul(dens).mul(U.haze);
       const T = exp(vec3(1.15e-5, 2.0e-5, 4.1e-5).mul(1.35).add(1.9e-5).mul(od).negate()), hz = vec3(dir.x, max(dir.y, .015), dir.z).normalize(), S1 = skyLookup(hz), g = pow(max(dot(dir, U.sunDir), 0), 8).mul(.25).add(.92); c.assign(c.mul(T).add(S1.mul(g).mul(vec3(1).sub(T))));
-    }); If(d.lessThan(1e-7).or(U.cam.y.greaterThan(CU.base)), () => { const k = cloudT.sample(p); c.assign(c.mul(k.a.min(1)).add(k.rgb)); }); return vec4(max(c, 0), 1);
+    }); If(d.lessThan(1e-7).or(U.cam.y.greaterThan(CU.base)), () => { const k = cloudT.sample(p); c.assign(c.mul(k.a.min(1)).add(k.rgb)); });
+    /* wires, dust, smoke and rain write no depth: against the sky they are all there is in the picture, and they hang in front of the clouds */
+    If(d.lessThan(1e-7), () => { const o = textureLoad(main.textures[0], px); c.assign(c.mul(o.a.oneMinus()).add(o.rgb)); }); return vec4(max(c, 0), 1);
   })());
   const STEADY = Q.get('steady') !== '0', CROSS = (Q.get('taps') || (PHONE ? '5' : '9')) === '5', TAPS = CROSS ? 5 : 9;
   // --- temporal upscale
@@ -158,7 +159,7 @@ export function makePost(renderer, scene, camera) {
       camera.updateMatrixWorld(); camera.updateProjectionMatrix(); PJ.copy(camera.projectionMatrix); const n = 32, k = i % n + 1; u.jit.value.set(halton(k, 2) - .5, halton(k, 3) - .5); if (S.nojit) u.jit.value.set(0, 0);
     },
     render(pre) {
-      const r = u.res.value; if (!first) u.prev.value.copy(vp); vp.multiplyMatrices(PJ, camera.matrixWorldInverse); if (first) u.prev.value.copy(vp); VP.cur.value.copy(vp); VP.prev.value.copy(u.prev.value); pre?.();
+      const r = u.res.value; if (!first) u.prev.value.copy(vp); vp.multiplyMatrices(PJ, camera.matrixWorldInverse); U.pix.value = 2 / (PJ.elements[5] * r.y); if (first) u.prev.value.copy(vp); VP.cur.value.copy(vp); VP.prev.value.copy(u.prev.value); pre?.();
       camera.projectionMatrix.copy(PJ); camera.projectionMatrix.elements[8] -= u.jit.value.x * 2 / r.x; camera.projectionMatrix.elements[9] += u.jit.value.y * 2 / r.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       u.inv.value.copy(vp).invert(); u.pinv.value.copy(PJ).invert(); u.proj.value.copy(PJ); u.view.value.copy(camera.matrixWorldInverse); U.cam.value.copy(camera.position);
       renderer.setMRT(sceneMRT); renderer.setRenderTarget(main); renderer.setClearColor(0x000000, 0); const ctx = renderer.contextNode; renderer.contextNode = still; renderer.render(scene, camera); renderer.contextNode = ctx; renderer.setMRT(null);

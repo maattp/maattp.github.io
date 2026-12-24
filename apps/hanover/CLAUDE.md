@@ -457,3 +457,11 @@ Raw data is gitignored in `data/`.
 - C10: the wheel houses in the box are domed pressings on a bolted flange (`tub`). It has wheel wells of its own, so it is not in `LINER` in cars.js.
 - `node signroad.mjs` lists posts, signs, pumps and lamps that stand on a street. Anything placed in a straight frame along a bent street needs it. (Under .8 m is usually the parking strip, whose edge is drawn narrower than the road's width says.)
 - Tyres: `scrub` (no note, from ordinary hard cornering) and `squeal` (only in a real slide) replace one steady 690 Hz tone.
+
+## v87
+
+- **Decks and stairs for people on foot** (`slabs.js` `deckAt`/`deckOn`, `play.js` `walk`): rectangles registered while a hand-made house is drawn (`h.tread`, `h.flight`, `h.steps` in `homekit.js`); the walker stands on the highest one no more than 0.42 m above the feet. Vehicles and the ground below know nothing of them. While on one, the house's collision boxes are ignored (they are rough and cover recessed porches), and the edges hold: `off()` in `walk` slides along them, last of all pushes. Footing reaches 3 cm past the line that holds, or rounding drops people at the edge. `soft`: 1 = a landing that ends at the wall, 2 = front steps.
+- `h.flight` draws a real stair: sawn sides, risers, posts, rails. Roofed decks lie between walls: their stair starts from a landing in front.
+- Only houses drawn at run time (`homes.js`, `crescent.js`) register these; the baked town's steps are still scenery.
+- `node stairs.mjs` walks up and down behind every house of the street. Known: one front step on the street still cannot be climbed.
+- **Wires came and went** because the clouds were painted over them: whatever writes no depth (wires, dust, smoke, rain) counts as sky in the `combine` pass (`post.js`). It is now laid over the sky *after* the clouds, by its alpha (the scene's colour there is already multiplied by it). Wires are also 1.5 pixels wide of the picture as drawn (`U.pix`), whatever its size, and fade by the square root of their coverage.
