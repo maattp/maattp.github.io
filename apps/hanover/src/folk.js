@@ -2,7 +2,7 @@
 // Drawing is people.js. Per frame this touches each person once; the dearer questions (is something in the way, how high is the ground) take turns.
 import { Shelf } from './slim.js';
 import { THREE, U, S, PHONE, clamp, rng, seedAt } from './core.js';
-import { R, away, roadAt } from './roads.js';
+import { R, away, roadAt } from './roads.js'; import { N as Net } from './link.js';
 import { SF, field } from './field.js';
 import { height, pavedAt } from './ground.js';
 import { groundY } from './physics.js';
@@ -45,6 +45,11 @@ const place = (p, x, z, yaw) => { p.x = x; p.z = z; p.gy = p.y = groundY(x, z); 
 export function hang(p, pos, yaw) { if (p && !folk.includes(p)) p = null; if (!pos || !on) { if (p) drop(p); return null; } if (!p) { p = make({ kind: 'm', age: 1, hold: [0, 0] }); if (!p) return null; p.pin = true; p.mine = true; p.fresh = true; } p.x = pos.x; p.z = pos.z; p.y = p.gy = pos.y; p.yaw = yaw; p.pos.copy(pos); return p; }
 // change of movement: from what is shown now into another clip
 const act = (p, n, q = .35) => { const c = cid[n]; if (p.b === c) return; if (p.k > .5) { p.a = p.b; p.fa = p.fb; } p.b = c; if (!ST[c] || !ST[p.a]) p.fb = ST[c] ? 0 : Math.random() * 32; else p.fb = p.fa; p.k = 0; p.kt = 1 / q; };
+// another player on foot (net.js): the same person every time, told by the name
+export function standIn(p, pos, yaw, v = 0, dt = 0, name = '') {
+  if (p && !folk.includes(p)) p = null; if (!pos || !on) { if (p) drop(p); return null; } if (!p) { const old = Math.random; let h = 7; for (const c of name) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; Math.random = rng(h % 99991 + 1); try { p = make({ kind: 'm', age: 1, hold: [0, 0] }); } finally { Math.random = old; } if (!p) return null; p.pin = true; p.mine = true; p.fresh = true; }
+  p.x = pos.x; p.z = pos.z; p.y = p.gy = pos.y; p.yaw = yaw; p.pos.copy(pos); p.v = v; act(p, v > 3.4 ? 'jog' : v > .25 ? 'walk' : 'idle', .2); if (p.k < 1) p.k = Math.min(1, p.k + dt * p.kt); const a = ST[p.a], b = ST[p.b], g = v * dt; p.fa += a ? g / (a * p.size) * 32 : dt * 8; p.fb += b ? g / (b * p.size) * 32 : dt * 8; if (a && b) p.fa = p.fb; if (p.fa > 3200) p.fa -= 3200; if (p.fb > 3200) p.fb -= 3200; return p;
+}
 // ---- the ground they know
 const BIN = 48, bins = new Map(), LINE = []; let END, X, W2;              // LINE: [first point, count, closed]; bins: points by square
 const CROSS = [], atPoint = new Map();                               // crossings, and which point of a walk they start from
@@ -107,7 +112,7 @@ function avoid(p, P) {
   dev = clamp(dev, -1, 1); const X0 = p.x + s * 1.2, Z0 = p.z + c * 1.2, free = o => !blocked(X0 - c * o, Z0 + s * o); if (p.d < 90 && !free(dev)) { let best = null; for (const o of [.5, -.5, .9, -.9, 1.4, -1.4, 2, -2]) if (free(o)) { best = o; break; } if (best == null) { slow = .3; p.stuck = (p.stuck || 0) + 1; if (p.stuck > 24) { p.stuck = 0; if (p.mode === 'line') { p.dir *= -1; step(p); aimAt(p); if (++p.lost > 1) p.gone = true; } } } else { dev = best; p.stuck = 0; } } else p.stuck = 0; p.dev += (dev - p.dev) * .7; p.slow = slow;
 }
 // a car bearing down: step out of its way, and if that is not enough the car is stopped
-const threats = []; function scare(P) { threats.length = 0; if (P?.car && !P.car.plane) threats.push(P.car); for (const l of Tr.loose) if (l.v && l.v.x * l.v.x + l.v.z * l.v.z > 2 && l !== P?.car) threats.push(l); }
+const threats = []; function scare(P) { threats.length = 0; if (P?.car && !P.car.plane) threats.push(P.car); for (const l of Tr.loose) if (l.v && l.v.x * l.v.x + l.v.z * l.v.z > 2 && l !== P?.car) threats.push(l); for (const g of Net.ghosts) if (!g.plane && Math.abs(g.fwd) > 1.4) threats.push(g); }
 function dodge(p, dt) {
   for (let k = 0; k < threats.length; k++) { const c = threats[k], b = c.b.pos, dx = p.x - b.x, dz = p.z - b.z, d2 = dx * dx + dz * dz; if (d2 > 1600 || Math.abs(b.y - p.y) > 3) continue; const vx = c.v.x, vz = c.v.z, v = Math.hypot(vx, vz), fx = v > .5 ? vx / v : c.f.x, fz = v > .5 ? vz / v : c.f.z, f = dx * fx + dz * fz, r = dx * -fz + dz * fx, half = c.hw + .5, reach = Math.max(-c.zf, c.zb);
     if (f > 0 && f < reach + v * 1.5 + .6 && Math.abs(r) < half + .7 && v > .8) { const s = Math.abs(r) < .25 ? (blocked(p.x + -fz * 1.6, p.z + fx * 1.6) ? -1 : 1) : Math.sign(r), o = blocked(p.x - fz * s * 1.2, p.z + fx * s * 1.2) && !blocked(p.x + fz * s * 1.2, p.z - fx * s * 1.2) ? -s : s, T = Math.max(.12, (f - reach) / v); p.fx = -fz * o; p.fz = fx * o; const need = half + .75 - r * o; p.fv = clamp(need / T, 1.6, 4.6); p.flee = Math.max(p.flee, .5); p.stare = 2.5; p.sc = c;

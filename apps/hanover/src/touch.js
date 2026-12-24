@@ -8,7 +8,7 @@ const ICON = {
   hb: '<circle cx="12" cy="12" r="6"/><path d="M4 5.5c-2.5 4-2.5 9 0 13M20 5.5c2.5 4 2.5 9 0 13M12 8.8v4M12 15v.2"/>', flap: '<path d="M3 11c4-3.5 9-3.5 12-1.5L3 11zM15.5 10.5l5.5 5"/>'
 };
 const B = [   // name, sets it belongs to (f on foot, c car, p plane, d under a parachute, g disc golf), class, content
-  ['pause', 'fcpdg', 'sm', svg(ICON.pause)], ['view', 'cpd', 'sm', svg(ICON.view)], ['lights', 'cp', 'sm', svg(ICON.lights)], ['exit', 'cp', 'sm', svg(ICON.exit)],
+  ['pause', 'fcpdgr', 'sm', svg(ICON.pause)], ['view', 'cpdr', 'sm', svg(ICON.view)], ['lights', 'cp', 'sm', svg(ICON.lights)], ['exit', 'cpr', 'sm', svg(ICON.exit)],
   ['chute', 'd', 'pill', '<span>Open the parachute</span>'], ['use', 'f', 'pill', '<span>Get in</span><b></b>'], ['jump', 'f', '', svg(ICON.jump)], ['run', 'f', '', svg(ICON.run)],
   ['gas', 'c', 'pedal', '<i></i><span>Gas</span>'], ['brk', 'c', 'pedal', '<i></i><span>Brake</span>'], ['hb', 'c', '', svg(ICON.hb)], ['horn', 'c', 'sm', svg(ICON.horn)], ['fsd', 'c', 'pill', '<span>FSD</span>'], ['reset', 'c', 'pill', '<span>Set upright</span>'],
   ['lever', 'p', 'lever', '<i></i><span>Power</span><b></b>'], ['rud', 'p', 'rud', '<i></i><span>Rudder</span>'], ['flaps', 'p', '', svg(ICON.flap) + '<span>0°</span>'], ['wbrk', 'p', '', svg(ICON.hb) + '<span>Brakes</span>'], ['throw', 'g', '', '<span>Throw</span>'], ['disc', 'g', 'pill', '<span>Driver</span>'], ['quit', 'g', 'pill', '<span>Stop playing</span>'], ['gear', 'p', 'pill', '<span>Gear up</span>'], ['smoke', 'p', 'pill', '<span>Smoke</span>'],
@@ -20,7 +20,7 @@ const RX = { g: 60, f: 58, c: 80, p: 66, d: 60 };
 export function initTouch(callbacks) {
   cb = callbacks; root = document.createElement('div'); root.id = 'touch'; root.innerHTML = '<div id="base"><i></i></div>' + B.map(([n, s, c, h]) => `<div class="tb ${c}" id="t-${n}" data-b="${n}">${h}</div>`).join(''); $('#hud').after(root); base = $('#base'); knob = base.firstChild; for (const [n] of B) el[n] = $('#t-' + n);
   const o = { passive: false, capture: true }; for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(t, e => on(t, e), o);
-  for (const t of ['gesturestart', 'gesturechange', 'contextmenu', 'selectstart', 'dblclick']) document.addEventListener(t, e => e.preventDefault(), { passive: false }); addEventListener('blur', release);
+  for (const t of ['gesturestart', 'gesturechange', 'contextmenu', 'selectstart', 'dblclick']) document.addEventListener(t, e => { if (!e.target.closest?.('input')) e.preventDefault(); }, { passive: false }); addEventListener('blur', release);
 }
 export function release() { F.clear(); gas = brk = 0; runLock = false; T.steer = T.thr = T.brk = T.hb = T.horn = T.wbrk = T.throw = T.mx = T.my = T.yaw = 0; T.run = T.look = false; T.lever = null; if (root) { for (const [n] of B) mark(n, false); rest(); } }
 const mark = (n, v) => el[n].classList.toggle('dn', v), rest = () => { base.style.transform = ''; knob.style.transform = ''; base.classList.remove('dn'); };
@@ -64,7 +64,7 @@ export function showTouch(dt, s) {
   if (set === 'f') { const on = [...F.values()].some(f => f.b === 'use'); if (!on) put('use', 'hidden', !s.near); if (s.near && !on) { put('use', 'span', s.near.verb); put('use', 'b', s.near.name); } put('run', 'on', T.run); }
   else if (set === 'g') { const q = s.golf, aim = q.phase === 'aim'; put('throw', 'hidden', !aim); put('disc', 'hidden', !aim); put('quit', 'hidden', !aim && q.phase !== 'card'); put('quit', 'span', aim ? 'Stop playing' : 'Done'); if (aim) put('disc', 'span', ['Driver', 'Midrange', 'Putter'][q.disc]); }
   else if (set === 'd') put('chute', 'hidden', s.open);
-  else { put('exit', 'hidden', !s.exit); put('lights', 'on', s.lights); }
+  else if (set === 'r') put('exit', 'hidden', false); else { put('exit', 'hidden', !s.exit); put('lights', 'on', s.lights); }
   if (set === 'c') { put('fsd', 'hidden', !s.fsd); put('fsd', 'on', s.fsd === 2); put('gas', 'p', T.thr.toFixed(2)); put('brk', 'p', T.brk.toFixed(2)); put('brk', 'span', s.rev ? 'Reverse' : 'Brake'); put('reset', 'hidden', !s.tipped); put('reset', 'span', s.stuck ? 'Back to road' : 'Set upright'); }
   if (set === 'p') { put('lever', 'p', s.power.toFixed(3)); put('lever', 'b', Math.round(s.power * 100) + '%'); put('flaps', 'span', `Flaps ${s.flap * 40}°`); put('flaps', 'on', s.flap > 0); put('wbrk', 'hidden', !s.ground && !s.jet); put('wbrk', 'span', s.ground ? 'Brakes' : 'Airbrake'); put('gear', 'hidden', !s.jet || s.ground && !s.gearUp); put('gear', 'span', s.gearUp ? 'Gear down' : 'Gear up'); put('smoke', 'hidden', !s.jet); put('smoke', 'on', s.smoke); }
 }

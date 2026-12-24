@@ -1,5 +1,5 @@
 // Frame pipeline: lit scene (jittered, scaled) -> ambient occlusion -> atmosphere -> temporal upscale -> bloom -> tone map.
-import { THREE, U, S, PHONE, Q } from './core.js';
+import { THREE, U, S, PHONE, Q } from './core.js'; import { N } from './link.js';
 import { makeOcc } from './occ.js';
 import { QL } from './quality.js';
 import { skyLookup } from './sky.js';
@@ -152,7 +152,7 @@ export function makePost(renderer, scene, camera) {
       u.res.value.set(...r); u.out.value.copy(o); u.reset.value = 1; first = true; camera.aspect = w / h; camera.updateProjectionMatrix(); return true;
     },
     lights(Tr, P, cam) {
-      let n = 0; if (U.night.value > .04) { const a = []; const add = (b, h, own) => { const d = b.pos.distanceTo(cam.position); if (d < 420 && b.lit & 1) a.push([own ? -1 : d, b, h]); if (d < 90 && b.lit & 32 && h.lamp?.r?.length) a.push([own ? -2 : d, b, h, 1]); }; if (P?.car) add(P.car.b, P.car.h, 1); for (const d of Tr.cars) if (!d.crash && d.b.model) add(d.b, d.b.model.h); for (const c of Tr.loose) add(c.b, c.h); a.sort((x, y) => x[0] - y[0]);
+      let n = 0; if (U.night.value > .04) { const a = []; const add = (b, h, own) => { const d = b.pos.distanceTo(cam.position); if (d < 420 && b.lit & 1) a.push([own ? -1 : d, b, h]); if (d < 90 && b.lit & 32 && h.lamp?.r?.length) a.push([own ? -2 : d, b, h, 1]); }; if (P?.car) add(P.car.b, P.car.h, 1); for (const d of Tr.cars) if (!d.crash && d.b.model) add(d.b, d.b.model.h); for (const c of Tr.loose) add(c.b, c.h); for (const g of N.ghosts) if (!g.b.hidden) add(g.b, g.h); a.sort((x, y) => x[0] - y[0]);
         for (const [, b, h, r = 0] of a) { if (n >= HL) break; const q = hlD.array[n], v = new V3(0, 0, r ? 1 : -1).applyQuaternion(b.quat), o = new V3(0, r ? Math.min(h.lamp.r[0][1], 1.2) : .72, r ? h.hi[2] - .1 : h.lo[2] + .1).applyQuaternion(b.quat).add(b.pos); q.set(v.x, v.y, v.z, r); hlP.array[n].set(o.x, o.y, o.z, 1); n++; } } hlN.value = n; let m = 0; const gl = post.glow; if (gl && U.night.value > .04) { const near = []; for (const q of gl.heads) { const d = (q[0] - cam.position.x) ** 2 + (q[2] - cam.position.z) ** 2; if (d < 22500) near.push([d, q]); } near.sort((x, y) => x[0] - y[0]); for (const [, q] of near) { if (m >= SG) break; sgP.array[m].set(q[0], q[1], q[2], gl.states.array[q[5]]); sgD.array[m++].set(q[3], 0, q[4], 0); } } sgN.value = m; },
     begin() {                                // call before anything reads the camera this frame
       camera.updateMatrixWorld(); camera.updateProjectionMatrix(); PJ.copy(camera.projectionMatrix); const n = 32, k = i % n + 1; u.jit.value.set(halton(k, 2) - .5, halton(k, 3) - .5); if (S.nojit) u.jit.value.set(0, 0);
