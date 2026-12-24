@@ -389,3 +389,7 @@ Raw data is gitignored in `data/`.
 - An iPhone 13 Pro (Safari 27.2) stopped twice at the same moment, the first picture of the whole world, once holding about 600 MB and once 488. That picture adds only 12 MB, so one thing that breaks the graphics process is more likely than too much memory. Not proven.
 - `oneByOne` in warm.js (with LESS, `?kinds=0` skips it): after the passes each material is drawn alone, its shader waited for, and drawn again. `Warm.part` names it (`=group/mesh attributes.number`), the stop report lists every step with times and memory.
 - A stop during such a step puts the name into `hanover-leave` and the next start leaves that kind out, for this version only. If every kind passes alone and it still stops ('everything', 'own', 'turn'), it is the sum of them.
+
+## v76: the blue Corolla
+- Blue Streak Metallic (8T7), `0x175a8c` in `OWN` (traffic.js), compared with photos in the game's own daylight: a stronger blue turns purple in the picture. It replaces a grey-blue; about one Corolla in four.
+- touch.mjs: the pad test lets go of the stick before its picture (it walked past the car), and logs every frame around the FSD press, which failed twice in 20 runs without a known cause.

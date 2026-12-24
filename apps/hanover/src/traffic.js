@@ -17,7 +17,7 @@ const MIX = [['f150', 9], ['ram', 6], ['pickup90', 4], ['civic', 9], ['compact',
 const pick = (a, r) => { let t = a.reduce((s, q) => s + q[1], 0) * r; for (const q of a) if ((t -= q[1]) <= 0) return q[0]; return a[0][0]; };
 export const PAINT = [[0xd9d9d6, 24], [0x0c0d0f, 20], [0x4c4f53, 18], [0x9b9ea1, 14], [0x7a0d10, 8], [0x14305c, 8], [0x2f3b45, 4], [0x3d1c12, 2], [0x1f3a2a, 2], [0x8a7a5a, 2]];
 export const paint = r => pick(PAINT, r); const FIX = { crownvic: 0xf2f2f0, cascadia: 0x8c1414, sprinter: 0xe6e6e2 };
-const OWN = { corolla: [[0x96141c, 40], [0xb4b7ba, 20], [0xe4e4e1, 14], [0x111214, 12], [0x55595d, 8], [0x2a3f5c, 6]], c10: [[0x1f4a7c, 1]], fj: [[0xf0f0ec, 60], [0xe0a81c, 22], [0x2d62a8, 20], [0xa3a7a9, 16], [0x111214, 16], [0x9c1b1b, 12], [0x6d6a4a, 14]] };   // the paints they were sold in
+const OWN = { corolla: [[0x96141c, 40], [0xb4b7ba, 20], [0xe4e4e1, 14], [0x111214, 12], [0x55595d, 8], [0x175a8c, 30]], c10: [[0x1f4a7c, 1]], fj: [[0xf0f0ec, 60], [0xe0a81c, 22], [0x2d62a8, 20], [0xa3a7a9, 16], [0x111214, 16], [0x9c1b1b, 12], [0x6d6a4a, 14]] };   // the paints they were sold in
 const colour = (n, r) => FIX[n] ?? (OWN[n] ? pick(OWN[n], r) : paint(r));
 export const cars = [], parked = new Map(), loose = [];
 export const self = { d: null };      // the player's car while it drives itself (fsd.js): to the others it is one more driver, with a place on the road and a turn at junctions
