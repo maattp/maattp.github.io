@@ -416,5 +416,13 @@ Raw data is gitignored in `data/`.
 - Server: the Space Flight rooms of the worker (`/sf/*`), unchanged. Only `rtc` messages are used, which it passes from any player to any other. It refuses players whose `PROTO` differs: change that when the messages change, not with every version. A room dies 45 minutes after it was made or last "started": `renew` starts and ends a race that nobody sees. The list the server sends right after somebody left still names them (`Z.left`).
 - Each game simulates its own vehicle; the others' are Cars in `N.ghosts`, moved by `steer`: place, speed and turn rate of the last message carried on to this moment, corrected softly. Never call `step` on one. A vehicle somebody gets into is taken out of the other games (`took`), and one that was left can be taken over (`take`).
 - Traffic: near another player (600 m) the first in the list leads. The others spawn nothing and `Tr.replay` puts real drivers on the roads the leader names. If the leader goes quiet, those drivers carry on by themselves.
-- Clock, weather and traffic lights are the host's; anybody can change the first two. People on the sidewalks are not shared, nor is a canopy shown over another player.
+- Clock, weather and traffic lights are the host's; anybody can change the first two. People on the sidewalks are not shared.
 - Tests: `together.mjs` (two browsers, real server, about a minute and a half), `netbot.js` (one game, a pretended player over a bad line: smoothness).
+
+## v81: parachutes in company
+- `parachute.js`: `canopy()` makes one canopy, `spread` moves it, for the player's own and for each other player's (`sail` in net.js). It is made while they still fall, so that its material is ready when it opens.
+- The state message has `a` (open, how far, bank, surge, which aeroplane) while somebody is under way to the ground. Older versions ignore it, so `PROTO` stays.
+- A passenger who gets out of an aeroplane in the air jumps; if the pilot jumps, so do they.
+- A parked vehicle another player took comes back to its stand (`away`) when its driver has another or has left, and nobody is near enough to see it.
+- `?api=` is honoured on a local address only: in a link it would send players to somebody else's server.
+- Test: `ONLY=jump node together.mjs`.

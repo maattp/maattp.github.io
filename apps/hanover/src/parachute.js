@@ -6,7 +6,7 @@ import { VP } from './cars.js'; import { chuteSound } from './audio.js'; import 
 import { trunks } from './trees.js';
 import { uniform } from './fast.js';
 import { attribute, varying, vec2, vec4, float, mrt, normalize, dot, max, positionGeometry, normalGeometry, cameraViewMatrix } from 'three/tsl';
-const OPEN = 150, LOW = 25, PIO = Math.PI, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z); let mesh = null, lay = null, body = null; const M1 = uniform(new THREE.Matrix4()), M0 = uniform(new THREE.Matrix4()), LOOK = { tutor: [[.62, .012, .02], [.80, .80, .78]], piper: [[.80, .30, .015], [.02, .045, .16]], cessna: [[.85, .52, .02], [.03, .16, .34]] };
+const OPEN = 150, LOW = 25, PIO = Math.PI, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z); let mine = null, lay = null, body = null, where = null; const LOOK = { tutor: [[.62, .012, .02], [.80, .80, .78]], piper: [[.80, .30, .015], [.02, .045, .16]], cessna: [[.85, .52, .02], [.03, .16, .34]] };
 // ---- the canopy: nine cells on an arc over the harness, each blown up between its ribs, open at the nose; lines from the ribs to two risers
 const R0 = 6.2, CH = 2.75, CELLS = 9, SUB = 4;
 function shape() {            // colour: share of the first cloth, of the second, and of grey
@@ -18,21 +18,23 @@ function shape() {            // colour: share of the first cloth, of the second
   const GR = [0, 0, .42], BK = [0, 0, .02]; for (let i = 0; i <= S; i += SUB) { const s = i * 2 < S ? -1 : 1; for (const [t, z] of [[.06, -.07], [.34, -.02], [.62, .04]]) line([s * .25, 2.02, z], at(i, t, 0), .008, GR); if (i < SUB * 3 || i > S - SUB * 3) line([s * .30, 1.86, .06], at(i, 1, 0), .0065, [.7, 0, 0]); } for (const s of [-1, 1]) for (const z of [-.06, .04]) line([s * .17, 1.34, z], [s * .25, 2.04, z], .017, BK);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
 }
-const T0 = uniform(new THREE.Vector3()), T1 = uniform(new THREE.Vector3());
-export function initChute(scene) {
+// one canopy: its place now and a picture ago, its two colours
+let geo = null; export function canopy() {
+  const M1 = uniform(new THREE.Matrix4()), M0 = uniform(new THREE.Matrix4()), T0 = uniform(new THREE.Vector3()), T1 = uniform(new THREE.Vector3());
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), wp = M1.mul(vec4(positionGeometry, 1)).xyz, n = normalize(varying(M1.mul(vec4(normalGeometry, 0)).xyz)), ca = attribute('color', 'vec3'), col = varying(T0.mul(ca.x).add(T1.mul(ca.y)).add(ca.z)), a = varying(VP.cur.mul(vec4(wp, 1))), b = varying(VP.prev.mul(M0.mul(vec4(positionGeometry, 1)))), N = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
   m.positionNode = wp; m.normalNode = N; m.colorNode = vec4(col, 1); m.roughnessNode = float(.7); m.metalnessNode = float(0); m.emissiveNode = col.mul(U.sunCol).mul(max(dot(n, U.sunDir).negate(), 0)).mul(.10);      // the sun shines through the cloth
   m.mrtNode = mrt({ normal: vec4(N.mul(.5).add(.5), .7), velocity: vec4(a.xy.div(a.w).sub(b.xy.div(b.w)).mul(vec2(.5, -.5)), 0, 1) });
-  mesh = new THREE.Mesh(shape(), m); mesh.name = 'chute'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.castShadow = true; mesh.receiveShadow = false; mesh.visible = false; scene.add(mesh);
+  const mesh = new THREE.Mesh(geo ||= shape(), m); mesh.name = 'chute'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.castShadow = true; mesh.receiveShadow = false; mesh.visible = false; where.add(mesh); return { mesh, M1, M0, T0, T1, tint(n) { const L = LOOK[n] || LOOK.cessna; T0.value.set(...L[0]); T1.value.set(...L[1]); }, free() { where.remove(mesh); m.dispose(); } };
 }
+export function initChute(scene) { where = scene; mine = canopy(); }
 // ---- jumping
 const above = p => p.y - Math.max(groundY(p.x, p.z, p.y + 1), waterY(p.x, p.z)); export const highUp = c => above(c.p) > 4 && c.on < 1;
 export function jumpOut(P, c, inside, say) {
   if (!inside(c.p.x, c.p.z)) { say('Fly back over the map to jump'); return false; } if (above(c.p) < LOW) { say('Too low to jump'); return false; }
   c.empty = { t: 0, thr: Math.max(.35, Math.min(P.thr, .6)) }; P.v.copy(c.v); if (c.jet) { P.pos.copy(c.p).addScaledVector(c.u, 2.5); P.v.addScaledVector(c.u, 15); } else { P.pos.copy(c.p).addScaledVector(c.r, -1.9).addScaledVector(c.u, -1.6); P.v.addScaledVector(c.r, -3); }
-  const yaw = Math.atan2(-c.f.x, -c.f.z); P.air = { open: false, k: 0, yaw, turn: 0, bank: 0, surge: 0, t: 0, n: c.h.n, first: P.air1 || false }; P.yaw = yaw; P.pitch = -.35; P.step = 0; P.wade = 0; P.swim = false; P.back = 0; lay = null; mesh.visible = false; chuteSound('jump'); return true;
+  const yaw = Math.atan2(-c.f.x, -c.f.z); P.air = { open: false, k: 0, yaw, turn: 0, bank: 0, surge: 0, t: 0, n: c.h.n, first: P.air1 || false }; P.yaw = yaw; P.pitch = -.35; P.step = 0; P.wade = 0; P.swim = false; P.back = 0; lay = null; mine.mesh.visible = false; chuteSound('jump'); return true;
 }
-export function openChute(P) { const a = P.air; if (!a || a.open) return; a.open = true; a.yaw = P.yaw; if (P.pitch < -.25) a.level = 1; const L = LOOK[a.n] || LOOK.cessna; T0.value.set(...L[0]); T1.value.set(...L[1]); a.new = true; chuteSound('open'); }
+export function openChute(P) { const a = P.air; if (!a || a.open) return; a.open = true; a.yaw = P.yaw; if (P.pitch < -.25) a.level = 1; mine.tint(a.n); a.new = true; chuteSound('open'); }
 const roofs = p => { let y = null; for (const b of buildingsNear(p.x, p.z)) for (const w of b.W) { const a = p.x - w.x, c = p.z - w.z, u = a * w.c + c * w.s, v = -a * w.s + c * w.c, pu = w.w / 2 + .5 - Math.abs(u), pv = w.d / 2 + .5 - Math.abs(v); if (pu <= 0 || pv <= 0) continue; const top = b.y + w.r; if (p.y > top - 1) { if (p.y < top + .05) y = Math.max(y ?? -1e9, top); } else if (pu < pv) { p.x += w.c * Math.sign(u) * pu; p.z += w.s * Math.sign(u) * pu; } else { p.x -= w.s * Math.sign(v) * pv; p.z += w.c * Math.sign(v) * pv; } } return y; };
 // One step in the air. True once the feet are down.
 export function fall(dt, P, I) {
@@ -53,11 +55,15 @@ export const eyeBack = (dt, P) => { const w = P.air?.open && !P.air.first ? 1 : 
 const A = new THREE.Matrix4(), B = new THREE.Matrix4(), E = new THREE.Euler(0, 0, 0, 'YXZ');
 // After the camera: where canopy and person are drawn
 export function drawChute(dt, P) {
-  if (!mesh) return; const a = P.air, m = M1.value; M0.value.copy(m);
-  if (a?.open) { const k = a.k, e = k * k * (3 - 2 * k), t = U.time.value; mesh.visible = true; m.makeTranslation(P.pos.x, P.pos.y + 1.3, P.pos.z).multiply(A.makeRotationFromEuler(E.set(a.surge + Math.sin(t * 1.1) * .012, a.yaw, a.bank + Math.sin(t * .8) * .015))).multiply(B.makeScale(.16 + .84 * e, .82 + .18 * e, .35 + .65 * e)).multiply(A.makeTranslation(0, -1.3, 0)); if (a.new) { M0.value.copy(m); a.new = false; } }
-  else if (lay) { lay.t += dt; const e = clamp(lay.t / 2.2, 0, 1), q = e * e * (3 - 2 * e), o = lay.pos, gy = height(o.x + Math.sin(lay.yaw) * 6, o.z + Math.cos(lay.yaw) * 6); mesh.visible = P.pos.distanceTo(o) < 90; m.makeTranslation(o.x, lerp(o.y + 1.3, o.y + .1, q), o.z).multiply(A.makeRotationFromEuler(E.set(lerp(lay.surge, PIO / 2 - Math.atan2(gy - o.y, 6), q), lay.yaw, 0))).multiply(B.makeScale(1 - .25 * q, 1 - .12 * q, 1 - .93 * q)).multiply(A.makeTranslation(0, -1.3, 0)); if (!mesh.visible) lay = null; }
-  else mesh.visible = false;
+  if (!mine) return; const a = P.air; lay = spread(mine, a, lay, P.pos, P.pos, dt);
   body = hang(body, (P.back || 0) > .12 ? P.pos : null, (a ? a.yaw : P.yaw) + PIO);
+}
+// a: over somebody at pos, or null; lay: on the ground. What is left of lay comes back
+export function spread(o, a, lay, pos, eye, dt) {
+  const mesh = o.mesh, m = o.M1.value; o.M0.value.copy(m);
+  if (a?.open) { const k = a.k, e = k * k * (3 - 2 * k), t = U.time.value; mesh.visible = true; m.makeTranslation(pos.x, pos.y + 1.3, pos.z).multiply(A.makeRotationFromEuler(E.set(a.surge + Math.sin(t * 1.1) * .012, a.yaw, a.bank + Math.sin(t * .8) * .015))).multiply(B.makeScale(.16 + .84 * e, .82 + .18 * e, .35 + .65 * e)).multiply(A.makeTranslation(0, -1.3, 0)); if (a.new) { o.M0.value.copy(m); a.new = false; } }
+  else if (lay) { lay.t += dt; const e = clamp(lay.t / 2.2, 0, 1), q = e * e * (3 - 2 * e), p = lay.pos, gy = height(p.x + Math.sin(lay.yaw) * 6, p.z + Math.cos(lay.yaw) * 6); mesh.visible = eye.distanceTo(p) < (lay.far || 90); m.makeTranslation(p.x, lerp(p.y + 1.3, p.y + .1, q), p.z).multiply(A.makeRotationFromEuler(E.set(lerp(lay.surge, PIO / 2 - Math.atan2(gy - p.y, 6), q), lay.yaw, 0))).multiply(B.makeScale(1 - .25 * q, 1 - .12 * q, 1 - .93 * q)).multiply(A.makeTranslation(0, -1.3, 0)); if (!mesh.visible && !lay.far) lay = null; }
+  else mesh.visible = false; return lay;
 }
 // ---- the aeroplane left behind flies a slow descending turn until it meets the ground, and stands at the airport again once nobody is near
 export const pilotless = c => { const o = c.empty; if (c.on > 0 && c.v.length() < 25 || c.hit > 5 || c.wet || c.p.y - height(c.p.x, c.p.z) < 1.8) o.down = true; if (o.down) { c.smoke = false; return { thr: 0, brk: .3, steer: 0, pitch: 0, roll: 0, yaw: 0, flap: 0, park: c.v.length() < 1 }; } c.hold = -3.2; return { thr: o.thr, brk: 0, steer: 0, pitch: 0, roll: clamp((.22 - Math.atan2(-c.r.y, c.u.y)) * 1.4 - c.w.dot(c.f) * .3, -1, 1), yaw: 0, flap: 0 }; };

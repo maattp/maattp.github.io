@@ -3,14 +3,14 @@
 import { THREE, S, U, Q, clamp, LESS, PHONE } from './core.js';
 import { N } from './link.js';
 import { Body, loadModel, M } from './cars.js';
-import { Car, SPEC, overlap, bump } from './physics.js';
+import { Car, SPEC, overlap, bump, groundY } from './physics.js';
 import { ENGINE } from './engines.js';
 import { W } from './weather.js';
 import { R } from './roads.js';
 import * as Tr from './traffic.js';
 import * as Folk from './folk.js';
-import { P, say, goTo, viewSize, pause, Big } from './play.js'; import { redraw } from './bigmap.js';
-const API = Q.get('api') || 'https://cloudflare-backend.maattp.workers.dev', PROTO = 'hanover-net1', RATE = 1 / 15, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), t1 = v3(), t2 = v3(), q1 = new THREE.Quaternion(), PIO = Math.PI;
+import { canopy, spread, jumpOut, highUp } from './parachute.js'; import { inEdge } from './core.js'; import { P, say, goTo, viewSize, pause, Big, add } from './play.js'; import { redraw } from './bigmap.js';
+const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && Q.get('api') || 'https://cloudflare-backend.maattp.workers.dev', PROTO = 'hanover-net1', RATE = 1 / 15, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), t1 = v3(), t2 = v3(), q1 = new THREE.Quaternion(), PIO = Math.PI;
 const get = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } }, clean = s => String(s ?? '').replace(/[<>&"'`]/g, '').trim().slice(0, 12), now = () => performance.now();
 const COLOR = ['#7cc4ff', '#ffb35c', '#9be38a', '#ff8fa3', '#cfa8ff', '#ffe27a', '#7fe3d4', '#e0e0e0'];
 export const Z = { ws: null, code: '', id: -1, host: false, state: 'off', peers: new Map(), rtt: 80, tries: 0, cid: 0, sent: 0, got: 0 };      // state: off, joining, on, again, gone
@@ -33,7 +33,7 @@ async function lost() {
   status('again', 'Connection lost. Trying again'); retry = setTimeout(() => { if (!document.hidden) join(code); }, Math.min(8000, 500 * 1.6 ** Z.tries));
 }
 const hangUp = () => { clearTimeout(retry); const w = Z.ws; Z.ws = null; Z.id = -1; try { w?.close(); } catch { /* closing */ } };
-function quiet() { hangUp(); Z.tries = 0; Z.host = false; if (N.ride) alight(); for (const id of [...Z.peers.keys()]) drop(id); N.on = N.follow = false; N.ghosts.length = N.feet.length = N.snd.length = 0; N.plane = null; N.horn = 0; if (held) S.holdWeather = held = false; tod = null; if (tags) tags.textContent = ''; }
+function quiet() { hangUp(); Z.tries = 0; Z.host = false; if (N.ride) alight(); for (const id of [...Z.peers.keys()]) drop(id); N.on = N.follow = false; N.ghosts.length = N.feet.length = N.snd.length = 0; N.plane = null; N.horn = 0; comeBack(true); if (held) S.holdWeather = held = false; tod = null; if (tags) tags.textContent = ''; }
 export function leave() { quiet(); Z.was = ''; status('off', ''); }
 const tell = (to, d) => { const w = Z.ws; if (w?.readyState !== 1 || w.bufferedAmount > 65536) return; w.send(JSON.stringify({ t: 'rtc', to, d })); Z.sent++; }, all = d => { for (const id of Z.peers.keys()) tell(id, d); };
 function hear(m) {
@@ -49,7 +49,7 @@ function roster(L) {
   for (const [id, p] of Z.peers) if (!ids.has(id)) { drop(id); if (P.on) say(p.name + ' left'); }
   if (Z.host) { if (held) S.holdWeather = held = false; if (fresh) { sky(); lastCar = undefined; } } else if (!held) S.holdWeather = held = true; sendT = 0; renew(); show();
 }
-function drop(id) { const p = Z.peers.get(id); if (!p) return; Z.peers.delete(id); if (p.car) scrap(p); if (p.body) p.body = Folk.standIn(p.body, null); p.tag?.remove(); for (const d of p.map.values()) d.nid = 0; if (N.lead0 === id) { N.follow = false; N.lead0 = -1; } }
+function drop(id) { const p = Z.peers.get(id); if (!p) return; Z.peers.delete(id); if (p.car) scrap(p); if (p.body) p.body = Folk.standIn(p.body, null); p.chute?.free(); p.tag?.remove(); for (const d of p.map.values()) d.nid = 0; if (N.lead0 === id) { N.follow = false; N.lead0 = -1; } }
 // the worker closes a room 45 minutes after the last "start", which is meant for a race: the host asks for one now and then and ends it at once
 function renew() { if (!Z.host || !Z.peers.size || now() - renewed < 720000 && renewed || Z.ws?.readyState !== 1 || [...Z.peers.values()].some(p => !p.ready)) return; renewed = now(); Z.ws.send('{"t":"start","seed":0,"laps":0}'); Z.ws.send('{"t":"end"}'); }
 // ---- clock, weather, traffic lights
@@ -61,7 +61,7 @@ const num = Number.isFinite, r2 = x => Math.round(x * 100) / 100, r4 = x => Math
 const pack = (c, me) => [Z.cid, c.h.n, c.b.color.getHex(), r2(c.p.x), r2(c.p.y), r2(c.p.z), r4(c.q.x), r4(c.q.y), r4(c.q.z), r4(c.q.w), r2(c.v.x), r2(c.v.y), r2(c.v.z), r4(c.w.y), r4(c.b.steer), c.b.lit, c.on | 0, ...c.b.sus.map(r2), r2(c.jet ? c.b.prop : c.b.rps), r2(c.jet ? c.b.spin : 0), r2(c.plane ? c.power || 0 : c.load || 0), c.surf | 0, r2(c.b.dirt), me ? 1 : 0];
 function mine() {
   const c = P.car; if (c !== lastCar) { if (c) { Z.cid++; left = c; } lastCar = c; } if (left && left !== c && (!Tr.loose.includes(left) || left.b.dead)) left = null; const a = c || left;
-  return { k: 's', t: Math.round(now()), l: Math.round(Z.rtt / 2), m: c ? 1 : N.ride ? 2 : P.air ? 3 : 0, z: P.paused ? 1 : 0, p: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z), r2(c || N.ride ? 0 : P.yaw), r2(c || N.ride ? 0 : Math.hypot(P.v.x, P.v.z))], c: a ? pack(a, !!c) : 0, h: c && P.honk ? 1 : 0, r: N.ride ? N.ride.peer.id : -1, f: N.follow ? N.lead0 : -1 };
+  return { k: 's', t: Math.round(now()), l: Math.round(Z.rtt / 2), m: c ? 1 : N.ride ? 2 : P.air ? 3 : 0, z: P.paused ? 1 : 0, p: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z), r2(c || N.ride ? 0 : P.air?.open ? P.air.yaw : P.yaw), r2(c || N.ride ? 0 : Math.hypot(P.v.x, P.v.z))], c: a ? pack(a, !!c) : 0, a: P.air ? [P.air.open ? 1 : 0, r2(P.air.k), r2(P.air.bank), r2(P.air.surge), ['cessna', 'piper', 'tutor'].indexOf(P.air.n)] : 0, h: c && P.honk ? 1 : 0, r: N.ride ? N.ride.peer.id : -1, f: N.follow ? N.lead0 : -1 };
 }
 function beat() {      // once a second also while the game rests: the room has to know that one is still there
   clearInterval(timer); let n = 0; timer = setInterval(() => { if (Z.state === 'off') return clearInterval(timer); n++; if (Z.ws?.readyState === 1) { if (P.paused || !P.on) { all(mine()); if (P.on) for (const p of Z.peers.values()) lead(p); } if (n % 5 === 1) Z.ws.send(JSON.stringify({ t: 'pp', ts: now() })); if (n % 10 === 5 && Z.host) sky(); if (now() - pongAt > 14000) Z.ws.close(); renew(); } if (el?.classList.contains('on')) show(); if (Big.open) redraw(); }, 1000);
@@ -77,9 +77,13 @@ function placed(p, d) {
 // Someone got into a vehicle that also stands, or drives, in this game: there is only one of it
 function took(g) {
   const at = b => Math.hypot(b.pos.x - g.b.pos.x, b.pos.z - g.b.pos.z);
-  for (let i = Tr.loose.length - 1; i >= 0; i--) { const c = Tr.loose[i]; if (c === g || at(c.b) > 1.8) continue; Tr.loose.splice(i, 1); c.b.free(); if (left === c) left = null; if (P.home === c) P.home = Tr.loose.find(o => o.keep && !o.plane) || null; }
+  for (let i = Tr.loose.length - 1; i >= 0; i--) { const c = Tr.loose[i]; if (c === g || at(c.b) > 1.8) continue; Tr.loose.splice(i, 1); g.stand = c.stand; if (c.keep) away.push({ n: c.h.n, color: c.b.color.getHex(), at: c.stand || [c.b.pos.x, c.b.pos.z, Math.atan2(-c.f.x, -c.f.z)], stand: c.stand, home: P.home === c, peer: g.peer, cid: g.cid }); c.b.free(); if (left === c) left = null; if (P.home === c) P.home = Tr.loose.find(o => o.keep && !o.plane) || null; }
   for (const [k, q] of Tr.parked) if (q && at(q.b) < 1.8) { q.b.free(); Tr.parked.set(k, null); }
   for (let i = Tr.cars.length - 1; i >= 0; i--) { const d = Tr.cars[i]; if (!d.crash && at(d.b) < 4) { if (d.nid) gone(d); d.b.free(); Tr.cars.splice(i, 1); } }
+}
+// it stands where it was again once its driver has left it for another, or has gone, and nobody is there to see it come
+const away = []; function comeBack(now1) {
+  for (let i = away.length - 1; i >= 0; i--) { const o = away[i], [x, z, yaw] = o.at; if (!now1 && (Z.peers.get(o.peer.id) === o.peer && o.peer.cid === o.cid && o.peer.c || Math.hypot(x - P.pos.x, z - P.pos.z) < 320)) continue; if ([...Tr.loose, ...N.ghosts, ...(P.car ? [P.car] : [])].some(c => Math.hypot(c.p.x - x, c.p.z - z) < 7)) { if (now1) away.splice(i, 1); continue; } away.splice(i, 1); const c = add(o.n, x, z, yaw, o.color); c.keep = true; c.stand = o.stand; if (o.home && !P.home) P.home = c; }
 }
 function scrap(p) { const g = p.car, i = N.ghosts.indexOf(g); if (N.ride === g) alight(); if (i >= 0) N.ghosts.splice(i, 1); g.b.free(); p.car = null; }
 // where a vehicle is now, from where it was a moment ago: on along its speed and its turn. What was guessed wrong is taken back softly
@@ -99,16 +103,23 @@ export function step(dt) {
     const s = p.s; p.lost = !s || t - p.at > 8000; if (!s) continue; const x = p.car && s.m === 1 ? p.car.b.pos.x : s.p[0], z = p.car && s.m === 1 ? p.car.b.pos.z : s.p[2], d = Math.hypot(x - P.pos.x, z - P.pos.z); p.d = d; if (p.car) { steer(p, dt); p.car.b.hidden = p.lost && p.car !== N.ride; }
     if (!p.lost && !s.z && p.id < first && d < (N.lead0 === p.id ? 850 : 600) && t - p.at < 2500 && !P.air && !(P.car?.plane && P.car.on < 1) && s.m !== 3) { first = p.id; fd = d; }
     // on foot: seen from close by as a person, always the same one
-    const a = s.p; if (s.m === 0 || s.m === 3) { const q = p.pos ||= v3(a[0], a[1], a[2]), age = s.z ? 0 : clamp((t - p.when) / 1000, 0, .4); t2.set(a[0], a[1], a[2]); if (age && p.a0 && a !== p.a0) { p.vx = (a[0] - p.a0[0]) / Math.max(.02, (s.t - p.t0) / 1000); p.vz = (a[2] - p.a0[2]) / Math.max(.02, (s.t - p.t0) / 1000); if (Math.hypot(p.vx, p.vz) > 9 && s.m === 0) p.vx = p.vz = 0; } if (a !== p.a0) { p.a0 = a; p.t0 = s.t; } t2.x += (p.vx || 0) * age; t2.z += (p.vz || 0) * age; if (q.distanceToSquared(t2) > 100) q.copy(t2); else q.lerp(t2, 1 - Math.exp(-dt * 10)); p.yaw = p.yaw == null ? a[3] : p.yaw + Math.atan2(Math.sin(a[3] - p.yaw), Math.cos(a[3] - p.yaw)) * Math.min(1, dt * 10); if (!p.lost && d < 140) { p.body = Folk.standIn(p.body, q, p.yaw + PIO, s.z ? 0 : a[4], dt, p.name); if (s.m === 0) N.feet.push(p.foot ||= { foot: true, calm: true, b: { pos: q }, hw: .5, zf: -.5, zb: .5 }); } else if (p.body) p.body = Folk.standIn(p.body, null); }
+    const a = s.p; if (s.m === 0 || s.m === 3) { const q = p.pos ||= v3(a[0], a[1], a[2]), age = s.z ? 0 : clamp((t - p.when) / 1000, 0, .4); t2.set(a[0], a[1], a[2]); if (age && p.a0 && a !== p.a0) { p.vx = (a[0] - p.a0[0]) / Math.max(.02, (s.t - p.t0) / 1000); p.vz = (a[2] - p.a0[2]) / Math.max(.02, (s.t - p.t0) / 1000); p.vy = s.m === 3 ? (a[1] - p.a0[1]) / Math.max(.02, (s.t - p.t0) / 1000) : 0; if (Math.hypot(p.vx, p.vz) > 9 && s.m === 0) p.vx = p.vz = 0; } if (a !== p.a0) { p.a0 = a; p.t0 = s.t; } t2.x += (p.vx || 0) * age; t2.z += (p.vz || 0) * age; t2.y += (p.vy || 0) * age; if (s.m === 3 && age && age < .4) q.addScaledVector(t1.set(p.vx || 0, p.vy || 0, p.vz || 0), dt); if (q.distanceToSquared(t2) > 400) q.copy(t2); else q.lerp(t2, 1 - Math.exp(-dt * 10)); p.yaw = p.yaw == null ? a[3] : p.yaw + Math.atan2(Math.sin(a[3] - p.yaw), Math.cos(a[3] - p.yaw)) * Math.min(1, dt * 10); if (!p.lost && d < (s.m === 3 ? 250 : 140)) { p.body = Folk.standIn(p.body, q, p.yaw + PIO, s.z ? 0 : a[4], dt, p.name); if (s.m === 0) N.feet.push(p.foot ||= { foot: true, calm: true, b: { pos: q }, hw: .5, zf: -.5, zb: .5 }); } else if (p.body) p.body = Folk.standIn(p.body, null); }
     else { p.pos = null; p.foot = null; p.a0 = null; if (p.body) p.body = Folk.standIn(p.body, null); }
-    if (!p.lost && p.car && s.m === 1) { if (p.car.plane) { if (!N.plane && p.car.power > .02) N.plane = p.car; } else N.snd.push(p.snd); if (s.h) N.horn = Math.max(N.horn, .5 / (1 + (d / 28) ** 2)); }
+    sail(p, s, dt); if (!p.lost && p.car?.plane && !N.plane && p.car.power > .02) N.plane = p.car;
+    if (!p.lost && p.car && s.m === 1) { if (!p.car.plane) N.snd.push(p.snd); if (s.h) N.horn = Math.max(N.horn, .5 / (1 + (d / 28) ** 2)); }
   }
   // the traffic of the first player in the list near here, or one's own
   const f = first !== Z.id; if (f && N.lead0 !== first) { for (const d of Tr.cars) d.nid = 0; Z.peers.get(first).map.clear(); } N.follow = f; N.lead0 = f ? first : -1; if (f) thin(Z.peers.get(first));
   // contact: this side moves only its own vehicle, the other game does the same for theirs
   for (const g of N.ghosts) { const c = P.car, all0 = c ? [c, ...Tr.loose] : Tr.loose; if (!g.solid) { if (!all0.some(o => Math.hypot(o.p.x - g.p.x, o.p.z - g.p.z) < 12 && overlap(o, g))) g.solid = true; continue; } if (c && !g.b.hidden) { const h = overlap(c, g); if (h) bump(c, g, h); } }
   if ((sendT -= dt) <= 0 && Z.peers.size) { const n = Z.peers.size, idle = !P.car && P.v.length() < .05 || P.car && P.car.v.length() < .05 && !P.honk; sendT = Math.max(n > 2 ? RATE * n / 2 : RATE, 0) - .004; if (!idle || (step.n = (step.n || 0) + 1) % 3 === 0 || P.honk !== step.h) all(mine()); step.h = P.honk; }
-  if ((trafT -= dt) <= 0) { trafT = .4; for (const p of Z.peers.values()) lead(p); }
+  if ((trafT -= dt) <= 0) { trafT = .4; for (const p of Z.peers.values()) lead(p); comeBack(); }
+}
+// the canopy over another player, and where it was dropped. It is made while they still fall, as small as nothing: the first picture of a new material takes a moment
+function sail(p, s, dt) {
+  const a = s.m === 3 && Array.isArray(s.a) && s.a.length === 5 && s.a.every(num) ? s.a : null; if (a && !p.chute) { p.chute = canopy(); p.chute.M1.value.makeScale(0, 0, 0); } const o = p.chute; if (!o) return; if (p.lost) { o.mesh.visible = false; return; }
+  if (a && p.pos) { p.lay = null; if (!a[0]) { p.sail = null; o.mesh.visible = true; o.M1.value.makeScale(0, 0, 0).setPosition(p.pos); o.M0.value.copy(o.M1.value); return; } const e = 1 - Math.exp(-dt * 10), w = p.sail ||= { open: true, k: 0, yaw: p.yaw, bank: 0, surge: a[3], new: true }; if (w.new) o.tint(['cessna', 'piper', 'tutor'][a[4]]); w.k = Math.min(1, Math.max(w.k + dt / 1.7, clamp(a[1], 0, 1) - .1)); w.yaw = p.yaw; w.bank += (clamp(a[2], -1, 1) - w.bank) * e; w.surge += (clamp(a[3], -1, 1) - w.surge) * e; spread(o, w, null, p.pos, P.pos, dt); return; }
+  if (p.sail) { p.lay = { t: 0, yaw: p.sail.yaw, surge: p.sail.surge, pos: v3(s.p[0], s.p[1], s.p[2]), far: 400 }; p.sail = null; } if (p.lay) { spread(o, null, p.lay, p.pos || P.pos, P.pos, dt); if (p.lay.t > 180) p.lay = null; } else o.mesh.visible = false;
 }
 // ---- traffic. A driver is a real one in every game (traffic.js); the leader says which roads it takes and where it is on them, and between two such words each game drives it on by the same rules
 const seg = s => s.e.i * 4 + (s.dir > 0 ? 2 : 0) + (s.lane ? 1 : 0), unseg = k => { const e = R.edges[k >> 2]; return e && k >= 0 ? [e, k & 2 ? 1 : -1, k & 1] : null; }; let tag = 0;
@@ -130,9 +141,9 @@ let thinN = 0; function thin(p) {
 }
 // ---- riding along, and taking over a vehicle that was left
 export function board(g) { N.ride = g; P.view = 0; P.ox = P.oy = 0; P.cy = Math.atan2(-g.f.x, -g.f.z); P.fresh = true; P.v.copy(g.v); sendT = 0; say('Riding with ' + g.peer.name); }
-export function alight() { const g = N.ride; if (!g) return; N.ride = null; g.b.hidden = false; P.view = 0; P.pos.copy(g.b.pos).addScaledVector(g.r, g.hw + .7); P.v.set(0, 0, 0); P.yaw = Math.atan2(-g.f.x, -g.f.z); P.pitch = 0; sendT = 0; }
+export function alight(asked) { const g = N.ride; if (!g) return; if (g.plane && highUp(g)) { if (jumpOut(P, g, (x, z) => inEdge(x, z) > 60, asked ? say : () => {})) { g.empty = null; N.ride = null; g.b.hidden = false; sendT = 0; return; } if (asked) return; } N.ride = null; g.b.hidden = false; P.view = 0; P.pos.copy(g.b.pos).addScaledVector(g.r, g.hw + .7); P.pos.y = Math.max(P.pos.y, groundY(P.pos.x, P.pos.z, P.pos.y + 1)); P.v.set(0, 0, 0); P.yaw = Math.atan2(-g.f.x, -g.f.z); P.pitch = 0; sendT = 0; }
 export function riding() { const g = N.ride; P.pos.copy(g.b.pos); P.v.copy(g.v); P.step = 0; P.indoor = false; if (!g.who) alight(); }
-export function take(g) { const p = g.peer, b = new Body(g.b.name, g.b.color.getHex()), c = new Car(b, g.h, 0); b.dirt = g.b.dirt; c.p.copy(g.p); c.q.copy(g.q); c.sync(); p.taken = g.cid; scrap(p); return c; }
+export function take(g) { const p = g.peer, b = new Body(g.b.name, g.b.color.getHex()), c = new Car(b, g.h, 0); b.dirt = g.b.dirt; c.p.copy(g.p); c.q.copy(g.q); c.sync(); c.v.copy(g.v); c.stand = g.stand; c.keep = true; p.taken = g.cid; scrap(p); return c; }
 export function visit(id) { const p = Z.peers.get(id), s = p?.s; if (!s) return; if (N.ride) alight(); const c = p.car && s.m === 1 ? p.car.p : { x: s.p[0], z: s.p[2] }; close(); if (Big.open) return; goTo(c.x + 2.5, c.z + 1); back(); }
 const back = () => { if (P.paused) pause(false); if (!PHONE && P.mode === 'key' && !Q.has('test')) document.querySelector('#view canvas').requestPointerLock?.()?.catch?.(() => {}); };
 // ---- on the screen: a name over each, a mark on the maps
