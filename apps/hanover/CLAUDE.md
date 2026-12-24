@@ -353,3 +353,9 @@ Raw data is gitignored in `data/`.
 - **Anything that takes taps outside the game's own controls needs class `ui`**: touch.js cancels all other touches, so the buttons of the stop screen never got a click. `node touch.mjs out upright` presses them with a finger.
 - `hanover-small`: set when the graphics were lost on a small phone; the next starts are `FRAIL` (Low from the first picture, smaller tree pictures). `?frail=1` tries it. Small phones build shaders without helpers: each helper has a graphics device of its own (about 200 MB together during "Preparing graphics"), the first start after an update takes longer instead.
 - Trees whose crown hangs over paving are moved to its edge; beside a wide plaza that pointed into the road. `T.driven` drops those.
+
+## v70: signals checked against the street
+- All 20 signal junctions were compared with the map's tags, the unclear ones with street pictures. A real junction has one signal point on the crossing itself or one on each approach. **A lone point on a side road, some metres before the junction, is suspect**: 10th Sideroad at Grey Road 4 was one (really a stop sign on a gravel road). `FALSE` in roads.js drops such points.
+- `n.ped` (`CROSSING` in roads.js: Jackson and Napier in Walkerton, Elora and Church in Mildmay): lights only for people crossing the main street. The main street is green but for one crossing a minute, side streets have stop signs and `sigState` gives -1 for them. Anything that asks `n.sig` for an approach must cope with that.
+- Puffs of dust, smoke and spray are cut away above the ground plan of the vehicle nearest to the camera (`BOX` in tyres.js): they face the camera and leaned over the open box of a pickup.
+- Most ATVs in one place (four within 360 m, near 9647,2794): `gpumem.mjs '&spawn=9647,2794'` gives the same 45 MB for vehicles as downtown.

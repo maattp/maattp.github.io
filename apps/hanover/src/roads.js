@@ -21,7 +21,7 @@ export async function loadRoads() {
     for (let k = 0; k < n; k++) { a += d[k * 3]; b += d[k * 3 + 1]; c += d[k * 3 + 2]; P[k * 3] = a / 100; P[k * 3 + 1] = b / 100; P[k * 3 + 2] = c / 100; if (k) S[k] = S[k - 1] + Math.hypot(P[k * 3] - P[k * 3 - 3], P[k * 3 + 2] - P[k * 3 - 1]); }
     const o = { i, a: e[0], b: e[1], c: e[2], name: e[3], w: SF.w[i] / 100, l: e[5], g: e[6], u: e[7], v: e[8], o: e[9], br: e[10], s: e[11], P, S, n, L: S[n - 1], pk: SF.pk[i] / 10, ja: SF.ja[i] / 100, jb: SF.jb[i] / 100, wa: SF.we[i * 2] / 100, wb: SF.we[i * 2 + 1] / 100 };
     const h = Math.abs(Math.sin((e[3] + 1) * 12.9898 + (e[3] ? 0 : seedAt(P[0], P[2]) % 9973)) * 43758.5453) % 1; o.tone = SF.tone[i] ? clamp((SF.tone[i] - 92) / 84, 0, 1) : e[2] <= 1 ? .42 + h * .3 : .55 + h * .35;
-    o.own = OWN(o, j.names[o.name] || ''); R.nodes[o.a].e.push(o); R.nodes[o.b].e.push(o); return o;
+    o.own = OWN(o, j.names[o.name] || ''); R.nodes[o.a].e.push(o); R.nodes[o.b].e.push(o); if (j.names[o.name] === '10th Sideroad Sdr') { o.g = 1; o.l = 1; }      /* gravel all along on the photo; the map does not say so for its last stretch */ return o;
   });
   for (const f of SHAPE) f(R, SF);      // streets whose line in the map is off, put right by hand
   // the ring is one lane, one way (drawn that way round in the map, which says so with its roundabout tag and not with oneway)
@@ -104,14 +104,16 @@ export { frame };
 // Who stops where: signals and stop signs from the map, else the lesser road. Stop lines (sa, sb: metres from the node) are shared with traffic.
 export const away = (n, e) => { const s = R.nodes[e.a] === n ? 0 : e.n - 1, t = s ? e.n - 2 : 1, dx = e.P[t * 3] - e.P[s * 3], dz = e.P[t * 3 + 2] - e.P[s * 3 + 2], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
 export const leaves = (n, e) => !!e.o && e.o > 0 === (R.nodes[e.a] === n);      // one way, away from this node
+// OpenStreetMap has one signal too many (10th Sideroad at Grey Road 4: a stop sign on a gravel road). And two sets of lights are only there for people crossing the main street: the side streets have stop signs (n.ped)
+const FALSE = [[3810.5, -851.6]], CROSSING = [[-9829, 2494], [-6971, 12340]];
 export function controls() {
-  const drivable = e => e.c < 4; for (const n of R.nodes) { n.E = n.e.filter(drivable); n.sig = 0; } for (const e of R.edges) e.stopA = e.stopB = false;
+  const drivable = e => e.c < 4; for (const n of R.nodes) { n.E = n.e.filter(drivable); n.sig = n.ped = 0; } for (const e of R.edges) e.stopA = e.stopB = false;
   const near = (x, z, r) => { let b = null, bd = r; for (const n of R.nodes) if (n.E.length > 2) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; b = n; } } return b; };
   for (const [x, z, k] of [...AIR.ctl, [-59.2, 632.8, 1]]) {      // and the lights at 7th Avenue and 5th Street, which OpenStreetMap lacks
-    if (k === 1) { const n = near(x, z, 32); if (n) n.sig = 1; } else if (k < 4) { const h = roadAt(x, z, drivable, 6); if (!h) continue; const e = h.e, end = h.s < e.L / 2; if (R.nodes[end ? e.a : e.b].E.length > 2) { if (end) e.stopA = true; else e.stopB = true; } } }
+    if (k === 1) { if (FALSE.some(q => Math.hypot(q[0] - x, q[1] - z) < 3)) continue; const n = near(x, z, 32); if (n) { n.sig = 1; if (CROSSING.some(q => Math.hypot(q[0] - n.x, q[1] - n.z) < 5)) n.ped = 1; } } else if (k < 4) { const h = roadAt(x, z, drivable, 6); if (!h) continue; const e = h.e, end = h.s < e.L / 2; if (R.nodes[end ? e.a : e.b].E.length > 2) { if (end) e.stopA = true; else e.stopB = true; } } }
   // a divided road crosses another in two points a few metres apart: one crossing, one set of lights, nobody stops on the piece between
   for (const e of R.edges) { const a = R.nodes[e.a], b = R.nodes[e.b]; if (drivable(e) && a.sig && b.sig && a !== b && e.L < 16) { e.link = true; a.twin = b; b.twin = a; } }
-  for (const n of R.nodes) if (n.E.length > 2 && !n.sig) { const cls = e => e.c + (e.u ? 0 : -.1), best = Math.min(...n.E.map(cls)), st = e => R.nodes[e.a] === n ? e.stopA : e.stopB; if (n.E.some(st)) continue; const minor = n.E.filter(e => cls(e) > best); let list = minor;
+  for (const n of R.nodes) if (n.E.length > 2 && (!n.sig || n.ped)) { const cls = e => e.c + (e.u ? 0 : -.1), best = Math.min(...n.E.map(cls)), st = e => R.nodes[e.a] === n ? e.stopA : e.stopB; if (n.E.some(st)) continue; const minor = n.E.filter(e => cls(e) > best); let list = minor;
     if (!minor.length) { let pr = null, pb = -2; for (const a of n.E) for (const b of n.E) if (a.i < b.i) { const A = away(n, a), B = away(n, b), s = -(A[0] * B[0] + A[1] * B[1]) + (a.name === b.name ? .5 : 0); if (s > pb) { pb = s; pr = [a, b]; } } list = n.E.filter(e => !pr?.includes(e)); } for (const e of list) if (R.nodes[e.a] === n) e.stopA = true; else e.stopB = true; }
   // nobody stops while driving away from a junction, nor where a road splits into its two directions; into a roundabout one gives way
   for (const n of R.nodes) { const ring = n.E.some(e => e.ring), one = n.E.filter(e => e.o).length, split = n.E.length === 3 && one === 2 && !n.sig; for (const e of n.E) { const A = R.nodes[e.a] === n, out = e.o && e.o > 0 === A; if (ring || split || out) { if (A) e.stopA = false; else e.stopB = false; } if (ring && !e.ring && !out) { if (A) e.yieldA = true; else e.yieldB = true; } } }

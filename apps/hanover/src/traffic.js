@@ -28,7 +28,7 @@ export function initTraffic() {
   for (const e of R.edges) { if (!drivable(e)) continue; e.ta = Math.min(R.nodes[e.a].E.length > 2 ? (e.sa ?? 5) + .5 : .4, e.L * .42); e.tb = Math.min(R.nodes[e.b].E.length > 2 ? (e.sb ?? 5) + .5 : .4, e.L * .42);
     e.vk = new Float32Array(e.n).fill(99); for (let k = 1; k < e.n - 1; k++) { const P = e.P, a = Math.atan2(P[k * 3 + 2] - P[k * 3 - 1], P[k * 3] - P[k * 3 - 3]), b = Math.atan2(P[k * 3 + 5] - P[k * 3 + 2], P[k * 3 + 3] - P[k * 3]), d = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))), l = (e.S[k + 1] - e.S[k - 1]) / 2; e.vk[k] = Math.sqrt(2.3 * Math.max(l, 6) / Math.max(d, .002)); } }
   prepLanes(laneOff);
-  signals = R.nodes.filter(n => n.sig); for (const n of signals) { const a = away(n, n.E[0]); n.ax = a; n.off = (n.x * .37 + n.z * .11) % 60; } for (const n of signals) if (n.twin && n.i < n.twin.i) { n.twin.ax = n.ax; n.twin.off = n.off; }
+  signals = R.nodes.filter(n => n.sig); for (const n of signals) { const a = away(n, n.ped ? n.E.reduce((p, q) => q.c < p.c ? q : p) : n.E[0]); n.ax = a; n.off = (n.x * .37 + n.z * .11) % 60; } for (const n of signals) if (n.twin && n.i < n.twin.i) { n.twin.ax = n.ax; n.twin.off = n.off; }
   // a phone gets a dozen kinds, one at a time (warm.js): all of them at once is what closed it
   if (PHONE) { const keep = new Set(['f150', 'pickup90', 'civic', 'minivan', 'suvgen', 'tucson', 'cruze', 'corolla', 'fj', 'c10', 'hatch', 'sprinter', 'cascadia', 'schoolbus']); for (const L of [MIX, WORK]) L.splice(0, L.length, ...L.filter(([n]) => keep.has(n))); }
   else fetchKinds();
@@ -38,8 +38,10 @@ export async function fetchKinds() { for (const [n] of [...MIX, ...WORK]) { cons
 }
 const away = (n, e) => { const s = R.nodes[e.a] === n ? 0 : e.n - 1, t = s ? e.n - 2 : 1, dx = e.P[t * 3] - e.P[s * 3], dz = e.P[t * 3 + 2] - e.P[s * 3 + 2], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
 // seconds of green left on this road, or -1
-export const sigTime = (n, e) => { const a = away(n, e), main = Math.abs(a[0] * n.ax[0] + a[1] * n.ax[1]) > .7, t = (((U.time.value + n.off) % 56) + 56) % 56, q = main ? t : (t + 28) % 56; return q < 22 ? 22 - q : -1; };
-export const sigState = (n, e) => { if (e.link) return 0; const a = away(n, e), main = Math.abs(a[0] * n.ax[0] + a[1] * n.ax[1]) > .7, t = (((U.time.value + n.off) % 56) + 56) % 56, q = main ? t : (t + 28) % 56; return q < 22 ? 0 : q < 25.5 ? 1 : 2; };   // 0 green 1 amber 2 red
+// At a light for people crossing (n.ped) the main street is green but for one crossing a minute, and the side streets have stop signs: sigState is -1 for them
+const mainWay = (n, e) => { const a = away(n, e); return Math.abs(a[0] * n.ax[0] + a[1] * n.ax[1]) > .7; }, turnOf = n => (((U.time.value + n.off) % 56) + 56) % 56;
+export const sigTime = (n, e) => { const main = mainWay(n, e), t = turnOf(n); if (n.ped) return main ? t < 34 ? 34 - t : -1 : t > 38.5 ? 55 - t : -1; const q = main ? t : (t + 28) % 56; return q < 22 ? 22 - q : -1; };
+export const sigState = (n, e) => { if (e.link) return 0; const main = mainWay(n, e), t = turnOf(n); if (n.ped) return !main ? -1 : t < 34 ? 0 : t < 37.5 ? 1 : 2; const q = main ? t : (t + 28) % 56; return q < 22 ? 0 : q < 25.5 ? 1 : 2; };   // 0 green 1 amber 2 red
 const stopAt = (e, node) => R.nodes[e.a] === node ? e.stopA : e.stopB;
 const laneOff = (e, dir, lane) => e.pk ? dir * 2.3 : e.o ? (lane ? 1 : -1) * (e.l > 1 ? e.w / 4 : 0) : dir * (e.l === 3 ? e.w / 3 : e.l >= 4 ? e.w / 4 * (lane ? 1.5 : .5) : e.w / 4 + (e.w > 9 ? .3 : 0));
 export function edgeSeg(e, dir, lane, ride) {
@@ -80,7 +82,7 @@ function gapInRing(d, t) {
 function mayGo(d, t, rest) {                 // t: the turn about to be entered
   const n = t.node; if (n.E.length < 3) return true; const e = t.a.e, sig = n.sig ? sigState(n, e) : -1; if (sig === 2 && !(t.sgn === 1 && d.stopped > 1.2) || sig === 1 && rest > d.v * d.v / 5.5) return false; if (e.ring) { for (const o of turning.get(n) || []) if (o !== d && o.path[o.i].turn && o.path[o.i].a.e !== e && conflict(t, o.path[o.i])) return false; return true; } if (t.b.e.ring) return gapInRing(d, t); const stop = sig < 0 && stopAt(e, n) || sig === 2; if (stop && d.stopped < .7) return false;
   for (const o of turning.get(n) || []) if (o !== d && o.path[o.i].turn && conflict(t, o.path[o.i])) return false; for (const o of every()) if (o !== d && o.go && o.go.node === n && !o.crash && (o.go === o.path[o.i + 1] || o.go === o.path[o.i + 2] || o.go === o.path[o.i + 3] && o.path[o.i + 2].len < 5) && conflict(t, o.go)) return false; if (!stop && t.sgn !== -1) return true; if (d.wait > (n.sig ? 75 : 40)) return true; const need = Math.max(stop ? 5.2 : 4.4, 2 + t.len / 4.6) * (d.wait > 14 ? .62 : 1);
-  for (const o of every()) { if (o === d || o.crash) continue; const s = o.path[o.i]; if (s.turn || s.node !== n || s.e === e) continue; const ot = o.path[o.i + 1]; if (!ot || !conflict(t, ot)) continue; const r = s.len - o.u, os = n.sig ? sigState(n, s.e) === 2 : stopAt(s.e, n); if (os) { if (stop && o.stopped > d.stopped + .2 && r < 4) return false; continue; } if (r / Math.max(o.v, 2) < need && (o.v > .5 || r < 6 && o.stopped < 3)) return false; } return true;
+  for (const o of every()) { if (o === d || o.crash) continue; const s = o.path[o.i]; if (s.turn || s.node !== n || s.e === e) continue; const ot = o.path[o.i + 1]; if (!ot || !conflict(t, ot)) continue; const r = s.len - o.u, ss = n.sig ? sigState(n, s.e) : -1, os = ss < 0 ? stopAt(s.e, n) : ss === 2; if (os) { if (stop && o.stopped > d.stopped + .2 && r < 4) return false; continue; } if (r / Math.max(o.v, 2) < need && (o.v > .5 || r < 6 && o.stopped < 3)) return false; } return true;
 }
 // A driver claims (d.go) only the junction entered next: whoever waited at a red light with a claim on the one behind it kept its cross traffic standing on green.
 // What a driver sees: the speed that the road, its bends and its junctions allow, and how far it is to the car in front or to the line where one must wait

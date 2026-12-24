@@ -65,7 +65,7 @@ export function buildProps() {
   for (const n of R.nodes) { if (!n.E || n.E.length < 3) continue; if (n.sig) buildSignal(n, S, heads, (x, z) => at(G, x, z, Buf), { post, lamp, bladeSign });
     n.E.forEach((e, k) => { const A0 = R.nodes[e.a] === n, yd = A0 ? e.yieldA : e.yieldB, st = (A0 ? e.stopA : e.stopB) || yd, f = frame(e, 4), d = Math.min(A0 ? e.ta : e.tb, e.L * .45), q = A0 ? d : e.L - d; let i = 0; while (i < f.length - 2 && f[i + 1].s < q) i++; const p = f[i], sg = A0 ? 1 : -1, ax = p.nz * sg, az = -p.nx * sg /* away from the junction */, rx = -az * -1, rz = ax * -1; // right-hand side of a driver arriving (heading -a)
       const hx = -ax, hz = -az, RX = -hz, RZ = hx; let o = e.w / 2 + (e.u ? 1.1 : 2.2); while (o < 14 && (field(p.x + RX * o, p.z + RZ * o)?.d ?? 9) < (e.u ? .8 : 2)) o += .3;
-      if (n.sig) return;
+      if (n.sig && !(n.ped && st)) return;
       const x = p.x + RX * o, z = p.z + RZ * o; if (st) { const y = height(x, z), c = at(G, x, z, Buf); c.box(x - ax * .03, y + 1.15, z - az * .03, 1, 0, .03, 1.5, .03, [.3, .31, .3], 1); if (yd) return c.yieldSign(x, y + 2.3, z, ax, az, .95); c.sign(x, y + 2.3, z, ax, az, .75, .75, 0); const oth = n.E.find(v => v.name !== e.name && v.name >= 0), own = R.names[e.name]; if (own || oth && R.names[oth.name]) c.box(x - ax * .03, y + 2.86, z - az * .03, 1, 0, .012, .27, .012, [.3, .31, .3], 1); if (oth && R.names[oth.name]) bladeSign(c, x, y + 2.82, z, ax, az, R.names[oth.name]); if (own) bladeSign(c, x, y + 3.02, z, RX, RZ, own); }
     }); }
   farmLines({ at: (x, z) => at(G, x, z, Buf), wire, post, lamp });
