@@ -393,3 +393,10 @@ Raw data is gitignored in `data/`.
 ## v76: the blue Corolla
 - Blue Streak Metallic (8T7), `0x175a8c` in `OWN` (traffic.js), compared with photos in the game's own daylight: a stronger blue turns purple in the picture. It replaces a grey-blue; about one Corolla in four.
 - touch.mjs: the pad test lets go of the stick before its picture (it walked past the car), and logs every frame around the FSD press, which failed twice in 20 runs without a known cause.
+
+## v77: a bare version for iPhones of the 12, 13 and 14 series
+- v75 on a 13 Pro: every kind of thing passed alone, then the phone stopped with the whole world in the picture, at 483 and 533 MB, once after a few seconds of play. No single shader is the cause; whether it is memory, the work of one picture or the draws counted on the graphics chip is not known.
+- `BARE` (LESS 3, core.js; `?lean=1&frail=3`): no grass, crops, river surfaces or mirrors, one tree in three, distant buildings to 1.3 km, five kinds of vehicle, 14 cars, 30 pictures a second at Low, about 410 MB. If it holds, add things back one at a time. If not, that phone is not supported.
+- At most two pictures wait for the graphics chip with LESS (not on Androids: Chrome reports a finished picture late).
+- The stop report says every second how many pictures were finished, how many wait and the longest wait. More than 3 s would be Safari's own limit for one job (Queue.mm).
+- The trees are thinned after `landDone` (`T.trim`): the farms are laid out round all of them and the baked land is checked against that.

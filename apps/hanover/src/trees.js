@@ -4,7 +4,7 @@ import { Shelf } from './slim.js';
 import { watch } from './counts.js';
 import { hidden } from './occ.js';
 import { QL } from './quality.js';
-import { Q, THREE, gz, U, HALF, SIZE, SIZEZ, clamp, bitmap, PHONE, LEAN, FRAIL, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
+import { Q, THREE, gz, U, HALF, SIZE, SIZEZ, clamp, bitmap, PHONE, LEAN, FRAIL, BARE, free, squeeze, Grow, attr, indexOf, drop } from './core.js';
 import { height, klass, pavedAt } from './ground.js';
 import { VP } from './cars.js';
 import { cloudShadow } from './clouds.js';
@@ -143,11 +143,11 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   }
   const gt = t => renderer.backend.get(t).texture, view0 = squeeze(gt(atlas.textures[0]), { aniso: 2 }) || atlas.textures[0], view1 = view0 === atlas.textures[0] ? atlas.textures[1] : squeeze(gt(atlas.textures[1]), { aniso: 2 }); if (view0 !== atlas.textures[0]) atlas.dispose();
   // ---------- instances
-  const N = T.n + shrubs.length; let pos = PHONE ? new Uint32Array(N * 2) : new Float32Array(N * 4);
+  let N = T.n + shrubs.length; let pos = PHONE ? new Uint32Array(N * 2) : new Float32Array(N * 4);
   // where each stands and how high it is. On a phone in 8 bytes instead of 16: x and z in 1/64 m (21 bits each), y in 5 cm above 200 m (13 bits, 0: taken away), height in 10 cm (9 bits)
   const whole = (v, m) => clamp(Math.round(v), 0, m), stand = PHONE ? (i, x, y, z, H) => { const Z = whole((z + HALF) * 64, 2097151); pos[i * 2] = whole((x + HALF) * 64, 2097151) | Z << 21; pos[i * 2 + 1] = Z >> 11 | whole((y - 200) * 20, 8191) << 10 | whole(H * 10, 511) << 23; } : (i, x, y, z, H) => { pos[i * 4] = x; pos[i * 4 + 1] = y; pos[i * 4 + 2] = z; pos[i * 4 + 3] = H; };
   const PX = PHONE ? i => (pos[i * 2] & 2097151) / 64 - HALF : i => pos[i * 4], PZ = PHONE ? i => (pos[i * 2] >>> 21 | (pos[i * 2 + 1] & 1023) << 11) / 64 - HALF : i => pos[i * 4 + 2], fell = PHONE ? i => { pos[i * 2 + 1] &= ~(8191 << 10); } : i => { pos[i * 4 + 1] = -500; };
-  let meta = new Uint32Array(N); const kind = new Uint8Array(N), wide = new Uint8Array(N);
+  let meta = new Uint32Array(N); let kind = new Uint8Array(N), wide = new Uint8Array(N);
   for (let q = 0; q < T.CN * T.CZ; q++) { const x0 = (q % T.CN) * 256 - HALF, z0 = (q / T.CN | 0) * 256 - HALF; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) {
     const s = T.sd[i]; let x = x0 + T.X[i] + (s & 15) / 16, z = z0 + T.Z[i] + (s >> 4) / 16; const H = T.H[i] * .2, c = pavedAt(x, z);
     if (c > -.5) { const gx = pavedAt(x + 1.5, z) - pavedAt(x - 1.5, z), gz2 = pavedAt(x, z + 1.5) - pavedAt(x, z - 1.5), l = Math.hypot(gx, gz2); if (l > .1) { const m = Math.min(3, c + .9); x -= gx / l * m; z -= gz2 / l * m; if (T.driven?.(x, z)) T.H[i] = 0; } }      // the crown's peak hangs over the pavement, the trunk stands beside it
@@ -159,9 +159,14 @@ export async function makeTrees(renderer, scene, shrubs = [], drives = []) {
   for (let i = 0; i < N; i++) { kind[i] = meta[i] >> 16 & 31; wide[i] = meta[i] & 255; } let bush = new Map(); T.slim = () => { bush = new Shelf(bush, 4); T.slim = null; }; shrubs.forEach(([x, z, h], k) => { const q = clamp((x + HALF) / 256 | 0, 0, T.CN - 1) + T.CN * clamp((z + HALF) / 256 | 0, 0, T.CZ - 1); (bush.get(q) || bush.set(q, []).get(q)).push([x, z, h, T.n + k]); });
   // what collisions need: where in its 256 m cell each trunk stands (4 mm steps) and its height
   { const p = T.pos = new Uint16Array(T.n * 2); for (let q = 0; q < T.CN * T.CZ; q++) { const x0 = (q % T.CN) * 256 - HALF - 8, z0 = (q / T.CN | 0) * 256 - HALF - 8; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { p[i * 2] = clamp((PX(i) - x0) / 272 * 65535 + .5, 0, 65535); p[i * 2 + 1] = clamp((PZ(i) - z0) / 272 * 65535 + .5, 0, 65535); } } const b = T.X.buffer; T.H = T.H.slice(); T.X = T.Z = T.R = T.ty = T.sd = null; drop(b); }
+  // The bare version (core.js) draws one tree in three. The others stay known until the farms have been laid out round them (landDone checks that), then T.trim() lets go of them
+  let full = null; if (BARE) { const c = T.CN * T.CZ, was = T.cells, n0 = T.n, cells = new Uint32Array(c + 1), keep = []; for (let q = 0; q < c; q++) { cells[q] = keep.length; for (let i = was[q]; i < was[q + 1]; i += 3) keep.push(i); } const n = cells[c] = keep.length, S = N - n0; for (let k = 0; k < S; k++) keep.push(n0 + k);
+    const take = (a, w) => { const b = new a.constructor(keep.length * w); keep.forEach((i, t) => { for (let e = 0; e < w; e++) b[t * w + e] = a[i * w + e]; }); return b; }, slim = { cells, pos: new Uint16Array(n * 2), H: new Uint8Array(n) }; for (let t = 0; t < n; t++) { slim.pos[t * 2] = T.pos[keep[t] * 2]; slim.pos[t * 2 + 1] = T.pos[keep[t] * 2 + 1]; slim.H[t] = T.H[keep[t]]; }
+    pos = take(pos, PHONE ? 2 : 4); meta = take(meta, 1); kind = take(kind, 1); wide = take(wide, 1); for (const l of bush.values()) for (const e of l) e[3] -= n0 - n; full = { cells: was, pos: T.pos, H: T.H }; T.cells = cells; T.n = n; N = n + S; T.trim = () => { Object.assign(T, slim); T.trim = null; }; }
   // On the graphics chip the trees lie in columns of cells from west to east, so that a stretch of them is a strip of land. Only the MOST of them around the camera are looked at in a frame: as many as the whole map had before it
   // reached to Durham, 9 km and more to either side. first: the first one looked at. The shrubs stand behind them all and are always looked at. (The script keeps the order of the file)
   const cols = new Uint32Array(T.CN + 1), columns = (a, k) => { const b = new a.constructor(a.length); let o = 0; for (let x = 0; x < T.CN; x++) { cols[x] = o / k; for (let z = 0; z < T.CZ; z++) { const q = z * T.CN + x, u = a.subarray(T.cells[q] * k, T.cells[q + 1] * k); b.set(u, o); o += u.length; } } cols[T.CN] = o / k; b.set(a.subarray(o), o); drop(a); return b; }; meta = columns(meta, 1); pos = columns(pos, PHONE ? 2 : 4);
+  if (full) T.cells = full.cells;
   const MOST = Math.min(T.n, 1.9e6), first = uniform(0, 'uint'), SH = N - T.n, strip = x => { const c = clamp((x + HALF) / 256 | 0, 0, T.CN - 1); if (Math.abs(c - strip.c) < 3) return; strip.c = c; let a = c, b = c + 1; while (a > 0 || b < T.CN) { if (b >= T.CN || a > 0 && c - a < b - c) a--; else b++; if (cols[b] - cols[a] > MOST) break; } first.value = Math.min(cols[a], T.n - MOST); }; strip.c = -99;
   // ---------- buckets: model x 3 detail levels, model x 2 near shadow cascades, then impostors for the view and the 2 far cascades
   const bQ = gpuOnly(instancedArray(pos, PHONE ? 'uvec2' : 'vec4')), bP = { element: i => { if (!PHONE) return bQ.element(i); const u = bQ.element(i), y = u.y.shiftRight(10).bitAnd(8191), v = (a, m) => a.toFloat().div(m); return vec4(v(u.x.bitAnd(2097151), 64).sub(HALF), select(y.equal(uint(0)), float(-500), v(y, 20).add(200)), v(u.x.shiftRight(21).bitOr(u.y.bitAnd(1023).shiftLeft(11)), 64).sub(HALF), v(u.y.shiftRight(23), 10)).toVar(); } }, bM = gpuOnly(instancedArray(meta, 'uint')), caps = []; for (const c of PHONE ? [420, 1500, 3400, 700, 1500] : [700, 2600, 5600, 900, 1900]) for (let m = 0; m < NM; m++) caps.push(c); caps.push(1000000, 40000, 90000); const NB = caps.length, base = []; caps.reduce((a, c) => (base.push(a), a + c), 0);

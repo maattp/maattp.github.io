@@ -15,12 +15,13 @@ export const ANDROID = PHONE && /Android/.test(navigator.userAgent); let DIED = 
 const side = Math.min(screen.width, screen.height); export const LEAN = Q.has('lean') ? Q.get('lean') !== '0' : PHONE && (/iPhone/.test(navigator.userAgent) ? side < 402 || side === 428 || side === 430 : (navigator.deviceMemory || 8) < 8 || DIED === 'Android');
 let small = 0; try { small = +localStorage.getItem('hanover-small') || 0; } catch { /* private mode */ }
 // how many times the graphics were stopped on this small phone; once for each start (two places ask)
-export const stoppedAgain = () => { try { if (LEAN) localStorage.setItem('hanover-small', Math.min(small + 1, 2)); } catch { /* private mode */ } };
+export const stoppedAgain = () => { try { if (LEAN) localStorage.setItem('hanover-small', Math.min(small + 1, 3)); } catch { /* private mode */ } };
 export const FRAIL = LEAN && (!!DIED || small || Q.has('frail'));      // and closed it although it held little: start at Low. hanover-small: the graphics were stopped once (guard.js, main.js)
 // what a phone that was stopped goes without: 0 nothing, 1 the far country, distant houses and full-detail parked cars, 2 more of the same. A smaller picture alone saves hardly any memory (v71: 650 MB instead of 700)
 // iPhones of the 12, 13 and 14 series (screens 375, 390 and 428 wide) start with 1: no version before ever got through loading on a 13 Pro
 const SLIM = PHONE && !Q.has('lean') && /iPhone/.test(navigator.userAgent) && (side < 393 || side === 428);
-export const LESS = !LEAN ? 0 : Math.min(2, (SLIM ? 1 : 0) + (FRAIL ? 1 : 0) + (small > 1 || Q.get('frail') === '2' ? 1 : 0));
+// 3, the bare version: no grass, no crops, a third of the trees, a short view, at most two pictures waiting for the graphics chip. Every version up to 2 was stopped on a 13 Pro, so those phones start with it
+export const LESS = !LEAN ? 0 : Q.has('frail') ? clamp3(+Q.get('frail') || 1) : SLIM ? 3 : Math.min(3, (FRAIL ? 1 : 0) + (small > 1 ? small - 1 : 0)), BARE = LESS > 2; function clamp3(v) { return Math.max(1, Math.min(3, v)); }
 export const U = {
   time: uniform(0), dt: uniform(0.016), frame: uniform(0),
   sunDir: uniform(new THREE.Vector3(0.4, 0.7, 0.3).normalize()), sunCol: uniform(new THREE.Color(1, 1, 1)),

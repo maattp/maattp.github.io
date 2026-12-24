@@ -1,6 +1,6 @@
 // July crops from tools/hanover/build_fields.py: rows run the way each field is worked. Whole plants near the camera, row cards to half a kilometre, tinted ground beyond.
 // flatten(x, z, r) from grass.js presses anything here down; crops cost nothing extra for it.
-import { THREE, U, HALF, HN, NZ, gz, drop, free, upload } from './core.js';
+import { THREE, U, BARE, HALF, HN, NZ, gz, drop, free, upload } from './core.js';
 import { height, klass, crop, cropIJ, packLand } from './ground.js';
 import { laneAt } from './farmlanes.js';
 import { loadBlock, blockBales, inside, cellOf } from './block.js';
@@ -43,6 +43,7 @@ function plants() {
 }
 export function makeCrops(renderer, scene, rows) { // rows(x, z)[0]: how land.js draws the soil, so plants stand on its ridges
   if (!GR.on) { if (rows) { alongRows(rows); ahT.needsUpdate = true; } upload(free(ahT, true)); F.ah = null; }
+  if (BARE) { const o = new THREE.Group(); o.name = 'crops'; o.userData.update = () => {}; return o; }
   const geo = plants(), TC = 8, GN = 132, TMAX = 120, SL = 1792, NR0 = 47, NPL = 44, FAR = 520;
   const sc = scatter(renderer, [3200, 26000, 5000, 26000, 26000, 26000, 6000, 1500], [...geo.parts.map((p, i) => [...p, i]), [15 * 24, 0, 6], [18 * 12, 0, 7]]);
   const tiles = instancedArray(TMAX, 'ivec2'), tn = instancedArray(1, 'uint').toAtomic(), treset = Fn(() => { atomicStore(tn.element(0), uint(0)); })().compute(1);

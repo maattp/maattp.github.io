@@ -1,7 +1,7 @@
 // Ground cover near the camera: grass blades, wild flowers, ferns, saplings, litter. World-anchored grids are tested on the GPU every frame, what survives
 // goes into indirect draws. Density falls with distance blade by blade, so no ring shows. crops.js uses the same scatter engine.
 import { watch } from './counts.js';
-import { THREE, U, mapUV, bitmap, PHONE, squeeze, Grow, attr, indexOf } from './core.js';
+import { THREE, U, mapUV, bitmap, PHONE, BARE, squeeze, Grow, attr, indexOf } from './core.js';
 import { covT, NORR } from './land.js';
 import { laneFine } from './field.js'; import { ROUND } from './roads.js';
 import { heightAt, klassAt, macroTex } from './terrain.js';
@@ -114,7 +114,7 @@ function herbs() {
   for (const [x, z, h] of [[0, 0, .15], [.22, .1, .10], [-.12, .2, .12]]) { stem(x, z, h, 0, 0, .003); c.flat(18, [x, h, z], .10, .12, r(6)); } c.end(); c.flat(19, [0, .018, 0], .36, .02); c.flat(19, [.28, .028, .2], .30, -.04, 1.4); c.flat(19, [-.22, .024, .27], .28, .05, 3); c.end();
   leaves(16, 7, 0, .1, .27, .13, 1.0, .9); for (const a of [0, 1.57]) c.strip(7, [0, .15, 0], [0, 1, 0], [Math.cos(a), 0, Math.sin(a)], .12, .6, 1); c.end(); c.flat(30, [0, .022, 0], .32, .02); c.end(); return c;
 }
-export function makeGrass(renderer, scene, fieldAt) {
+export function makeGrass(renderer, scene, fieldAt) { if (BARE) { const o = new THREE.Group(); o.name = 'grass'; o.userData.update = () => {}; return o; }
   const moveMask = makeMask(renderer, scene), [bg, bp] = bladeGeometry(), hb = herbs(), HB = BK.length, B0 = 4;
   const sc = scatter(renderer, [26000, 30000, 26000, 12000, ...BK.map(n => ({ litter: 5000, clover: 5000, tuft: 9000, heads: 6000, fern: 3500 })[n] || 2500)], [...bp.map((p, i) => [...p, i]), ...hb.parts.map((p, i) => [...p, B0 + i])]);
   const cls = uniformArray(CL.map(c => new THREE.Vector4(...c)), 'vec4'), K = Object.fromEntries(BK.map((n, i) => [n, uint(B0 + i)]));

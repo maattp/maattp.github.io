@@ -1,6 +1,6 @@
 // Rivers and ponds: a mesh cut from the lidar water levels. The surface runs with the current (data/flow.bin), breaks white over riffles, and lets the bed show through where it is shallow.
 // waterY(x, z) is what floats and splashes ask.
-import { THREE, U, PHONE, gz, drop, Blocks, Grow, HALF, HN, NZ, CELL, clamp, rng } from './core.js';
+import { THREE, BARE, U, PHONE, gz, drop, Blocks, Grow, HALF, HN, NZ, CELL, clamp, rng } from './core.js';
 import { chunked, look, beyond } from './chunks.js';
 import { loadBlock, blockWater, inside } from './block.js';
 import { setDams, cutDams } from './dams.js'; import { heightAt } from './terrain.js'; import { height, H16, KL, onGround } from './ground.js';
@@ -48,7 +48,7 @@ function surface() {
   const p = P.take(), n = tiles.reduce((a, t) => a + (t?.length || 0), 0), I = new Uint32Array(n), Q = []; let q = 0; const p3 = new THREE.Vector3(); for (const t of tiles) if (t) { const i = t.take(); I.set(i, q); const bx = new THREE.Box3(); for (const k of i) bx.expandByPoint(p3.fromArray(p, k * 3)); Q.push([q, i.length, bx.getBoundingSphere(new THREE.Sphere()), 1e9]); q += i.length; drop(i); }
   FL = null; return { P: p, F: F.take(), I, Q };
 }
-export function buildWater(scene) {
+export function buildWater(scene) { if (BARE) { const o = new THREE.Group(); o.name = 'water'; o.userData.update = () => {}; return o; }
   const { P, F, I, Q } = surface(), n0 = P.length / 3, W = new Int8Array(n0 * 4);      // the current: the two directions as they were measured (1/127), then the speed in two halves
   for (let i = 0; i < n0; i++) { const v = Math.round(F[i * 3 + 2] * 248); W[i * 4] = Math.round(F[i * 3] * 127); W[i * 4 + 1] = Math.round(F[i * 3 + 1] * 127); W[i * 4 + 2] = v >> 1; W[i * 4 + 3] = v & 1; } drop(F);
   const nor = new Int8Array(n0 * 4); for (let i = 1; i < nor.length; i += 4) nor[i] = 127; const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
