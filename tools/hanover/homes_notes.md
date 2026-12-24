@@ -41,6 +41,10 @@ The panorama positions are about 0.8 m off along the street against lidar and ae
 Not visible from the road, so matched to the visible sides: every rear wall (deck positions and covered porches follow the aerial photo and lidar), the
 right-hand garage door of 2726, the second door of 2713, the first of 2693 and the right-hand door of 2707.
 
-**Houses no picture shows.** Four lots were still bare in June 2024: 2701, 2694, 2689 and 2676. Their outline, roof shape, roof colour and drive (2689) come from
+**2701, 2694 and 2734** were measured again from photographs of December 2026 (not stored): camera fitted to the 8 ft garage doors, outline from the aerial photo.
+2701: open porch gable on stone piers, slate-blue shakes, two slate ten-foot doors, grey-brown ashlar. 2694: strongly mixed ashlar (grey, gold, blue), grey shakes, two slate doors
+with three windows, cedar side door, full stone porch columns, roof vents. 2734: black, not navy; the machines stand on its left side. Christmas things were left out.
+
+**Houses no picture shows.** Two lots were still bare in June 2024: 2689 and 2676. Their outline, roof shape, roof colour and drive (2689) come from
 the newer aerial photo; 2676 was only framed on it. Walls, doors, windows and porches are made up after the houses beside them. Replace them when newer pictures exist.
 The street has no sidewalk; the lots at the south end and at both ends of the north-west arm are still sand, gravel and weeds.

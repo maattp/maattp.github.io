@@ -426,3 +426,7 @@ Raw data is gitignored in `data/`.
 - A parked vehicle another player took comes back to its stand (`away`) when its driver has another or has left, and nobody is near enough to see it.
 - `?api=` is honoured on a local address only: in a link it would send players to somebody else's server.
 - Test: `ONLY=jump node together.mjs`.
+
+## v82: two houses that had been made up
+- `homes.js`: 2701 and 2694 are now measured from photographs, 2734 is corrected (black, machines on the left side). Lawns, drives to the kerb, a street lamp and a staked tree; the bare lot now starts to their left. 2689 and 2676 are still made up.
+- `plan.solid`: the walk beside the garage is a concrete slab with a side of its own, and the ground cover is cleared 13 m to each side. `plan.jw`: half the width of the joints in a drive.
