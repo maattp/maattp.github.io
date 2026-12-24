@@ -5,6 +5,8 @@ import { bodies } from './cars.js';
 import { dress, record } from './folk.js';
 import { MAXP, SEATS, DREC, D, info } from './people.js';
 export const riders = [], X = { off: false }; const places = new Array(SEATS).fill(null), OUT = PHONE ? 24 : 48, v = new THREE.Vector3(), f = new THREE.Vector3(), u = new THREE.Vector3(), L = []; let n = 0, drive, ride, last = 0, seed = 1;
+// The top of the floor under the feet, metres above the road, where the seat is so low that a tall driver's shoes would come out below it
+const FLOOR = { camaro69: .27, corvette: .21, camaro: .23, amphicar: .31, corolla: .23, mustang: .2, sedan10: .24, civic: .25, rav4: .32, passat: .16, model3: .19, crownvic: .23, suvgen: .3, cruze: .22, cessna: .69, piper: .73 };
 const fits = b => { const h = b.model?.h; return h && h.eye && !h.bar && !h.hinge && h.n !== 'harley' && h.n !== 'tractor'; };
 const drop = r => { places[r.i - MAXP] = null; riders.splice(riders.indexOf(r), 1); D[(r.i * DREC + 3) * 4 + 3] = 0; if (r.side > 0) r.car.real = false; else r.car.beside = null; };
 function sit(b, side) {
@@ -27,7 +29,7 @@ export function stepRiders(cam, P) {
     if (r.side > 0) { const a = 15.5 + 15 * Math.tanh(b.steer * 3.2); r.fa += (a - r.fa) * Math.min(1, dt * 9); r.fb = r.fa; } else r.fa = r.fb = r.fa + dt * 5;
     // eyes on the road, a glance aside now and then, into the bend when turning
     if ((r.t -= dt) < 0) { const q = Math.random(); r.t = .6 + Math.random() * (q < .7 ? 3.5 : 1); r.ty = q < .7 ? 0 : (Math.random() - .5) * (r.side < 0 ? 1.7 : 1.2); } const ty = clamp(r.ty + (r.side > 0 ? b.steer * 1.1 : 0), -1, 1); r.look[0] += (ty - r.look[0]) * Math.min(1, dt * 5);
-    r.wink -= dt; if (r.wink < -.16) r.wink = 1.5 + Math.random() * 4; r.eye[0] = clamp(ty - r.look[0], -.5, .5) * .006; r.eye[2] = r.wink < 0 ? .95 : 0; r.eye[3] = 0;
+    r.wink -= dt; if (r.wink < -.16) r.wink = 1.5 + Math.random() * 4; r.eye[0] = clamp(ty - r.look[0], -.5, .5) * .006; r.eye[2] = r.wink < 0 ? .95 : 0; r.eye[3] = FLOOR[b.model.name] ? Math.min(-.001, e[1] - .01 - FLOOR[b.model.name] - E[1] * S) : 0;
     record(r);
   }
 }

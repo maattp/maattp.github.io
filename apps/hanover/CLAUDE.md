@@ -482,3 +482,10 @@ Raw data is gitignored in `data/`.
 - **Drive-in cartoon** (`show.js`): drawn on a small canvas 12 (phone) to 18 times a second while the camera is within 900 m and the show is on (21:00 to 1:30); starts from the beginning for whoever arrives. The tune goes with the scenes (`note`).
 - The dark patch under a vehicle (`contact.js`) is black by night: its grey was brighter than the unlit ground and every car seemed to float.
 - `node lots.mjs mcdonalds` drives both lanes of the drive-thru, drawn after the aerial photo.
+
+## v90
+
+- **The 1969 Camaro can be driven.** The rules that make a donut (more push than grip, back tyres that let go when they spin, no straightening) held all the time, so with the keys it spun in 6 of 9 ordinary moves. They now follow `Car.wild` (physics.js), 0 to 1: it rises only with full lock and full gas held for more than half a circle, or after a tap of the handbrake below 32 km/h, and falls when either is let go. Otherwise it is a rear-driven car whose tail steps out a little; past `loose.tail` a torque eases it back. Other rear-driven cars have the same from 24 degrees on.
+- `tools/hanover/tame.mjs`: twelve ordinary moves with the keys, paved and on grass (`WET=1` for rain), must end without a spin. Run it with `donut.mjs` after any change to tyres, engine or steering: each alone is easy to satisfy.
+- Feet stay inside low cars and both light aeroplanes: `FLOOR` in riders.js, passed as a negative `eye[3]`, lifts whatever of a seated figure would be under the floor. A new low car needs a line there.
+- together.mjs compares the shared aeroplane at equal times; it used to measure the delay between two questions.

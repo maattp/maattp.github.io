@@ -185,7 +185,8 @@ const LIVERY = { crownvic: 0xf2f2f0, explorer: 0xf2f2f0, postvan: 0xeeeeea };   
 const flake = c => { const h = {}; c.getHSL(h); return h.l > .75 ? .15 : h.l < .012 ? .35 : .9; };
 // a drawable vehicle: set pos/quat etc, then draw() collects it for this frame
 export const CAMO = 0x4b5320; export class Body {
-  constructor(name, color = 0x888888) { this.name = name; color = LIVERY[name] ?? color; this.pos = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.color = new THREE.Color(color); this.spin = 0; this.steer = 0; this.sus = [0, 0, 0, 0]; this.lit = 0; this.id = free.pop(); this.fresh = true; this.model = null; this.flake = color === CAMO ? 2 : name === 'amphicar' ? 0 : flake(this.color); this.dirt = .12 + Math.random() ** 2 * .5; this.driver = false; this.cockpit = false; this.rps = 0; this.prop = Math.random() * 6; slots[this.id] = this; const m = M.get(name); if (m && m.h) this.model = m; else loadModel(name).then(m => this.model = m); }
+  constructor(name, color = 0x888888) { this.name = name; color = LIVERY[name] ?? color; this.pos = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.color = new THREE.Color(color); this.spin = 0; this.steer = 0; this.sus = [0, 0, 0, 0]; this.lit = 0; this.id = free.pop(); this.fresh = true; this.model = null; this.flake = color === CAMO ? 2 : name === 'amphicar' ? 0 : flake(this.color); this.dirt = name === 'camaro69' || name === 'amphicar' ? .04 : .12 + Math.random() ** 2 * .5;      /* somebody's treasures: washed */
+    this.driver = false; this.cockpit = false; this.rps = 0; this.prop = Math.random() * 6; slots[this.id] = this; const m = M.get(name); if (m && m.h) this.model = m; else loadModel(name).then(m => this.model = m); }
   free() { if (slots[this.id] === this) { slots[this.id] = null; free.push(this.id); } this.dead = true; }
 }
 export function initCars(sc) { scene = sc; }
