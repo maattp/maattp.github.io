@@ -397,15 +397,32 @@ const plan = new Map(); // state -> next move of a known winning line
 let busy = false, stuckTold = false, epoch = 0; // epoch cancels timers left over from an earlier game
 const save = () => store('game', { id, draw, s: encode(S), hist: hist.join('\n'), time, counted, won });
 
+// ---- The screen a home-screen app really gets. On launch iOS can report every safe
+// area as 0 and a page that is short by the status bar (photographed on a 13 Pro: the
+// cards ran under the clock). Until the real numbers arrive, use the phone's known ones.
+// The strip below a short page can't be relied on to draw, so nothing is placed there.
+const alone = navigator.standalone === true, LONG = Math.max(screen.width, screen.height), notched = Math.min(screen.width, screen.height) < 500 && LONG / Math.min(screen.width, screen.height) > 2;
+function insets(port, H) {
+  const cs = getComputedStyle($('safe')), px = (k) => parseFloat(cs[k]) || 0;
+  let st = px('paddingTop'), sb = px('paddingBottom'), sl = px('paddingLeft'), sr = px('paddingRight');
+  if (alone && notched) {
+    const notch = LONG >= 852 && LONG !== 896 && LONG !== 926 ? 62 : 50; // Dynamic Island, or notch
+    if (port) {
+      if (st < 20) st = notch;
+      sb = Math.max(0, (sb || 34) - Math.max(0, LONG - H)); // a short page already ends above the home bar
+    } else { if (Math.max(sl, sr) < 20) sl = sr = notch; sb = sb || 21; }
+  }
+  if (alone && port) st += 14; // iOS blurs what is just below the clock
+  return { st, sb, sl, sr };
+}
+
 // ---- Layout. Portrait: foundations and deck across the top, buttons along the
 // bottom. Landscape: foundations down the left, deck and buttons down the right,
 // so the columns get the whole height and cards about half as wide again.
 let L;
 function layout() {
-  const cs = getComputedStyle($('safe')), px = (k) => parseFloat(cs[k]) || 0;
   const W = game.clientWidth, H = game.clientHeight;
-  const st = px('paddingTop'), sb = px('paddingBottom'), sl = px('paddingLeft'), sr = px('paddingRight');
-  const port = H >= W, at = [];
+  const port = H >= W, at = [], { st, sb, sl, sr } = insets(port, H);
   let w, h, ix, bottom;
   if (port) {
     const gap = 3, info = opts.info ? 28 : 4, barH = 66;
@@ -856,7 +873,17 @@ function play(k) {
 setInterval(() => { if (counted && !won && !busy && !document.hidden && !modalOpen()) { time++; $('stTime').textContent = clock(time); } }, 1000);
 document.addEventListener('visibilitychange', () => { if (document.hidden && S) save(); });
 addEventListener('pagehide', () => { if (S) save(); });
-new ResizeObserver(relayout).observe(game);
+{
+  const watch = new ResizeObserver(relayout);
+  watch.observe(game);
+  watch.observe($('safe'), { box: 'border-box' }); // its padding is the safe area, which can arrive late
+}
+if (alone) addEventListener('load', () => setTimeout(() => { // ask iOS to work out a short page again
+  if (innerHeight < innerWidth || innerHeight >= LONG - 10) return;
+  const m = document.querySelector('meta[name=viewport]'), was = m.content;
+  m.content = was.replace('viewport-fit=cover', 'viewport-fit=auto');
+  setTimeout(() => { m.content = was; }, 60);
+}, 100));
 addEventListener('orientationchange', () => setTimeout(relayout, 350)); // safe areas can settle after the resize
 (function boot() {
   const g = load('game', {});

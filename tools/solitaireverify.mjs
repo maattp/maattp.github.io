@@ -131,6 +131,24 @@ await Promise.all(['portrait', 'landscape'].flatMap((mode) => [1, 3].map(async (
   check(r.unique, 'a deal holds 52 different cards'); check(r.stuck, 'a dead position is recognised'); check(r.lists && !r.unsolved, `listed deals are winnable (slowest first hint ${Math.round(r.slow)} ms)`);
   await page.close();
 }
+{ // a home-screen launch as iOS does it: no safe areas yet, page short by the status bar
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 797 }, screen: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  await ctx.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { value: true }); });
+  const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push('launch: ' + e.message));
+  await page.goto(URL_); await page.waitForTimeout(1400);
+  const box = () => page.evaluate(() => ({ status: $('status').getBoundingClientRect().top, cards: slots[FOUND].getBoundingClientRect().top, bar: bar.getBoundingClientRect().bottom, fit: document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover') }));
+  const a = await box();
+  check(a.status >= 58 && a.cards > a.status && a.bar <= 797 && a.bar >= 785 && a.fit, `launch without safe areas: clear of the clock, buttons low ${JSON.stringify(a)}`);
+  await page.screenshot({ path: `${OUT}/launch.png` });
+  await page.evaluate(() => { document.documentElement.style.setProperty('--sat', '47px'); document.documentElement.style.setProperty('--sab', '34px'); });
+  await page.waitForTimeout(200);
+  const b = await box();
+  check(b.status === a.status - 3, `safe areas that arrive late are picked up ${JSON.stringify(b)}`);
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+  const c = await box();
+  check(c.bar > b.bar + 10 && c.bar <= 844 - 26, `buttons move down when the page gets its full height ${JSON.stringify(c)}`);
+  await ctx.close();
+}
 { // offline
   const ctx = await browser.newContext(), page = await ctx.newPage();
   await page.goto(URL_); await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForTimeout(500);
