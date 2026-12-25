@@ -7,7 +7,7 @@ import { height } from './ground.js'; import { T } from './trees.js'; import { l
 export const GALV = 0, BLACK = 1, YELLOW = 2, WHITE = 3, RUST = 4, STONE = 5, GREEN = 6, DARK = 7;
 export const TONE = [[.40, .41, .42], [.045, .047, .05], [.56, .36, .035], [.66, .66, .64], [.17, .075, .04], [.42, .41, .38], [.035, .13, .075], [.15, .155, .16]];
 const MAIN = 0, FAR = 1, SEEN = PHONE ? 7000 : 10000, BITS = PHONE ? 130 : 230, TAU = Math.PI * 2, hyp = (x, z) => Math.sqrt(x * x + z * z), rad = d => d * Math.PI / 180;
-export const SITES = []; export const works = (n, x, z, r, fn) => SITES.push({ n, x, z, r, fn }); export const WK = { mesh: null, count: {} };
+export const SITES = []; export const works = (n, x, z, r, fn, far) => SITES.push({ n, x, z, r, fn, far });      /* far: not drawn beyond, metres; without it seen for miles */ export const WK = { mesh: null, count: {} };
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), add = (a, b, s = 1) => a.map((v, i) => v + b[i] * s), unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); }, X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 // ---- what a place is put together from. x east, z south, heights over the ground at that spot unless they are points [x, y, z] in the world
 class Works {
@@ -129,7 +129,7 @@ export function buildWorks(scene, post) {
     const L = W.bars.sort((a, b) => !!a[5] - !!b[5] || a[3] - b[3]), pipes = L.findIndex(b => b[5] || b[3] !== MAIN), own = {}, make = (l, [p, n, i], m, name, order, all) => { if (!l.length) return null; const geo = new THREE.InstancedBufferGeometry(); attr(geo, 'position', Float32Array.from(p), 3); if (n) attr(geo, 'normal', Float32Array.from(n), 3); geo.setIndex(i); for (const [k, f] of [['ia', b => [...b[0], b[2]]], ['ib', b => [...b[1], b[3]]], ['ic', b => [b[5], b[6], b[7], b[4]]]]) if (all) geo.setAttribute(k, own[k] ||= new THREE.InstancedBufferAttribute(Float32Array.from(l.flatMap(f)), 4)); else attr(geo, k, Float32Array.from(l.flatMap(f)), 4, 1); geo.instanceCount = all && order === 0 && pipes >= 0 ? pipes : l.length; return mesh(s, geo, m, name, order); };
     const rib = make(L, RIB, M.ribbon, s.n + 'ribbons', 2, true), t = make(L, TUBE, M.tube, s.n + 'tubes', 0, true), b = make(L.filter(b => b[5]), BOX, M.box, s.n + 'boxes', 0); if (rib) s.all.push(rib); for (const o of [t, b]) if (o) s.near.push(o);
     s.top = Math.max(0, ...W.cyl.map(c => c[4]), ...W.seg.map(c => Math.max(c[0][1], c[1][1]))); W.P = W.N = W.C = W.I = W.bins = W.bars = null; }
-  let first = 2; g.userData.update = cam => { const { x, z } = cam.position; if (first) first--; for (const s of SITES) { const d = hyp(x - s.x, z - s.z) - s.r; for (const o of s.all) o.visible = first > 0 || d < SEEN; for (const o of s.near) o.visible = first > 0 || d < BITS; } }; WK.mesh = g; scene.add(g); return g;
+  let first = 2; g.userData.update = cam => { const { x, z } = cam.position; if (first) first--; for (const s of SITES) { const d = hyp(x - s.x, z - s.z) - s.r; for (const o of s.all) o.visible = first > 0 || d < (s.far || SEEN); for (const o of s.near) o.visible = first > 0 || d < BITS; } }; WK.mesh = g; scene.add(g); return g;
 }
 // ---- something that flies meets a bin, a leg, a long spout or a dish: the same rule as struck() in power.js
 export function worksHit(from, p, half) {

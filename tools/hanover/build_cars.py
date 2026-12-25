@@ -55,7 +55,6 @@ C = {
  'dump': dict(L=8.0, wb=0, yaw=180, pca=1, plate=(.62, .95), tint=[(.30, .45)], m='Material_0$=Q;Mat.2|Mat.1=X;Default_Material$=N;^material$=N', wt=1, dark=1),
  'crownvic': dict(L=5.4, wb=2.913, yaw=180, plate=(.50, .80), m='main_frame=Q;interior=I;wheels=N;fs_vector=N;plate=X;glass=N', wt=1, fix=lambda c: fix_crownvic(c)),
  'explorer': dict(L=5.05, wb=3.025, yaw=0, pca=1, plate=(.62, .98), m='Armor1Mtl.001=P;Armor1Mtl$|Meshpart2Mtl.002=G;Meshpart25|3Mtl.005=C;Meshpart1Mtl.011=N;Plate1=X;part10Mtl$=T;Td61|Fb|Rb|Hl11=N', fix=lambda c: fix_explorer(c)),
- 'tractor': dict(L=5.2, wb=0, yaw=270, eye=[0, 2.55, 1.05], m='wheelFlap|hull|roof|body=Q'),
  'pickup90': dict(L=5.4, wb=3.34, yaw=90, plate=(.56, .70), m='^body$=P;Numberplates=X;lights=O;INTERIOR=N;GLASS=G;BOTTOM=N;Stamped=N', wt=1),
  'cessna': dict(L=7.85, wb=0, yaw=180, plane=1, m='fuse|tail|wings|pants|controll=Q;glass=G;black=K;chair|inside=N;spinner=C', reg='C-FHNV'), 'piper': dict(L=7.25, wb=0, yaw=90, plane=1, m='DefaultWhite$=Q;transparent=G', reg='C-FKGD'),
  'harley': dict(L=2.4, wb=0, yaw=180, eye=[0, 1.52, .36], drop='wingblack', m='^chrome$=C;tire=Y;body_color=P;seat=N;brakedisc=D;brakelight=O;headlight=O;reflect=O;spdglass=L;Mirror=M;black_chrome=K;black=K'),

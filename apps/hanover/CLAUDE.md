@@ -600,3 +600,12 @@ Raw data is gitignored in `data/`.
 - `flowAt` exists twice: in `dams.js` (what a dam does to the surface, used by the mesh, imported there as `damFlow`) and in `water.js` (the current for whoever floats, dams included).
 - **Steelwork** (`steelwork.js`): `works(name,x,z,r,fn)` builds bins, legs, spouts, catwalks and dishes at run time, not baked. Solid shapes within 230 m (130 on phones), silhouettes to 10 km (7 on phones). Bars share one buffer between ribbons and pipes. `worksHit` stops aircraft; posts and boxes stop cars.
 - **Grain elevators and tall silos** (`elevators.js`), **earth station** (`earthstation.js`), **TV tower grounds** (`tvyard.js`): yards, sheds and cleared trees are baked `lot`s, so bake after a change. Heights and places come from lidar. Signs carry no company names.
+
+## v103: hauling grain
+
+- `haul.js` (wagons, unloading, scale, ticket, tally `hanover-grain`, net), `hitch.js` (drawbar physics: `Tow`, run inside the tractor's 200 Hz steps through `car.tow`), `haulplaces.js` (`POINTS`: two elevators, four farm bins; drawn at run time, not baked). harvest.js loads and calls them.
+- F / A / Hitch hitches, U / X / Unload opens the gate. With the steering released in reverse, `drive` in haul.js straightens the wagon.
+- The tractor is our own model: `build_tractor.py`; PIN in its header is the drawbar hole. Wagon, tongue and heaps: `build_combine.py`. Coarser heap levels must lie below the finer ones, or they cast dark patches on them.
+- Peers send eight numbers for a wagon, five for a combine; an empty tail means unhitched.
+- A pit and its scale lie on one line: move both together. Yards slope: lay flat things over the ground in small pieces.
+- Tests: `haul.mjs [hitch turn back rough points loop long bump net]`, `touch.mjs - haul`, `ONLY=haul together.mjs`, `COMBINE=h0` for drivflash.mjs and gpumem.mjs. What a big store costs: `JSF=shopcost.js node phonecost.mjs`.

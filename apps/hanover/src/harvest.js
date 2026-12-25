@@ -3,13 +3,13 @@
 import { THREE, U, Q, PHONE, clamp } from './core.js';
 import { crop, cropRaw } from './ground.js';
 import { Body, loadModel, LIT, VP } from './cars.js';
-import { Car, groundY, overlap, bump } from './physics.js';
+import { groundY } from './physics.js'; import { weigh } from './hitch.js';
 import { uniform } from './fast.js'; import { mow, sendCuts, isCut } from './cut.js'; import { HEAD } from './crops.js'; import { flatten } from './grass.js';
-import { dust } from './tyres.js'; import { combineSound, combineCue } from './audio.js';
+import * as Haul from './haul.js'; import { dust } from './tyres.js'; import { combineSound, combineCue } from './audio.js';
 import { texture, vec2, vec4, varying, mrt, mix, float, cameraViewMatrix, positionGeometry } from 'three/tsl';
-const MW = uniform(new THREE.Matrix4()), MW0 = uniform(new THREE.Matrix4()), one = new THREE.Vector3(1, 1, 1), at0 = new THREE.Vector3(), qs = new THREE.Quaternion(), V = THREE.Vector3, PI = Math.PI, NAMES = ['combine', 'eight', 'draper', 'spout', 'cwheel', 'gwagon', 'chaff', 'heapcorn', 'heapwheat', 'flowcorn', 'flowwheat'], PAINT = 0x2c7a25, GRAIN = 0xffffff;
+const MW = uniform(new THREE.Matrix4()), MW0 = uniform(new THREE.Matrix4()), one = new THREE.Vector3(1, 1, 1), at0 = new THREE.Vector3(), qs = new THREE.Quaternion(), V = THREE.Vector3, PI = Math.PI, NAMES = ['combine', 'eight', 'draper', 'spout', 'cwheel', 'gwagon', 'gtongue', 'tractor', 'chaff', 'heapcorn', 'heapwheat', 'flowcorn', 'flowwheat'], PAINT = 0x2c7a25, GRAIN = 0xffffff;
 // bushels an acre for corn, soybeans, wheat; what the tank and the wagon hold; bushels a second through the auger
-const YIELD = [0, 180, 50, 90], ACRE = 4046.86, TANK = 400, HOLD = 560, FLOW = 6, LIFT = .215, WORD = ['', 'Corn', 'Beans', 'Wheat'], CUT = 5.75, TIP = 7.2, WAY = Math.PI * 112 / 255;
+const YIELD = [0, 180, 50, 90], ACRE = 4046.86, TANK = 400, HOLD = Haul.HOLD, FLOW = 6, LIFT = .215, WORD = ['', 'Corn', 'Beans', 'Wheat'], CUT = 5.75, TIP = 7.2, WAY = Math.PI * 112 / 255;
 // Where they stand: at the edge of a field with a way in, looking along the rows. back: the headland behind that is cut already, left and right: how far beside the machine; wagon: left of it and ahead, metres
 export const SITES = [
   { x: 1780.6, z: 166, on: 1, crop: 1, left: 9, right: 3.05, back: 42, wagon: [8, -2], name: 'Combine' },            // corn on the east side of Hanover, stubble beside it
@@ -17,10 +17,10 @@ export const SITES = [
   { x: 6357, z: 1404, on: -1, crop: 3, left: 14, right: 3.8, back: 26, wagon: [8, -2], name: 'Combine' },            // wheat at a hand-made farm block
   { x: 632, z: 2106, on: 1, crop: 1, left: 12, right: 3.05, back: 40, wagon: [8, -2], name: 'Combine' },             // the big corn field south of town
 ];
-export const marks = () => SITES.map(s => [s.name, s.x, s.z, 1]);
+export const marks = () => [...SITES.map(s => [s.name, s.x, s.z, 1]), ...Haul.marks()];
 const v = new V(), v1 = new V(), v2 = new V(), fw = new V(), rt = new V(), up = new V(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e0 = new THREE.Euler(0, 0, 0, 'YXZ'), got = [0, 0, 0, 0];
-const rigs = [], wagons = []; let state = 0, api, clock = 0, mesh = null, pen = null, drawn = -9, lead = null; const X = { ac: 0, bu: 0, best: 0 }; try { X.best = +localStorage.getItem('hanover-harvest') || 0; } catch { /* private mode */ }
-export const H = { rigs, wagons, X, SITES, YIELD, isCut };      // for the tests
+const rigs = [], wagons = Haul.wagons; let state = 0, api, clock = 0, mesh = null, pen = null, drawn = -9, lead = null; const X = { ac: 0, bu: 0, best: 0 }; try { X.best = +localStorage.getItem('hanover-harvest') || 0; } catch { /* private mode */ }
+export const H = { rigs, wagons, X, SITES, YIELD, isCut, Haul };      // for the tests
 const alone = Q.get('combine') === '0';
 // ---- fetched when the player comes within 700 m of one of the fields, or when somebody arrives in one
 function near(P) { if (state || alone) return; let d = 1e9; for (const s of SITES) d = Math.min(d, Math.hypot(P.pos.x - s.x, P.pos.z - s.z)); if (d < 700 || api.ghosts().some(g => g.h.n === 'combine')) fetchAll(); }
@@ -29,7 +29,8 @@ export const ready = () => state === 2;
 function stand(s) {
   const dx = Math.cos(WAY) * s.on, dz = Math.sin(WAY) * s.on, rx = -dz, rz = dx, at = (l, r) => [s.x + dx * l + rx * r, s.z + dz * l + rz * r], a = at(-s.back, -s.left), b = at(-s.back, s.right), c = at(CUT, -s.left), d = at(CUT, s.right); mow(...a, ...b, ...c, ...d, got);      // its headland
   const yaw = Math.atan2(-dx, -dz); if (!api.ghosts().some(g => g.h.n === 'combine' && Math.hypot(g.p.x - s.x, g.p.z - s.z) < 12)) { const k = api.add('combine', s.x, s.z, yaw, PAINT); k.keep = true; k.stand = [s.x, s.z, yaw]; k.b.dirt = .22; k.fill = [TANK * .55, s.crop]; for (let l = -6.6; l <= 4; l += .8) for (let q = -2.2; q <= 2.3; q += .8) flatten(...at(l, q), .6); }      // somebody has been at work with it: more than half full
-  const w = at(s.wagon[1], -s.wagon[0]), B = new Body('gwagon', 0xa3171b); B.pos.set(w[0], 0, w[1]); const car = new Car(B, B.model.h, yaw); B.dirt = .3; for (let l = -2.6; l <= 4.2; l += .7) for (let q = -1.5; q <= 1.6; q += .7) flatten(s.x + dx * (s.wagon[1] + l) + rx * (q - s.wagon[0]), s.z + dz * (s.wagon[1] + l) + rz * (q - s.wagon[0]), .6); wagons.push({ b: B, car, bu: 0, kind: 1, heap: {}, box: B.model.h.box, at: car.p.clone(), q: car.q.clone(), rest: 0 });
+  // the wagon beside it, its tongue towards the stubble behind, and a tractor there with its back to it
+  const [wx, wz] = at(s.wagon[1], -s.wagon[0]), back = yaw + PI, id = SITES.indexOf(s); Haul.wagon(id, wx, wz, back, 150, s.crop); Haul.press(wx, wz, back); const [tx, tz] = at(s.wagon[1] - 13, -s.wagon[0] + .6); if (!api.ghosts().some(g => g.h.n === 'tractor' && Math.hypot(g.p.x - tx, g.p.z - tz) < 12)) { const t = api.add('tractor', tx, tz, back, PAINT); t.keep = true; t.stand = [tx, tz, back]; t.b.dirt = .25; Haul.press(tx, tz, back); }
 }
 // ---- a rig
 const body = (n, color = 0x808080) => { const b = new Body(n, color); b.dirt = .12; b.flake = 0; return b; };
@@ -44,20 +45,22 @@ function ahead(r) { const c = r.c, n = [0, 0, 0, 0]; for (let d = CUT; d < CUT +
 const standing = (x, z) => { const c = crop(x, z); return c > 0 && c < 4; };
 // ---- what the driver asks for. a: 'work' (head down and thresher on, or both off) or 'unload' (auger out, or in)
 export const is = c => !!c?.rig;
-export function act(a, c, say) {
+export function act(a, c, say, mode) {
+  if (Haul.act(a, c, say, mode)) return true;
   const r = c?.rig; if (!r) return false;
   if (a === 'work') { if (r.work) { r.work = r.down = false; say('Head up'); return true; } if (r.tank >= TANK) { say('The tank is full: unload into the wagon'); return true; } const k = ahead(r), fit = k ? k === 1 ? 0 : 1 : r.kind, new_ = fit !== r.kind; r.kind = fit; r.work = r.down = true; r.full = false; say(new_ ? fit ? 'Grain head fitted, thresher on' : 'Corn head fitted, thresher on' : 'Head down, thresher on'); }
   else { r.want = r.want ? 0 : 1; r.idle = 0; say(r.want ? reach(r) ? 'Auger out' : 'Auger out: bring it over the wagon' : 'Auger in'); }
   return true;
 }
 // the words for the touch buttons and the line under the speed
-export const buttons = c => c?.rig ? [c.rig.work ? 'Head up' : 'Harvest', c.rig.want ? 'Auger in' : 'Unload', c.rig.work, !!c.rig.want] : null;
-export const line = c => { const r = c?.rig; return r ? `${WORD[r.grain]} ${Math.round(r.tank)} of ${TANK} bu   ${X.ac.toFixed(1)} ac${r.pour > .5 ? '   unloading' : r.full ? '   tank full' : ''}` : ''; };
+export const buttons = c => c?.h.n === 'tractor' ? Haul.buttons(c) : c?.rig ? [c.rig.work ? 'Head up' : 'Harvest', c.rig.want ? 'Auger in' : 'Unload', c.rig.work, !!c.rig.want] : null;
+export const spotting = c => c.h.n === 'tractor' && Haul.spotting(c);
+export const line = c => { if (c?.h.n === 'tractor') return Haul.line(c); const r = c?.rig; return r ? `${WORD[r.grain]} ${Math.round(r.tank)} of ${TANK} bu   ${X.ac.toFixed(1)} ac${r.pour > .5 ? '   unloading' : r.full ? '   tank full' : ''}` : ''; };
 // help the first time, and later only while nothing has been harvested yet
-export function hello(P, say) { const m = P.mode; say(m === 'pad' ? 'A head down and harvest, X unload' : m === 'touch' ? 'Drive into the crop with Harvest on' : 'F head down and harvest, U unload'); }
+export function hello(P, say, c) { if (c.h.n === 'tractor') return Haul.hello(P, say, c); const m = P.mode; say(m === 'pad' ? 'A head down and harvest, X unload' : m === 'touch' ? 'Drive into the crop with Harvest on' : 'F head down and harvest, U unload'); }
 // ---- driving: a hydrostatic drive holds a speed instead of rolling on, and with the head down it goes no faster than the thresher can swallow. With the wheel let go it keeps its line, and the edge of the crop just inside the head
 export function drive(c, i, dt) {
-  const r = c.rig; if (!r) return i; const o = r.in ||= {}; Object.assign(o, i); const s = c.fwd, top = r.work ? r.flow > .15 ? 2.6 : 3.3 : r.a < LIFT - .05 ? 4 : 99;
+  const r = c.rig; if (!r) return Haul.drive(c, i); const o = r.in ||= {}; Object.assign(o, i); const s = c.fwd, top = r.work ? r.flow > .15 ? 2.6 : 3.3 : r.a < LIFT - .05 ? 4 : 99;
   if (s < -.2 && o.brk > .05 && o.thr < .05) o.brk *= clamp((3.4 + s) * 1.6, 0, 1);      /* backwards at a walk, not at road speed */
   if (s > top) { o.thr = 0; o.brk = Math.max(o.brk, clamp((s - top) * .35, .03, .6)); } else if (o.thr > .05) o.thr *= clamp((top - s) * 1.6, .06, 1); else if (o.brk < .05 && !o.hb && Math.abs(s) > .25) o.brk = s > 0 ? c.surf ? .10 : .05 : 0;
   if (Math.abs(i.steer) > .04) { r.hold = null; r.free = 0; } else if (r.work && s > .4) {
@@ -72,31 +75,27 @@ function edge(r) {
   if (a == null) return null; const l = a > -h - 1.8, g = b < h + 1.8; if (l && g) return (a + b) / 2; if (l) return a + h - .2; if (g) return b - h + .2; return null;
 }
 // ---- the auger and the wagon
-function reach(r) { let b = null, bd = 13; for (const w of wagons) { const d = w.b.pos.distanceTo(r.c.b.pos); if (d < bd) { bd = d; b = w; } } return b; }
+function reach(r) { let b = null, bd = 13; for (const w of wagons) { if (w.gone) continue; const d = w.b.pos.distanceTo(r.c.b.pos); if (d < bd) { bd = d; b = w; } } return b; }
 const end = (r, o) => { const e = r.spout.model.h.end; return o.set(e[0], e[1], e[2]).applyQuaternion(r.spout.quat).add(r.spout.pos); };
 function inside(w, p) { v2.copy(p).sub(w.b.pos).applyQuaternion(q2.copy(w.b.quat).invert()); return Math.abs(v2.x) < w.box[0] - .1 && Math.abs(v2.z) < w.box[1] - .1 && v2.y > w.box[2] - .1; }
 const heapOf = (o, n) => { let b = o[n]; if (!b) { b = o[n] = body(n, GRAIN); b.dirt = 0; b.size = new V(1, 1, 1); } for (const k in o) if (k !== n) o[k].hidden = true; b.hidden = false; return b; };
-function wagonStep(w, P) {
-  w.car.p.copy(w.at); w.car.q.copy(w.q); w.car.v.set(0, 0, 0); w.car.w.set(0, 0, 0); if (w.bu > 0 && w.b.pos.distanceTo(P.pos) > 420) { w.bu = 0; for (const k in w.heap) w.heap[k].hidden = true; }      // while nobody looks it is taken away, emptied and brought back
-  if (w.bu < 1) return; const b = heapOf(w.heap, w.kind === 1 ? 'heapcorn' : 'heapwheat'), f = clamp(w.bu / HOLD, 0, 1), [X0, Z0, Y1, Y0] = w.box, y = 1.02 + (Y1 - 1.27) * Math.pow(f, .62), k = clamp((y + .1 - .98) / (Y0 - .98), .1, 1); b.size.set(.34 + (X0 - .36) * k, .16 + .62 * Math.sqrt(f), .55 + (Z0 - .57) * k); b.quat.copy(w.b.quat); b.pos.set(0, y, 0).applyQuaternion(w.b.quat).add(w.b.pos);
-}
 // ---- once a picture
-export function init(a) { api = a; }
+export function init(a) { api = a; Haul.init(a); }
 export function step(dt, cam, P, view) {
-  if (!P) return; near(P); if (state !== 2 && !rigs.length) return; const me = P.car, L = api.loose(), G = api.ghosts(); clock += dt;
+  if (!P) return; near(P); if (state !== 2 && !rigs.length && !wagons.length && !api.ghosts().some(g => g.rigIn?.length === 8)) return; const me = P.car, L = api.loose(), G = api.ghosts(); clock += dt;
   if (state === 2) { if (me?.h.n === 'combine' && !me.rig) rig(me); for (const c of L) if (c.h.n === 'combine' && !c.rig) rig(c); for (const c of G) if (c.h.n === 'combine' && !c.rig) rig(c); }
   for (let i = rigs.length - 1; i >= 0; i--) { const r = rigs[i], c = r.c; if (c !== me && !L.includes(c) && !G.includes(c)) scrap(r); }
-  const mine = !!me?.rig; if (mine !== step.was) document.body.classList.toggle('reaping', step.was = mine); let bd = 1e9; lead = null; for (const w of wagons) { wagonStep(w, P); if (dt > 0 && me && !me.plane && Math.abs(me.p.x - w.b.pos.x) + Math.abs(me.p.z - w.b.pos.z) < 24) { const o = overlap(me, w.car); if (o) bump(me, w.car, o); } }
+  const mine = !!me?.rig || Haul.busy(me); if (mine !== step.was) document.body.classList.toggle('reaping', step.was = mine); let bd = 1e9; lead = null; Haul.step(dt, cam, P, L, G);
   let snd = 0, pan = 0, loud = null; for (const r of rigs) {
     const c = r.c, d = c.b.pos.distanceTo(cam.position), far = d > (PHONE ? 260 : 700); r.d = d; for (const b of r.heads) b.hidden = true; r.heads[r.kind].hidden = far || c.b.hidden; r.spout.hidden = far || c.b.hidden; r.wheel.hidden = d > 30 || c.b.hidden; c.ext = { hw: half(r) + .08, zf: -TIP, zb: c.zf, k: r.kind }; if (d > 900) continue;
     if (c.ghost && c.rigIn) hear(r); else if (c !== me && r.work) { r.work = r.down = false; r.want = 0; } if (dt > 0) work(r, dt, c === me, P); place(r, dt, d);
     const n = (r.run > .02 ? 1 : c === me ? .6 : 0) / (1 + (d / 14) ** 2); if (n > snd) { snd = n; loud = r; const m = cam.matrixWorld.elements; pan = c === me ? 0 : ((c.b.pos.x - cam.position.x) * m[0] + (c.b.pos.z - cam.position.z) * m[2]) / Math.max(d, 1) * .8; } if (r.cutting > 0 && d < bd) { bd = d; lead = r; } }
   if (lead) { const c = lead.c; HEAD.at.value.set(c.b.pos.x + c.f.x * 1.65, c.b.pos.z + c.f.z * 1.65, c.f.x, c.f.z); HEAD.size.value.set(half(lead), TIP - 1.65, CUT - 1.65, 1); } else HEAD.size.value.w = 0;
-  combineSound(loud ? snd * (loud.c === me ? 1 : 1.6) : 0, loud?.run || 0, loud ? clamp(loud.flow, 0, 1) : 0, loud?.c === me && me.back && me.fwd < -.05 ? 1 : 0, pan, view === 1 && loud?.c === me, loud ? loud.pour : 0); if (dt > 0) sendCuts(); show(me?.rig, cam, view);
+  const hp = Haul.pour, sv = loud ? snd * (loud.c === me ? 1 : 1.6) : 0; if (hp.v > sv) combineSound(hp.v, 0, 0, 0, hp.pan, false, .9); else combineSound(sv, loud?.run || 0, loud ? clamp(loud.flow, 0, 1) : 0, loud?.c === me && me.back && me.fwd < -.05 ? 1 : 0, pan, view === 1 && loud?.c === me, loud ? loud.pour : 0); if (dt > 0) sendCuts(); show(me?.rig, cam, view);
 }
 // another player's machine: bits (grain head, head down, thresher, auger out, pouring), angle of the head, tank 0..1, auger 0..1, kind of grain. Its cut is worked out here from the way it goes
-export const tell = c => { const r = c.rig; return r ? [r.kind | (r.down ? 2 : 0) | (r.work ? 4 : 0) | (r.want ? 8 : 0) | (r.pour > .5 ? 16 : 0), Math.round(r.a * 1e3) / 1e3, Math.round(r.tank / TANK * 100) / 100, Math.round(r.aim * 100) / 100, r.grain] : []; };
-export const heard = a => a.length === 5 ? [a[0] & 31, clamp(a[1], -.3, .4), clamp(a[2], 0, 1), clamp(a[3], -2.4, 0), clamp(a[4] | 0, 1, 3)] : null;
+export const tell = c => { const r = c.rig; return c.tow ? Haul.tell(c) : r ? [r.kind | (r.down ? 2 : 0) | (r.work ? 4 : 0) | (r.want ? 8 : 0) | (r.pour > .5 ? 16 : 0), Math.round(r.a * 1e3) / 1e3, Math.round(r.tank / TANK * 100) / 100, Math.round(r.aim * 100) / 100, r.grain] : []; };
+export const heard = a => a.length === 8 ? Haul.heard(a) : a.length === 5 ? [a[0] & 31, clamp(a[1], -.3, .4), clamp(a[2], 0, 1), clamp(a[3], -2.4, 0), clamp(a[4] | 0, 1, 3)] : null;
 function hear(r) { const [b, , t, aim, g] = r.c.rigIn; r.kind = b & 1; r.down = !!(b & 2); r.work = !!(b & 4); r.want = b & 8 ? 1 : 0; r.told = !!(b & 16); r.tank = t * TANK; r.grain = g; r.aim = aim; }
 function work(r, dt, mine, P) {
   const c = r.c, near = r.d < 260; r.run += clamp((r.work ? 1 : 0) - r.run, -dt / 1.6, dt / 1.3); r.out += clamp(r.want - r.out, -dt / 4.2, dt / 4.2); if (mine) { c.b.lit |= r.work || r.want || r.out > .02 ? LIT.left | LIT.right : 0; if (r.run > .02) { c.rpm = Math.max(c.rpm, 620 + 1500 * r.run); c.load = Math.max(c.load || 0, r.run * (.34 + .6 * r.flow)); } }
@@ -112,8 +111,8 @@ function work(r, dt, mine, P) {
   // unloading
   const w = r.out > .02 ? reach(r) : null; let to = -1.6; if (w && !c.ghost) { local(r, r.elbow.x, r.elbow.y, r.elbow.z, v1); v2.copy(w.b.pos).sub(v1); const s = v2.dot(c.r), b = -v2.dot(c.f); to = clamp(Math.atan2(s, b), -2.25, -.95); } if (!c.ghost) r.aim += clamp(to - r.aim, -dt * .35, dt * .35);
   const over = w && r.out > .97 && inside(w, end(r, v)), pour = c.ghost ? r.told : !!(over && r.tank > 0 && w.bu < HOLD && Math.abs(c.fwd) < 3); r.pour += clamp((pour ? 1 : 0) - r.pour, -dt * 3, dt * 2);
-  if (pour) { const n = Math.min(FLOW * dt, r.tank, HOLD - (w?.bu ?? 0)); if (!c.ghost) { r.tank -= n; r.given += n; r.full = false; } if (w) { if (w.bu < 1) w.kind = r.grain; w.bu += n; } r.idle = 0; if (r.tank <= .01 && mine) { r.tank = 0; const b = X.ac > X.best; if (b) { X.best = X.ac; try { localStorage.setItem('hanover-harvest', X.best.toFixed(2)); } catch { /* private mode */ } } api.say(`${Math.round(r.given)} bushels of ${WORD[r.grain].toLowerCase()} in the wagon${X.ac > .05 ? `, ${X.ac.toFixed(1)} acres cut${b ? ', your most so far' : ''}` : ''}`); r.given = 0; combineCue('empty'); } }
-  else if (!c.ghost && r.out > .97 && r.want) { r.idle += dt; if (r.tank <= 0 && r.idle > 3.5) { r.want = 0; r.idle = 0; } else if (over && w.bu >= HOLD && r.tank > 0 && r.idle > .3 && mine && !w.told) { w.told = true; api.say('The wagon is full. It is empty again when you come back later'); } }
+  if (pour) { const n = Math.min(FLOW * dt, r.tank, HOLD - (w?.bu ?? 0)); if (!c.ghost) { r.tank -= n; r.given += n; r.full = false; } if (w) { if (w.bu < 1) w.kind = r.grain; w.bu += n; weigh(w.car, w.bu * (w.kind === 1 ? 25.4 : 27.2)); } r.idle = 0; if (r.tank <= .01 && mine) { r.tank = 0; const b = X.ac > X.best; if (b) { X.best = X.ac; try { localStorage.setItem('hanover-harvest', X.best.toFixed(2)); } catch { /* private mode */ } } api.say(`${Math.round(r.given)} bushels of ${WORD[r.grain].toLowerCase()} in the wagon${X.ac > .05 ? `, ${X.ac.toFixed(1)} acres cut${b ? ', your most so far' : ''}` : ''}`); r.given = 0; combineCue('empty'); } }
+  else if (!c.ghost && r.out > .97 && r.want) { r.idle += dt; if (r.tank <= 0 && r.idle > 3.5) { r.want = 0; r.idle = 0; } else if (over && w.bu >= HOLD && r.tank > 0 && r.idle > .3 && mine && !w.told) { w.told = true; api.say('The wagon is full. A tractor can take it to a bin'); } }
   // dust: out of the head, and thick and pale behind the chopper
   if (near && r.run > .5 && r.flow > .06 && U.wet.value < .5) { r.puff += dt * (PHONE ? 13 : 42) * (.35 + r.flow); while (r.puff > 1) { r.puff--; if (Math.random() < .68) { local(r, (Math.random() - .5) * 2.4, 1.2, 5.2 + Math.random(), v1); dust(v1.x, v1.y, v1.z, -c.f.x * 2.2 + c.v.x * .3 + (Math.random() - .5) * 2.6, .1 + Math.random() * .7, -c.f.z * 2.2 + c.v.z * .3 + (Math.random() - .5) * 2.6, .07 + .13 * r.flow); } else { local(r, (Math.random() - .5) * h * 1.7, .7, -6.1, v1); dust(v1.x, v1.y, v1.z, c.v.x * .8 + (Math.random() - .5), .3 + Math.random() * .5, c.v.z * .8 + (Math.random() - .5), .025 + .04 * r.flow); } } }
 }

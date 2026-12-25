@@ -1,6 +1,6 @@
 """A big green combine harvester with its heads, auger and wagon, modelled here from scratch after photographs of working machines: python build_combine.py [part ...] -> apps/hanover/cars/*.bin
   combine    the machine: body, cab, tank, tyres.  eight = the corn head (8 rows of .762 m), draper = the head for wheat and beans (7.6 m), both with the feeder house, turning about the feeder's hinge
-  spout      the unloading auger, turning about its elbow.  gwagon = a gravity wagon.  heapcorn, heapwheat = a heap of grain to be scaled, flowcorn, flowwheat = grain falling
+  spout      the unloading auger, turning about its elbow.  gwagon = a gravity wagon, gtongue = its tongue.  heapcorn, heapwheat = a heap of grain to be scaled, flowcorn, flowwheat = grain falling
 No maker's name or emblem is on it.  Tools (panels on a smooth hull, levels of detail, the file) come from build_fj.py.
 Frame: nose -z, x right, y up, metres, origin on the ground midway between the axles; heads and spout have their origin in their hinge (HINGE, ELBOW), which harvest.js repeats."""
 import sys
@@ -307,33 +307,52 @@ def cwheel(l):                                                                  
     m.tube([(0, -.06, 0), (0, -.012, 0)], .052, GEN, (.022, .022, .023), seg=16, ro=.6); m.tube([(.150, .015, -.06), (.150, .055, -.06)], [.020, .024], GEN, BLACK, seg=10, ro=.5); return m
 # ---------------------------------------------------------------- the wagon the grain goes to: a hopper on four wheels
 RED = (.36, .018, .014); GW = [(-.92, -1.55), (.92, -1.55), (-.92, 1.55), (.92, 1.55)]; BOX = (1.42, 2.30, 3.05, 1.95)      # half width, half length, rim, where the walls turn in
-def gwagon(l):
-    m = Mesh(l); m.flip = False; K = dict(k=PAINT, col=RED, ro=.45); X, Z, Y1, Y0 = BOX; f0, f1 = (.34, .55), .98
+def gwagon(l):                                                                  # the floor falls to a door low on the right; the tongue is a body of its own (gtongue), because it swings
+    m = Mesh(l); m.flip = False; K = dict(k=PAINT, col=RED, ro=.45); X, Z, Y1, Y0 = BOX; a0, a1, fz, f1 = .42, 1.10, .50, .98
     I = (.30, .30, .29)
     for n, q in (((1, 0, 0), [(X, Y0, -Z), (X, Y0, Z), (X, Y1, Z), (X, Y1, -Z)]), ((-1, 0, 0), [(-X, Y0, -Z), (-X, Y0, Z), (-X, Y1, Z), (-X, Y1, -Z)]), ((0, 0, 1), [(-X, Y0, Z), (X, Y0, Z), (X, Y1, Z), (-X, Y1, Z)]), ((0, 0, -1), [(-X, Y0, -Z), (X, Y0, -Z), (X, Y1, -Z), (-X, Y1, -Z)]),
-                 ((1, -1, 0), [(f0[0], f1, -f0[1]), (f0[0], f1, f0[1]), (X, Y0, Z), (X, Y0, -Z)]), ((-1, -1, 0), [(-f0[0], f1, -f0[1]), (-f0[0], f1, f0[1]), (-X, Y0, Z), (-X, Y0, -Z)]), ((0, -1, 1), [(-f0[0], f1, f0[1]), (f0[0], f1, f0[1]), (X, Y0, Z), (-X, Y0, Z)]), ((0, -1, -1), [(-f0[0], f1, -f0[1]), (f0[0], f1, -f0[1]), (X, Y0, -Z), (-X, Y0, -Z)])):
-        q = np.array(q, float); n = unit(V(*n)); m.quad(q, n=n, **K); m.quad(q - n * .012, GEN, I, n=-n, me=.0, ro=.7)
-    m.quad([(-f0[0], f1, -f0[1]), (f0[0], f1, -f0[1]), (f0[0], f1, f0[1]), (-f0[0], f1, f0[1])], GEN, I, n=(0, 1, 0))
+                 ((1, -.3, 0), [(a1, f1, -fz), (a1, f1, fz), (X, Y0, Z), (X, Y0, -Z)]), ((-1, -1, 0), [(a0, f1, -fz), (a0, f1, fz), (-X, Y0, Z), (-X, Y0, -Z)]), ((0, -1, 1), [(a0, f1, fz), (a1, f1, fz), (X, Y0, Z), (-X, Y0, Z)]), ((0, -1, -1), [(a0, f1, -fz), (a1, f1, -fz), (X, Y0, -Z), (-X, Y0, -Z)])):
+        q = np.array(q, float); g = unit(np.cross(q[1] - q[0], q[3] - q[0])); g = g if g @ V(*n) > 0 else -g; m.quad(q, n=g, **K); m.quad(q - g * .012, GEN, I, n=-g, me=.0, ro=.7)
+    m.quad([(a0, f1, -fz), (a1, f1, -fz), (a1, f1, fz), (a0, f1, fz)], GEN, I, n=(0, 1, 0)); m.quad([(a0, f1 - .01, -fz), (a1, f1 - .01, -fz), (a1, f1 - .01, fz), (a0, f1 - .01, fz)], n=(0, -1, 0), **K)
     for s in (-1, 1): m.box((s * X, Y1, 0), (.035, .035, Z + .03), b=.01, **K); m.box((0, Y1, s * Z), (X + .03, .035, .035), b=.01, **K); m.box((s * X, Y0, 0), (.025, .03, Z), b=.008, **K); m.box((0, Y0, s * Z), (X, .03, .025), b=.008, **K)
     if l < 2:
         for s in (-1, 1):
             for z in (-1.53, -.77, 0, .77, 1.53): m.box((s * (X + .012), (Y0 + Y1) / 2, z), (.022, (Y1 - Y0) / 2, .030), b=.006, **K)
             for x in (-.71, 0, .71): m.box((x, (Y0 + Y1) / 2, s * (Z + .012)), (.030, (Y1 - Y0) / 2, .022), b=.006, **K)
-            for z in (-1.3, 1.3): m.rod((s * .62, .72, z), (s * 1.12, 1.78, z), .038, **K)
-        m.tube([(-X + .05, Y1 - .05, 0), (X - .05, Y1 - .05, 0)], .022, GEN, DGREEN, seg=6); sheet(m, [(f0[0], .98, -.42), (f0[0], .98, .42), (1.05, .66, .36), (1.05, .66, -.36)], GEN, (.32, .32, .31), me=.4)
+            for z in (-1.3, 1.3): m.rod((s * .62, .72, z), (s * 1.10, 1.42 if s > 0 else 1.70, z * 1.12), .038, **K)
+        m.tube([(-X + .05, Y1 - .05, 0), (X - .05, Y1 - .05, 0)], .022, GEN, DGREEN, seg=6)
         rail(m, [(-.62, 3.0, -Z - .13), (-.62, .95, -Z - .13)], .016, RED); rail(m, [(-.24, 3.0, -Z - .13), (-.24, .95, -Z - .13)], .016, RED)
         for i in range(7): m.rod((-.62, 1.05 + i * .30, -Z - .13), (-.24, 1.05 + i * .30, -Z - .13), .013, k=PAINT, col=RED, seg=5)
-    for z in (-1.55, 1.55): m.box((0, .52, z), (.72, .055, .055), GEN, DARK, b=.01); m.box((0, .72, z), (.70, .06, .06), GEN, DARK, b=.01)
-    m.box((0, .62, 0), (.055, .055, 1.6), GEN, DARK, b=.01); m.tube([(-.35, .52, -1.6), (0, .48, -2.6), (0, .40, -3.9)], .035, GEN, DARK, seg=[8, 5, 4][l]); m.tube([(.35, .52, -1.6), (0, .48, -2.6)], .035, GEN, DARK, seg=[8, 5, 4][l]); m.box((0, .40, -3.98), (.05, .03, .09), GEN, DARK, b=.01)
-    triangle(m, (0, 2.45, Z + .04), .30)
-    for s in (-1, 1): m.box((s * 1.1, 2.12, Z + .035), (.07, .03, .008), GEN, (.45, .012, .010), ro=.3); m.box((s * (X + .04), 2.12, -1.9), (.008, .03, .07), GEN, (.55, .22, .02), ro=.3)
+    # the door with its rack and hand wheel, and the chute under it
+    sheet(m, [(1.02, .98, -.45), (1.02, .98, .45), (1.72, .70, .33), (1.72, .70, -.33)], GEN, (.34, .34, .33), me=.4)
+    for s in (-1, 1): sheet(m, [(1.02, .98, s * .45), (1.72, .70, s * .33), (1.72, .84, s * .33), (1.08, 1.22, s * .45)], GEN, (.34, .34, .33), me=.4)
+    m.box((1.135, 1.20, 0), (.018, .20, .47), GEN, (.40, .40, .39), b=.006, me=.4, ro=.5)
+    if l < 2:
+        for s in (-.40, .40): m.box((1.17, 1.32, s), (.014, .34, .025), GEN, DARK)
+        m.rod((1.21, 1.55, -.62), (1.21, 1.55, .50), .016, k=GEN, col=STEEL, seg=6, me=.5); a = np.linspace(0, 2 * pi, [19, 9][l]); m.tube([(1.21 + .20 * math.cos(t), 1.55 + .20 * math.sin(t), -.62) for t in a], .013, GEN, BLACK, seg=5, cap=False)
+        for t in (0, 2.1, 4.2): m.rod((1.21, 1.55, -.62), (1.21 + .19 * math.cos(t), 1.55 + .19 * math.sin(t), -.62), .009, k=GEN, col=BLACK, seg=4)
+    for z in (-1.55, 1.55): m.box((0, .52, z), (.72, .055, .055), GEN, DARK, b=.01); m.box((0, .72, z), (.70, .06, .06), GEN, DARK, b=.01); m.box((0, .62, z), (.10, .08, .08), GEN, DARK)
+    for s in (-1, 1): m.box((s * .42, .70, 0), (.045, .070, 1.72), GEN, DARK, b=.01)                 # the two rails of the running gear
+    triangle(m, (0, 2.35, Z + .04), .30)
+    for s in (-1, 1):
+        x, y, z = s * 1.12, 1.88, Z + .06; m.box((x, y, z - .02), (.14, .06, .02), GEN, BLACK, b=.01); q = lambda u, v: [(x + u * s - .055, y - .042, z + .003), (x + u * s + .055, y - .042, z + .003), (x + u * s + .055, y + .042, z + .003), (x + u * s - .055, y + .042, z + .003)]; m.quad(q(-.068, 0), TAIL, REDL, n=(0, 0, 1), ro=.2); m.quad(q(.068, 0), BLINK, ORANGE, n=(0, 0, 1), ro=.2)
+        for z in (-1.9, 0, 1.9): m.box((s * (X + .04), 2.12, z), (.008, .03, .07), GEN, (.55, .22, .02) if z < 1 else (.45, .012, .010), ro=.3)
     for i, (x, z) in enumerate(GW):
         m.part = i + 1; s = np.sign(x); R, rr, h = .49, .235, .19; c = V(x, R, z); sg = [28, 14, 8][l]; m.lathe([(-h * .8, rr), (-h, rr + .10), (-h * .97, R * .93), (-h * .75, R), (0, R * 1.004), (h * .75, R), (h * .97, R * .93), (h, rr + .10), (h * .8, rr)][::1 if l < 2 else 2], c, TYRE, RUBBER, sg, ro=.9); m.lathe([(s * h * .85, rr * 1.03), (s * h * .8, rr * .93), (s * h * .25, rr * .80), (s * h * .20, rr * .4), (s * h * .5, rr * .30), (s * h * .5, .002)], c, GEN, (.60, .60, .57), sg, ro=.45); m.part = 0
     return m
+TONGUE = 2.62                                                                    # from the pivot under the front axle to the pin; it can be pulled out by hand to reach the drawbar, so haul.js stretches it a little
+def gtongue(l):                                                                 # origin in the pivot, the pin towards -z
+    m = Mesh(l); m.flip = False; g = [8, 5, 4][l]; K = dict(k=GEN, col=DARK, ro=.6)
+    for s in (-1, 1): m.tube([(s * .36, 0, .0), (s * .05, .0, -1.30)], .032, GEN, DARK, seg=g, ro=.6)
+    m.rod((-.40, 0, 0), (.40, 0, 0), .036, k=GEN, col=DARK, seg=g); m.box((0, 0, -1.72), (.045, .045, .72), b=.008, **K)
+    for s in (-1, 1): m.box((0, s * .022, -TONGUE + .06), (.045, .010, .13), b=.004, **K)
+    if l < 2: m.tube([(.05, .06, -.6), (.04, .10, -1.6), (.03, .12, -2.35)], .010, GEN, BLACK, seg=4)
+    if l == 0: m.tube([(.03, .05, -2.30), (.12, -.05, -2.42), (.06, .02, -2.55)], .006, GEN, STEEL, seg=4, me=.6)
+    return m
 CORN, WHEAT = (.60, .31, .052), (.52, .30, .105)
-def heap(col):                                                                  # from -1 to 1 across, the foot at 0, about 1 high in the middle
+def heap(col):                                                                  # from -1 to 1 across, about 1 high in the middle, .3 where it leans against the walls, 0 in the corners
     def f(l):
-        m = Mesh(l); m.flip = False; n = [27, 15, 7][l]; g = rng = np.random.default_rng(4); u = np.linspace(-1, 1, n); x, z = np.meshgrid(u, u); r = np.sqrt(x * x * .55 + z * z * .55 + .22 * x * x * z * z); y = np.clip(1.06 - r * 1.02, 0, 1.0) ** 1.15; y = y - .10 * np.exp(-(r / .16) ** 2); lump = np.random.default_rng(3).normal(0, 1, x.shape); lump = (lump + np.roll(lump, 1, 0) + np.roll(lump, 1, 1)) / 3; y = y + lump * .022; e = np.maximum(np.abs(x), np.abs(z)) > .99; y[e] = 0; m.grid(np.stack([x, y, z], -1), GEN, col, out=np.stack([u * 0, u * 0 - 5, u], 1), ro=.85)
+        m = Mesh(l); m.flip = False; n = [25, 13, 7][l]; g = rng = np.random.default_rng(4); u = np.linspace(-1, 1, n); x, z = np.meshgrid(u, u); r = np.sqrt(x * x * .55 + z * z * .55 + .22 * x * x * z * z); y = np.clip(1.06 - r * 1.02, 0, 1.0) ** 1.15; y = y - .10 * np.exp(-(r / .16) ** 2); lump = np.random.default_rng(3).normal(0, 1, (25, 25)); lump = (lump + np.roll(lump, 1, 0) + np.roll(lump, 1, 1)) / 3; y = y + lump[::24 // (n - 1), ::24 // (n - 1)] * .009 - .035 * l; m.grid(np.stack([x, y, z], -1), GEN, col, out=np.stack([u * 0, u * 0 - 5, u], 1), ro=.85)
         if l == 0: k = 700; p = rng.uniform(-.96, .96, (k, 2)); r = np.sqrt((p ** 2).sum(1) * .55 + .22 * (p ** 2).prod(1)); h = np.clip(1.06 - r * 1.02, 0, 1) ** 1.15 - .10 * np.exp(-(r / .16) ** 2) + .012; c = np.stack([p[:, 0], h, p[:, 1]], 1); a = rng.uniform(0, 6.28, k); s = .012; d = np.stack([np.cos(a) * s, a * 0, np.sin(a) * s], 1); q = np.stack([-np.sin(a) * s, a * 0, np.cos(a) * s], 1); m.tri(np.stack([c - d, c + d, c + q * 1.4 + [0, .02, 0]], 1), np.tile(unit(V(.2, 1, .1)), (k, 3, 1)), np.zeros((k, 3, 2)), GEN, tuple(min(v * 1.5, 1) for v in col), 0, .6)
         m.T = [(p, unit(n * [.6, 2.4, .6]), *q) for p, n, *q in m.T]                 # it is drawn pressed flat (a full tank is half as high as wide): the normals are leant the other way beforehand
         return m
@@ -361,7 +380,7 @@ PARTS = {
     'eight': (eight, H(wheels=[[0, .74 - HINGE[1], -4.66 - HINGE[2], .30, 1.]], half=HALF, tip=[.10 - HINGE[1], -7.2 - HINGE[2]], cut=-5.75 - HINGE[2], ground=[3.3, -5.6, 0])),
     'draper': (draper, H(wheels=[[0, .70 - HINGE[1], -4.72 - HINGE[2], .32, 1.], [.001, REEL[0] - HINGE[1], REEL[1] - HINGE[2], REEL[2], 1.]], half=3.80, tip=[.08 - HINGE[1], -5.85 - HINGE[2]], cut=-5.80 - HINGE[2], ground=[4., -5.4, 0])),
     'spout': (spout, H(wheels=[], end=[0, -.18, 6.95], ground=[.3, 0, 7])), 'cwheel': (cwheel, H(wheels=[], ground=[.2, -.2, .2])),
-    'gwagon': (gwagon, H(wheels=[[x, .49, z, .49, .38] for x, z in GW], ground=[1.2, -2.3, 2.3], box=BOX)),
+    'gwagon': (gwagon, H(wheels=[[x, .49, z, .49, .38] for x, z in GW], ground=[1.35, -2.3, 2.3], lo=[-1.46, 0., -2.45], hi=[1.46, 3.08, 2.37], box=BOX, door=[1.72, .70, 0], tongue=TONGUE, lamp=dict(h=[], t=[[s * 1.05, 1.88, 2.36, .06] for s in (-1, 1)], r=[]))), 'gtongue': (gtongue, H(wheels=[], ground=[.3, -2.6, 0])),
     'chaff': (chaff, H(wheels=[], ground=[.2, 0, .2], rise=RISE)), 'heapcorn': (heap(CORN), H(wheels=[], ground=[1, -1, 1])), 'heapwheat': (heap(WHEAT), H(wheels=[], ground=[1, -1, 1])), 'flowcorn': (flow(CORN), H(wheels=[], ground=[.2, -.2, .2])), 'flowwheat': (flow(WHEAT), H(wheels=[], ground=[.2, -.2, .2])),
 }
 def out(n):
