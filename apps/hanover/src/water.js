@@ -3,7 +3,7 @@
 import { THREE, BARE, U, PHONE, gz, drop, Blocks, Grow, HALF, WEST, HN, NZ, CELL, clamp, rng } from './core.js';
 import { chunked, look, beyond } from './chunks.js';
 import { loadBlock, blockWater, inside } from './block.js';
-import { setDams, cutDams } from './dams.js'; import { heightAt } from './terrain.js'; import { height, H16, KL, onGround } from './ground.js';
+import { setDams, cutDams, fallY, flowAt as damFlow } from './dams.js'; import { heightAt } from './terrain.js'; import { height, H16, KL, onGround } from './ground.js';
 import { gMean, gC, nz, raw } from './gtex.js';
 import { Fn, vec2, vec3, vec4, float, positionWorld, mix, smoothstep, cameraViewMatrix, normalize, length, attribute, varying, texture, fract, abs, exp, dFdx, dFdy, max, min, property, dot, refract, floor, If, Discard, select, sin, uniform } from 'three/tsl';
 // level (cm above 200 m, 0 = dry) and the three planes of the current, as blocks of 64 x 64 cells: whole grids would be 160 MB, nearly all of it dry land
@@ -22,7 +22,7 @@ function unmapped(w, n) {
   cell(-7600, 11476, -7450, 11968, (k, x, z) => { const [d, y] = near(BROOK, x, z); if (d < 7) wet(k, y, d - 2.6, 40); });
 }
 function banks(w, n) {
-  unmapped(w, n); setDams(w, n, H16);
+  unmapped(w, n); setDams(w, n, H16, KL);
   const K = KL, H = H16; for (const [x, z] of LAWN) { const ci = (x + WEST) / CELL | 0, cj = (z + HALF) / CELL | 0; for (let j = cj - 6; j <= cj + 6; j++) for (let i = ci - 6; i <= ci + 6; i++) { const k = j * HN + i, v = w[k] | w[k + n] << 8; if (!v) continue; H[k] = Math.max(H[k], v); w[k] = w[k + n] = 0; if ((K[k] & 15) === 2) K[k] = 9; } }
   for (const [x, z, r] of FILL) { const q = Math.ceil(r / CELL), ci = (x + WEST) / CELL | 0, cj = (z + HALF) / CELL | 0; for (let j = cj - q; j <= cj + q; j++) for (let i = ci - q; i <= ci + q; i++) { if (Math.hypot((i + .5) * CELL - WEST - x, (j + .5) * CELL - HALF - z) > r) continue; const k = j * HN + i, v = w[k] | w[k + n] << 8; if (!v) continue; H[k] = Math.max(H[k], v + 12); w[k] = w[k + n] = 0; if ((K[k] & 15) === 2) K[k] = 9; } }
   const near = [-1, 1, -HN, HN, -HN - 1, -HN + 1, HN - 1, HN + 1]; for (let i = HN; i < n - HN; i++) {
@@ -36,8 +36,8 @@ export function flowAt(x, z, o) {
   o.x = o.z = 0; if (FL) { const i = clamp((x + WEST) / CELL | 0, 0, HN - 1), j = clamp((z + HALF) / CELL | 0, 0, NZ - 1), a = FL[0].at(i, j), b = FL[1].at(i, j); if (!a && !b) return false; o.x = (a - 128) / 127; o.z = (b - 128) / 127; return true; }
   if (!FK) return false; let n = 0; for (let e = 0; e < 5; e++) { const k = place(x + (e === 1 ? 8 : e === 2 ? -8 : 0), z + (e === 3 ? 8 : e === 4 ? -8 : 0)); let a = 0, b = FK.length; while (a < b) { const m = a + b >> 1; if (FK[m] < k) a = m + 1; else b = m; } if (FK[a] === k) { o.x += FV[a * 2] / 127; o.z += FV[a * 2 + 1] / 127; n++; if (!e) break; } } if (n) { o.x /= n; o.z /= n; } return n > 0;
 }
-const level = (x, z) => WL.at(clamp((x + WEST) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, NZ - 1));
-export const waterY = (x, z) => { const v = level(x, z); return v ? 200 + v * .01 : -1e9; };
+export const level = (x, z) => WL.at(clamp((x + WEST) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, NZ - 1));
+export const waterY = (x, z) => { const v = level(x, z); return v ? fallY(x, z) ?? 200 + v * .01 : -1e9; };
 // tiling ripples: slope in RG, height in B, fine froth in A
 function ripples(n = 512) {
   const r = rng(77), W = []; for (let i = 0; i < 46; i++) { const f = 2 + Math.pow(r(), 1.5) * 34, a = r() * 6.283, kx = Math.round(Math.cos(a) * f), ky = Math.round(Math.sin(a) * f), k = Math.hypot(kx, ky) || 1; W.push([kx, ky || 1, r() * 6.283, 1 / Math.pow(k, 1.12)]); }
@@ -50,8 +50,9 @@ function ripples(n = 512) {
 // kept apart from buildWater: its shader functions live as long as the game, and would keep all this alive with them
 function surface() {
   const P = new Grow(Float32Array, 3e5), F = new Grow(Float32Array, 3e5), B = PHONE ? 51 : 26, tiles = Array.from({ length: B * Math.ceil(B * NZ / HN) }, () => null); let up = new Int32Array(HN).fill(-1), dn = new Int32Array(HN).fill(-1);
-  const v = (ids, x, z, w) => { let i = ids[x]; if (i < 0) { ids[x] = i = P.length / 3; P.push((x + .5) * CELL - WEST, 200 + w * .01, (z + .5) * CELL - HALF); const fx = FL[0].at(x, z), fz = FL[1].at(x, z), on = fx || fz; F.push(on ? (fx - 128) / 127 : 0, on ? (fz - 128) / 127 : 0, FL[2].at(x, z) / 248); } return i; };
-  for (let z = 0; z < NZ - 1; z++) { for (let x = 0; x < HN - 1; x++) { if (!(x & 63) && WL.I[(z >> 6) * WL.w + (x >> 6)] === -1) { x += 63; continue; } const wa = WL.at(x, z), wb = wa && WL.at(x + 1, z), wc = wb && WL.at(x, z + 1), wd = wc && WL.at(x + 1, z + 1); if (!wd) continue; if (cutDams((x + .5) * CELL - WEST, (z + .5) * CELL - HALF, o => { const k = P.length / 3, T = tiles[(z * B / HN | 0) * B + (x * B / HN | 0)] ||= new Grow(Uint32Array, 384), fx = FL[0].at(x, z), fz = FL[1].at(x, z), on = fx || fz; for (const p of o) { P.push(...p); F.push(on ? (fx - 128) / 127 : 0, on ? (fz - 128) / 127 : 0, FL[2].at(x, z) / 248); } for (let i = 2; i < o.length; i++) T.push(k, k + i - 1, k + i); })) continue; const a = v(up, x, z, wa), b = v(up, x + 1, z, wb), c = v(dn, x, z + 1, wc), d = v(dn, x + 1, z + 1, wd); (tiles[(z * B / HN | 0) * B + (x * B / HN | 0)] ||= new Grow(Uint32Array, 384)).push(a, c, b, b, c, d); } const t = up; up = dn; dn = t.fill(-1); }
+  const cur = [0, 0, 0], flow = (x, z) => { const fx = FL[0].at(x, z), fz = FL[1].at(x, z), on = fx || fz; cur[0] = on ? (fx - 128) / 127 : 0; cur[1] = on ? (fz - 128) / 127 : 0; cur[2] = Math.min(.88, FL[2].at(x, z) / 248); damFlow((x + .5) * CELL - WEST, (z + .5) * CELL - HALF, cur); F.push(...cur); };
+  const v = (ids, x, z, w) => { let i = ids[x]; if (i < 0) { ids[x] = i = P.length / 3; P.push((x + .5) * CELL - WEST, 200 + w * .01, (z + .5) * CELL - HALF); flow(x, z); } return i; };
+  for (let z = 0; z < NZ - 1; z++) { for (let x = 0; x < HN - 1; x++) { if (!(x & 63) && WL.I[(z >> 6) * WL.w + (x >> 6)] === -1) { x += 63; continue; } const wa = WL.at(x, z), wb = wa && WL.at(x + 1, z), wc = wb && WL.at(x, z + 1), wd = wc && WL.at(x + 1, z + 1); if (!wd) continue; if (cutDams((x + .5) * CELL - WEST, (z + .5) * CELL - HALF, (o, up) => { const k = P.length / 3, T = tiles[(z * B / HN | 0) * B + (x * B / HN | 0)] ||= new Grow(Uint32Array, 384); for (const p of o) { P.push(...p); if (up) F.push(0, 0, 0); else flow(x, z); } for (let i = 2; i < o.length; i++) T.push(k, k + i - 1, k + i); })) continue; const a = v(up, x, z, wa), b = v(up, x + 1, z, wb), c = v(dn, x, z + 1, wc), d = v(dn, x + 1, z + 1, wd); (tiles[(z * B / HN | 0) * B + (x * B / HN | 0)] ||= new Grow(Uint32Array, 384)).push(a, c, b, b, c, d); } const t = up; up = dn; dn = t.fill(-1); }
   const p = P.take(), n = tiles.reduce((a, t) => a + (t?.length || 0), 0), I = new Uint32Array(n), Q = []; let q = 0; const p3 = new THREE.Vector3(); for (const t of tiles) if (t) { const i = t.take(); I.set(i, q); const bx = new THREE.Box3(); for (const k of i) bx.expandByPoint(p3.fromArray(p, k * 3)); Q.push([q, i.length, bx.getBoundingSphere(new THREE.Sphere()), 1e9]); q += i.length; drop(i); }
   FL = null; const f = F.take(); keep(p, f); return { P: p, F: f, I, Q };
 }
@@ -83,8 +84,8 @@ export function buildWater(scene) { if (BARE) { const o = new THREE.Group(); o.n
     const clr = smoothstep(27, 25, length(w.sub(vec2(4909, 1970)))).mul(.55).add(smoothstep(39, 37, length(w.sub(vec2(6152, 847))))).toVar(); bed.assign(mix(bed, vec3(.24, .215, .16).mul(peb.mul(.25).add(.75)), clr));      // two dug ponds with sand bottoms are clear
     const tr = exp(path.mul(mix(vec3(1.75, 1.25, 2.3), vec3(1.35, .50, .52), clr)).negate()), body = mix(mix(vec3(.026, .030, .015), vec3(.017, .026, .017), smoothstep(.05, .4, sp).oneMinus()).mul(n0.z.mul(.5).add(.75)), vec3(.017, .046, .050), clr), c = mix(body, bed, tr).toVar();
     // white water over riffles, a thin lip along the bank, flecks carried down
-    const lace = a2.z.mul(.50).add(a3.z.mul(.42)).add(a1.z.mul(.16)), foam = max(smoothstep(.66, .84, lace.add(rf.mul(.24)).sub(.10)).mul(smoothstep(.15, .7, rf)), smoothstep(.09, .015, dep0).mul(smoothstep(.5, .7, a3.z)).mul(sp.mul(.8).add(.05))).toVar(), fleck = smoothstep(.79, .86, a3.z.mul(.5).add(a2.z.mul(.4)).add(n0.w.mul(.12))).mul(smoothstep(.2, .5, sp)).mul(.18); foam.assign(max(foam, fleck).mul(mix(float(1), float(.45), smoothstep(.02, .4, px)))); if (boat) foam.assign(max(foam, smoothstep(.42, .95, wk.add(lace.sub(.5).mul(.9))).mul(.85)));
-    c.assign(mix(c, vec3(.50, .51, .48), foam.mul(.82)));
+    const lace = a2.z.mul(.50).add(a3.z.mul(.42)).add(a1.z.mul(.16)), foam = max(smoothstep(.66, .84, lace.add(rf.mul(.24)).sub(.10)).mul(smoothstep(.15, .7, rf)), smoothstep(.09, .015, dep0).mul(smoothstep(.5, .7, a3.z)).mul(sp.mul(.8).add(.05))).toVar(), boil = smoothstep(.885, .985, flow.z).toVar(), fleck = smoothstep(.79, .86, a3.z.mul(.5).add(a2.z.mul(.4)).add(n0.w.mul(.12))).mul(smoothstep(.2, .5, sp)).mul(.18); foam.assign(max(max(foam, fleck), smoothstep(.36, .66, boil.mul(.62).add(lace.sub(.53).mul(boil.mul(.5).add(.95)))).mul(smoothstep(0, .1, boil))).mul(mix(float(1), float(.45), smoothstep(.02, .4, px)))); if (boat) foam.assign(max(foam, smoothstep(.42, .95, wk.add(lace.sub(.5).mul(.9))).mul(.85)));
+    c.assign(mix(c, mix(vec3(.50, .51, .48), vec3(.60, .585, .52).mul(lace.mul(.8).add(.50)), boil), foam.mul(boil.mul(.12).add(.82))));
     const far = smoothstep(.02, .9, px); nrm.assign(vec4(N, max(mix(float(.045), float(.20), far).add(rf.mul(.06)), foam.mul(.6)))); return c;
   })().toVar();
   m.colorNode = vec4(col, 1); m.roughnessNode = nrm.w.add(col.x.mul(0)); m.normalNode = Fn(() => cameraViewMatrix.mul(vec4(nrm.xyz.add(col.x.mul(0)), 0)).xyz.normalize())(); return m; }, m = mk(false); let mb = null;

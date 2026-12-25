@@ -4,7 +4,7 @@ import { height, klass } from './ground.js';
 import { R, roadAt } from './roads.js';
 import { buildingsNear, roofAt } from './city.js';
 import { trunks } from './trees.js';
-import { waterY, BOAT } from './water.js'; import { deckOn as deckAny } from './slabs.js'; import { storeWalk, stepDoors } from './stores.js';
+import { waterY, BOAT } from './water.js'; import { current } from './dams.js'; import { deckOn as deckAny } from './slabs.js'; import { storeWalk, stepDoors } from './stores.js';
 import { AIR } from './airport.js';
 import { Body, loadModel, LIT } from './cars.js';
 import { Car, SPEC, groundY } from './physics.js';
@@ -108,7 +108,7 @@ const deckOn = (x, z, y, e = .03) => { const d = deckAny(x, z, y, e); return d?.
 const footY = (x, z, y, e) => Math.max(groundY(x, z, y + 1), deckOn(x, z, y, e)?.y ?? -1e9);
 const blocked = (x, z, m = .3) => buildingsNear(x, z).some(b => b.W.some(w => { const a = x - w.x, c = z - w.z; return Math.abs(a * w.c + c * w.s) < w.w / 2 + m && Math.abs(-a * w.s + c * w.c) < w.d / 2 + m; }));
 function walk(dt) {
-  const f = -I.my, s = I.mx, l = Math.max(1, Math.hypot(f, s)), run = I.run, dep = waterY(P.pos.x, P.pos.z) - P.pos.y, swim = P.swim = dep > 1.3, sp = swim ? (run ? 1.9 : 1.2) : (run ? 7 : 2.6) * (1 - .6 * clamp(dep / 1.2, 0, 1)), sn = Math.sin(P.yaw), cs = Math.cos(P.yaw), tx = (-sn * f + cs * s) / l * sp, tz = (-cs * f - sn * s) / l * sp, gy = footY(P.pos.x, P.pos.z, P.pos.y), air = P.pos.y > gy + .06;
+  const f = -I.my, s = I.mx, l = Math.max(1, Math.hypot(f, s)), run = I.run, dep = waterY(P.pos.x, P.pos.z) - P.pos.y, swim = P.swim = dep > 1.3, sp = swim ? (run ? 1.9 : 1.2) : (run ? 7 : 2.6) * (1 - .6 * clamp(dep / 1.2, 0, 1)), sn = Math.sin(P.yaw), cs = Math.cos(P.yaw), run_ = dep > .15 && dep < 1e3 ? current(P.pos.x, P.pos.z) : null, rs = run_ ? run_.s * Math.min(1, dep / .5) : 0, tx = (-sn * f + cs * s) / l * sp + (rs && run_.x * rs), tz = (-cs * f - sn * s) / l * sp + (rs && run_.z * rs), gy = footY(P.pos.x, P.pos.z, P.pos.y), air = P.pos.y > gy + .06;
   const k = 1 - Math.exp(-dt * (swim ? 2.5 : air ? 1.5 : 11)); P.wade = clamp(dep, 0, 2); P.v.x += (tx - P.v.x) * k; P.v.z += (tz - P.v.z) * k; P.v.y -= 9.81 * dt; if (dep > 0) P.v.y += clamp(9.81 + (dep - 1.42) * 14 - P.v.y * 5, 0, 40) * clamp(dep, 0, 1) * dt;      // afloat with the head out at 1.42 m
   if (swim) jump = false; else if (!air && jump) { P.v.y = dep > .5 ? 2.2 : 4.1; jump = false; } const px = P.pos.x, pz = P.pos.z; P.pos.addScaledVector(P.v, dt); const R1 = .34; P.indoor = storeWalk(P.pos, px, pz, R1);
   const dk = air ? null : deckOn(px, pz, P.pos.y + .1);

@@ -6,6 +6,8 @@ import { THREE, U, PHONE, BARE, HALF, WEST, EAST, SOUTH, clamp } from './core.js
 import { vec3, vec4, float, attribute, varying, normalize, cross, length, dot, max, min, mix, select, smoothstep, exp, abs, sqrt, fract, mrt, cameraViewMatrix, positionWorld, Fn } from 'three/tsl';
 import { height, coarse } from './ground.js'; import { skyLookup } from './sky.js'; import { T } from './trees.js'; import { corona } from './audio.js'; import { roadAt } from './roads.js'; import { roofY } from './city.js';
 export const PW = { lines: [], towers: [], spans: [], mesh: null };
+// is this between the legs of a tower, or just beside it? (roadside poles and bales keep out)
+export const inTower = (x, z) => { for (const q of PW.towers) { const a = q.x - x, b = q.z - z, r = q.fam === 500 ? 10 : q.fam === 230 ? 8 : 5; if (q.k !== 4 && a * a + b * b < r * r) return true; } return false; };
 const STEEL = 0, GLASS = 1, WOOD = 2, FOOT = 3, DRUM = 7 /* a dish of masts.js: closed at both ends */, hyp = (x, z) => Math.sqrt(x * x + z * z);
 export async function loadPower() { const r = await fetch('data/power.json'); if (!r.ok) throw new Error('power.json ' + r.status); const D = await r.json(); PW.lines = D.lines; PW.yard = D.yard; lay(); }
 // ---- the towers as lists of bars. x across the line, y up from the ground, z along it. [a, b, half width, material, version]: version 0 lets the wires hang through, 1 is the heavy one of a bend, 2 the low frame

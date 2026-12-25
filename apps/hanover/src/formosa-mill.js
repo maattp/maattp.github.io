@@ -27,7 +27,7 @@ export const stop = (f, s0, v0, s1, v1, h, thick = .4) => RAIL.push([f, s0, v0, 
 const hole = (G, a, b, h, dep, y = .02) => { const t0 = Math.min(G.t(a), G.t(b)), t1 = Math.max(G.t(a), G.t(b)); G.hole(t0, t1, y, h, { dep }); G.D.quad(G.p(t0, y, -dep), G.p(t1, y, -dep), G.p(t1, h, -dep), G.p(t0, h, -dep), G.N, [0, 0, t1 - t0, h], K.trim, [.022, .019, .016]); };
 // ---- logs. One log: bark round it, two sawn ends whose rings run round the heart
 // A drive that starts at a road: its first point is moved along its first stretch until it lies a metre inside the pavement, wherever the road data puts that
-const JOIN = []; export const drive = (f, p, w) => JOIN.push(lane(f, p, w, GRAVEL, 1).p);
+const JOIN = []; export const drive = (f, p, w, m = GRAVEL) => JOIN.push(lane(f, p, w, m, 1).p);
 export function joinRoads() { for (const [a, b] of JOIN) { const dx = a[0] - b[0], dz = a[1] - b[1], L = Math.hypot(dx, dz); for (let d = L * .3; d < L + 25; d += .25) { const x = b[0] + dx / L * d, z = b[1] + dz / L * d; if (!roadAt(x, z, e => e.c < 6, -1)) continue; a[0] = x; a[1] = z; break; } } }
 const N8 = PHONE ? 6 : 8;
 function log(F, a, b, r, c = BARK, B = F.D, side = 1) {

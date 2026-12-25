@@ -589,3 +589,14 @@ Raw data is gitignored in `data/`.
 - `BARE` phones draw no river, so fishing lays its own sheet of water. Class `fl` is hidden until a plane has been flown: never use it for anything else.
 - In `taa` things that move leave no flicker mark behind, or the rod draws copies of itself over glittering water.
 - Test: `node fish.mjs [out] [fights touch pad keys kinds]` (`SPOT=x,z,yaw`). `H.Fish.show('pike', 80)` puts a fish into the hand.
+
+## v102: the Hanover dam and four more, grain elevators, an earth station
+
+- `dams.js` holds the levels and lines (`DAMS` = Durham, `FAR` = the rest: Hanover by the Town Park, Maple Hill, Ayton, two on the Rocky Saugeen). `SHEETS` are the slopes water runs down, `[metres below the crest, level, whiteness]`. `falls.js` draws them, `waterY` follows them and `current()` pushes whatever floats, so boats and swimmers go down and never up. A new dam needs an entry in `FAR` and one in `SHEETS`, its concrete in `country-dams.js` (Hanover's: `hanover-dam.js`), and a bake.
+- `LANDS.push(put => ...)` shapes ground and water under a dam before anything is laid out.
+- In the river mesh, a flow roughness above .885 means boiling white water. Natural riffles are capped at .88.
+- `inTower(x, z)` in `power.js`: anything that places posts or bales asks it first.
+- Real but not built: two small outlets of the Beatty Saugeen mill pond (18840,9634), Otter Creek weir (-8580,4677), a 1.2 m dam at (15456,-8279). Walkerton's Truax Dam was removed in 2019.
+- `flowAt` exists twice: in `dams.js` (what a dam does to the surface, used by the mesh, imported there as `damFlow`) and in `water.js` (the current for whoever floats, dams included).
+- **Steelwork** (`steelwork.js`): `works(name,x,z,r,fn)` builds bins, legs, spouts, catwalks and dishes at run time, not baked. Solid shapes within 230 m (130 on phones), silhouettes to 10 km (7 on phones). Bars share one buffer between ribbons and pipes. `worksHit` stops aircraft; posts and boxes stop cars.
+- **Grain elevators and tall silos** (`elevators.js`), **earth station** (`earthstation.js`), **TV tower grounds** (`tvyard.js`): yards, sheds and cleared trees are baked `lot`s, so bake after a change. Heights and places come from lidar. Signs carry no company names.
