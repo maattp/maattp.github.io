@@ -88,10 +88,10 @@ def outlines():
     o['doorT'] = xz(SIDE, [(float(BX(z)), z) for z in ys(-.462, .598, 24)])
     o['door'] = Polygon([*sy(SIDE, [(float(DF(t)) + G, t) for t in ys(FOOT, .880, 26)]), *o['doorT'], *sy(SIDE, [(float(DR(t)) - G, t) for t in ys(.875, FOOT, 26)])]).buffer(0)
     # quarter, sail, pillar and half of the roof: one sheet
-    belt = xz(FULL, [(float(BX(z)), z) for z in ys(.602, .965, 14)], TOP); drip = sy(FULL, DRIP); ws = FULL.inv(WSD(WSO)); i0 = int(np.argmax(WSO[:, 0])) + 1; bk = FULL.inv(GT(BKO)); c1 = FULL.inv(HT(np.stack([ys(0, 0, 40), ys(WSD([(0, 1.263)])[0, 2], 1.140, 40)], 1))); c2 = FULL.inv(HT(np.stack([ys(0, 0, 6), ys(1.628, 1.735 - G, 6)], 1)))
+    belt = xz(FULL, [(float(BX(z)), z) for z in ys(.602, .965, 14)], TOP); drip = sy(FULL, DRIP); ws = FULL.inv(WSD(WSO)); i0 = int(np.argmax(WSO[:, 0])) + 1; i1 = i0 + int(np.argmax(WSO[i0:, 1] > 1.0)); foot = drip[-3] + (ws[i1] - drip[-3]) * ys(0, 1, 4)[:, None]; o['foot'] = foot; bk = FULL.inv(GT(BKO)); c1 = FULL.inv(HT(np.stack([ys(0, 0, 40), ys(WSD([(0, 1.263)])[0, 2], 1.140, 40)], 1))); c2 = FULL.inv(HT(np.stack([ys(0, 0, 6), ys(1.628, 1.735 - G, 6)], 1)))
     lid = FULL.inv(HT(LSEAM + [G, -G * .7])); edge = FULL.inv(RE(TE + [G, 0])); u1 = edge[-1][0]; low = P1((1.70, .345), (1.95, .355), (2.12, .372), (u1 + .001, .385))
-    o['quarter'] = Polygon([*sy(FULL, [(float(DR(t)) + G, t) for t in ys(FOOT, .875, 26)]), *belt, *drip, *ws[i0:], *c1[1:], *bk[1:], *c2[1:], *lid[1:], *edge, *[(u, float(low(u))) for u in ys(u1, 1.70, 16)], (1.35, .55), (.95, FOOT)]).buffer(0).difference(WELL)
-    o['copen'] = unary_union([LineString(c1), LineString(c2)]); o['drip'] = drip; o['ws'] = ws; o['tailedge'] = u1
+    o['quarter'] = Polygon([*sy(FULL, [(float(DR(t)) + G, t) for t in ys(FOOT, .875, 26)]), *belt, *drip[:-3], *foot, *ws[i1 + 1:], *c1[1:], *bk[1:], *c2[1:], *lid[1:], *edge, *[(u, float(low(u))) for u in ys(u1, 1.70, 16)], (1.35, .55), (.95, FOOT)]).buffer(0).difference(WELL)
+    o['copen'] = unary_union([LineString(c1), LineString(c2), LineString(foot)]); o['drip'] = drip; o['ws'] = ws; o['tailedge'] = u1
     return o
 O = outlines()
 CREST = {d: np.concatenate([sy(D, np.stack([u, np.full(len(u), t)], 1)) for t in (.655, .674, .6815, .685, .695, .716) for u in [np.arange(-2.55, 2.55, h)]]) for d, D, h in (('s0', SIDE, .042), ('s1', SIDE, .085))}
@@ -128,13 +128,18 @@ def put(m, D, gs, off, col=(.62, .62, .64), k=CHROME, me=1, ro=.16, d=.004, **o)
     for g in gs: m.panel2(D, g, k, col, off=off, r=0, depth=d if m.l == 0 else 0, h=.05, eh=.05, me=me, ro=ro, lod=0, **o)
 # ---------------------------------------------------------------- the sides
 STR = Polygon([*spline([(.395, .8205), (.20, .829), (-.20, .842), (-.65, .8515), (-1.10, .852), (-1.45, .846), (-1.75, .832), (-1.95, .812), (-2.055, .776), (-2.092, .72), (-2.100, .62), (-2.096, .470)], 60), *spline([(-1.985, .470), (-2.003, .60), (-2.004, .68), (-1.985, .735), (-1.93, .770), (-1.80, .7915), (-1.60, .809), (-1.30, .8195), (-1.0, .8235), (-.65, .8235), (-.20, .822), (.20, .819)], 60)])
+def foot(m):                                           # the windscreen pillar runs down in one bend into the cowl and the rear corner of the fender: its skin starts on the last row of the sheet above, with its normals, and ends level with the fender
+    l = m.l; p0, n0 = FULL.lift(O['foot']); s = ys(0, 1, 4)[:, None]; w = np.array([[0, .35, .63, .85, 1], [0, .6, 1], [0, 1]][l]); p1, n1 = TOP.lift(np.array([.772, -.471]) * (1 - s) + np.array([.708, -.516]) * s, -.0015)
+    t0 = unit(p0 - FULL.lift(O['foot'] + (O['drip'][-4] - O['drip'][-3]) * .5)[0]) * .075; t1 = np.array([.595, 0, -.804]) * .034; f = lambda w: (2 * w ** 3 - 3 * w ** 2 + 1) * p0 + (w ** 3 - 2 * w ** 2 + w) * t0 + (3 * w ** 2 - 2 * w ** 3) * p1 + (w ** 3 - w ** 2) * t1 + s * s * (w - w * w) ** 2 * V(.20, 0, 0)
+    P = np.array([f(a) for a in w]); d = np.array([f(min(a + .01, 1)) - f(max(a - .01, 0)) for a in w]); N = unit(np.cross(d, np.gradient(P, axis=1))); N *= np.where((N * n0).sum(2, keepdims=True) < 0, -1, 1); N[0], N[-1] = n0, n1; q = lambda A: np.concatenate([np.stack([A[:-1, :-1], A[:-1, 1:], A[1:, 1:]], 2).reshape(-1, 3, 3), np.stack([A[:-1, :-1], A[1:, 1:], A[1:, :-1]], 2).reshape(-1, 3, 3)])
+    a, b = q(P), q(N); k = (np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]) * b.sum(1)).sum(1) < 0; a[k], b[k] = a[k][:, ::-1], b[k][:, ::-1]; m.tri(a, b, np.zeros((len(a), 3, 2)), PAINT, BLK)
 def side(m):
     l = m.l; P2 = m.panel2; ex = [CREST['s0'], CREST['s1'], None][l]; e = WSD(WSO); e = e[(e[:, 1] > 1.235) & (e[:, 0] < .585)]; rf = np.concatenate([FULL.inv(HT(np.stack([np.interp(ys(.004, .56, 15), e[::-1, 0], e[::-1, 0]) * (1 - d * .3), np.interp(ys(.004, .56, 15), e[::-1, 0], e[::-1, 2]) + d], 1))) for d in (.012, .028, .050, .080, .120)]) if l == 0 else None; K = dict(h=[.083, .060, .06][l], eh=[.040, .050, .028][l], extra=ex, **ER); s_ = -1 if m.flip else 1
     st = Polygon(sy(SIDE, STR.exterior.coords)).buffer(0); eg = LineString(shapely.segmentize(st, .02).exterior.coords)
     for k in ('fender', 'door'):                       # the hockey stripe is let into fender and door: both share its edge, nothing lies on top of anything
         if l < 2: a = O[k].difference(st.buffer(1e-7)) if 0 else O[k].difference(st); w = O[k].intersection(st.buffer(1e-9)); P2(SIDE, a, open_=st.exterior, **K); P2(SIDE, w, GEN, STRIPE, r=.0035, depth=.016, h=K['h'], eh=K['eh'], ro=.22, extra=ex, open_=st.exterior)
         else: P2(SIDE, O[k], **K); P2(SIDE, O[k].intersection(st), GEN, STRIPE, off=.022, r=0, h=.05, eh=.03, ro=.22)
-    P2(FULL, O['quarter'], open_=O['copen'], **{**K, 'h': [.083, .038, .06][l], 'eh': [.040, .036, .028][l], 'extra': np.concatenate([ex, rf]) if l == 0 else ex}); P2(SIDE, O['valance'], open_=LineString([(SIDE.end(0, -1), 0), (SIDE.end(0, -1), 2)]), **K); well(m, AF, -ZW); well(m, AR, ZW)
+    P2(FULL, O['quarter'], open_=O['copen'], **{**K, 'h': [.083, .038, .06][l], 'eh': [.040, .036, .028][l], 'extra': np.concatenate([ex, rf]) if l == 0 else ex}); P2(SIDE, O['valance'], open_=LineString([(SIDE.end(0, -1), 0), (SIDE.end(0, -1), 2)]), **K); foot(m); well(m, AF, -ZW); well(m, AR, ZW)
     ue = SIDE.end(0, 1); u1 = O['tailedge']; P2(SIDE, Polygon([(u1 + G * 2, .385), (u1 + G * 2, .600), (ue, .600), (ue, .372)]), open_=LineString([(ue, 0), (ue, 2)]), h=.07, eh=.05, **ER)
     if l < 2:                                          # dark strips behind the gaps
         for c in ([(float(DF(t)), t) for t in ys(FOOT, .875, 16)], [(float(DR(t)), t) for t in ys(FOOT, .875, 16)]): P2(SIDE, LineString(sy(SIDE, c)).buffer(.028, cap_style=2), GEN, BK, off=-.018, r=0, h=.2, eh=.1, ro=.9)
@@ -228,7 +233,7 @@ def centre(m):
     # front bumper, parking lamps, slots, plate, chin spoiler
     bumper(m, [(0, -2.318), (.25, -2.282), (.55, -2.236), (.74, -2.207), (.815, -2.188), (.858, -2.155), (.874, -2.112), (.876, -2.075)], [(-.040, .538, .010), (-.014, .5425, .010), (-.004, .538, .010), (0, .526, .010), (0, .505, .012), (-.003, .485, .012), (-.012, .468, .012), (-.024, .460, .012), (-.042, .459, .012)], -1)
     for s in (-1, 1):
-        zp = float(FR([(.322, .418)])[0, 2]) - .004; c = V(s * .322, .380, zp); l < 2 and ring(m, c, [(.050, .110), (.049, .003), (.047, -.001), (.043, .000), (.041, .006)], n=[24, 10][l], **CH); ring(m, c, [(.042 if l < 2 else .046, .004), (.030, -.002), (.001, -.005)], BLINK, (.82, .72, .56), n=[24, 10, 6][l], flat=1 / 12, ro=.12)
+        zp = float(FR([(.322, .418)])[0, 2]) - .004; c = V(s * .322, .380, zp); l < 2 and ring(m, c, [(.050, .110), (.049, .003), (.047, -.001), (.043, .000), (.041, .006)], n=[24, 10][l], **CH); ring(m, c, [(.042 if l < 2 else .046, .004), (.030, -.002), (.001, -.005)], BLINK, (.60, .60, .58), n=[24, 10, 6][l], flat=1 / 12, ro=.12)
         l < 2 and P2(FR, rnd(rect(min(s * .47, s * .62), .400, max(s * .47, s * .62), .426), .006), GEN, BK, off=.0015, r=0, h=.1, ro=.9)
     w = -2.300; m.quad([(.152, .305, w), (-.152, .305, w), (-.152, .457, w), (.152, .457, w)], PLATE, (.8, .8, .8), n=(0, 0, -1)); l < 2 and m.box((0, .381, w + .008), (.156, .079, .006), GEN, BLK, b=.003); l < 2 and m.box((0, .40, w + .07), (.05, .03, .06), GEN, BLK)
     uc = SIDE.end(0, -1); us = ys(uc, SIDE.inv(FR([(.76, .32)]))[0, 0], [22, 8, 3][l]); yb = P1((0, .280), (1, .292))(ys(0, 1, len(us))); p, nn = SIDE.lift(np.stack([us, yb], 1)); d = unit(nn * [1, 0, 1]); full = lambda q: np.concatenate([q[:0:-1] * [-1, 1, 1], q]); r_ = [full(p + d * o + (0, h, 0)) for o, h in ((-.004, .012), (.003, .000), (.030, -.036), (.058, -.068), (.0615, -.073), (.057, -.074), (.0, -.016), (-.03, .004))]; m.grid(np.array(r_ if l < 2 else r_[::3]), GEN, SATIN, out=np.tile([0, .30, -1.5], (len(r_ if l < 2 else r_[::3]), 1)), ro=.45)
@@ -325,8 +330,8 @@ def lining(m):                                         # door cards, pillars, he
     l = m.l
     if l == 2: return
     P2 = m.panel2; k = dict(r=0, depth=0, ro=.55); zy = lambda D, p: Polygon(sy(D, dense(p, .08)))
-    P2(SIDE, zy(SIDE, [(-.60, .28), (-.60, .80), (-.455, .895), (.95, .895), (1.35, .80), (1.35, .70), (.93, .30)]).buffer(0).difference(WELL.buffer(.02)), IN_, VIN, off=-.060, h=.14, **k)
-    e = O['drip']; g = Polygon([*e, *sy(FULL, [(-.52, .93)]), *O['ws'][np.argmax(WSO[:, 0]) + 1:], (float(O['ws'][-1][0]), O['ws'][-1][1]), *FULL.inv(HT(np.stack([ys(0, 0, 9), ys(-.25, 1.14, 9)], 1))), *FULL.inv(GT(BKO)), *sy(FULL, [(1.62, .985), (1.10, .975)])]).buffer(0); P2(FULL, g, IN_, (.030, .030, .031), off=-.026, h=.12, r=0, depth=0, ro=.9)
+    P2(SIDE, zy(SIDE, [(-.60, .28), (-.60, .80), (-.455, .895), (.95, .895), (1.35, .80), (1.35, .70), (.93, .30)]).buffer(0).difference(WELL.buffer(.02)), IN_, VIN, off=-.060, h=.16, **k)
+    e = O['drip']; g = Polygon([*e, *sy(FULL, [(-.52, .93)]), *O['ws'][np.argmax(WSO[:, 0]) + 1:], (float(O['ws'][-1][0]), O['ws'][-1][1]), *FULL.inv(HT(np.stack([ys(0, 0, 9), ys(-.25, 1.14, 9)], 1))), *FULL.inv(GT(BKO)), *sy(FULL, [(1.62, .985), (1.10, .975)])]).buffer(0); P2(FULL, g, IN_, (.030, .030, .031), off=-.026, h=.16, r=0, depth=0, ro=.9)
     if l: return
     li = lambda p, r, c=CH: m.tube(SIDE.lift(sy(SIDE, dense(p, .05)), -.057)[0], r, CHROME | IN, c['col'], seg=5, me=1, ro=.2); li([(-.50, .745), (.30, .745), (.44, .840)], .004); li([(-.52, .40), (.60, .40)], .004); a = SIDE.lift(sy(SIDE, [(-.18, .80), (.04, .80)]), -.060)[0]; m.tube([a[0], a[0] - (.035, 0, -.02), a[1] - (.035, 0, .02), a[1]], .010, IN_, BK, seg=6, round_=.02, ro=.45); b = SIDE.lift(sy(SIDE, [(-.30, .66)]), -.06)[0][0]; m.rod(b, b - (.03, 0, 0), .014, k=CHROME | IN, col=(.5, .5, .52), me=.9, ro=.2, seg=9); m.rod(b - (.026, 0, 0), b - (.034, .07, -.03), .006, k=CHROME | IN, col=(.5, .5, .52), me=.9, ro=.2, seg=6)
 def under(m):

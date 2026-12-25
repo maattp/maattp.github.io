@@ -43,8 +43,8 @@ export function pieces(mesh, P, most = 0) {
   // three draws the shadow layers in the middle of the first lit object of the picture, between its onBeforeRender and its draw: that object must find its own ranges again
   mesh.onAfterRender = (r, sc, cam) => { if (!cam.isPerspectiveCamera) use(main); }; return mesh;
 }
-// neighbours on the map get neighbouring numbers
-export const morton = (x, z, size) => { const f = v => { let a = Math.max(0, Math.min(65535, (v + 12000) / size | 0)), o = 0; for (let i = 0; i < 16; i++) o += (a >> i & 1) * 4 ** i; return o; }; return f(x) + 2 * f(z); };
+// neighbours on the map get neighbouring numbers. (The 4096 keeps the ones west of -12000 apart; it is a power of two, so the order of all others stays what it was)
+export const morton = (x, z, size) => { const f = v => { let a = Math.max(0, Math.min(65535, Math.floor((v + 12000) / size) + 4096)), o = 0; for (let i = 0; i < 16; i++) o += (a >> i & 1) * 4 ** i; return o; }; return f(x) + 2 * f(z); };
 // buildings that stand together lie together in the index buffers, so a pass can draw a part of them (`pieces`)
 export const together = L => L.map(b => [morton(b.x, b.z, 64), b]).sort((a, b) => a[0] - b[0]).map(a => a[1]);
 const ball = (I, X, a, b) => { let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; for (let i = a; i < b; i++) { const k = I[i] * 3, x = X[k], y = X[k + 1], z = X[k + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; } return new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2); };

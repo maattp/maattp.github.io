@@ -16,4 +16,8 @@ if (!wrong.length) {      // the roads are laid between the houses of the town j
   const have = fs.existsSync(dir) ? fs.readdirSync(dir) : [], names = F.map(f => f[0]);
   if (check) { for (const [n, b] of F) if (!old(dir + n).equals(b)) wrong.push('land/' + n); for (const n of have) if (!names.includes(n)) wrong.push('land/' + n); } else { fs.mkdirSync(dir, { recursive: true }); for (const n of have) if (!names.includes(n)) fs.rmSync(path.join(dir, n)); for (const [n, b] of F) fs.writeFileSync(dir + n, b); }
 }
+if (check && !wrong.length) {      // a phone must find the same poles, signs and stones: a place whose dice fall differently there makes it refuse the baked map
+  let o; try { o = (await import('child_process')).execFileSync('node', ['shot.mjs', '-'], { env: { ...process.env, QS: 'phone=1', W: '874', H: '402', DPR: '1', MAX: '90000', JS: '__h.errors.length' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { o = 'FAILED ' + e.stdout + e.stderr; }
+  if (!/boot ok/.test(o) || /FAILED|out of date/.test(o)) wrong.push('the start as a phone: ' + o.slice(0, 300));
+}
 if (check) { if (wrong.length) { console.error('OUT OF DATE: ' + wrong.slice(0, 8).join(', ') + ': not what the code builds now. Run node bake.mjs'); process.exitCode = 1; } else console.log('up to date'); }

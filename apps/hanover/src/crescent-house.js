@@ -1,7 +1,7 @@
 // A hand-made brick bungalow on a crescent in Hanover, with its garden. Roof from the lidar and the aerial photo; walls, openings and plants read off in metres through three
 // road views whose cameras were solved together from the corners of the roof. Frame as in homekit.js: X to the right seen from the road, Z towards it, 0 at the garage front.
 import { height, COVER } from './ground.js';
-import { HALF } from './core.js';
+import { HALF, WEST } from './core.js';
 import { K } from './city.js';
 import { House, rgb, cloud, tone, dim, shrub, UN } from './homekit.js';
 import { HOMES } from './homes.js';
@@ -84,5 +84,5 @@ export function claimHouse(C) {
   const a = Math.atan2(-NX, NZ), W = [[-5.05, .22, -8.05, 0], [-4.75, 4.75, -16.2, -1.75]].map(([x0, x1, z0, z1]) => { const [x, z] = at((x0 + x1) / 2, (z0 + z1) / 2); return { x, z, w: x1 - x0, d: z1 - z0, a, c: Math.cos(a), s: Math.sin(a), t: 0, e: 3, r: 5 }; }); C.list.push({ i: 1e6, k: 'dt', x: cx, z: cz, y: 0, lo: 0, top: 5, u: 1, p: [[-5.05, -16.2], [4.75, -16.2], [4.75, 0], [-5.05, 0]].map(p => at(...p)), W });
   const [x, z] = at(-2.6, 3.2); STALLS.push({ x, z, yaw: Math.atan2(NX, NZ), m: ['civic'], c: 0xf0f0ee, sale: 1, h: [-1, 25], i: STALLS.length });
 }
-export function clearHouse(T) { const own = T.own, q = Math.floor((Z0 + HALF) / 256) * T.CN + Math.floor((X0 + HALF) / 256), x0 = q % T.CN * 256 - HALF, z0 = (q / T.CN | 0) * 256 - HALF; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const [x, z] = loc(x0 + T.X[i] + .5, z0 + T.Z[i] + .5); if (Math.abs(x) < 9.2 && z > -17.5 && z < 12.5) T.H[i] = T.R[i] = 0; }
+export function clearHouse(T) { const own = T.own, q = Math.floor((Z0 + HALF) / 256) * T.CN + Math.floor((X0 + WEST) / 256), x0 = q % T.CN * 256 - WEST, z0 = (q / T.CN | 0) * 256 - HALF; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const [x, z] = loc(x0 + T.X[i] + .5, z0 + T.Z[i] + .5); if (Math.abs(x) < 9.2 && z > -17.5 && z < 12.5) T.H[i] = T.R[i] = 0; }
   T.own = (x, z, H, sd) => { const [a, b] = loc(x, z); return Math.abs(a) < 12 && b < -17 && b > -32 && H > 6 ? 22 : own?.(x, z, H, sd); }; }

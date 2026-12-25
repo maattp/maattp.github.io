@@ -6486,6 +6486,11 @@ class RenderObject {
 
 		if ( this.geometry.id !== this.object.geometry.id ) return true;
 
+		// HANOVER PATCH: a mesh marked static keeps the buffers it was first drawn with (see src/fast.js)
+
+		if ( this.object.static === true && this._sameBuffers === true ) return false;
+		this._sameBuffers = this.object.static === true;
+
 		if ( this.attributes !== null ) {
 
 			const attributesId = this.attributesId;
@@ -6565,13 +6570,22 @@ class RenderObject {
 
 		}
 
+		// HANOVER PATCH: the same five numbers as last time give the same key: no need to hash them again for every object of every pass
+
+		const contextNode = this.renderer.contextNode, shade = this.object.receiveShadow, last = this._lastKey;
+
+		if ( last !== undefined && last.env === environmentKey && last.camera === this.camera && last.shade === shade && last.id === contextNode.id && last.version === contextNode.version && this.camera.isArrayCamera !== true ) return last.key;
+
 		_cacheKeyValues$1[ 0 ] = environmentKey;
 		_cacheKeyValues$1[ 1 ] = this.camera.isArrayCamera ? this.camera.cameras.length : 0;
 		_cacheKeyValues$1[ 2 ] = this.object.receiveShadow ? 1 : 0;
 		_cacheKeyValues$1[ 3 ] = this.renderer.contextNode.id;
 		_cacheKeyValues$1[ 4 ] = this.renderer.contextNode.version;
 
-		return hashArray( _cacheKeyValues$1 );
+		const key = hashArray( _cacheKeyValues$1 ), keep = last || ( this._lastKey = {} );
+		keep.env = environmentKey; keep.camera = this.camera; keep.shade = shade; keep.id = contextNode.id; keep.version = contextNode.version; keep.key = key;
+
+		return key;
 
 	}
 
@@ -18735,6 +18749,20 @@ class NodeManager extends DataMap {
 
 		// check for update
 
+		// HANOVER PATCH: what was seen last is kept on the group itself, not in two weak maps one inside the other (asked 1300 times a picture). _seenBy: a copied group carries the fields of the one it was copied from
+
+		if ( globalThis.HANOVER_LEAN !== false ) {
+
+			if ( nodeUniformsGroup._seenBy === nodeUniformsGroup && nodeUniformsGroup._seenNode === groupNode && nodeUniformsGroup._seenVersion === groupNode.version ) return false;
+
+			nodeUniformsGroup._seenBy = nodeUniformsGroup;
+			nodeUniformsGroup._seenNode = groupNode;
+			nodeUniformsGroup._seenVersion = groupNode.version;
+
+			return true;
+
+		}
+
 		_chainKeys$1[ 0 ] = groupNode;
 		_chainKeys$1[ 1 ] = nodeUniformsGroup;
 
@@ -19082,10 +19110,15 @@ class NodeManager extends DataMap {
 	 */
 	getCacheKey( scene, lightsNode ) {
 
+		const renderId = this.nodeFrame.renderId;
+
+		// HANOVER PATCH: the objects of a pass ask one after the other for the same key
+
+		const last = this._lastCall || ( this._lastCall = { scene: null, lightsNode: null, renderId: - 1, key: 0 } );
+		if ( last.renderId === renderId && last.scene === scene && last.lightsNode === lightsNode ) return last.key;
+
 		_chainKeys$1[ 0 ] = scene;
 		_chainKeys$1[ 1 ] = lightsNode;
-
-		const renderId = this.nodeFrame.renderId;
 
 		const cacheKeyData = this.callHashCache.get( _chainKeys$1 ) || {};
 
@@ -19121,6 +19154,8 @@ class NodeManager extends DataMap {
 
 		_chainKeys$1[ 0 ] = null;
 		_chainKeys$1[ 1 ] = null;
+
+		last.scene = scene; last.lightsNode = lightsNode; last.renderId = renderId; last.key = cacheKeyData.cacheKey;
 
 		return cacheKeyData.cacheKey;
 
@@ -22880,6 +22915,10 @@ class StandardDrawingPipeline {
 
 		const frustum = camera.isArrayCamera ? this._frustumArray : this._frustum;
 
+		// HANOVER PATCH: static meshes lie in world coordinates, their matrix is the identity (see src/fast.js)
+
+		if ( object.static === true && object.boundingSphere === undefined && object.geometry.boundingSphere !== null ) return ! frustum.intersectsSphere( object.geometry.boundingSphere );
+
 		return ! object.intersectsFrustum( frustum );
 
 	}
@@ -22969,10 +23008,9 @@ class StandardDrawingPipeline {
 
 						if ( geometry.boundingSphere === null ) geometry.computeBoundingSphere();
 
-						_vector4$1
-							.copy( geometry.boundingSphere.center )
-							.applyMatrix4( object.matrixWorld )
-							.applyMatrix4( this._projScreenMatrix );
+						_vector4$1.copy( geometry.boundingSphere.center );
+						if ( object.static !== true ) _vector4$1.applyMatrix4( object.matrixWorld ); // HANOVER PATCH: see isCulled
+						_vector4$1.applyMatrix4( this._projScreenMatrix );
 
 					}
 

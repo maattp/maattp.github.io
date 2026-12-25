@@ -196,7 +196,7 @@ def centre(m):
     # engine lid with its slots and ribs, the strip in front of it, the folded top under its cover
     zr = 2.092; ld = rnd(rect(-.590, 1.150, .590, 2.10), .012).intersection(rect(-1, 1, 1, zr)); P2(DECK, ld, off=.004, r=.004, depth=.012, h=[.055, .12, .2][l], eh=[.04, .08, .12][l], open_=LineString([(-1, zr), (1, zr)]))
     P2(DECK, rect(-.605, .76, .605, 1.150 - 2 * G), r=.002, depth=.01, h=.10, eh=.1); P2(DECK, rect(-.602, 1.10, .602, 2.05), GEN, BLKR, off=-.012, r=0, depth=0, h=.2, eh=.2, ro=.9)
-    e = np.array([(x, float(deckY(np.array([x]), np.array([zr]))[0]) + .004, zr) for x in ys(-.590, .590, [17, 9, 3][l])]); m.grid(np.array([e + (0, -d, q) for d, q in [(0, 0), (.0025, .008), (.009, .0135), (.018, .0150), (.036, .0140), (.040, .008), (.040, -.045)][::[1, 2, 2][l]]]), PAINT, BLK, out=np.tile([0, .95, 1.95], ([7, 4, 4][l], 1)))
+    e = np.array([(x, float(deckY(np.array([x]), np.array([zr]))[0]) + .004, zr) for x in ys(-.590, .590, [14, 9, 3][l])]); m.grid(np.array([e + (0, -d, q) for d, q in [(0, 0), (.0025, .008), (.009, .0135), (.018, .0150), (.036, .0140), (.040, .008), (.040, -.045)][::[1, 2, 2][l]]]), PAINT, BLK, out=np.tile([0, .95, 1.95], ([7, 4, 4][l], 1)))
     if l < 2:
         for s in (-1, 1):
             if l == 1: P2(DECK, rect(min(s * .355, s * .505), 1.44, max(s * .355, s * .505), 1.90), GEN, (.03, .03, .03), off=.006, r=0, depth=0, h=.3, eh=.3, ro=.8); continue
@@ -205,11 +205,11 @@ def centre(m):
             for i in range(9): z = 1.520 + i * .034; xs = np.array([.028, .036, .06, .286, .31, .318]); w = np.array([0, .7, 1, 1, .7, 0]); m.grid(np.array([np.stack([s * xs, deckY(xs, z + dz) + .0038 + h * w, np.full(6, z + dz)], 1) for dz, h in ((-.013, 0), (-.006, .0055), (0, .0075), (.006, .0055), (.013, 0))]), PAINT, BLK, out=np.tile([s * .17, .9, z], (5, 1)))
         m.rod((.545, float(DY(1.95)), 1.95), (.545, float(DY(1.95)) + .012, 1.95), .010, k=CHROME, col=CC, **CH)
     m.rod((0, float(DY(1.40)), 1.40), (0, float(DY(1.40)) + .014, 1.40), .019, k=CHROME, col=CC, **CH); m.rod((0, 1.00, 1.40), (0, 1.510, 1.40), .0055, k=CHROME, col=CC, **CH)      # mast with the white stern light
-    mz = lambda pr, k, c, **o: m.grid(np.array([[(r * math.cos(a), y, 1.40 + r * math.sin(a)) for a in ys(0, 2 * pi, [15, 8, 5][l])] for r, y in pr]), k, c, out=np.tile([0, 1.53, 1.40], (len(pr), 1)), closed=True, **o); mz([(.006, 1.500), (.019, 1.508), (.021, 1.524), (.017, 1.528)], CHROME, CC, **CH); mz([(.0175, 1.526), (.0165, 1.545), (.010, 1.560), (.001, 1.563)], GEN, (.72, .70, .62), ro=.12)
-    nx, nz = [(25, 11), (11, 6), (5, 4)][l]; g = []
+    mz = lambda pr, k, c, **o: m.grid(np.array([[(r * math.cos(a), y, 1.40 + r * math.sin(a)) for a in ys(0, 2 * pi, [12, 8, 5][l])] for r, y in pr]), k, c, out=np.tile([0, 1.53, 1.40], (len(pr), 1)), closed=True, **o); mz([(.006, 1.500), (.019, 1.508), (.021, 1.524), (.017, 1.528)], CHROME, CC, **CH); mz([(.0175, 1.526), (.0165, 1.545), (.010, 1.560), (.001, 1.563)], GEN, (.72, .70, .62), ro=.12)
+    nx, nz = [(19, 16), (9, 8), (5, 5)][l]; g = []             # the top, folded in three lies over the deck under its cover: a roll across the car, sagging between the folds, drawn down at the edge by press studs
     for v in ys(0, 1, nz):
         z = .745 + v * .385; r = []
-        for u in ys(-1, 1, nx): x = .668 * u - (.064 * v ** .6) * u; k = (1 - abs(u) ** 6) ** .5 * math.sin(pi * (v * .93 + .035)) ** .55; r.append((x, float(deckY(np.array([x]), np.array([z]))[0]) + .003 + k * (.038 + .004 * math.sin(u * 19) * math.sin(3 * v + 1)), z + .020 * (1 - u * u) * (v - .3)))
+        for u in ys(-1, 1, nx): x = .668 * u - (.064 * v ** .6) * u; k = (1 - abs(u) ** 5) ** .5 * math.sin(pi * (v * .94 + .03)) ** .60; r.append((x, float(deckY(np.array([x]), np.array([z]))[0]) + .003 + k * (.082 - .014 * v + .024 * abs(math.sin(pi * (v * 3 + .1))) ** .7 + .003 * math.sin(u * 17 + 5 * v)), z + .020 * (1 - u * u) * (v - .3)))
         g.append(r)
     m.grid(np.array(g), GEN, (.62, .60, .54), out=np.tile([0, .8, .95], (nz, 1)), ro=.62)
     if l == 0: [m.rod((x, float(DY(1.13)) - .004, 1.133 - .012 * (x / .55) ** 2), (x, float(DY(1.13)) + .009, 1.133 - .012 * (x / .55) ** 2), .008, k=CHROME, col=CC, seg=8, **CH) for x in ys(-.52, .52, 6)]
@@ -264,7 +264,7 @@ def cushion(m, x0, x1, z0, z1, y, tilt, ribs):          # a seat cushion with ro
     m.grid(np.array(g), PAINT, BLK, out=np.tile([(x0 + x1) / 2, y - .3, (z0 + z1) / 2], (nz, 1)))
 def back(m, x0, x1, y0, y1, z, lean, th, ribs):          # a backrest: ribbed front in the body colour, a white band along the top that runs over and down the rear
     l = m.l; nx, ny = [(max(round(ribs * (x1 - x0)) * 4, 6) + 1, 7), (9, 5), (3, 3)][l]
-    e = lambda u: (1 - max(1 - min(u, 1 - u) * (x1 - x0) / .06, 0) ** 2.4) ** .5; F = lambda u, v: V(x0 + (x1 - x0) * u, y0 + (y1 - y0 - .055 * (1 - e(u))) * v, z + lean * v - th * (.25 + .75 * e(u)) * (.62 + .38 * math.sin(pi * min(v + .15, 1))) - (.007 * abs(math.sin(pi * round(ribs * (x1 - x0)) * u)) ** .5 * e(u) * (v < .70) if l == 0 else 0)); us = ys(0, 1, nx); c = V((x0 + x1) / 2, (y0 + y1) / 2, z + lean * .5 + .01)
+    e = lambda u: (1 - max(1 - min(u, 1 - u) * (x1 - x0) / .06, 0) ** 2.4) ** .5; F = lambda u, v: V(x0 + (x1 - x0) * u, y0 + (y1 - y0 - .055 * (1 - e(u))) * v, z + lean * v - th * (.25 + .75 * e(u)) * (.62 + .38 * math.sin(pi * min(v + .15, 1))) - ((.007 if y1 < .98 else .013) * abs(math.sin(pi * round(ribs * (x1 - x0)) * u)) ** .5 * e(u) * (v < .70) if l == 0 else 0)); us = ys(0, 1, nx); c = V((x0 + x1) / 2, (y0 + y1) / 2, z + lean * .5 + .01)
     m.grid(np.array([[F(u, v) for u in us] for v in ys(0, .72, ny)]), PAINT, BLK, out=np.tile(c + (0, 0, .15), (ny, 1))); tp = lambda u, a: (lambda p, q: V(p[0], p[1] + (.030 * math.sin(a)) * (.3 + .7 * e(u)), p[2] + (q - p[2]) * (1 - math.cos(a)) / 2))(F(u, 1), z + lean + th * .30)
     R_ = [[F(u, v) + (0, 0, -.002) for u in us] for v in ys(.72, 1, [6, 3, 2][l])] + [[tp(u, a) for u in us] for a in ys(0, pi, [7, 4, 3][l])[1:]] + [[V(F(u, v)[0], F(u, v)[1], z + lean * v + th * .30) for u in us] for v in ys(.9, 0, [4, 2, 2][l])]; m.grid(np.array(R_), GEN, WHT, out=np.tile(c, (len(R_), 1)), ro=.45)
     if l == 0: m.tube([F(u, .72) - (0, 0, .001) for u in us], .0045, GEN, (.55, .54, .50), seg=5, ro=.5); m.tube([tp(u, 1.9) + (0, .001, 0) for u in us], .0045, PAINT, BLK, seg=5)

@@ -1,5 +1,5 @@
 // The west end of downtown (frame W, s -40 to 113) and Heritage Square (frame A, s 368 to 430).
-import { K } from './city.js';
+import { K } from './city.js'; import { HALF, WEST } from './core.js';
 import { lin, txt, bg } from './facade.js';
 import { put, store, row, lamps, T, poster, item, bench, bin, planter, hydrant, aframe, at, BLK, DK, WH, CON, STN, ALU, BRZ, TAR, GRV, HN, AV, GE, SN, FU, TPO } from './downtown.js';
 import { pylon } from './midtown.js';
@@ -55,5 +55,5 @@ for (const [s, v, r] of [[382.6, -29.4, .8], [414.6, -35.4, 1], [411.6, -46, 1.2
 for (const [s, v] of [[384, -28], [411, -21], [404, -46], [421, -21]]) item(s, v, 'N', F => { F.col(0, 0, 0, .3, .16, K.metal, BLK, 10); F.col(0, 0, .3, 4.2, .055, K.metal, BLK, 10); F.box(-.24, .24, 4.2, 4.3, -.24, .24, K.trim, BLK); F.box(-.16, .16, 3.85, 4.2, -.16, .16, K.trim, [.8, .76, .66]); });
 // lidar 'trees' that are really lamp posts, signs and awnings: along the walks, on the lots, and by the pylon signs
 const CLEAR = [['A', -20, 366, -12.5, 13], ['A', 366, 445, -6.4, 13], ['A', 480, 572, -11, 12.8], ['A', 574, 742, -20, 13.6], ['A', 742, 900, -7.4, 12.6], ['W', -80, 30, -7, 12.4], ['W', 28, 148, -21, 13], ['W', 36, 76, 12, 32]];
-export function clearStreet(T) { let n = 0; for (let q = 0; q < T.CN * T.CN; q++) { const x0 = q % T.CN * 256 - 11264, z0 = (q / T.CN | 0) * 256 - 11264; if (x0 > 1100 || x0 < -800 || z0 > 300 || z0 < -600) continue; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i] + .5, z = z0 + T.Z[i] + .5; if (CLEAR.some(([f, a, b, c, d]) => { const [X, Z] = at(f, 0, 0), [Q, R] = at(f, 1, 0), ux = Q - X, uz = R - Z, e = (x - X) * ux + (z - Z) * uz, v = (z - Z) * ux - (x - X) * uz; return e > a && e < b && v > c && v < d; })) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
+export function clearStreet(T) { let n = 0; for (let q = 0; q < T.CN * T.CZ; q++) { const x0 = q % T.CN * 256 - WEST, z0 = (q / T.CN | 0) * 256 - HALF; if (x0 > 1100 || x0 < -800 || z0 > 300 || z0 < -600) continue; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i] + .5, z = z0 + T.Z[i] + .5; if (CLEAR.some(([f, a, b, c, d]) => { const [X, Z] = at(f, 0, 0), [Q, R] = at(f, 1, 0), ux = Q - X, uz = R - Z, e = (x - X) * ux + (z - Z) * uz, v = (z - Z) * ux - (x - X) * uz; return e > a && e < b && v > c && v < d; })) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
 export { BEDS, TREES };

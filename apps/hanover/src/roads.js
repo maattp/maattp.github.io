@@ -1,29 +1,41 @@
 // Road graph and everything built on it: pavement, junctions, kerbs, sidewalks, paint, ironwork, driveways and bridges.
 // Pavement outlines come from data/surf.bin (tools/hanover/build_surfaces.py). pave(x, z) is the one height of the driven surface: meshes and physics both use it.
-import { THREE, gz, HALF, rng, seedAt, clamp, drop, resize, HN, NZ, CELL } from './core.js'; import { QL } from './quality.js';
+import { THREE, gz, HALF, WEST, rng, seedAt, clamp, drop, resize, HN, NZ, CELL } from './core.js'; import { QL } from './quality.js';
 import { height, pavedAt, coarse, klass, H16 } from './ground.js';
-import { C as TOWN, buildingsNear, inW } from './city.js';
+import { C as TOWN, buildingsNear, inW, boxes } from './city.js';
 import { waterY } from './water.js';
 import { AIR, buildAirport } from './airport.js';
 import { SF, RG, loadSurf, setRings, setLots, field } from './field.js';
 import { LN, loadLanes, binLanes, farLanes, laneAt } from './farmlanes.js';
 import { PC, offer, checkRoads } from './pieces.js'; import { lanePaint, OWN, ours } from './lanepaint.js';
 import { loadGroundTex } from './gtex.js';
+// The survey's names as they are written on a road sign: no township codes (NDR, SDR, WGR), no shortened words, number last on the county's roads
+export const signName = s => s.replace(/ (NDR|SDR|WGR)\b/gi, '').replace(/(\d)a\b/, '$1A').replace(/ a /, ' A ').replace(/ N$/, ' North').replace(/ E$/, ' East').replace(/ Ave\b/, ' Avenue').replace(/ Cres$/, ' Crescent').replace(/(\d\w\w) St$/, '$1 Street').replace(/^(Grey|County) (\d+) Road$/, '$1 Road $2').replace(/(\d)&(\d)/, '$1 & $2').replace(/^Sideroad ([A-Z][a-z]\w+)$/, '$1 Sideroad');
 export const R = { nodes: [], edges: [], names: [] }; const CH = 704;
 const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const ROUND = [[5941, -572, 30]];      // Grey Road 4 and Grey Road 3, the only roundabout on the map: centre and reach
 export const SHAPE = [];
+// A street newer than the lidar lies on the hill as it was before: up to 36 % for 10 m, with a hand's step at each corner. Nothing here is built steeper than 15 %: cut the tops and fill the dips of such streets and of those that join them. The ground follows the road
+const GRADE = .15;
+function easeGrades() {
+  const steep = e => { if (e.c > 4 || e.br) return false; for (let k = 1; k < e.n; k++) { const L = e.S[k] - e.S[k - 1]; if (L > 1 && Math.abs(e.P[k * 3 + 1] - e.P[k * 3 - 2]) > (GRADE + .03) * L) return true; } return false; }, set = new Set(R.edges.filter(steep)); if (!set.size) return; for (const e of [...set]) for (const n of [e.a, e.b]) for (const o of R.nodes[n].e) if (o.c < 6 && !o.br) set.add(o);
+  const at = new Map(), pt = (e, k) => { const n = k ? k === e.n - 1 ? e.b : -1 : e.a; if (n < 0) return { y: e.P[k * 3 + 1], w: 1 }; let q = at.get(n); if (!q) at.set(n, q = { y: R.nodes[n].y, w: R.nodes[n].e.every(o => set.has(o)) ? 1 : 0, n }); return q; }, L = [...set].map(e => [e, Array.from({ length: e.n }, (_, k) => pt(e, k))]);
+  for (let i = 0; i < 500; i++) { let worst = 0; for (const [e, Y] of L) for (let k = 1; k < e.n; k++) { const a = Y[k - 1], b = Y[k], d = b.y - a.y, o = Math.abs(d) - GRADE * (e.S[k] - e.S[k - 1]), w = a.w + b.w; if (o < .002 || !w) continue; const m = Math.sign(d) * o / w; a.y += m * a.w; b.y -= m * b.w; worst = Math.max(worst, o); } if (worst < .01) break; }
+  for (let i = 0; i < 6; i++) for (const [e, Y] of L) for (let k = 1; k < e.n - 1; k++) { const u = e.S[k] - e.S[k - 1], v = e.S[k + 1] - e.S[k], t = (Y[k - 1].y * v + Y[k + 1].y * u) / (u + v); if (u + v < 24 && Math.abs(Y[k].y - e.P[k * 3 + 1]) > .02) Y[k].y += (t - Y[k].y) * .5; }
+  for (const [e, Y] of L) Y.forEach((q, k) => { e.P[k * 3 + 1] = q.y; }); for (const q of at.values()) R.nodes[q.n].y = q.y;
+}
 export async function loadRoads() {
-  const [buf] = await Promise.all([gz('data/roads.json.gz'), loadSurf(), loadGroundTex(), loadLanes()]), j = JSON.parse(new TextDecoder().decode(buf)); R.names = j.names;
+  const [buf] = await Promise.all([gz('data/roads.json.gz'), loadSurf(), loadGroundTex(), loadLanes()]), j = JSON.parse(new TextDecoder().decode(buf)); R.raw = j.names; R.names = R.raw.map(signName); const first = new Map(); R.names.forEach((n, i) => { if (!first.has(n)) first.set(n, i); });
   R.nodes = j.nodes.map((n, i) => ({ i, x: n[0] / 100, y: n[1] / 100, z: n[2] / 100, k: n[3], e: [], jt: SF.jt[i * 2] || SF.jt[i * 2 + 1] ? [SF.jt[i * 2] / 30000, SF.jt[i * 2 + 1] / 30000] : null }));
   R.edges = j.edges.map((e, i) => {
     const d = e[12], n = d.length / 3, P = new Float32Array(n * 3), S = new Float32Array(n); let a = 0, b = 0, c = 0;
     for (let k = 0; k < n; k++) { a += d[k * 3]; b += d[k * 3 + 1]; c += d[k * 3 + 2]; P[k * 3] = a / 100; P[k * 3 + 1] = b / 100; P[k * 3 + 2] = c / 100; if (k) S[k] = S[k - 1] + Math.hypot(P[k * 3] - P[k * 3 - 3], P[k * 3 + 2] - P[k * 3 - 1]); }
-    const o = { i, a: e[0], b: e[1], c: e[2], name: e[3], w: SF.w[i] / 100, l: e[5], g: e[6], u: e[7], v: e[8], o: e[9], br: e[10], s: e[11], P, S, n, L: S[n - 1], pk: SF.pk[i] / 10, ja: SF.ja[i] / 100, jb: SF.jb[i] / 100, wa: SF.we[i * 2] / 100, wb: SF.we[i * 2 + 1] / 100 };
+    const o = { i, a: e[0], b: e[1], c: e[2], name: e[3] < 0 ? e[3] : first.get(R.names[e[3]]), raw: e[3], w: SF.w[i] / 100, l: e[5], g: e[6], u: e[7], v: e[8], o: e[9], br: e[10], s: e[11], P, S, n, L: S[n - 1], pk: SF.pk[i] / 10, ja: SF.ja[i] / 100, jb: SF.jb[i] / 100, wa: SF.we[i * 2] / 100, wb: SF.we[i * 2 + 1] / 100 };
     const h = Math.abs(Math.sin((e[3] + 1) * 12.9898 + (e[3] ? 0 : seedAt(P[0], P[2]) % 9973)) * 43758.5453) % 1; o.tone = SF.tone[i] ? clamp((SF.tone[i] - 92) / 84, 0, 1) : e[2] <= 1 ? .42 + h * .3 : .55 + h * .35;
-    o.own = OWN(o, j.names[o.name] || ''); R.nodes[o.a].e.push(o); R.nodes[o.b].e.push(o); if (j.names[o.name] === '10th Sideroad Sdr') { o.g = 1; o.l = 1; }      /* gravel all along on the photo; the map does not say so for its last stretch */ return o;
+    o.own = OWN(o, j.names[o.raw] || ''); R.nodes[o.a].e.push(o); R.nodes[o.b].e.push(o); if (j.names[o.raw] === '10th Sideroad Sdr') { o.g = 1; o.l = 1; }      /* gravel all along on the photo; the map does not say so for its last stretch */ return o;
   });
   for (const f of SHAPE) f(R, SF);      // streets whose line in the map is off, put right by hand
+  easeGrades();
   // the ring is one lane, one way (drawn that way round in the map, which says so with its roundabout tag and not with oneway)
   for (const [x, z, r] of ROUND) for (const e of R.edges) { const q = n => Math.hypot(R.nodes[n].x - x, R.nodes[n].z - z) < r, a = q(e.a), b = q(e.b); if (a && b) { e.ring = 1; e.o = 1; e.l = 1; e.v = 30; } else if (e.o && (a || b)) e.arm = b === e.o > 0 ? 1 : 2; }
   for (const e of R.edges) for (let k = 0; k < e.n - 1; k++) {      // segment hash, 32 m cells
@@ -33,14 +45,20 @@ export async function loadRoads() {
 }
 // The lidar's cut under a bridge stops short of the ends, and the 4 m grid carries the banks up through the deck: nothing under a deck may stand higher than a hand below it.
 function clearDecks() {
-  for (const e of R.edges) if (e.br && e.c < 6) for (let k = 0; k < e.n - 1; k++) { const P = e.P, q = k * 3, x0 = P[q], y0 = P[q + 1], z0 = P[q + 2], dx = P[q + 3] - x0, dy = P[q + 4] - y0, dz = P[q + 5] - z0, L = Math.hypot(dx, dz); if (L < .1) continue; const w = e.w / 2 + 4.2, c = v => Math.round((v + HALF) / CELL - .5);
-    for (let j = c(Math.min(z0, z0 + dz) - w); j <= c(Math.max(z0, z0 + dz) + w); j++) for (let i = c(Math.min(x0, x0 + dx) - w); i <= c(Math.max(x0, x0 + dx) + w); i++) { if (i < 0 || j < 0 || i >= HN || j >= NZ) continue; const x = (i + .5) * CELL - HALF - x0, z = (j + .5) * CELL - HALF - z0, s = (x * dx + z * dz) / L, u = Math.abs(x * dz - z * dx) / L; if (s < (k ? -2 : 0) || s > L + (k < e.n - 2 ? 2 : 0) || u > w) continue;
+  for (const e of R.edges) if (e.br && e.c < 6) for (let k = 0; k < e.n - 1; k++) { const P = e.P, q = k * 3, x0 = P[q], y0 = P[q + 1], z0 = P[q + 2], dx = P[q + 3] - x0, dy = P[q + 4] - y0, dz = P[q + 5] - z0, L = Math.hypot(dx, dz); if (L < .1) continue; const w = e.w / 2 + 4.2, c = (v, o = WEST) => Math.round((v + o) / CELL - .5);
+    for (let j = c(Math.min(z0, z0 + dz) - w, HALF); j <= c(Math.max(z0, z0 + dz) + w, HALF); j++) for (let i = c(Math.min(x0, x0 + dx) - w); i <= c(Math.max(x0, x0 + dx) + w); i++) { if (i < 0 || j < 0 || i >= HN || j >= NZ) continue; const x = (i + .5) * CELL - WEST - x0, z = (j + .5) * CELL - HALF - z0, s = (x * dx + z * dz) / L, u = Math.abs(x * dz - z * dx) / L; if (s < (k ? -2 : 0) || s > L + (k < e.n - 2 ? 2 : 0) || u > w) continue;
       const top = Math.round((y0 + dy * Math.min(1, Math.max(0, s / L)) - .22 - 200) * 100), o = j * HN + i; if (H16[o] > top) H16[o] = top; } }
 }
 export const shapeGround = () => { clearDecks(); binLanes(); farLanes(); setRings((x, z) => pave(x, z)?.y ?? height(x, z)); setLots(); };      // once roads and heights are both in
 // lidar trees that would stand in the road, so close that a car would clip them, or in the river
 const DRIVEN = e => e.c < 6, OVERHEAD = e => e.br && e.c < 6;      // no crown reaches through a bridge railing
-export function clearTrees(T) { let n = 0; T.driven = (x, z) => !!roadAt(x, z, DRIVEN, .7); for (let q = 0; q < T.CN * T.CZ; q++) { const x0 = q % T.CN * 256 - HALF + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < 1.3 || ROUND.some(q => Math.hypot(q[0] - x, q[1] - z) < 24) || laneAt(x, z, 1.15) || roadAt(x, z, DRIVEN, 1.3) || roadAt(x, z, OVERHEAD, 1.3 + Math.min(4, T.R[i] * .9)) || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; } } } return n; }
+// How far a tree stands from the nearest wall, up to 6 m. The survey drops a tree on the metre it was seen from above, which can be inside the house it leans over
+function wallDistance() {
+  const NX = Math.ceil((HN * CELL) / 16), NY = Math.ceil((NZ * CELL) / 16), mark = new Uint8Array(NX * NY), head = new Int32Array(65536).fill(-1), B = [], E = [], M = 6;
+  boxes((x, z, w, d, c, s) => { const r = Math.abs(c) * w / 2 + Math.abs(s) * d / 2 + M, q = Math.abs(s) * w / 2 + Math.abs(c) * d / 2 + M, k = B.length; B.push(x, z, w / 2, d / 2, c, s); for (let i = Math.floor((x - r + WEST) / 16); i <= Math.floor((x + r + WEST) / 16); i++) for (let j = Math.floor((z - q + HALF) / 16); j <= Math.floor((z + q + HALF) / 16); j++) { if (i < 0 || j < 0 || i >= NX || j >= NY) continue; const id = j * NX + i, h = id & 65535; mark[id] = 1; E.push(k, head[h]); head[h] = E.length - 2; } });
+  return (x, z) => { const id = Math.floor((z + HALF) / 16) * NX + Math.floor((x + WEST) / 16); if (!mark[id]) return M; let m = M; for (let e = head[id & 65535]; e >= 0; e = E[e + 1]) { const k = E[e], a = x - B[k], b = z - B[k + 1]; if (Math.abs(a) + Math.abs(b) > B[k + 2] + B[k + 3] + 9 + M) continue; const u = Math.abs(a * B[k + 4] + b * B[k + 5]) - B[k + 2], v = Math.abs(b * B[k + 4] - a * B[k + 5]) - B[k + 3]; m = Math.min(m, u > 0 && v > 0 ? Math.hypot(u, v) : Math.max(u, v)); } return m; };
+}
+export function clearTrees(T) { let n = 0; const wall = wallDistance(); T.driven = (x, z) => !!roadAt(x, z, DRIVEN, .7); for (let q = 0; q < T.CN * T.CZ; q++) { const x0 = q % T.CN * 256 - WEST + .5, z0 = (q / T.CN | 0) * 256 - HALF + .5; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const x = x0 + T.X[i], z = z0 + T.Z[i], w = waterY(x, z); if ((field(x, z)?.d ?? 9) < 1.3 || ROUND.some(q => Math.hypot(q[0] - x, q[1] - z) < 24) || laneAt(x, z, 1.15) || roadAt(x, z, DRIVEN, 1.3) || roadAt(x, z, OVERHEAD, 1.3 + Math.min(4, T.R[i] * .9)) || w > 0 && w - coarse(x, z) > .12) { T.H[i] = 0; T.R[i] = 0; n++; continue; } const d = wall(x, z); if (d >= 6) continue; if (d < .5) { T.H[i] = 0; T.R[i] = 0; n++; continue; } const H = T.H[i], R = d / (H > 60 ? .6 : .8); if (T.R[i] * .0475 > R) T.R[i] = Math.max(1, R / .0475); if (H * .056 > R) T.H[i] = Math.max(H * .65, R / .056); } } return n; }
 // straight frames along 10th Street downtown, the same as downtown.js: s metres along, v metres to the right
 const fr2 = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L; return { x0, z0, ux, uz, at: (s, v) => [x0 + ux * s - uz * v, z0 + uz * s + ux * v] }; };
 export const DT = { A: fr2(-150, 6, 300, -92.6), W: fr2(-330, 17.4, -190, 14.2) };
@@ -78,7 +96,7 @@ class Buf {
   t(...k) { this.i = grow(this.i, this.m + k.length); for (const q of k) this.i[this.m++] = q; }
 }
 // 0 pavement, 1 kerbs, 2 paint and iron, 3 airfield lamps, 4 sidewalks and driveways: [chunk size, seen to]
-const LY = [[704, 1e9], [256, 560], [256, 480], [2816, 6000], [512, 1500]], sets = LY.map(() => new Map()), at = (l, x, z) => { const C = LY[l][0], k = ((x + HALF) / C | 0) + 256 * ((z + HALF) / C | 0), m = sets[l]; let c = m.get(k); if (!c) m.set(k, c = new Buf()); return c; };
+const LY = [[704, 1e9], [256, 560], [256, 480], [2816, 6000], [512, 1500]], sets = LY.map(() => new Map()), at = (l, x, z) => { const C = LY[l][0], k = ((x + WEST) / C | 0) + 256 * ((z + HALF) / C | 0), m = sets[l]; let c = m.get(k); if (!c) m.set(k, c = new Buf()); return c; };
 export const chunk = (x, z) => at(0, x, z);
 // ribbon from left and right offsets: pts [{x,y,z,nx,nz,s,l,r,dy}]
 export function strip(pts, kind, o = {}) {
@@ -114,7 +132,7 @@ export function controls() {
   // a divided road crosses another in two points a few metres apart: one crossing, one set of lights, nobody stops on the piece between
   for (const e of R.edges) { const a = R.nodes[e.a], b = R.nodes[e.b]; if (drivable(e) && a.sig && b.sig && a !== b && e.L < 16) { e.link = true; a.twin = b; b.twin = a; } }
   for (const n of R.nodes) if (n.E.length > 2 && (!n.sig || n.ped)) { const cls = e => e.c + (e.u ? 0 : -.1), best = Math.min(...n.E.map(cls)), st = e => R.nodes[e.a] === n ? e.stopA : e.stopB; if (n.E.some(st)) continue; const minor = n.E.filter(e => cls(e) > best); let list = minor;
-    if (!minor.length) { let pr = null, pb = -2; for (const a of n.E) for (const b of n.E) if (a.i < b.i) { const A = away(n, a), B = away(n, b), s = -(A[0] * B[0] + A[1] * B[1]) + (a.name === b.name ? .5 : 0); if (s > pb) { pb = s; pr = [a, b]; } } list = n.E.filter(e => !pr?.includes(e)); } for (const e of list) if (R.nodes[e.a] === n) e.stopA = true; else e.stopB = true; }
+    if (!minor.length) { let pr = null, pb = -2; for (const a of n.E) for (const b of n.E) if (a.i < b.i) { const A = away(n, a), B = away(n, b), s = -(A[0] * B[0] + A[1] * B[1]) + (a.raw === b.raw ? .5 : 0); if (s > pb) { pb = s; pr = [a, b]; } } list = n.E.filter(e => !pr?.includes(e)); } for (const e of list) if (R.nodes[e.a] === n) e.stopA = true; else e.stopB = true; }
   // nobody stops while driving away from a junction, nor where a road splits into its two directions; into a roundabout one gives way
   for (const n of R.nodes) { const ring = n.E.some(e => e.ring), one = n.E.filter(e => e.o).length, split = n.E.length === 3 && one === 2 && !n.sig; for (const e of n.E) { const A = R.nodes[e.a] === n, out = e.o && e.o > 0 === A; if (ring || split || out) { if (A) e.stopA = false; else e.stopB = false; } if (ring && !e.ring && !out) { if (A) e.yieldA = true; else e.yieldB = true; } } }
   for (const n of R.nodes) if (n.E.length > 2) for (const e of n.E) { const A = away(n, e); let w = 0; for (const q of n.E) if (q !== e) { const B = away(n, q), c = Math.abs(A[0] * B[1] - A[1] * B[0]); if (c > .35) w = Math.max(w, q.w / 2 / c); } n.w = Math.max(n.w || 0, w); const s = Math.min((w || e.w / 2) + (n.sig ? 6.1 : e.u ? 2.6 : 2), e.L * .42, e.arm === 1 && (R.nodes[e.a] === n ? e.yieldA : e.yieldB) ? 6.4 : 99); if (R.nodes[e.a] === n) e.sa = s; else e.sb = s; }
@@ -194,7 +212,7 @@ export function buildRoads(buildings) {
       const depth = v1 - v0, rows = []; for (let v = v0 + .8, k = 0; v + 5.4 <= v1 - .4 && k < 60; k++) { rows.push([v, 1]); v += 5.4 + 6.8; if (v + 5.4 <= v1 - .4) { rows.push([v, -1]); v += 5.4; } }
       if (bl > 900) continue; for (const [v, dir] of rows) { let run = 0; for (let u = u0 + 1.2; u < u1 - 1; u += 2.7) { const g = ok(u, v + .4) && ok(u, v + 2.7) && ok(u, v + 5) && ok(u + 1.3, v + 2.7); if (g) { put([u, v], [u, v + 5.4], .1); if (run && dir < 0) put([u - 2.7, v + 5.4], [u, v + 5.4], .1); run++; } else run = 0; } } } }
   // ---- driveways the photo does not show (outside town, under trees)
-  for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 1.5 || d.real) continue; const dx = (d.x1 - d.x0) / L, dz = (d.z1 - d.z0) / L, n = Math.max(2, Math.ceil(L / 1.4)), h = d.w / 2; let prev = null; for (let i = 0; i <= n; i++) { const s = L * i / n, x = d.x0 + dx * s, z = d.z0 + dz * s, f = field(x, z); if (f && f.d < .1) break; const c = at(4, d.x0, d.z0), k = [-1, -.98, 0, .98, 1].map((o, m) => { const X = x - dz * h * o, Z = z + dx * h * o; return c.v(X, height(X, Z) + (m === 0 || m === 4 ? -.05 : .03), Z, 0, 1, 0, h * o, s, d.k === 4 ? 0 : d.k, 0, .4, -9, 9, h); }); if (prev) for (let m = 0; m < 4; m++) c.t(prev[m], prev[m + 1], k[m], prev[m + 1], k[m + 1], k[m]); prev = k; } }
+  for (const d of drives) { const L = Math.hypot(d.x1 - d.x0, d.z1 - d.z0); if (L < 1.5 || d.real) continue; const dx = (d.x1 - d.x0) / L, dz = (d.z1 - d.z0) / L, n = Math.max(2, Math.ceil(L / 1.4)), h = d.w / 2; let prev = null, end = false; const stop = s => { const f = field(d.x0 + dx * s, d.z0 + dz * s); return !!f && f.d < (f.k & 1 ? .35 : .1); }; for (let i = 0; i <= n && !end; i++) { let s = L * i / n; if (stop(s)) { if (!i) break; let a = L * (i - 1) / n; for (let q = 0; q < 6; q++) { const m = (a + s) / 2; if (stop(m)) s = m; else a = m; } s = a; end = true; }      /* right up to the kerb */ const x = d.x0 + dx * s, z = d.z0 + dz * s, c = at(4, d.x0, d.z0), k = [-1, -.98, 0, .98, 1].map((o, m) => { const X = x - dz * h * o, Z = z + dx * h * o; return c.v(X, height(X, Z) + (m === 0 || m === 4 ? -.05 : .045), Z, 0, 1, 0, h * o, s, d.k === 4 ? 0 : d.k, 0, .4, -9, 9, h); }); if (prev) for (let m = 0; m < 4; m++) c.t(prev[m], prev[m + 1], k[m], prev[m + 1], k[m + 1], k[m]); prev = k; } }
   function bridge(e) {
     const own = TOWN.truss?.(e), f = frame(e, 6), h = e.w / 2 + .9, lf = (e.own ? 1 : Math.min(e.l, 7)) | (e.u ? 8 : 0) | (e.o ? 16 : 0) | (!e.pk && !e.own && (e.c <= 2 || !e.g && !e.u && e.c === 3) ? 32 : 0); if (e.c > 5) { for (const p of f) { p.l = -e.w / 2; p.r = e.w / 2; p.dy = .04; } strip(f, 8); return; }
     for (let i = 0; i < f.length - 1; i++) { const c = at(0, (f[i].x + f[i + 1].x) / 2, (f[i].z + f[i + 1].z) / 2), k = [f[i], f[i + 1]].map(p => [-e.w / 2, 0, e.w / 2].map(u => c.v(p.x + p.nx * u, p.y + crown(e, u), p.z + p.nz * u, 0, 1, 0, u, p.s, e.g ? 1 : 0, 0, e.tone, 99, lf, e.w / 2))); for (const m of [0, 1]) c.t(k[0][m], k[0][m + 1], k[1][m], k[0][m + 1], k[1][m + 1], k[1][m]); }

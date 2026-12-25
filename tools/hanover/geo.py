@@ -1,8 +1,8 @@
 """Shared frame for the Hanover import.
 
 World frame: metres, x east, z SOUTH, origin at ORIGIN (UTM 17N, NAD83(CSRS)).
-The map runs from -HALF (west) to EAST in x and from -HALF (north) to SOUTH in z; rasters start in the north-west corner
-and have SIZEX / cell columns and SIZEZ / cell rows. The first map was the square of side SIZE round the origin; the strip south of z = HALF was added later (south.py), the one east of x = HALF after that (east.py).
+The map runs from -WEST (west) to EAST in x and from -HALF (north) to SOUTH in z; rasters start in the north-west corner
+and have (WEST + EAST) / cell columns and SIZEZ / cell rows. The first map was the square of side SIZE round the origin; the strip south of z = HALF was added later (south.py), the one east of x = HALF after that (east.py), the one west of x = -HALF last (west.py).
 """
 from datadir import DATA
 import os
@@ -19,6 +19,7 @@ SOUTH = 14336                             # the south edge: 3 tiles further out 
 SIZEZ = HALF + SOUTH
 EAST = 19456                              # the east edge: 8 tiles further out, with Durham
 SIZEX = HALF + EAST
+WEST = 16384                              # the west edge, x = -WEST: 5 tiles further out than the first map, with Formosa (west.py). SIZEX does not count them
 BOUNDS = (E0 - HALF, N0 - HALF, E0 + HALF, N0 + HALF)
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(DATA, 'raw')
@@ -27,9 +28,9 @@ OUT = os.path.join(APP, 'data')
 MID = os.path.join(DATA, 'mid')
 SHIFT = SIZEZ - SIZE                      # 3072 m
 # The old builders know only squares round an origin. FRAME moves and sizes that square, and they cover a strip without knowing about it (south.py, east.py join the results). A point of the frame lies at its own x, z + MOVE on the map
-FRAME = os.environ.get('FRAME', ''); MOVE = {'': (0, 0), 'south': (0, SHIFT), 'east': (6656, 1536)}[FRAME]
+FRAME = os.environ.get('FRAME', ''); MOVE = {'': (0, 0), 'south': (0, SHIFT), 'east': (6656, 1536), 'west': (-3584, 1536)}[FRAME]
 if FRAME:
-    if FRAME == 'east': HALF = 12800; SIZE = 2 * HALF
+    if FRAME in ('east', 'west'): HALF = 12800; SIZE = 2 * HALF
     E0 += MOVE[0]; N0 -= MOVE[1]; BOUNDS = (E0 - HALF, N0 - HALF, E0 + HALF, N0 + HALF); RAW, OUT, MID = (os.path.join(DATA, FRAME, d) for d in ('raw', 'out', 'mid'))
 
 def ll2w(lon, lat):

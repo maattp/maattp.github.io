@@ -1,5 +1,5 @@
 // The two showpieces of the strip, the Independent and Walmart Supercentre, with their yards and lots. Kit: strip.js. Survey: tools/hanover/strip_notes.md.
-import { rng, PHONE, HALF, HN, CELL } from './core.js';
+import { rng, PHONE, HALF, WEST, HN, CELL } from './core.js';
 import { K, C } from './city.js';
 import { COVER } from './ground.js';
 import { Fr, lin, txt, bg, paint, MORE } from './facade.js';
@@ -11,7 +11,7 @@ import { it, ew, line, sym, arrow, zebra, hatch, stalls, col2, solid, glow, lens
 MORE.push(g => { finishMarts(g, addStore); doorMeshes(g); });
 // ---- level ground under the stores and their front walks: the lidar interpolates under roofs. [s0, s1, v0, v1, metres above the sea, frame]
 export const LEVEL = [[678, 757, -150.5, -92, 289.6], [1537, 1638, -189, -179, 288.24], [1537, 1638.4, -264, -189, 288.24]];
-COVER.land = H => { for (const [s0, s1, v0, v1, y, f = 'E'] of LEVEL) { const o = at(f, 0, 0), u = at(f, 1, 0), ux = u[0] - o[0], uz = u[1] - o[1], q = [[s0, v0], [s1, v0], [s0, v1], [s1, v1]].map(p => at(f, ...p)), lo = k => Math.floor((Math.min(...q.map(p => p[k])) + HALF) / CELL) - 1, hi = k => Math.ceil((Math.max(...q.map(p => p[k])) + HALF) / CELL) + 1; for (let j = lo(1); j <= hi(1); j++) for (let i = lo(0); i <= hi(0); i++) { const a = (i + .5) * CELL - HALF - o[0], b = (j + .5) * CELL - HALF - o[1], s = a * ux + b * uz, v = b * ux - a * uz; if (s > s0 - 1.5 && s < s1 + 1.5 && v > v0 - 1 && v < v1 + 1) H[j * HN + i] = Math.round((y - 200) * 100); } } };
+COVER.land = H => { for (const [s0, s1, v0, v1, y, f = 'E'] of LEVEL) { const o = at(f, 0, 0), u = at(f, 1, 0), ux = u[0] - o[0], uz = u[1] - o[1], q = [[s0, v0], [s1, v0], [s0, v1], [s1, v1]].map(p => at(f, ...p)), lo = k => Math.floor((Math.min(...q.map(p => p[k])) + (k ? HALF : WEST)) / CELL) - 1, hi = k => Math.ceil((Math.max(...q.map(p => p[k])) + (k ? HALF : WEST)) / CELL) + 1; for (let j = lo(1); j <= hi(1); j++) for (let i = lo(0); i <= hi(0); i++) { const a = (i + .5) * CELL - WEST - o[0], b = (j + .5) * CELL - HALF - o[1], s = a * ux + b * uz, v = b * ux - a * uz; if (s > s0 - 1.5 && s < s1 + 1.5 && v > v0 - 1 && v < v1 + 1) H[j * HN + i] = Math.round((y - 200) * 100); } } };
 // ---- pieces with real relief
 const ribs = (F, t0, t1, y0, y1, o, c, p = .3, w = .09, d = .04) => { p *= PHONE ? 2 : 1; const n = Math.round((t1 - t0) / p); for (let i = 0; i <= n; i++) { const t = t0 + (t1 - t0) * i / n; F.box(t - w / 2, t + w / 2, y0, typeof y1 === 'function' ? y1(t) : y1, o, o + d, K.trim, c, 13); } };
 const glaze = (F, t0, t1, y0, y1, o, n, fr = ALU, tr = 0, f = .055) => { F.pane(F.p(t0, y0, o), F.p(t1, y0, o), F.p(t1, y1, o), F.p(t0, y1, o), F.N); for (let i = 0; i <= n; i++) { const t = Math.min(t1 - f / 2, Math.max(t0 + f / 2, t0 + (t1 - t0) * i / n)); F.box(t - f / 2, t + f / 2, y0, y1, o - .06, o + .05, K.trim, fr); } for (const y of [y0, y1 - f, ...(tr ? [y1 - tr] : [])]) F.box(t0, t1, y, y + f, o - .06, o + .05, K.trim, fr); };

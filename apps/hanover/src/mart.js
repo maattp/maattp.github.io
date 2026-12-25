@@ -1,8 +1,8 @@
 // Inside the big stores: aisles, produce, tills, freezers and hanging signs over the whole floor, seen through the front glass.
 // Store coordinates: t metres left to right as seen from the lot, d metres in from the front wall, y up from the floor.
-import { THREE, U, rng, PHONE, free, mapUV } from './core.js';
+import { THREE, U, rng, PHONE, free } from './core.js';
 import { squeeze } from './bc.js';
-import { LM } from './props.js';
+import { lampAt } from './props.js';
 import { skyLookup } from './sky.js';
 import { txt, bg } from './facade.js';
 import { attribute, texture, uv, vec2, vec3, vec4, float, mix, dot, max, min, abs, floor, fract, sin, smoothstep, step, normalize, normalWorld, positionWorld, Fn, mx_noise_float, select } from 'three/tsl'; import { uniform } from './fast.js';
@@ -121,7 +121,7 @@ export const MARTS = [];
 export function finishMarts(g, done) {
   if (!MARTS.length) return; const cv = sheet(), X = squeeze(cv, { srgb: true, aniso: 8 }) || free(new THREE.CanvasTexture(cv)); X.colorSpace = THREE.SRGBColorSpace; X.flipY = false; X.anisotropy = 8; X.generateMipmaps = true; X.minFilter = THREE.LinearMipmapLinearFilter;
   const C = attribute('mc', 'vec4'), amb = dot(skyLookup(vec3(0, 1, 0)), vec3(.33)).mul(.10), // post.js lights everything near a lamp, rooms too: that share is taken out again here, and at night the rooms shine out at whoever stands outside
-    unlamp = Fn(() => vec3(1).div(vec3(1.45, .8, .322).mul(texture(LM.tex, mapUV(positionWorld.xz)).level(0).x.mul(5.2)).mul(normalWorld.y.mul(.55).add(.45).max(.20)).mul(U.night).mul(4.6).add(1)))(), lit = vec3(1, .955, .88).mul(U.night.mul(-.68).add(1.08)).mul(U.indoor).mul(U.night.mul(smoothstep(.62, .95, U.indoor)).mul(NIGHT_OUT).add(1)).add(amb), t = texture(X, uv()).rgb, M = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), glow = C.a;
+    unlamp = Fn(() => vec3(1).div(vec3(1.45, .8, .322).mul(lampAt(positionWorld.xz).mul(5.2)).mul(normalWorld.y.mul(.55).add(.45).max(.20)).mul(U.night).mul(4.6).add(1)))(), lit = vec3(1, .955, .88).mul(U.night.mul(-.68).add(1.08)).mul(U.indoor).mul(U.night.mul(smoothstep(.62, .95, U.indoor)).mul(NIGHT_OUT).add(1)).add(amb), t = texture(X, uv()).rgb, M = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), glow = C.a;
   const sg = smoothstep(.42, .46, glow).mul(smoothstep(.58, .54, glow)); M.colorNode = vec4(mix(t.mul(C.rgb).mul(lit).mul(float(1).add(min(glow, .4).mul(2.2))), mix(C.rgb, vec3(1), t.g).mul(lit).mul(1.1), sg).mul(unlamp), 1);
   // floor (a = 0) and ceiling (a = 1): uv are store metres; the polished floor carries the rows of tubes
   const FL = {}, flat = G => FL[G.r.map(v => v.toFixed(2))] ||= (() => {

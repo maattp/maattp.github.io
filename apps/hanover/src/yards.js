@@ -6,12 +6,13 @@ import { K, C, inW, buildingsNear } from './city.js'; import { lay } from './kno
 import { roadAt } from './roads.js';
 import { trunks } from './trees.js';
 import { laneAt } from './farmlanes.js';
-import { attribute, vec2, vec3, vec4, float, fract, abs, max, min, length, positionWorld, normalWorld, cameraViewMatrix, smoothstep, select, interleavedGradientNoise, screenCoordinate, faceDirection, dFdx, dFdy, step } from 'three/tsl';
+import { undress } from './fast.js';
+import { attribute, varying, vec2, vec3, vec4, float, fract, abs, max, min, length, positionWorld, normalWorld, cameraViewMatrix, smoothstep, select, interleavedGradientNoise, screenCoordinate, faceDirection, dFdx, dFdy, step } from 'three/tsl';
 const UP = [0, 1, 0], CON = [.40, .385, .355], GALV = [.42, .43, .44], BLK = [.028, .028, .030], WH = [.68, .68, .66], CEDAR = [[.27, .19, .115], [.23, .20, .165], [.31, .22, .13], [.18, .14, .105], [.24, .22, .20]];
 // chain-link mesh: coverage dithers into the temporal filter, so it thins out instead of crawling
 export function chainMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: .5 }), A = attribute('bU', 'vec4'), u = A.x, v = A.y, p = float(.055), a = u.add(v).div(p), b = u.sub(v).div(p), w = max(length(vec2(dFdx(a), dFdy(a))), .001), th = float(.055), ln = x => smoothstep(th.add(w.mul(.5)), th.sub(w.mul(.5)).max(0), abs(fract(x).sub(.5))).mul(min(float(1), th.mul(2).div(w))); m.positionNode = lay(attribute('position', 'vec3'));
-  const cov = max(ln(a), ln(b)); m.colorNode = vec4(attribute('bC', 'vec4').rgb, step(interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mul(5.588))), cov)); m.roughnessNode = float(.45); m.metalnessNode = float(.6); return m;
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: .5 }), worn = undress(), A = varying(worn.at.xy), u = A.x, v = A.y, p = float(.055), a = u.add(v).div(p), b = u.sub(v).div(p), w = max(length(vec2(dFdx(a), dFdy(a))), .001), th = float(.055), ln = x => smoothstep(th.add(w.mul(.5)), th.sub(w.mul(.5)).max(0), abs(fract(x).sub(.5))).mul(min(float(1), th.mul(2).div(w))); m.positionNode = lay(attribute('position', 'vec3'));
+  const cov = max(ln(a), ln(b)); m.colorNode = vec4(varying(worn.hue.rgb), step(interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mul(5.588))), cov)); m.roughnessNode = float(.45); m.metalnessNode = float(.6); return m;
 }
 const solids = [];
 export function planYards() {

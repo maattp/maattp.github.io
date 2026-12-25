@@ -1,6 +1,6 @@
 // What the open ground looks like: grass, soil, litter, gravel, mud and straw blended by height along natural borders, worked fields, and the paved yards of the town.
 // groundColour(w) is the plain colour of the land at a point (no fine grain), for grass and anything else that has to match it.
-import { THREE, U, HALF, SIZE, SIZEZ, HN, NZ, CELL, mapUV, texMean, gz, drop, free, upload, PHONE, LEAN } from './core.js';
+import { THREE, U, HALF, WEST, ORG, SIZE, SIZEZ, HN, NZ, CELL, mapUV, texMean, gz, drop, free, upload, PHONE, LEAN } from './core.js';
 import { COVER } from './ground.js';
 import { texC, texN } from './core.js';
 import { gMean, gC, gN, nz, raw, crack, sc, sn, gc, gn, hash1, hash2 } from './gtex.js';
@@ -35,7 +35,7 @@ function square() {
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t;
 }
 // how a field is worked at a point: [row direction in radians from +x towards +z, metres to its edge, field number]
-export const rows = (x, z) => { const i = Math.min(FN - 1, Math.max(0, (x + HALF) / 8 | 0)), j = Math.min(FZ - 1, Math.max(0, (z + HALF) / 8 | 0)), k = (j * FN + i) * 4; return [FLD[k] / 255 * Math.PI, FLD[k + 1], FLD[k + 2]]; };
+export const rows = (x, z) => { const i = Math.min(FN - 1, Math.max(0, (x + WEST) / 8 | 0)), j = Math.min(FZ - 1, Math.max(0, (z + HALF) / 8 | 0)), k = (j * FN + i) * 4; return [FLD[k] / 255 * Math.PI, FLD[k + 1], FLD[k + 2]]; };
 // per class: tint of its growth, share of the satellite colour kept; then the mix of materials (grass soil litter gravel | mud straw, _, _)
 const T = [[.074, .098, .030, .45], [.060, .066, .026, .55], [.045, .050, .024, .3], [.056, .078, .024, .45], [.062, .088, .026, .7], [.072, .105, .028, .7], [.21, .160, .078, .5], [.070, .112, .030, .6], [.078, .104, .032, .5], [.070, .116, .026, .10], [.12, .11, .07, .5], [.066, .120, .025, .12], [.05, .06, .025, .3], [.10, .105, .05, .4], [.080, .092, .032, .45]];
 const W = [[.86, 0, 0, 0], [.34, .04, .62, 0], [.06, 0, 0, .34], [.62, 0, .1, 0], [.04, .96, 0, 0], [.12, .88, 0, 0], [.03, .35, 0, 0], [1, 0, 0, 0], [.92, .03, 0, 0], [1, 0, 0, 0], [.03, .22, 0, .75], [1, 0, 0, 0], [.1, 0, 0, .3], [.42, .08, 0, .5], [.72, .03, .1, 0]];
@@ -46,7 +46,7 @@ const fLoad = i => GR.on ? fieldGrid(i) : textureLoad(fldT, clamp(i, ivec2(0), i
 // the land without its grain. Call inside an Fn. dx, dy: derivatives of w, or nothing in a vertex shader
 function land(w, dx, dy) {
   const D = s => dx ? [dx.mul(s), dy.mul(s)] : [], px = dx ? max(length(dx), length(dy)).toVar() : float(.3), n0 = nz(w.div(420), ...D(1 / 420)).toVar(), n1 = nz(w.div(47).add(.21), ...D(1 / 47)).toVar(), n2 = nz(w.div(7.3).add(.6), ...D(1 / 7.3)).toVar();
-  const fine = inBlock(w).toVar(), kAt = i => cellAt(i, fine), q = select(fine, w.sub(vec2(B.x0, B.z0)).div(2), w.add(HALF).div(CELL)).sub(.5).add(vec2(n2.x.add(n2.w.mul(.5)), n2.y.add(n1.w.mul(.5))).sub(.75).mul(1.5)).toVar(), b = floor(q).toVar(), f = q.sub(b).toVar(), g = f.mul(f).mul(f.mul(-2).add(3)).toVar(), i = ivec2(b).toVar();
+  const fine = inBlock(w).toVar(), kAt = i => cellAt(i, fine), q = select(fine, w.sub(vec2(B.x0, B.z0)).div(2), w.add(ORG).div(CELL)).sub(.5).add(vec2(n2.x.add(n2.w.mul(.5)), n2.y.add(n1.w.mul(.5))).sub(.75).mul(1.5)).toVar(), b = floor(q).toVar(), f = q.sub(b).toVar(), g = f.mul(f).mul(f.mul(-2).add(3)).toVar(), i = ivec2(b).toVar();
   const t = vec4(0).toVar(), wt = vec4(0).toVar(), v = vec4(0).toVar(), add = (o, a) => { const k = kAt(i.add(ivec2(...o))).toVar(); t.addAssign(uT.element(k).mul(a)); wt.addAssign(uW.element(k).mul(a)); v.addAssign(uV.element(k).mul(a)); };
   const c0 = kAt(i).toVar(), same = kAt(i.add(ivec2(1, 1))).equal(c0).and(kAt(i.add(ivec2(1, 0))).equal(c0)).and(kAt(i.add(ivec2(0, 1))).equal(c0));
   If(same, () => { t.assign(uT.element(c0)); wt.assign(uW.element(c0)); v.assign(uV.element(c0)); }).Else(() => { add([0, 0], g.x.oneMinus().mul(g.y.oneMinus())); add([1, 0], g.x.mul(g.y.oneMinus())); add([0, 1], g.x.oneMinus().mul(g.y)); add([1, 1], g.x.mul(g.y)); });
@@ -58,7 +58,7 @@ function land(w, dx, dy) {
   // worked fields: rows, tramlines, headlands, hollows
   const farm = v.z.toVar(), rl = float(0).toVar(), grassEdge = float(0).toVar();
   If(farm.greaterThan(.4), () => {
-    const fp = w.add(HALF).div(8), fl = fLoad(ivec2(floor(fp))).toVar(), gq = fp.sub(.5), gb = floor(gq), gf = gq.sub(gb), L = (x, y) => fLoad(ivec2(gb).add(ivec2(x, y))).yw, dw = mix(mix(L(0, 0), L(1, 0), gf.x), mix(L(0, 1), L(1, 1), gf.x), gf.y).mul(255).toVar(), a = fl.x.mul(Math.PI), h = fl.z, c = cos(a), s = sin(a), al = w.x.mul(c).add(w.y.mul(s)), ac = w.y.mul(c).sub(w.x.mul(s)).toVar();
+    const fp = w.add(ORG).div(8), fl = fLoad(ivec2(floor(fp))).toVar(), gq = fp.sub(.5), gb = floor(gq), gf = gq.sub(gb), L = (x, y) => fLoad(ivec2(gb).add(ivec2(x, y))).yw, dw = mix(mix(L(0, 0), L(1, 0), gf.x), mix(L(0, 1), L(1, 1), gf.x), gf.y).mul(255).toVar(), a = fl.x.mul(Math.PI), h = fl.z, c = cos(a), s = sin(a), al = w.x.mul(c).add(w.y.mul(s)), ac = w.y.mul(c).sub(w.x.mul(s)).toVar();
     const wet = dw.y.sub(128).div(127).clamp(-1, 1), ed = dw.x.add(n2.x.sub(.5).mul(3)), hay = step(1.5, farm), head = smoothstep(17, 15.5, ed), wob = nz(vec2(al.div(180), h)).x.sub(.5).mul(1.2);
     tint.mulAssign(mix(vec3(1.22, 1.10, 1.0), vec3(.76, .90, .92), smoothstep(-.6, .6, wet.add(n1.x.sub(.5).mul(.5))))); tint.mulAssign(h.sub(.5).mul(.22).add(1));
     const line = (P, hw, x) => { const q = abs(fract(x.div(P)).sub(.5)).sub(.5).abs().mul(P); return smoothstep(px.mul(.8).add(hw), hw * .5, q).mul(min(float(1), float(hw * 2).div(px))); }, sp = 27, tm = max(line(sp, .32, ac.add(wob).add(.95)), line(sp, .32, ac.add(wob).sub(.95))).mul(head.oneMinus()), crop = hay.oneMinus();

@@ -1,6 +1,6 @@
 // FSD, in the Model 3 only: the car drives itself along the road it is on. It thinks with the same head as the other drivers (traffic.js: signals, stop signs, giving way, the roundabout, the car in front),
 // but it moves the real car, through the wheel and the pedals. Straight on wherever the road goes on; where it ends, a turn; at a dead end, round in three points. A turn signal asks for the next turning that way.
-import { Driver, edgeSeg, turnSeg, sense, bodies, sigState, cars, loose, self } from './traffic.js'; import { R, roadAt, away } from './roads.js'; import { field } from './field.js'; import { onRoad } from './folk.js'; import { clamp } from './core.js';
+import { Driver, edgeSeg, turnSeg, sense, bodies, short, sigState, cars, loose, self } from './traffic.js'; import { R, roadAt, away } from './roads.js'; import { field } from './field.js'; import { onRoad } from './folk.js'; import { clamp } from './core.js';
 const DRIVE = e => e.c < 4 && !!e.vk, LIMIT = 25; let D = null, want = 0, msg = '';
 export const FSD = { get on() { return !!D; }, able: c => !!c && c.h.n === 'model3', sig: 0, limit: 0, off: 0, get turning() { return !!D?.turn; }, path: () => D && { red: D.red, d: D }, why: () => { const m = msg; msg = ''; return m; } };
 // the way on: straight ahead and the same name first. The ring of a roundabout is left at the way out opposite
@@ -14,7 +14,7 @@ function next(seg) {
 }
 class Self extends Driver {
   constructor(seg, u, car) { super(null); this.path = [seg]; this.i = 0; this.u = u; this.car = car; this.f = 1; this.T = 1.3; this.acc = 1.9; this.a = 0; this.wait = this.stopped = 0; this.big = false; this.side = this.aim = 0; this.zf = car.zf; this.zb = car.zb; this.hw = car.hw; this.len = car.zb - car.zf; this.b = car.b; this.v = Math.max(0, car.fwd); this.extend(); }
-  extend() { this.end = false; while (this.path.length - this.i < 4) { const l = this.path[this.path.length - 1], n = next(l); if (!n) { this.end = true; break; } this.path.push(turnSeg(l, n), n); } while (this.i > 2) { this.path.shift(); this.i--; } }
+  extend() { this.end = false; while (short(this)) { const l = this.path[this.path.length - 1], n = next(l); if (!n) { this.end = true; break; } this.path.push(turnSeg(l, n), n); } while (this.i > 2) { this.path.shift(); this.i--; } }
   ahead(d) { const p = super.ahead(d); if (this.side) { p[0] += p[4] * this.side; p[2] -= p[3] * this.side; } return p; }      // side: metres to the left of the lane, to pass something that stands in it
   target() { const s = this.path[this.i], e = s.e || s.b.e; return Math.min(e.v / 3.6, LIMIT, s.turn ? s.vmax : 99); }
 }

@@ -1,5 +1,5 @@
-// Continuous-LOD terrain over a 30.7 x 25.6 km heightfield, shaded from land class + aerial colour + scanned detail.
-import { Q, PHONE, THREE, U, HALF, SOUTH, HN, NZ, CELL, SIZE, SIZEZ, texC, texN, texMean, bitmap, free, squeeze, upload } from './core.js';
+// Continuous-LOD terrain over a 35.8 x 25.6 km heightfield, shaded from land class + aerial colour + scanned detail.
+import { Q, PHONE, THREE, U, HALF, WEST, SOUTH, EAST, HN, NZ, CELL, SIZE, SIZEZ, texC, texN, texMean, bitmap, free, squeeze, upload } from './core.js';
 import { H16, KL, packCover, dropLand } from './ground.js';
 import { fineAt, fineH } from './field.js';
 import { cropGround } from './crops.js';
@@ -10,16 +10,19 @@ import { Fn, vec2, vec3, vec4, float, int, ivec2, attribute, positionGeometry, t
 const GRID = +Q.get('grid') || (PHONE ? 16 : 48), LEAF = 32, LV = 7, ROOT = LEAF << LV - 1, RANGE = 2.6, FINE = GRID < 32;      // phones: half the grid, and one step finer near the camera, so the ground at your feet stays as it was
 export let hTex, kTex, macroTex, tileArr, tileMap;
 export const matTiles = { size: 512, layers: 48 };
+// The map has more columns (HN) than a texture may have texels in a row unless one asks for more (8192), so its cells run on from row to row of a texture WIDE texels wide: cell number a = row * HN + column lies at (a mod WIDE, a / WIDE)
+const WIDE = 8192, FOLD = Math.ceil(HN * NZ / WIDE), full = d => { const n = d.length / (HN * NZ) * WIDE * FOLD; if (n === d.length) return d; const o = new d.constructor(n); o.set(d); return o; };
+export const folded = p => { const a = p.y.mul(int(HN)).add(p.x).toVar(); return ivec2(a.bitAnd(int(WIDE - 1)), a.shiftRight(int(Math.log2(WIDE)))); };
 // u16 heights travel as two 8-bit channels: 16-bit norm/uint textures are not exposed by the renderer
 const tex16 = (d, n, m) => { const t = new THREE.DataTexture(new Uint8Array(d.buffer, d.byteOffset, d.byteLength), n, m, THREE.RGFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; };
 const tex8 = (d, n, m) => { const t = new THREE.DataTexture(d, n, m, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.needsUpdate = true; return t; };
-const hAt = p => dot(textureLoad(hTex, clamp(p, ivec2(0), ivec2(HN - 1, NZ - 1))).xy, vec2(255, 65280));
+const hAt = p => dot(textureLoad(hTex, folded(clamp(p, ivec2(0), ivec2(HN - 1, NZ - 1)))).xy, vec2(255, 65280));
 export const heightAt = Fn(([w]) => {        // metres: the 4 m field, and near the camera the metre-scale ground beside roads
   const d = length(w.sub(U.cam.xz)).toVar(), h = float(-1).toVar(), k = smoothstep(400, 330, d).toVar(), c = float(0).toVar(); If(d.lessThan(405), () => { h.assign(fineH(w)); });
   If(h.greaterThan(0).and(k.greaterThanEqual(1)), () => { c.assign(h); }).Else(() => { c.assign(coarseAt(w)); If(h.greaterThan(0), () => { c.assign(mix(c, h, k)); }); }); return c;
 });
 export const coarseAt = GR.on ? heightGrid : Fn(([w]) => {        // bilinear, metres
-  const g = w.add(HALF).div(CELL).sub(.5), b = floor(g), f = g.sub(b), i = ivec2(b);
+  const g = w.div(CELL).sub(.5), b = floor(g), f = g.sub(b), i = ivec2(b).add(ivec2(WEST / CELL, HALF / CELL)).toVar();
   return mix(mix(hAt(i), hAt(i.add(ivec2(1, 0))), f.x), mix(hAt(i.add(ivec2(0, 1))), hAt(i.add(ivec2(1, 1))), f.x), f.y).mul(.01).add(200);
 });
 export const groundNormal = Fn(([w, e]) => normalize(vec3(heightAt(w.sub(vec2(e, 0))).sub(heightAt(w.add(vec2(e, 0)))), e.mul(2), heightAt(w.sub(vec2(0, e))).sub(heightAt(w.add(vec2(0, e)))))));
@@ -31,7 +34,7 @@ export const scanN = (layer, uv) => texture(texN, uv).depth(int(layer)).xyz;
 // two scales plus rotation, so a 3 m scan does not tile visibly across a field
 export const detail = Fn(([l, w]) => { const a = scan(l, w.mul(.37)), b = scan(l, vec2(w.x.mul(.83).sub(w.y.mul(.55)), w.x.mul(.55).add(w.y.mul(.83))).mul(.071)); return a.mul(b); });
 export async function makeTerrain(scene) {
-  await loadLand(); packCover(); if (GR.on) buildGrids(); else { hTex = upload(tex16(H16, HN, NZ)); kTex = upload(free(tex8(KL, HN, NZ), true)); } dropLand(); blockTex(kTex);
+  await loadLand(); packCover(); if (GR.on) buildGrids(); else { hTex = upload(tex16(full(H16), WIDE, FOLD)); kTex = upload(free(tex8(full(KL), WIDE, FOLD), true)); } dropLand(); blockTex(kTex);
   const mb = await bitmap('data/macro.webp'); macroTex = squeeze(mb, { srgb: true, aniso: 8 }); if (!macroTex) { macroTex = free(new THREE.Texture(mb)); macroTex.colorSpace = THREE.SRGBColorSpace; macroTex.minFilter = THREE.LinearMipmapLinearFilter; macroTex.generateMipmaps = true; macroTex.anisotropy = 8; macroTex.flipY = false; macroTex.needsUpdate = true; }
   const g = new THREE.PlaneGeometry(1, 1, GRID, GRID); g.rotateX(-Math.PI / 2); g.translate(.5, 0, .5);
   const ig = new THREE.InstancedBufferGeometry(); ig.index = g.index; ig.setAttribute('position', g.attributes.position); ig.setAttribute('normal', g.attributes.normal);
@@ -60,10 +63,10 @@ export async function makeTerrain(scene) {
   mesh.userData.update = (cam) => {
     pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm, cam.coordinateSystem, cam.reversedDepth); let n = 0; const c = cam.position;
     const visit = (l, x, z) => {
-      const s = LEAF << l, w = Math.ceil(SIZE / s); if (x >= w || z >= Math.ceil(SIZEZ / s)) return; const i = z * w + x, x0 = x * s - HALF, z0 = z * s - HALF, y0 = 200 + lo[l][i] * .01, y1 = 200 + hi[l][i] * .01; if (y0 > y1) return;
+      const s = LEAF << l, w = Math.ceil(SIZE / s); if (x >= w || z >= Math.ceil(SIZEZ / s)) return; const i = z * w + x, x0 = x * s - WEST, z0 = z * s - HALF, y0 = 200 + lo[l][i] * .01, y1 = 200 + hi[l][i] * .01; if (y0 > y1) return;
       box.min.set(x0, y0 - 2, z0); box.max.set(x0 + s, y1 + 6, z0 + s); if (!fr.intersectsBox(box)) return;
       const dx = Math.max(x0 - c.x, 0, c.x - x0 - s), dy = Math.max(y0 - c.y, 0, c.y - y1), dz = Math.max(z0 - c.z, 0, c.z - z0 - s), d = Math.hypot(dx, dy, dz);
-      if (l && (d < (s / 2) * RANGE || z0 + s > SOUTH)) {      /* the largest squares do not come out even in the south: one that reaches past the edge is always divided */ for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); return; }
+      if (l && (d < (s / 2) * RANGE || z0 + s > SOUTH || x0 + s > EAST)) {      /* the largest squares do not come out even in the south and the east: one that reaches past the edge is always divided */ for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); return; }
       if (!l && FINE && d < (s / 2) * RANGE && n < 1396) { for (let q = 0; q < 4; q++) { const h = s / 2; data[n * 4] = x0 + (q & 1) * h; data[n * 4 + 1] = z0 + (q >> 1) * h; data[n * 4 + 2] = h; data[n * 4 + 3] = 1; n++; } return; }
       if (n < 1400) { data[n * 4] = x0; data[n * 4 + 1] = z0; data[n * 4 + 2] = s; data[n * 4 + 3] = l < LV - 1 ? 1 : 0; n++; }
     };

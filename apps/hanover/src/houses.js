@@ -6,7 +6,7 @@ import { THREE, rng, clamp } from './core.js';
 import { K, C, Buf, inW } from './city.js';
 import { height, pavedAt } from './ground.js';
 import { R3, Feed, retire } from './fast.js';
-import { yard, chainMaterial } from './yards.js';
+import { yard, chainMaterial } from './yards.js'; import { look } from './looks.js';
 const pal = (r, a) => { const c = a[r() * a.length | 0], v = .92 + r() * .16; return c.map(x => x * v); };
 const BUFF = [[.47, .385, .245], [.50, .42, .28], [.43, .35, .235], [.52, .44, .31]], RED = [[.27, .115, .075], [.31, .14, .09], [.24, .10, .07]], TAN = [[.40, .32, .235], [.45, .38, .30], [.37, .29, .22], [.42, .36, .30]], ORG = [[.36, .17, .105], [.32, .155, .105], [.39, .21, .14]], BRN = [[.25, .16, .115], [.29, .20, .15]];
 const STONE = [[.38, .355, .32], [.44, .40, .34], [.33, .32, .31], [.47, .44, .39]], WHITE = [[.68, .67, .64], [.63, .61, .55], [.70, .70, .69]], SID = [[.52, .47, .38], [.45, .43, .39], [.40, .42, .43], [.57, .53, .45], [.35, .37, .38], [.60, .57, .50]], NSID = [[.35, .345, .335], [.44, .42, .385], [.29, .295, .30], [.51, .485, .44], [.24, .26, .28]];
@@ -68,7 +68,7 @@ export function house(b, B, D, fine = false) {
   // the floor clears the ground along the front, or a sloping lawn would run over the porch
   let gy = Math.max(b.y, b.lo + .1); { let g = -1e9; for (let i = -2; i < 3; i++) for (const o of [.4, 2]) g = Math.max(g, height(best.w.x + best.nx * (best.h + o) + best.nz * best.L * .22 * i, best.w.z + best.nz * (best.h + o) - best.nx * best.L * .22 * i)); gy = clamp(g, gy, gy + 1.1); } const F0 = gy + fnd;
   const m = best.w, area = b.W.reduce((s, c) => s + c.w * c.d, 0), garageEra = era === 'eig' || era === 'late' || era === 'nw', Lf = best.L, Dp = best.h * 2, bn = [best.nx, best.nz], tx = best.nz, tz = -best.nx, solo = b.W.length === 1 || m.w * m.d > area * .78;
-  const nf = m.e >= 4.75 || (era === 'vic' && m.e >= 4.45) || (era === 'mid' && m.e > 4.5) ? 2 : 1, pv = b.pv ||= paving(m.x + bn[0] * best.h, m.z + bn[1] * best.h, tx, tz, bn[0], bn[1], Lf);
+  const lk = look(b), nf = (lk ? lk.n > 1.6 : m.e >= 4.75 || (era === 'vic' && m.e >= 4.45) || (era === 'mid' && m.e > 4.5)) ? 2 : 1, pv = b.pv ||= paving(m.x + bn[0] * best.h, m.z + bn[1] * best.h, tx, tz, bn[0], bn[1], Lf);
   // ---- materials
   const S = c => [c[0], c[1], c[2], hs], pk1 = a => S(pal(r, a)); let wall, wc, up = null, upc, gk = K.siding, gc, trim = W, rk = K.shingle, rc = S(b.rc || pal(r, RF[era])), side = null, sc2; const s0 = r();
   if (era === 'vic') { if (s0 < .56) { wall = K.yellowBrick; wc = pk1(BUFF); } else if (s0 < .76) { wall = K.redBrick; wc = pk1(RED); } else { wall = K.siding; wc = pk1(r() < .55 ? WHITE : SID); } gk = wall; gc = wc; if (r() < .25) trim = r() < .5 ? BR : [.10, .16, .11]; }
@@ -77,6 +77,7 @@ export function house(b, B, D, fine = false) {
   else if (era === 'eig') { if (s0 < .50) { wall = K.redBrick; wc = pk1(ORG); } else if (s0 < .78) { wall = K.yellowBrick; wc = pk1(TAN); } else { wall = K.siding; wc = pk1(SID); } if (wall !== K.siding && (nf > 1 ? r() < .7 : r() < .25)) { side = K.siding; sc2 = pk1(SID); up = nf > 1 ? K.siding : null; upc = sc2; } gc = sc2 || pk1(SID); if (r() < .35) trim = AL; }
   else if (era === 'late') { if (s0 < .40) { wall = K.redBrick; wc = pk1(ORG); } else if (s0 < .76) { wall = K.yellowBrick; wc = pk1(TAN); } else { wall = K.stone; wc = pk1(STONE); side = r() < .5 ? K.yellowBrick : K.siding; sc2 = side === K.siding ? pk1(SID) : pk1(TAN); } gk = r() < .6 ? K.shake : K.siding; gc = pk1(SID); trim = r() < .5 ? AL : W; }
   else { const s = r(); wall = s < .62 ? K.stone : s < .86 ? K.yellowBrick : K.redBrick; wc = wall === K.stone ? pk1(STONE) : pk1(wall === K.redBrick ? NBR : TAN); side = r() < .45 ? K.yellowBrick : K.siding; sc2 = side === K.siding ? pk1(NSID) : wall === K.yellowBrick ? wc : pk1(TAN); gk = r() < .5 ? K.shake : K.board2; gc = r() < .5 && side === K.siding ? sc2 : pk1(r() < .22 ? WHITE : NSID); trim = r() < .55 ? DK : W; }
+  if (lk) { wall = gk = lk.wall; wc = gc = S(lk.wc); up = side = null; trim = lk.trim; if (wall !== K.siding && era !== 'vic') { gk = K.siding; gc = S(W); } }      /* seen from the road: looks.js */
   const mr = { vic: .20, war: .14, mid: .20, eig: .10, late: .04, nw: .02 }[era]; const mq = r(), mc = pk1(METAL); if (b.rc ? b.rm : mq < mr) { rk = K.metalRoof; if (!b.rc) rc = mc; }
   const winc = era === 'nw' ? (trim === DK ? DK : r() < .3 ? DK : W) : trim === BR && r() < .5 ? BR : W, isBrick = k => k === K.redBrick || k === K.yellowBrick, masonry = k => isBrick(k) || k === K.stone, brick = isBrick(wall), ov = { vic: .42, war: .32, mid: .58, eig: .42, late: .45, nw: .42 }[era], tabs = era === 'vic' || era === 'war' || era === 'mid' ? 1 : 0, old = era === 'vic' || era === 'war';
   const sash = { vic: r() < .55 ? [2, 1] : null, war: r() < .4 ? [3, 2] : r() < .4 ? [2, 1] : null, mid: null, eig: r() < .25 ? [3, 3] : null, late: r() < .4 ? [3, 3] : null, nw: r() < .5 ? [2, 2] : null }[era], dress = r() * 4 | 0, accent = era === 'vic' && brick && r() < .4 ? S(wall === K.redBrick ? pal(r, BUFF) : pal(r, RED)) : null, sill = era === 'nw' ? [.46, .44, .41] : [.42, .40, .36];
@@ -86,7 +87,7 @@ export function house(b, B, D, fine = false) {
   const wing = (u, v, L, d, t, e, k, toFront, o = {}) => { const [x, z] = at0(u, v), a = toFront ? Math.atan2(bn[1], bn[0]) : Math.atan2(tz, tx), W2 = toFront ? d : L, d2 = toFront ? L : d; return { x, z, w: W2, d: d2, a, c: Math.cos(a), s: Math.sin(a), t, e, r: e + Math.min(d2 / 2 * k, o.cap || 5.2), ...o }; };
   let wings, form = '', units = 1, bays = false; const gar = [], f = r();
   const dir = pv.length ? pv.reduce((a, c) => c[1] > a[1] ? c : a) : null;                       // the real driveway, if the photo shows one
-  if (era === 'nw') units = Lf > 30 ? 2 * Math.round(Lf / 20) : Lf > 19.8 ? 2 : Lf > 14.8 && Dp > Lf * 1.15 && dir && Math.abs(dir[0]) < 2 && dir[1] > 6.4 ? 2 : 1;
+  if (era === 'nw' || b.row) units = Lf > 30 ? 2 * Math.round(Lf / 20) : Lf > 19.8 ? 2 : Lf > 14.8 && Dp > Lf * 1.15 && dir && Math.abs(dir[0]) < 2 && dir[1] > 6.4 ? 2 : 1;
   const U1 = Lf / units; bays = garageEra && (Lf > 10.5 || units > 1) && Dp > 9 && (b.W.length === 1 || Lf * Dp > area * .62) && (b.dr < 80 || !b.u);
   const sideOf = u => dir ? (Math.abs(dir[0] - u) > .6 ? Math.sign(dir[0] - u) : 0) : 0;
   if (bays) {

@@ -34,7 +34,7 @@ if os.path.exists(f'{OUT}/lanes.json.gz') and os.path.exists(f'{RAW}/ortho1.tif'
         if i not in GN: cv2.fillPoly(by, [px4(b['p'])], 1, shift=4)
     by = cv2.dilate(by, np.ones((3, 3), 'u1')); ph = np.zeros((G, G), 'f4')
     with rasterio.open(f'{RAW}/ortho1.tif') as f: ph = f.read(out_shape=(f.count, G, G), resampling=rasterio.enums.Resampling.average)[:3].astype('f4')
-    pale = gaussian_filter(ph.mean(0), 1) > 172; pale &= gaussian_filter(ph.max(0) - ph.min(0), 1) < 42; t = np.zeros((G, G), bool); c0 = (HALF - 2560) // 4; t[c0:-c0, c0:-c0] = FRAME != 'east'
+    pale = gaussian_filter(ph.mean(0), 1) > 172; pale &= gaussian_filter(ph.max(0) - ph.min(0), 1) < 42; t = np.zeros((G, G), bool); c0 = (HALF - 2560) // 4; t[c0:-c0, c0:-c0] = FRAME not in ('east', 'west')
     m = (old == 13) & (by == 0) & ~pale & ~t; old[m] = np.where(np.isin(crop[m], (4, 5, 6, 7, 8)), crop[m], 0); print('farmyard given back', int(m.sum()) * 16 / 1e4, 'ha of', int((old == 13).sum() + m.sum()) * 16 / 1e4); del ph
 # ---- what separates fields: canopy, roads, streams, yards, water
 canopy = gaussian_filter((nd > 1.6).astype('f4'), 1.6); bar = np.zeros((G, G), 'u1')

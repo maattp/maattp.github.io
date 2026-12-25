@@ -4,10 +4,11 @@ import { uniform, drop, R3 } from './fast.js';
 import { squeeze } from './bc.js'; import { vec2 } from 'three/tsl';
 export { drop, squeeze };
 export { THREE };
-// The map is not square and does not have its origin in the middle: x from -HALF to EAST, z from -HALF (north) to SOUTH. SIZE is its width, SIZEZ its height. Grids have HN cells to a row and NZ rows, row 0 in the north, so a cell is always row * HN + column.
-export const HALF = 11264, SOUTH = 14336, EAST = 19456, SIZE = HALF + EAST, SIZEZ = HALF + SOUTH, CELL = 4, HN = SIZE / CELL, NZ = SIZEZ / CELL;
+// The map is not square and does not have its origin in the middle: x from -WEST to EAST, z from -HALF (north) to SOUTH. SIZE is its width, SIZEZ its height. Grids have HN cells to a row and NZ rows, row 0 in the north, so a cell is always row * HN + column.
+// ORG is the north-west corner with its signs turned, for shaders: w.add(ORG) counts metres from there. Past 32768 such a sum is only good to 4 mm, so where the rest within a cell matters take the floor of w itself and add whole cells after it.
+export const HALF = 11264, WEST = 16384, SOUTH = 14336, EAST = 19456, SIZE = WEST + EAST, SIZEZ = HALF + SOUTH, CELL = 4, HN = SIZE / CELL, NZ = SIZEZ / CELL;
 // how far a place lies inside the map's edge (negative: outside), and where it is on a picture of the whole map (shader)
-export const inEdge = (x, z) => Math.min(x + HALF, EAST - x, z + HALF, SOUTH - z), mapUV = w => w.add(HALF).div(vec2(SIZE, SIZEZ));
+export const inEdge = (x, z) => Math.min(x + WEST, EAST - x, z + HALF, SOUTH - z), ORG = vec2(WEST, HALF), mapUV = w => w.add(ORG).div(vec2(SIZE, SIZEZ));
 export const Q = new URLSearchParams(location.search);
 export const PHONE = Q.has('phone') ? Q.get('phone') !== '0' : /iPhone|iPad|Android/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches;   // smaller buffers, shorter ranges, touch controls
 // phones with 6 GB or less, where a page may hold about 1.5 GB: iPhones up to the 15 Plus, told by their screen (Safari does not say how much memory there is; the 15 Pro and the 16 share a size with the 15), Androids by what the browser says

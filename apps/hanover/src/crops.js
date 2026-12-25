@@ -1,6 +1,6 @@
 // July crops from tools/hanover/build_fields.py: rows run the way each field is worked. Whole plants near the camera, row cards to half a kilometre, tinted ground beyond.
 // flatten(x, z, r) from grass.js presses anything here down; crops cost nothing extra for it.
-import { THREE, U, BARE, HALF, HN, NZ, gz, drop, free, upload } from './core.js';
+import { THREE, U, BARE, HALF, WEST, ORG, HN, NZ, gz, drop, free, upload } from './core.js';
 import { height, klass, crop, cropIJ, packLand } from './ground.js';
 import { laneAt } from './farmlanes.js';
 import { loadBlock, blockBales, inside, cellOf } from './block.js';
@@ -19,9 +19,9 @@ export async function loadCrops() {
 // 0 none, 1 corn, 2 soybeans, 3 ripe wheat, 4 stubble, 5 standing hay, 6 cut hay
 export const mergeCrops = () => { packLand(F.crop); drop(F.crop); F.crop = null; };      // crop and land class share one grid
 export const cropAt = crop;
-export const fieldAt = p => { const i = ivec2(floor(p.add(HALF).div(8))); return vec3(cellOf(p).shiftRight(int(4)).toFloat().div(255), GR.on ? vec2(fieldGrid(i).x, cropGrid(i)) : textureLoad(ahT, i).xy); };
+export const fieldAt = p => { const i = ivec2(floor(p.add(ORG).div(8))); return vec3(cellOf(p).shiftRight(int(4)).toFloat().div(255), GR.on ? vec2(fieldGrid(i).x, cropGrid(i)) : textureLoad(ahT, i).xy); };
 // plants stand on the ridges land.js draws: rows(x, z)[0] is how a field is worked there
-export const alongRows = rows => { const n = H2 * Z2, a = F.ah; for (let i = 0; i < n; i++) { const x = i % H2, z = i / H2 | 0; if (cropIJ(x * 2, z * 2) || cropIJ(x * 2 + 1, z * 2 + 1)) { const wx = x * 8 - HALF + 4, wz = z * 8 - HALF + 4, r = rows(wx, wz); a[i * 2] = r[0] / Math.PI * 255 + .5 | 0; if (inside(wx, wz)) a[i * 2 + 1] = r[2]; } } return a; };
+export const alongRows = rows => { const n = H2 * Z2, a = F.ah; for (let i = 0; i < n; i++) { const x = i % H2, z = i / H2 | 0; if (cropIJ(x * 2, z * 2) || cropIJ(x * 2 + 1, z * 2 + 1)) { const wx = x * 8 - WEST + 4, wz = z * 8 - HALF + 4, r = rows(wx, wz); a[i * 2] = r[0] / Math.PI * 255 + .5 | 0; if (inside(wx, wz)) a[i * 2 + 1] = r[2]; } } return a; };
 // the ground under and beyond the plants, used by terrain.js: rgb and how much of it to take
 export const cropGround = Fn(([w, macro, dist, n0, n1]) => {
   const f = fieldAt(w), c = f.x.mul(255).add(.5).toInt(), an = f.y.mul(Math.PI * 255 / 255), l = clamp(dot(macro, vec3(.3, .6, .1)).div(.085), .55, 1.5), v = f.z.sub(.5), far = smoothstep(35, 330, dist), up = vec3(1).toVar(), soil = vec3(.085, .058, .036).toVar();

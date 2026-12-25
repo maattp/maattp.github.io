@@ -17,7 +17,7 @@ for c in (4, 5, 6, 7):
     for i, s in enumerate(find_objects(L), 1):
         m = L[s] == i; a = m.sum()
         if a < 60: L[s][m] = 0; continue
-        z, x = np.nonzero(m); rng = np.random.default_rng([7, c, (int(x.mean() + s[1].start) + X0) // 12, (int(z.mean() + s[0].start) + Z0) // 12]); q = np.array(cv2.findContours(m.astype('u1'), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0][0][:, 0], 'f4')
+        z, x = np.nonzero(m); rng = np.random.default_rng([7, c, (int(x.mean() + s[1].start) + X0) // 12 & 0xffffffff, (int(z.mean() + s[0].start) + Z0) // 12 & 0xffffffff]); q = np.array(cv2.findContours(m.astype('u1'), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0][0][:, 0], 'f4')
         ap = cv2.approxPolyDP(q[:, None].astype('f4'), 2.2, True)[:, 0]; d = np.roll(ap, -1, 0) - ap; l = np.hypot(*d.T); t = np.arctan2(d[:, 1], d[:, 0])          # long straight sides vote for the grid the farmer follows
         v = (l ** 1.5 * np.exp(4j * t)).sum(); t0 = np.angle(v) / 4; e = [np.ptp(x * np.cos(u) + z * np.sin(u)) for u in (t0, t0 + np.pi / 2)]; t0 = t0 if e[0] >= e[1] else t0 + np.pi / 2; r = rng.random()
         code = {4: 1, 5: 2, 6: 3 if r < .74 else 4, 7: 5 if r < .55 else 6}[c]; S = ang[s]; S[m] = int(round((t0 % np.pi) / np.pi * 255)) ; H = hsh[s]; H[m] = rng.integers(1, 256); K = crop[s]; K[m] = code; stat[code] = stat.get(code, 0) + a * 16 / 1e4

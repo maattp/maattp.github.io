@@ -62,7 +62,7 @@ def rims(n, h, P, d, ix, F):
     s, c = h['lods'][0][0]; A = ix[s:s + c].reshape(-1, 3); part = d[:, 6]; tex = None
     if h.get('tex'):
         from PIL import Image; tex = np.asarray(Image.open(f'{ROOT}/cars/{n}.webp').convert('RGB'))
-    if n in ('sedan10', 'suvgen'): d = d.copy(); z = (part > 0) & (part <= len(h['wheels'])) & (d[:, 7] % 16 == 0); d[z, 12:15] = (150, 152, 156); d[z, 11] = 150; d[z, 15] = 95; d[z, 7] = 9; part = d[:, 6]       # ALLOYS in cars.js
+    if n == 'suvgen': d = d.copy(); z = (part > 0) & (part <= len(h['wheels'])) & (d[:, 7] % 16 == 0); d[z, 12:15] = (150, 152, 156); d[z, 11] = 150; d[z, 15] = 95; d[z, 7] = 9; part = d[:, 6]       # ALLOYS in cars.js
     uv = np.frombuffer(d[:, 16:20].tobytes(), '<u2').reshape(-1, 2) / 65535; still = np.zeros(len(P), bool); still[list(F)] = True; out = []; rng = np.random.default_rng(1)
     for wi, w in enumerate(h['wheels']):
         T = A[(part[A[:, 0]] == wi + 1) & ~still[A[:, 0]]]

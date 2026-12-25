@@ -1,7 +1,7 @@
 // The town as it was built once, offline, by the game's own code (tools/hanover/bake.mjs runs city.js, houses.js and yards.js in Chrome and saves the result here).
 // Building 12 500 houses and their yards at every start cost seconds and left the script heap full of holes; now a start reads finished meshes, and house records are unpacked only for the squares near the player.
 // data/town.bin: u32 header length, header JSON, then gzipped pieces: solids (collision boxes, driveways, shrubs), the distant meshes, and one piece of house records per 512 m square.
-import { THREE, HALF, Q, drop, PHONE, LEAN } from './core.js';
+import { THREE, HALF, WEST, Q, drop, PHONE, LEAN } from './core.js';
 import { coverHash } from './ground.js';
 import { h1 } from './trees.js';
 import { Feed } from './fast.js';
@@ -81,7 +81,7 @@ export async function bakeTown(C, B) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c.P.slice(0, v * 3), 3)); g.computeBoundingSphere(); const e = g.boundingSphere, r = await add(b.subarray(0, q)); c.fi = H.far.length; H.far.push({ x, z, v, m, i: m, o: r[0], n: r[1], sq: (c.M || [[0, 0]]).map((q, i) => i ? q[1] : 0), p: [0, 1, 2].map(k => Math.round(c.P[k] * 1024)), s: [e.center.x, e.center.y, e.center.z, e.radius].map(t => +t.toFixed(3)) });
   }
   // records, square by square: first every building, then the yards, as they are drawn. fat: where the house sits in the distant mesh [mesh, first index, count]
-  const sq = new Map(); for (const b of together(C.list)) { if (b.k === 'dt') continue; const x = (b.x + HALF) / 512 | 0, z = (b.z + HALF) / 512 | 0, k = z * 100 + x; let l = sq.get(k); if (!l) sq.set(k, l = { x, z, L: [] }); const o = {}; for (const q in b) if (!SKIP.has(q) && (q !== 'p' || b.k !== 'house') && b[q] !== undefined) o[q] = b[q]; if (b.k === 'house') o.fat = (b.at || []).filter(e => e[0].fi !== undefined).map(e => [e[0].fi, e[1], e[2]]); l.L.push(o); }
-  for (const { x, z, L } of [...sq.values()].sort((a, b) => a.z - b.z || a.x - b.x)) { const r = await add(L.map(o => JSON.stringify(o, tidy) + '\n').join('')); H.rec.push({ f: [...new Set(L.flatMap(o => (o.fat || []).map(e => e[0])))], x: (x + .5) * 512 - HALF, z: (z + .5) * 512 - HALF, c: L.length, o: r[0], n: r[1] }); }
+  const sq = new Map(); for (const b of together(C.list)) { if (b.k === 'dt') continue; const x = (b.x + WEST) / 512 | 0, z = (b.z + HALF) / 512 | 0, k = z * 100 + x; let l = sq.get(k); if (!l) sq.set(k, l = { x, z, L: [] }); const o = {}; for (const q in b) if (!SKIP.has(q) && (q !== 'p' || b.k !== 'house') && b[q] !== undefined) o[q] = b[q]; if (b.k === 'house') o.fat = (b.at || []).filter(e => e[0].fi !== undefined).map(e => [e[0].fi, e[1], e[2]]); l.L.push(o); }
+  for (const { x, z, L } of [...sq.values()].sort((a, b) => a.z - b.z || a.x - b.x)) { const r = await add(L.map(o => JSON.stringify(o, tidy) + '\n').join('')); H.rec.push({ f: [...new Set(L.flatMap(o => (o.fat || []).map(e => e[0])))], x: (x + .5) * 512 - WEST, z: (z + .5) * 512 - HALF, c: L.length, o: r[0], n: r[1] }); }
   let t = new TextEncoder().encode(JSON.stringify(H)); const pad = new Uint8Array(t.length + 3 & ~3).fill(32); pad.set(t); const out = new Uint8Array(4 + pad.length + off); new Uint32Array(out.buffer, 0, 1)[0] = pad.length; out.set(pad, 4); let o = 4 + pad.length; for (const p of parts) { out.set(p, o); o += p.length; } return out;
 }

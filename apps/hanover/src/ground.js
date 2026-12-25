@@ -1,5 +1,5 @@
 // CPU side of the land: height, land class and water level lookups. Everything that stands on the map asks here.
-import { gz, drop, Blocks, HALF, SOUTH, EAST, HN, NZ, CELL, clamp } from './core.js';
+import { gz, drop, Blocks, HALF, WEST, SOUTH, EAST, HN, NZ, CELL, clamp } from './core.js';
 export let H16, KL;                        // u16 cm above 200 m; land class in the low four bits, crop above them (whole grid only until it is on the GPU)
 let LC, PV, SO;                            // the same class and crop grid, and the two cover planes, in blocks
 // Town cover from the aerial photo, 5120 m square centred on the origin, 1 m cells, two planes: signed distance to paving (128 = edge, 16 per metre, more = paved), bare soil 0..255
@@ -29,14 +29,19 @@ export async function loadGround(step) {
 let fine = null; export const setFine = f => { fine = f; };      // metre-scale shape beside roads (field.js)
 export const height = (x, z) => fine?.(x, z) ?? coarse(x, z);
 export function coarse(x, z) {
-  if (x > EAST) x = 2 * EAST - x; else if (x < -HALF) x = -2 * HALF - x; if (z > SOUTH) z = 2 * SOUTH - z; else if (z < -HALF) z = -2 * HALF - z;      // beyond the edge: mirrored (outskirts.js)
-  const u = clamp((x + HALF) / CELL - .5, 0, HN - 1.001), v = clamp((z + HALF) / CELL - .5, 0, NZ - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * HN + i;
+  if (x > EAST) x = 2 * EAST - x; else if (x < -WEST) x = -2 * WEST - x; if (z > SOUTH) z = 2 * SOUTH - z; else if (z < -HALF) z = -2 * HALF - z;      // beyond the edge: mirrored (outskirts.js)
+  const u = clamp((x + WEST) / CELL - .5, 0, HN - 1.001), v = clamp((z + HALF) / CELL - .5, 0, NZ - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * HN + i;
   if (H8) return 200 + .01 * ((h8(i, j) * (1 - a) + h8(i + 1, j) * a) * (1 - b) + (h8(i, j + 1) * (1 - a) + h8(i + 1, j + 1) * a) * b);
   return 200 + .01 * ((H16[k] * (1 - a) + H16[k + 1] * a) * (1 - b) + (H16[k + HN] * (1 - a) + H16[k + HN + 1] * a) * b);
 }
 // the heights in little more than half the space, once everything is placed: a byte a cell, counted from the lowest of its 8 x 8 cells after their common slope (whole cm a cell) is taken away. Exact in 19 squares of 20; where one still spans more than 2.55 m the steps are 2 or 4 cm and so on
 let H8 = null, HB, HS, HX, HZ; const h8 = (i, j) => { const q = (j >> 3) * (HN >> 3) + (i >> 3); return HB[q] + HX[q] * (i & 7) + HZ[q] * (j & 7) + (H8[j * HN + i] << HS[q]); };
 export const heightIJ = (i, j) => H8 ? h8(i, j) : H16[j * HN + i];
+// the mean of the 4 x 4 cells of a 16 m square
+export function mean16(i, j) {
+  let s = 8; if (!H8) { for (let b = 0; b < 4; b++) for (let a = 0, o = (j * 4 + b) * HN + i * 4; a < 4; a++) s += H16[o + a]; return s >> 4; }
+  const q = (j >> 1) * (HN >> 3) + (i >> 1); let v = 0; for (let b = 0, o = j * 4 * HN + i * 4; b < 4; b++, o += HN) v += H8[o] + H8[o + 1] + H8[o + 2] + H8[o + 3]; return s + 16 * HB[q] + HX[q] * (i & 1 ? 88 : 24) + HZ[q] * (j & 1 ? 88 : 24) + (v << HS[q]) >> 4;
+}
 export function packHeights() {
   const m = HN >> 3, k2 = m * (NZ >> 3), r = new Uint8Array(HN * NZ), lo = new Int32Array(k2), sh = new Uint8Array(k2), X = new Int16Array(k2), Z = new Int16Array(k2), v = new Int32Array(64);
   for (let q = 0; q < k2; q++) { const o = ((q / m | 0) * HN + q % m) * 8; let gx = 0, gz = 0; for (let i = 0; i < 64; i++) { const h = v[i] = H16[o + (i >> 3) * HN + (i & 7)]; gx += i & 4 ? h : -h; gz += i & 32 ? h : -h; } gx = Math.round(gx / 128); gz = Math.round(gz / 128); let a = 1e9, b = -1e9; for (let i = 0; i < 64; i++) { const h = v[i] -= gx * (i & 7) + gz * (i >> 3); if (h < a) a = h; if (h > b) b = h; }
@@ -45,5 +50,5 @@ export function packHeights() {
 }
 export function normal(x, z, out) { const e = 2, a = height(x - e, z) - height(x + e, z), b = height(x, z - e) - height(x, z + e); return out.set(a, 2 * e, b).normalize(); }
 let cell = null; export const setCell = f => { cell = f; };      // a finer grid over part of the map (block.js): -1 outside it
-const land = (x, z) => { const v = cell ? cell(x, z) : -1; return v < 0 ? LC.at(clamp((x + HALF) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, NZ - 1)) : v; };
+const land = (x, z) => { const v = cell ? cell(x, z) : -1; return v < 0 ? LC.at(clamp((x + WEST) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, NZ - 1)) : v; };
 export const klass = (x, z) => land(x, z) & 15, crop = (x, z) => land(x, z) >> 4, cropIJ = (i, j) => LC.at(i, j) >> 4, land8 = (i, j) => LC.at(i, j);

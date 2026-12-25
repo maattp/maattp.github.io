@@ -4,7 +4,7 @@ A realistic 1:1 open world of Hanover, Ontario and 11 km around it. Chrome or Sa
 Summer. Drive any vehicle, fly from the real airport, walk. Everything is written from scratch: no code from Auto.
 
 ## Frame of reference
-Metres, x east, z south, y elevation. Origin UTM 17N (497713, 4888721) = 44.1517, -81.0286. `HALF` = 11264 is the edge in the west and north and the offset of every grid; the map reaches 3 km further south and 8 km further east: x -HALF..`EAST` = 19456, z -HALF..`SOUTH` = 14336. `SIZE` and `SIZEZ` are its width and height. Heightfield 7680 columns x 6400 rows (`HN`, `NZ`) at 4 m.
+Metres, x east, z south, y elevation. Origin UTM 17N (497713, 4888721) = 44.1517, -81.0286. x -`WEST` (16384)..`EAST` (19456), z -`HALF` (11264)..`SOUTH` (14336). The offset of every grid is `WEST` for x and `HALF` for z: never use one for the other. `SIZE` and `SIZEZ` are its width and height. Heightfield 8960 columns x 6400 rows (`HN`, `NZ`) at 4 m.
 Vehicles: nose at -z, x right, origin on the ground midway between axles.
 
 ## Modules (`src/`)
@@ -177,7 +177,7 @@ Raw data is gitignored in `data/`.
 - **Controls**: G gear, X smoke, Space airbrakes; pad B, D-pad up, X; touch buttons of class `fl`. G stays full screen everywhere else.
 - **Smoke** (`smoke.js`): puffs left in the air for 15 s; the first 15 m behind the tail are laid again every picture. Drawn in `post.over`, tested against depth by hand.
 - **Dials of the jet** come from a second picture sheet (`atlas(true)` in `cockpit.js`); the cabin walls hide the inside of the painted skin.
-- **Past the edge** (`outskirts.js`): the land mirrored at `HALF`, coarse, coloured from the aerial picture. `coarse()` in `ground.js` mirrors in the same way. `play.js`: vehicles and walkers stop at the edge (`atEdge`), planes are flown home from 3 km out (`turnBack`). `node edge.mjs` checks both.
+- **Past the edge** (`outskirts.js`): the land mirrored at each edge of the map, coarse, coloured from the aerial picture. `coarse()` in `ground.js` mirrors in the same way. `play.js`: vehicles and walkers stop at the edge (`atEdge`), planes are flown home from 3 km out (`turnBack`). `node edge.mjs` checks both.
 - **Mildmay**: `mildmay.js` (main street, frame `ME`, `lot`, `clearTrees`), `mildmay-churches.js`, `mildmay-public.js`; own sign sheet, every frame in `OUTER`. Floors are fixed heights from the lidar. What is sure, what is guessed and what to check after a new map: `tools/hanover/mildmay_notes.md`. The main street's kerbs are in `build_surfaces.py`, the pond and brook in `water.js`.
 - `places.js` `block` takes its walls down to the ground by itself where it falls away (`falls`); `deep` only for more.
 - **Neustadt and Ayton**: `neustadt.js` (its kit and the brewery, table `BREW`), `ayton.js`. The brewery's age, fieldstone and patio are documented, its windows, doors, sign and colours are guesses, and so are the other fronts: compare with Street View when there is a chance. Mill Street was drawn 4 m off; the line by hand is in `lanes/align_roads.py` (`align_roads.py hand`), then `build_surfaces.py`, `lanes/reshape.py only x0 z0 x1 z1`, `bake.mjs`.
@@ -282,7 +282,7 @@ Raw data is gitignored in `data/`.
 - **Compute steps that follow each other share one pass** (`together()` in `fast.js`: trees, grass, crops): 34 submits a picture became 21 to 24. The list must keep its identity from frame to frame.
 - `?lean=0` turns both off.
 - **Frame rate** in the pause menu (`QL.half`, key `hanover-30`, `?half=1`): 30 pictures a second at any quality, apart from `QL.cap`, which is the last step of Auto. Off unless the player asks. meter.js judges against 26 instead of 52 then.
-- Not done, on purpose: testing only trees in cells near the view, and one submit for the whole picture.
+- Not done, on purpose: one submit for the whole picture. (Testing only the trees in reach was on this list; v91 does it, see there.)
 
 ## v59: all distant trees gone for a picture
 - Every few seconds of driving, all distant trees vanished for one to a few pictures, on the iPhone. The picture count (`tick`) started again after 1024 pictures, and a tree hidden that long looked just seen: 50 000 hidden trees came back at once instead of 2000. Safari draws from counts that are two or three pictures old (`counts.js`), so there was no room and the visible trees fell out. Now a tree that stays hidden keeps the age `HOLD`, and the count starts again at 16384.
@@ -489,3 +489,26 @@ Raw data is gitignored in `data/`.
 - `tools/hanover/tame.mjs`: twelve ordinary moves with the keys, paved and on grass (`WET=1` for rain), must end without a spin. Run it with `donut.mjs` after any change to tyres, engine or steering: each alone is easy to satisfy.
 - Feet stay inside low cars and both light aeroplanes: `FLOOR` in riders.js, passed as a negative `eye[3]`, lifts whatever of a seated figure would be under the floor. A new low car needs a line there.
 - together.mjs compares the shared aeroplane at equal times; it used to measure the delay between two questions.
+
+## v91
+
+- **The map reaches 5.1 km further west, to Formosa.** `tools/hanover/west.py` is east.py mirrored: new columns stand at the START of every row, `land()` works on grids turned round (u = -x). `FRAME=west` is a square of 25.6 km whose middle lies at (-3584, 1536), working files in `data/west`. Order: `fetch_west.py`, `west.py prep`, `FRAME=west lanes/maps.py`, `west.py frame`, `FRAME=west lanes/align_roads.py`, `lanes/west_lanes.py`, `west.py all`, `build_macro.py`, `build_map.py`, bake. **From now on west.py owns the game's map files.** By hand: `lanes/{edits,gone,added,moved,silos,porch}_west.json`; `moved` is [x, z, dx, dz].
+- `macro` is 3264x2328 and the map picture 6528x4656: both sides must be multiples of 8, or phones fall back to an uncompressed texture.
+- **Formosa** is built only where `core.WEST` reaches it. `formosa-main.js` (street), `formosa-public.js` (hall, recreation centre, apartments, creek, signs), `formosa-church.js` (church, grounds, rectory, convent, school, bell at 8, 12 and 18), `formosa-mill.js` and `formosa-brewery.js`. Frame names start with F and must be unique, or the game does not start. **Its south end is the 1960s on purpose**: do not correct mill and brewery to today's plant. Measured, seen and guessed parts are listed at the head of each file.
+- `looks.js`: wall, storeys and trim of ordinary houses by position (within 5 m). Material names are strings there, because houses.js imports it before city.js is ready.
+- `kerb()` (formosa-church.js) and `drive()` (formosa-mill.js) find the road's edge themselves; only inside an item, because roads are not loaded when plots are laid out. `K.stone` code 5 is squared stone in courses.
+- **Trees**: `reach()` hands the sorting pass only the stretches of each column of cells that the view or a shadow layer can touch; on phones the number found is then taken mod `MOST`. Its bounds must stay too wide. Whoever changes tree sizes, shadow layers or the map's edge must compare the lists with `?trees=all`.
+- **Grass on phones**: blade models have two buckets, full and short (`CLUMP`, last number; `few()`). `?few=0` compares. The road mask is one record per stretch of road in 2 km squares.
+- **Draw order**: 0 whole surfaces, .2 people, crops and signs, .25 trees and grass, .3 paving, .5 terrain. A new material with alphaTest or Discard belongs in `cutoutsLast`.
+- **Building corners are 28 bytes**, packed by `dress()` and read by `undress()` (fast.js): colours 0 to 1, window heights to 16 m, the material kind in normal.w. Glass (10, 15) and signs (14) keep numbers in the colour; a new kind that does so must be added to both functions. Vehicle corners are 20 bytes, read through `corner(h)` in cars.js. Lamp light is read with `lampAt(place)`; `LM.tex` is an atlas.
+- Phone shadow maps are 16 bit (5 cm steps along the light): do not make the shadow bias much smaller.
+- **Roads**: `easeGrades` holds streets to 15 percent, so heights can differ from the survey on steep stretches. `signName` makes the name on signs, `raw` keeps the map's own for look-ups. `rowHouses` (city.js) turns long houses into rows with units; `STORES` lists long buildings that are not houses.
+- **Traffic**: a driver's path is extended until 80 m or 13 pieces are known (`short()` in traffic.js); short pieces of road used to hide a red light.
+- `P.left` is the car left last (never a plane); the maps and `goTo` use `mine()`, `P.home` stays the Model 3. A BLINK surface with a pale vertex colour is a clear lens that lights amber.
+- `node paintground.mjs` lists stall marks that lie on grass (8 are known); `node frontsteps.mjs` walks up the front steps of the hand-made houses; `studio.mjs` uses `stubs.mjs`, where a new export that cars.js needs must be added.
+- `node rush.mjs [phone]`: script time per picture on fixed fast drives. `APP=dir` for a control copy, `WHY=1` says what the slowest pictures did, `JSFLAGS=--jitless` for a computer without a compiler. Take old and new in turns.
+- Ground tiles 10 or more tiles away are worked out in parts (`JOB` in field.js); the strip that a phone's field map needs next is gathered beforehand (`ahead` in grids.js).
+- A mesh that fast.js marks `static` must have an identity matrix and must not swap buffers inside its geometry: the renderer no longer checks. Floors are found by 32 m squares (slabs.js): do not move a slab or mound after adding it.
+- `Math.hypot` makes garbage in Chrome: use `Math.sqrt` in code that runs every picture.
+- **Viper** (`viper`, 2008 SRT10 Coupe) replaces `sedan10`: `build_viper.py`, dials and wheel in `cabviper.js`. `SPEC.x.tops` holds a car's own gear steps; `loose` also lets the wheels spin on cars with ABS but no stability control (`elec === 1`); the `ten` engine is made from the V8 loops (`ten()` in audio.js). When reusing the Camaro toolkit, pass your own top line to `xz(SIDE, HS_, TOP)`.
+- **Propellers of a boat** are parts 102 and 103 about the hubs in the header's `props`, turned by `b.prop` against each other. The Amphicar steers with its front wheels only, like the real one: do not steer it with the propellers.

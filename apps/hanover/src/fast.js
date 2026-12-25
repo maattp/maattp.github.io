@@ -29,9 +29,14 @@ export function settle(scene) {                                     // call once
   scene.matrixWorldAutoUpdate = false; const on = hold <= 0; if (hold > 0) hold--;
   for (const g of scene.children) if (!g.name) { if (g.geometry?.attributes.cid) lean(g); } else if (g.name !== 'cars' && g.name !== 'contacts' && g.name !== 'grass' && g.name !== 'crops' && g.name !== 'skids' && g.name !== 'trees') { if (g.isMesh) g.static = on && !g.geometry.isInstancedBufferGeometry; else for (const o of g.children) { const k = o.userData.dirty || 0; if (k) o.userData.dirty = k - 1; o.static = on && !k; lean(o); } }
 }
+// What throws pixels away (Discard, alphaTest) cannot tell the chip beforehand what it will cover: everything drawn after it and in front of it has been shaded for nothing underneath. So whole surfaces come first, whatever they are
+// (vehicles, buildings and grass blades lie over the road, whose material is the dearest of all), then plants and signs, then the paving, last the terrain (.5). three.js alone sorts by the middle of each mesh, which says nothing here: most are as big as the town
+export function cutoutsLast(scene) { for (const g of scene.children) for (const o of g.isGroup ? g.children : [g]) { const n = g.name, k = n === 'people' || n === 'farms' || n === 'crops' || n === 'shops' && /signs|cut/.test(o.name) ? .2 : n === 'trees' || n === 'grass' && o.material.alphaTest ? .25 : n === 'land' && !/prop|wire/.test(o.name) ? .3 : 0; if (k && !o.renderOrder) o.renderOrder = k; } }
 // Shadow cascades: the two near ones follow every frame, the far ones take turns unless the view has moved a lot.
 const AD = new THREE.Vector3(), AX = new THREE.Vector3(), AY = new THREE.Vector3();
 export class Cascades extends CSMShadowNode {
+  // On a phone the shadow maps have 16 bits a texel instead of 32: a step is 5 cm along the light, a twelfth of the smallest bias
+  _init(b) { super._init(b); if (PHONE) for (const s of this._shadowNodes) { const make = s.setupRenderTarget; s.setupRenderTarget = function (...a) { const r = make.apply(this, a); r.depthTexture.type = THREE.UnsignedShortType; return r; }; } }
   updateBefore(f) {
     const L = this.lights, c = this.camera, n = this.n = (this.n || 0) + 1, keep = this.keep ||= [], e = c.matrixWorld.elements;
     super.updateBefore(f);
@@ -75,12 +80,23 @@ export class Mail {
   }
 }
 const pad = new Int8Array(SLICE);
+// A corner of a wall on the graphics chip, 28 bytes: position 12, normal 3 and the kind of material 1, bU 8 (u, v, x and the fourth number of the colour, half floats), bC 4: the root of red, green and blue
+// in 10 bits each, and in two bits which of four faces in one plane lies in front (see nearer() in city.js). Glass (kinds 10 and 15) and signs (14) keep numbers there instead of a colour: glass two dice as they are
+// and its height in metres (the root of a sixteenth), a sign its number. dress() writes n corners from number o on into those three; U and C hold half floats
+const line = v => v <= 0 ? 0 : v >= 1 ? 1023 : v * 1023 + .5 | 0, root = v => v <= 0 ? 0 : v >= 1 ? 1023 : Math.sqrt(v) * 1023 + .5 | 0;
+export function dress(k, d, N, wide, U, C, o, n) {
+  if (k === 1) for (let i = 0, a = o * wide, u = o * 4 + 2; i < n; i++, a += wide, u += 4) { const q = i * 4; d[q] = N[a]; d[q + 1] = N[a + 1]; d[q + 2] = N[a + 2]; d[q + 3] = U[u]; }
+  else if (k === 2) { const u = new Uint16Array(U.buffer, U.byteOffset, U.length), c = new Uint16Array(C.buffer, C.byteOffset, C.length); for (let i = 0, a = o * 4; i < n; i++, a += 4) { const q = i * 4; d[q] = u[a]; d[q + 1] = u[a + 1]; d[q + 2] = u[a + 3]; d[q + 3] = c[a + 3]; } }
+  else for (let i = 0, a = o * 4; i < n; i++, a += 4) { const r = C[a], g = C[a + 1], b = C[a + 2], t = r * 97 + g * 57 + b * 31, m = U[a + 2]; d[i] = (m === 10 || m === 15 ? line(r) | line(g) << 10 | root(b / 16) << 20 : m === 14 ? r : root(r) | root(g) << 10 | root(b) << 20) | ((t - Math.floor(t)) * 4 | 0) << 30; }
+}
+// what the shaders read back: at = u, v, kind, x; hue = red, green, blue and the fourth number; tie = 0 to 3
+export const undress = () => { const n = T.attribute('normal', 'vec4'), u = T.attribute('bU', 'vec4'), c = T.attribute('bC', 'uint'), s = k => c.shiftRight(k).bitAnd(1023).toFloat().div(1023), q = T.vec3(s(0), s(10), s(20)), kd = n.w.mul(127).round(), glass = kd.equal(10).or(kd.equal(15)); return { at: T.vec4(u.xy, kd, u.z), hue: T.vec4(T.select(glass, T.vec3(q.xy, q.z.mul(q.z).mul(16)), T.select(kd.equal(14), T.vec3(q.x.mul(1023).round(), 0, 0), q.mul(q))), u.w), tie: c.shiftRight(30).toFloat() }; };
 export class Feed {
   // nv vertices and ni indices from arrays that may be longer; normals three or four to a vertex. The arrays must stay as they are until step() says it is done
   constructor(P, N, U, C, I, nv, ni) {
-    const g = this.g = new THREE.BufferGeometry(), be = R3.r.backend; this.parts = []; this.k = this.at = 0; this.lo = [1e9, 1e9, 1e9]; this.hi = [-1e9, -1e9, -1e9]; this.n4 = N.length / P.length > 1.2;
+    const g = this.g = new THREE.BufferGeometry(), be = R3.r.backend; this.parts = []; this.k = this.at = 0; this.lo = [1e9, 1e9, 1e9]; this.hi = [-1e9, -1e9, -1e9]; this.from = [N, N.length / P.length > 1.2 ? 4 : 3, U, C];
     const put = (T, w, norm, src, n, z, kind) => { const a = new THREE.BufferAttribute(new T(0), w, norm); a.count = n; a.once = true; const b = lend(n * z + 3 & ~3, kind); be.get(a).buffer = b; R3.r._attributes.update(a, kind); this.parts.push({ a, b, src, n, z, w }); return a; };
-    g.setAttribute('position', put(Float32Array, 3, false, P, nv, 12, VERT)); g.setAttribute('normal', put(Int8Array, 4, true, N, nv, 4, VERT)); g.setAttribute('bU', put(Float16Array, 4, false, U, nv, 8, VERT)); g.setAttribute('bC', put(Float16Array, 4, false, C, nv, 8, VERT));
+    g.setAttribute('position', put(Float32Array, 3, false, P, nv, 12, VERT)); g.setAttribute('normal', put(Int8Array, 4, true, N, nv, 4, VERT)); g.setAttribute('bU', put(Float16Array, 4, false, U, nv, 8, VERT)); g.setAttribute('bC', put(Uint32Array, 1, false, C, nv, 4, VERT));
     const s = nv < 65535; g.setIndex(put(s ? Uint16Array : Uint32Array, 1, false, I, ni, s ? 2 : 4, INDEX)); g.lean = true; g.userData.pooled = this.parts.map(p => [p.a, p.b]);
   }
   // writes up to `bytes`; true when everything is over there
@@ -89,12 +105,11 @@ export class Feed {
     while (this.k < 5 && bytes > 0) {
       const p = this.parts[this.k], n = Math.min(p.n - this.at, Math.max(4, Math.min(bytes, SLICE) / p.z & ~3)), o = this.at; let d;
       if (this.k === 0) { d = p.src.subarray(o * 3, (o + n) * 3); const { lo, hi } = this; for (let i = 0; i < d.length; i += 3) for (let k = 0; k < 3; k++) { const v = d[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } }
-      else if (this.k === 1 && !this.n4) { for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pad[i * 4 + k] = p.src[(o + i) * 3 + k]; d = pad.subarray(0, n * 4); }
-      else if (this.k === 4) { const m = n + (n & 1 && p.z === 2 ? 1 : 0); d = p.z === 2 ? new Uint16Array(pad.buffer, 0, m) : p.src.subarray(o, o + n); if (p.z === 2) { for (let i = 0; i < n; i++) d[i] = p.src[o + i]; if (m > n) d[n] = 0; } }
-      else d = p.src.subarray(o * p.w, (o + n) * p.w);
+      else if (this.k < 4) { d = this.k === 1 ? pad.subarray(0, n * 4) : this.k === 2 ? new Uint16Array(pad.buffer, 0, n * 4) : new Uint32Array(pad.buffer, 0, n); dress(this.k, d, ...this.from, o, n); }
+      else { const m = n + (n & 1 && p.z === 2 ? 1 : 0); d = p.z === 2 ? new Uint16Array(pad.buffer, 0, m) : p.src.subarray(o, o + n); if (p.z === 2) { for (let i = 0; i < n; i++) d[i] = p.src[o + i]; if (m > n) d[n] = 0; } }
       if (n) { if (soft) { new Uint8Array(t.m).set(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)); sendTray(t, p.b, o * p.z, d.byteLength); bytes = 0; } else q.writeBuffer(p.b, o * p.z, d); } else if (soft) { trays.push(t); bytes = 0; } bytes -= n * p.z; this.at += n; if (this.at >= p.n) { this.k++; this.at = 0; p.src = null; }
     }
-    if (this.k < 5) return false; const { lo, hi } = this; this.g.boundingSphere = new THREE.Sphere(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2); return true;
+    if (this.k < 5) return false; this.from = null; const { lo, hi } = this; this.g.boundingSphere = new THREE.Sphere(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2); return true;
   }
 }
 const NOTHING = { destroy() {} };

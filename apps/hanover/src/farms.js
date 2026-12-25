@@ -1,7 +1,7 @@
 // What stands along farm lanes and in farmyards: the service line and the yard light, mailbox and number plate, gates and fences, wagons, tanks, wrapped bales, wood piles, a name board now and then.
 // The lanes themselves are in farmlanes.js. The line and the lights are worked out while loading (the lamp map needs them). Everything else is placed square by square as the player comes near
 // (always the same way), and drawn as instances, one call for each kind of thing, so it costs next to nothing in memory. No real names on anything.
-import { THREE, U, HALF, SIZE, clamp, rng, seedAt, PHONE, gz, squeeze } from './core.js';
+import { THREE, U, HALF, WEST, SIZE, clamp, rng, seedAt, PHONE, gz, squeeze } from './core.js';
 import { pieces, marked, morton } from './chunks.js';
 import { height, klass, crop } from './ground.js';
 import { field } from './field.js';
@@ -110,7 +110,7 @@ function silos(scene) {
   m.roughnessNode = select(k.lessThan(.5), float(.92), float(.42)); m.metalnessNode = select(k.lessThan(.5), float(0), float(.35)); const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.name = 'silos'; o.userData.lim = PHONE ? 4000 : 1e9; o.userData.limS = 500; pieces(o, marked(at, I, p, I.length)); scene.add(o); return o;
 }
 export function makeFarms(scene) {
-  byCell = new Map(); yardsBy = new Map(); const add = (m, x, z, i) => { const k = clamp((z + HALF) / SQ | 0, 0, NS - 1) * NS + clamp((x + HALF) / SQ | 0, 0, NS - 1); let l = m.get(k); if (!l) m.set(k, l = []); l.push(i); };
+  byCell = new Map(); yardsBy = new Map(); const add = (m, x, z, i) => { const k = clamp((z + HALF) / SQ | 0, 0, NS - 1) * NS + clamp((x + WEST) / SQ | 0, 0, NS - 1); let l = m.get(k); if (!l) m.set(k, l = []); l.push(i); };
   for (const l of LN.list) { const p = l.r1 && !l.r0 ? l.p[l.p.length - 1] : l.p[0]; add(byCell, ...p, l.i); } for (const y of LN.yards) add(yardsBy, y.x, y.z, y.i);
   const tx = names(), m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), ia = attribute('ia', 'vec4'), ib = attribute('ib', 'vec4'), fc = attribute('fc', 'vec4'), k = varying(fc.w), is = v => abs(k.sub(v)).lessThan(.5), cs = cos(ia.w), sn = sin(ia.w), turn = v => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn))), P = positionGeometry, uvw = varying(attribute('uv', 'vec2'));
   const shear = select(ib.w.greaterThan(2).or(fc.w.sub(4).abs().lessThan(.5)), float(0), ib.w); m.positionNode = ia.xyz.add(turn(vec3(P.x, P.y.add(P.z.mul(shear)), P.z))); m.normalNode = cameraViewMatrix.mul(vec4(varying(turn(normalGeometry)), 0)).xyz.normalize();
@@ -122,7 +122,7 @@ export function makeFarms(scene) {
   m.roughnessNode = select(is(2), float(.45), select(is(5), float(.42), select(is(0), float(.5), float(.9)))); m.metalnessNode = select(is(2), float(.4), float(0));
   const g = new THREE.Group(); g.name = 'farms'; const M = {}; for (const n in KIND) { const b = new B(); KIND[n][0](b); const q = b.geo(KIND[n][1]), o = new THREE.Mesh(q, m); o.name = n; o.frustumCulled = false; o.castShadow = n !== 'plate'; o.receiveShadow = true; o.visible = false; o.matrixAutoUpdate = false; g.add(o); M[n] = o; } scene.add(g); silos(scene);
   const cells = new Map(); let lx = 1e9, lz = 1e9, more = true, near = [];
-  const fill = p => { near = []; const i0 = (p.x - RAD + HALF) / SQ | 0, i1 = (p.x + RAD + HALF) / SQ | 0, j0 = (p.z - RAD + HALF) / SQ | 0, j1 = (p.z + RAD + HALF) / SQ | 0; more = false; let made = 0; const want = []; for (let j = Math.max(0, j0); j <= Math.min(NS - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(NS - 1, i1); i++) want.push([hyp((i + .5) * SQ - HALF - p.x, (j + .5) * SQ - HALF - p.z), i, j]); want.sort((a, b) => a[0] - b[0]);
+  const fill = p => { near = []; const i0 = (p.x - RAD + WEST) / SQ | 0, i1 = (p.x + RAD + WEST) / SQ | 0, j0 = (p.z - RAD + HALF) / SQ | 0, j1 = (p.z + RAD + HALF) / SQ | 0; more = false; let made = 0; const want = []; for (let j = Math.max(0, j0); j <= Math.min(NS - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(NS - 1, i1); i++) want.push([hyp((i + .5) * SQ - WEST - p.x, (j + .5) * SQ - HALF - p.z), i, j]); want.sort((a, b) => a[0] - b[0]);
     for (const [, i, j] of want) { const k = j * NS + i; let c = cells.get(k); if (!c) { if (made++ && lx < 1e8) { more = true; continue; } cells.set(k, c = place(i, j)); } near.push(c); }
     for (const n in M) { const q = M[n].geometry, a = q.attributes.ia, b = q.attributes.ib, cap = KIND[n][1], R = RAD * KIND[n][2], L = []; for (const c of near) { const d = c[n]; if (d) for (let i = 0; i < d.length; i += 8) { const e = hyp(d[i] - p.x, d[i + 2] - p.z); if (e < R) L.push([e, d, i]); } } if (L.length > cap) { L.sort((a, b) => a[0] - b[0]); L.length = cap; } L.forEach(([, d, i], o) => { for (let k = 0; k < 4; k++) { a.array[o * 4 + k] = d[i + k]; b.array[o * 4 + k] = d[i + 4 + k]; } }); q.instanceCount = L.length; M[n].visible = L.length > 0; M[n].userData.dirty = 4; a.needsUpdate = b.needsUpdate = true; } };
   g.userData.kinds = M; g.userData.cells = cells; g.userData.update = cam => { const p = cam.position; if (!more && hyp(p.x - lx, p.z - lz) < 24) return; fill(p); lx = p.x; lz = p.z; }; return g;

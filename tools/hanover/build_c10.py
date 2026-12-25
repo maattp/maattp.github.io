@@ -129,9 +129,9 @@ def body(m):                                           # one side
     BJ = V(1.005, 1.236, -.405); t_ = math.radians(28); gn, wd = V(-math.sin(t_), 0, math.cos(t_)), V(math.cos(t_), 0, math.sin(t_)); MC = BJ + gn * .040 + wd * .004 + (0, .024, 0); hw, hh = .086, .064; at3 = lambda u, v, w: MC + wd * u + V(0, v, 0) + gn * w
     if l == 2: m.box(tuple(MC), (.080, hh, .014), CHROME, (.55, .55, .57), me=.9, ro=.2)
     else:
-        o = [(u * (1 + .035 * (v > 0)), v) for u, v in list(rnd(rect(-hw, -hh, hw, hh), .014, [4, 1][l]).exterior.coords)]; ap = at3(-.004, -.024, -.036); e_ = [at3(u, v, -.004) for u, v in o]
-        for a, b in zip(e_, e_[1:]):                   # each face flat, a sharp edge between two of them
-            n = np.cross(a - ap, b - ap); n = n / (np.linalg.norm(n) + 1e-12); n = n if n @ gn < 0 else -n; m.tri(np.array([[ap, a, b]]), np.tile(n, (1, 3, 1)), np.zeros((1, 3, 2)), CHROME, (.6, .6, .62), me=1, ro=.12)
+        o = [(u * (1 + .035 * (v > 0)), v) for u, v in list(rnd(rect(-hw, -hh, hw, hh), .014, [4, 1][l]).exterior.coords)]; ap = at3(-.004, -.024, -.030); e_ = [at3(u, v, -.004) for u, v in o]
+        for a, b in zip(e_, e_[1:]):                   # each face slightly hollow, a sharp edge between two of them: a flat one mirrors a single spot, and turns black when that is the road
+            n = np.cross(a - ap, b - ap); n = n / (np.linalg.norm(n) + 1e-12); n = n if n @ gn < 0 else -n; N3 = [n + V(0, .30, 0)] + [n + (q - MC) * (3.2, 5.5, 3.2) for q in (a, b)]; m.tri(np.array([[ap, a, b]]), np.array([[q / np.linalg.norm(q) for q in N3]]), np.zeros((1, 3, 2)), CHROME, (.72, .72, .74), me=1, ro=.20)
         rg = lambda k, w: [at3(u * k, v * k, w) for u, v in o]; m.grid(np.array([rg(1, -.004), rg(1.012, .000), rg(1.012, .005), rg(.985, .007), rg(.955, .005)]), CHROME, (.6, .6, .62), out=np.tile(MC, (5, 1)), closed=True, me=1, ro=.14)
         c_ = [at3(u, v, .0052) for u, v in ((-hw * .965, -hh * .955), (hw * .965, -hh * .955), (hw * .985, hh * .955), (-hw * .985, hh * .955))]; m.quad([tuple(x) for x in c_], MIRROR, (.8, .82, .84), n=tuple(gn), me=1, ro=.03)
     if l < 2:

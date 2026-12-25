@@ -1,5 +1,5 @@
 // What stands round the hand-made street in Mildmay: the kinds of its trees, the hydro line, drives and lawns, parked cars, and walls to bump into. Positions: lidar and aerial photo; kinds: seen from the road.
-import { HALF, CELL, HN } from './core.js';
+import { HALF, WEST, CELL, HN } from './core.js';
 import { height, COVER } from './ground.js';
 import { K, C } from './city.js';
 import { House, rgb } from './homekit.js';
@@ -19,11 +19,11 @@ const TREES = [[-6948.4, 12473, 257, 16.4], [-6941.5, 12466.5, 8, 14.9], [-6927.
 const IN = (x, z) => x > -7030 && x < -6750 && z > 12405 && z < 12640;
 export function mildmayTrees(T) {
   const own = T.own; T.own = (x, z, H, sd) => { if (IN(x, z)) for (const t of TREES) if (Math.hypot(t[0] - x, t[1] - z) < 3.4) return t[2]; return own?.(x, z, H, sd); };
-  const cx = x => Math.floor((x + HALF) / 256), ox = x => cx(x) * 256 - HALF, set = (i, t, H) => { const a = Math.max(0, Math.min(255.9, t[0] - ox(t[0]))), b = Math.max(0, Math.min(255.9, t[1] - ox(t[1]))); T.X[i] = a; T.Z[i] = b; T.sd[i] = (a % 1 * 16 | 0) | (b % 1 * 16 | 0) << 4; T.ty[i] = 0; if (H) { T.H[i] = H * 5; T.R[i] = H * .3 * 20; } }, left = new Set(TREES), free = [];
-  for (const q of new Set([[-7030, 12405], [-6750, 12405], [-7030, 12640], [-6750, 12640], [-6900, 12405], [-6900, 12640]].map(([x, z]) => cx(z) * T.CN + cx(x)))) { const x0 = q % T.CN * 256 - HALF, z0 = (q / T.CN | 0) * 256 - HALF, near = []; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const s = T.sd[i], x = x0 + T.X[i] + (s & 15) / 16, z = z0 + T.Z[i] + (s >> 4) / 16; if (T.H[i] && IN(x, z)) near.push([i, x, z]); }
-    for (const t of TREES) { if (cx(t[1]) * T.CN + cx(t[0]) !== q) continue; let b = 4.5, m = -1; near.forEach((n, k) => { const d = Math.hypot(n[1] - t[0], n[2] - t[1]); if (n[0] >= 0 && d < b) { b = d; m = k; } }); if (m >= 0) { set(near[m][0], t, t[3]); near[m][0] = -1; left.delete(t); } }
+  const cx = (x, o = WEST) => Math.floor((x + o) / 256), ox = (x, o = WEST) => cx(x, o) * 256 - o, set = (i, t, H) => { const a = Math.max(0, Math.min(255.9, t[0] - ox(t[0]))), b = Math.max(0, Math.min(255.9, t[1] - ox(t[1], HALF))); T.X[i] = a; T.Z[i] = b; T.sd[i] = (a % 1 * 16 | 0) | (b % 1 * 16 | 0) << 4; T.ty[i] = 0; if (H) { T.H[i] = H * 5; T.R[i] = H * .3 * 20; } }, left = new Set(TREES), free = [];
+  for (const q of new Set([[-7030, 12405], [-6750, 12405], [-7030, 12640], [-6750, 12640], [-6900, 12405], [-6900, 12640]].map(([x, z]) => cx(z, HALF) * T.CN + cx(x)))) { const x0 = q % T.CN * 256 - WEST, z0 = (q / T.CN | 0) * 256 - HALF, near = []; for (let i = T.cells[q]; i < T.cells[q + 1]; i++) { const s = T.sd[i], x = x0 + T.X[i] + (s & 15) / 16, z = z0 + T.Z[i] + (s >> 4) / 16; if (T.H[i] && IN(x, z)) near.push([i, x, z]); }
+    for (const t of TREES) { if (cx(t[1], HALF) * T.CN + cx(t[0]) !== q) continue; let b = 4.5, m = -1; near.forEach((n, k) => { const d = Math.hypot(n[1] - t[0], n[2] - t[1]); if (n[0] >= 0 && d < b) { b = d; m = k; } }); if (m >= 0) { set(near[m][0], t, t[3]); near[m][0] = -1; left.delete(t); } }
     for (const [i, x, z] of near) if (i >= 0 && (off(x, z) < 34 || SITE(x, z) || POLES.some(p => Math.hypot(p[0] - x, p[1] - z) < 3))) { T.H[i] = T.R[i] = 0; free.push([i, q]); } }
-  for (const t of left) { const k = free.findIndex(f => f[1] === cx(t[1]) * T.CN + cx(t[0])); if (k >= 0) { set(free[k][0], t, t[3]); free.splice(k, 1); left.delete(t); } }
+  for (const t of left) { const k = free.findIndex(f => f[1] === cx(t[1], HALF) * T.CN + cx(t[0])); if (k >= 0) { set(free[k][0], t, t[3]); free.splice(k, 1); left.delete(t); } }
 }
 
 // ---- ground: the drives keep grass away, the lots are lawn. Outlines [X, Z] in the house's own frame
@@ -32,7 +32,7 @@ for (const [id, m, P] of DRIVES) { const L = lot(id); addYard(P.map(([X, Z]) => 
 addYard([[-6967.7, 12545.2], [-6964.9, 12547.1], [-6942.2, 12513.8], [-6944.4, 12512.6]], CONCRETE).lot = 1; addYard([[-7027, 12567], [-7005, 12561], [-6989, 12560.5], [-6972.5, 12573], [-6981.5, 12588], [-6968, 12599], [-6974, 12608]], ASPHALT).lot = 1;
 for (const L of LOTS) { const o = at(L, 0, 0), [c, s] = dir(L); GREEN.push([o[0], o[1], c, s, -18, 18, -17, 13]); } GREEN.push([-6958.24, 12553.04, -.8261, -.5635, -36, 50, -46, 34]);
 // big trees over a lawn count as forest in the land map: mown grass here
-const crops = COVER.crops; COVER.crops = (KL, crop) => { crops?.(KL, crop); for (let z = 12402; z < 12640; z += CELL) for (let x = -7030; x < -6750; x += CELL) { const k = Math.floor((z + HALF) / CELL) * HN + Math.floor((x + HALF) / CELL), c = KL[k]; if (c === 1 || c === 3 || x > -7008 && x < -6900 && z > 12490 && z < 12600 && c > 2 && c < 13) KL[k] = 9; if (KL[k] === 9) crop[k] = 0; } };
+const crops = COVER.crops; COVER.crops = (KL, crop) => { crops?.(KL, crop); for (let z = 12402; z < 12640; z += CELL) for (let x = -7030; x < -6750; x += CELL) { const k = Math.floor((z + HALF) / CELL) * HN + Math.floor((x + WEST) / CELL), c = KL[k]; if (c === 1 || c === 3 || x > -7008 && x < -6900 && z > 12490 && z < 12600 && c > 2 && c < 13) KL[k] = 9; if (KL[k] === 9) crop[k] = 0; } };
 const SITE = (x, z) => x > -7030 && x < -6930 && z > 12488 && z < 12612 && !(x < -6985 && z < 12514); OFF.push(SITE);      // today's parking lot, laid where the school stood
 
 // ---- cars that are always there: [house, X, Z, nose towards the road or the house, model, paint]
