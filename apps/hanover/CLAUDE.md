@@ -519,3 +519,7 @@ Raw data is gitignored in `data/`.
 - **Credits**: the title screen names OpenStreetMap, Overture and the two Open Government Licences (Ontario, Canada). They are conditions of the data: keep them. The full list is in CREDITS.md.
 - **`bake.mjs --check` also starts the game as a phone**: a place whose random stream is used up differently on a phone puts its solids elsewhere, and the phone then refuses the baked map. Give positions a stream of their own (`grave` in formosa-church.js).
 - FRAME=west tools count from the middle of their own square: coordinates read off the map must be moved first (`SET`, `PIN` in align_roads.py).
+
+## v93
+
+- D-pad up opens the map and closes it again, on foot and in everything but the jet, where it stays the smoke.

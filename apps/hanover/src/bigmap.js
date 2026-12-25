@@ -53,7 +53,7 @@ export function key(e) {
 }
 // a controller moves the map under a cross in the middle; A picks what is under it, A again goes
 export function pad(G, down) {
-  const n = performance.now(), dt = Math.min((n - (pad.t || n)) / 1000, .05); pad.t = n; if (G.lx || G.ly) { cx += G.lx * 620 * D / s * dt; cz += G.ly * 620 * D / s * dt; hold(); pin = null; $('#mgo').classList.remove('on'); redraw(); } if (G.rt || G.lt) zoom(Math.exp((G.rt - G.lt) * 2.2 * dt)); if (down('A')) { if (pin) return go(); put(cx, cz); } if (down('B') || down('VIEW') || down('MENU')) close();
+  const n = performance.now(), dt = Math.min((n - (pad.t || n)) / 1000, .05); pad.t = n; if (G.lx || G.ly) { cx += G.lx * 620 * D / s * dt; cz += G.ly * 620 * D / s * dt; hold(); pin = null; $('#mgo').classList.remove('on'); redraw(); } if (G.rt || G.lt) zoom(Math.exp((G.rt - G.lt) * 2.2 * dt)); if (down('A')) { if (pin) return go(); put(cx, cz); } if (down('B') || down('UP') || down('VIEW') || down('MENU')) close();
 }
 function build() {
   el = document.createElement('div'); el.id = 'big'; el.className = 'ui'; el.innerHTML = '<canvas></canvas><div id="mcross"></div><div id="mtop"><b>Map</b><span id="mhint"></span></div><div id="mbtn"><button tabindex="-1" data-m="in" aria-label="Zoom in">+</button><button tabindex="-1" data-m="out" aria-label="Zoom out">−</button><button tabindex="-1" data-m="me">Me</button></div><button tabindex="-1" id="mclose" data-m="close">Close</button><div id="mscale"></div><div id="mgo"><span id="mname"></span><button tabindex="-1" data-m="go">Go here</button></div><div id="mcredit">© OpenStreetMap contributors</div>'; document.body.append(el); cv = $('canvas'); g = cv.getContext('2d');
