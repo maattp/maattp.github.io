@@ -9,7 +9,7 @@ import { W } from './weather.js';
 import { R } from './roads.js';
 import * as Tr from './traffic.js';
 import * as Folk from './folk.js';
-import { canopy, spread, jumpOut, highUp } from './parachute.js'; import { inEdge } from './core.js'; import { P, say, goTo, viewSize, pause, Big, add } from './play.js'; import { redraw } from './bigmap.js';
+import { canopy, spread, jumpOut, highUp } from './parachute.js'; import { inEdge } from './core.js'; import { P, say, goTo, viewSize, pause, Big, add } from './play.js'; import { redraw } from './bigmap.js'; import * as Pit from './pit.js';
 const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && Q.get('api') || 'https://cloudflare-backend.maattp.workers.dev', PROTO = 'hanover-net1', RATE = 1 / 15, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), t1 = v3(), t2 = v3(), q1 = new THREE.Quaternion(), PIO = Math.PI;
 const get = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } }, clean = s => String(s ?? '').replace(/[<>&"'`]/g, '').trim().slice(0, 12), now = () => performance.now();
 const COLOR = ['#7cc4ff', '#ffb35c', '#9be38a', '#ff8fa3', '#cfa8ff', '#ffe27a', '#7fe3d4', '#e0e0e0'];
@@ -35,13 +35,13 @@ async function lost() {
 const hangUp = () => { clearTimeout(retry); const w = Z.ws; Z.ws = null; Z.id = -1; try { w?.close(); } catch { /* closing */ } };
 function quiet() { hangUp(); Z.tries = 0; Z.host = false; if (N.ride) alight(); for (const id of [...Z.peers.keys()]) drop(id); N.on = N.follow = false; N.ghosts.length = N.feet.length = N.snd.length = 0; N.plane = null; N.horn = 0; comeBack(true); if (held) S.holdWeather = held = false; tod = null; if (tags) tags.textContent = ''; }
 export function leave() { quiet(); Z.was = ''; status('off', ''); }
-const tell = (to, d) => { const w = Z.ws; if (w?.readyState !== 1 || w.bufferedAmount > 65536) return; w.send(JSON.stringify({ t: 'rtc', to, d })); Z.sent++; }, all = d => { for (const id of Z.peers.keys()) tell(id, d); };
+const tell = (to, d) => { const w = Z.ws; if (w?.readyState !== 1 || w.bufferedAmount > 65536) return; w.send(JSON.stringify({ t: 'rtc', to, d })); Z.sent++; }, all = d => { for (const id of Z.peers.keys()) tell(id, d); }; export { all as toAll };
 function hear(m) {
   if (m.t === 'welcome') { Z.id = m.id; Z.host = !!m.host; Z.was = Z.code; Z.tries = 0; put('hanover-room', Z.code); N.on = true; if (!sig) { sig = { v: U.time.value, at: Date.now() }; N.sig = () => sig.v + (Date.now() - sig.at) / 1000; } sendT = 0; renewed = 0; readied = 0; weather = W.now; tod = { v: S.tod, at: Date.now() }; lastCar = undefined; status('on', ''); beat(); return; }
   if (m.t === 'roster') return roster(m.players || []);
   if (m.t === 'peer-left' || m.t === 'host-left') { const id = m.t === 'peer-left' ? m.id : [...Z.peers.values()].find(p => p.host)?.id; if (id != null) { const p = Z.peers.get(id); Z.left = id; if (p) { drop(id); if (P.on) say(p.name + ' left'); show(); } } return; }
   if (m.t === 'pp') { const r = now() - m.ts; if (r > 0 && r < 5000) Z.rtt = Z.rtt * .7 + r * .3; return; }
-  if (m.t === 'rtc') { const p = Z.peers.get(m.from); if (p && m.d) { Z.got++; if (m.d.k === 's') placed(p, m.d); else if (m.d.k === 't') cars(p, m.d); else if (m.d.k === 'w') sky0(p, m.d); } }
+  if (m.t === 'rtc') { const p = Z.peers.get(m.from); if (p && m.d) { Z.got++; if (m.d.k === 's') placed(p, m.d); else if (m.d.k === 't') cars(p, m.d); else if (m.d.k === 'w') sky0(p, m.d); else if (m.d.k === 'p') Pit.hear(p, m.from, m.d); } }
 }
 function roster(L) {
   const ids = new Set(), old = Z.left; let fresh = false; Z.host = false; Z.left = null; for (const q of L) { if (q.id === old && old !== Z.id) continue;      // the list that follows a goodbye still names the one who went
@@ -49,7 +49,7 @@ function roster(L) {
   for (const [id, p] of Z.peers) if (!ids.has(id)) { drop(id); if (P.on) say(p.name + ' left'); }
   if (Z.host) { if (held) S.holdWeather = held = false; if (fresh) { sky(); lastCar = undefined; } } else if (!held) S.holdWeather = held = true; sendT = 0; renew(); show();
 }
-function drop(id) { const p = Z.peers.get(id); if (!p) return; Z.peers.delete(id); if (p.car) scrap(p); if (p.body) p.body = Folk.standIn(p.body, null); p.chute?.free(); p.tag?.remove(); for (const d of p.map.values()) d.nid = 0; if (N.lead0 === id) { N.follow = false; N.lead0 = -1; } }
+function drop(id) { const p = Z.peers.get(id); if (!p) return; Z.peers.delete(id); Pit.gone(id); if (p.car) scrap(p); if (p.body) p.body = Folk.standIn(p.body, null); p.chute?.free(); p.tag?.remove(); for (const d of p.map.values()) d.nid = 0; if (N.lead0 === id) { N.follow = false; N.lead0 = -1; } }
 // the worker closes a room 45 minutes after the last "start", which is meant for a race: the host asks for one now and then and ends it at once
 function renew() { if (!Z.host || !Z.peers.size || now() - renewed < 720000 && renewed || Z.ws?.readyState !== 1 || [...Z.peers.values()].some(p => !p.ready)) return; renewed = now(); Z.ws.send('{"t":"start","seed":0,"laps":0}'); Z.ws.send('{"t":"end"}'); }
 // ---- clock, weather, traffic lights

@@ -1,5 +1,5 @@
 // Drivers on a lane graph: car-following, curve speeds, stop signs, signals, gaps for left turns. Cars you hit become real bodies.
-import { N } from './link.js'; import { THREE, U, S, clamp, rng, PHONE, LEAN, LESS, BARE, HALF, WEST, EAST, SOUTH } from './core.js';
+import { N } from './link.js'; import { STAND } from './pitplace.js'; import { THREE, U, S, clamp, rng, PHONE, LEAN, LESS, BARE, HALF, WEST, EAST, SOUTH } from './core.js';
 import { R, roadAt, pave, controls } from './roads.js';
 import { C, buildingsNear, allKind, inW } from './city.js';
 import { height, klass } from './ground.js';
@@ -195,7 +195,7 @@ function rides(r, W0, W1, NB, NH, NE) {
 }
 const settle = (c, d) => { c.place(d.x, d.z, d.yaw); for (let i = 0; i < 45; i++) c.step(1 / 60, { thr: 0, brk: 1, steer: 0, park: 1 }); };      // onto uneven ground; done again close by, where the ground is finer
 let rk = 0, fetching = false; function parkQuads(p) {
-  if (!RIDES.length) { if (!C.list.length || !T.cells) return; findRides(); if (!LESS) RIDES.push({ x: -580, z: -950.2, yaw: Math.PI / 2, why: 'river', n: 'amphicar', c: 0, i: RIDES.length }); if (!RIDES.length) RIDES.push({ x: 1e9, z: 1e9 }); } for (let n = 0; n < 8; n++) { rk = (rk + 1) % RIDES.length; const d = RIDES[rk], key = 'q' + rk, q = Math.hypot(d.x - p.x, d.z - p.z), has = parked.get(key); if (q > 420) { if (has) has.b.free(); parked.delete(key); continue; } if (has && !has.near && q < 80) { has.near = true; settle(has.car, d); } if (parked.has(key) || q > 360) continue;
-    if (!M.get(d.n)?.h) { if (!fetching) { fetching = true; loadModel(d.n).finally(() => { fetching = false; }); } continue; } const L = COATS[d.n], b = new Body(d.n, L[d.c * L.length | 0]); b.lot = 1; b.dirt = .35 + d.c * .5; b.pos.set(d.x, 0, d.z); const c = new Car(b, M.get(d.n).h, d.yaw); settle(c, d); for (const e of [c.zf * .6, 0, c.zb * .6]) flatten(d.x + Math.sin(d.yaw) * e, d.z + Math.cos(d.yaw) * e, .8); parked.set(key, { b, yaw: d.yaw, f: { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, hw: c.hw, zf: c.zf, zb: c.zb, car: c }); }
+  if (!RIDES.length) { if (!C.list.length || !T.cells) return; findRides(); if (!LESS) RIDES.push({ x: -580, z: -950.2, yaw: Math.PI / 2, why: 'river', n: 'amphicar', c: 0, i: RIDES.length }); for (const [n, x, z, col] of STAND) RIDES.push({ x, z, yaw: Math.PI / 2, why: 'pit', n, c: .4, col, i: RIDES.length }); } for (let n = 0; n < 8; n++) { rk = (rk + 1) % RIDES.length; const d = RIDES[rk], key = 'q' + rk, q = Math.hypot(d.x - p.x, d.z - p.z), has = parked.get(key); if (q > 420) { if (has) has.b.free(); parked.delete(key); continue; } if (has && !has.near && q < 80) { has.near = true; settle(has.car, d); } if (parked.has(key) || q > 360) continue;
+    if (!M.get(d.n)?.h) { if (!fetching) { fetching = true; loadModel(d.n).finally(() => { fetching = false; }); } continue; } const L = COATS[d.n], b = new Body(d.n, d.col ?? L[d.c * L.length | 0]); b.lot = 1; b.dirt = .35 + d.c * .5; b.pos.set(d.x, 0, d.z); const c = new Car(b, M.get(d.n).h, d.yaw); settle(c, d); for (const e of [c.zf * .6, 0, c.zb * .6]) flatten(d.x + Math.sin(d.yaw) * e, d.z + Math.cos(d.yaw) * e, .8); parked.set(key, { b, yaw: d.yaw, f: { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, hw: c.hw, zf: c.zf, zb: c.zb, car: c }); }
 }
 export function takeParked(k) { const p = parked.get(k); parked.set(k, null); return p; }

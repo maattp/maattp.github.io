@@ -523,3 +523,10 @@ Raw data is gitignored in `data/`.
 ## v93
 
 - D-pad up opens the map and closes it again, on foot and in everything but the jet, where it stays the smoke.
+
+## v94
+
+- **Gravel pit challenge** (`pit.js`, place in `pitplace.js`): only watches the vehicle, never changes how it drives; `G.hold` keeps it still during countdown and card. Air = no wheel down and gravity alone at work (`v.y` falling 7 to 13 m/s2), not from a roof, inside `BOX`. `GATES` were found by driving over the surveyed ground: change heights in the pit and they must be found again. `HANDICAP` evens out the classes: `node pit.mjs - tune`. Online: message kind `p` (`a`: o start planned, j joins, s score, q leaves), `r` names the run; online the clock is real time, alone it is game time. The flags are one mesh made at run time, not baked; board, drums and tyres are baked. The row of vehicles is `STAND`, put into `RIDES`.
+- Bare gravel (class 10) grows weeds only in patches (`grass.js`: `cover()` and the herbs use the same noise).
+- Test: `node pit.mjs [out] [solo phone two tune]`, `QS=raw=1` before baking. `spawn=` needs a road within 60 m or the game starts downtown: `3389,-2868` for the pit.
+- `w.hang` (physics.js) is how far a wheel drops in the air: what its spring reaches, .15 m on quads. It was .25 m for everything, and cars stood on stilts.
