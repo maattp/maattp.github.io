@@ -11,7 +11,7 @@ import { Car, SPEC, groundY } from './physics.js';
 import { W } from './weather.js'; import { DAY } from './heaven.js'; import { D as Debug } from './debug.js';
 import * as Tr from './traffic.js'; import { N, net } from './link.js';
 import { seatAt, stepCockpit, pose } from './cockpit.js'; export const stepCock = () => stepCockpit(null);
-import { startAudio, muted, audible, sound, doubt } from './audio.js'; import { Radio, has, toggle as tuneIn, say as radioSays } from './radio.js'; import { FSD, engage, drive, ask as askFsd, stop as stopFsd } from './fsd.js';
+import { startAudio, renewSound, muted, audible, sound, doubt } from './audio.js'; import { Radio, has, toggle as tuneIn, say as radioSays } from './radio.js'; import { FSD, engage, drive, ask as askFsd, stop as stopFsd } from './fsd.js';
 import { highUp, jumpOut, openChute, fall, eyeBack } from './parachute.js';
 import * as Pad from './pad.js'; import * as Golf from './discgolf.js'; import * as Thru from './drivethru.js'; import * as Pit from './pit.js'; import * as Cut from './harvest.js';import * as Fish from './fishing.js'; import * as Races from './races.js'; import * as Canoe from './paddle.js';
 import { T, initTouch, showTouch, release, relayout } from './touch.js';
@@ -198,6 +198,7 @@ export function pause(v) {
 }
 function choose(a) {
   if (a === 'resume') { pause(false); if (P.mode === 'key' && !PHONE && !Q.has('test')) document.querySelector('#view canvas').requestPointerLock?.()?.catch?.(() => {}); return; }
+  if (a === 'sound') { renewSound(); pause(false); return say('Sound restarted'); }
   if (a === 'help') { menu().classList.toggle('help'); return select(menu().classList.contains('help') ? items()[0] : menu().querySelector('nav [data-a=help]')); } if (a === 'net') return together(); if (a === 'invert') invert.on = inv > 0; else if (a === 'quality') nextQuality(); else if (a === 'rate') slower(); else if (a === 'full') wholeScreen(); else if (a === 'update') return window.__up.now(); else if (a === 'speed') return dispatchEvent(new Event('hanover-speed')); else if (a === 'debug') dispatchEvent(new Event('hanover-debug')); else if (a === 'report') return dispatchEvent(new Event('hanover-report')); else act(a); label(); if (lastCam) { P.fresh = true; camera(1, lastCam); hud(1, lastCam); } P.wake = 40;
 }
 // the panel of net.js, over the pause menu; with a code from an invitation it joins at once if there is a name

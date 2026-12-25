@@ -21,6 +21,11 @@ const LOOPS = { asphalt: 1, cabin: 0, soil: 1, grass: 1, crop: 1, gravel: 1, spr
 let born = 0, stale = false, clock = -1, since = 0;
 export const doubt = () => { if (A) stale = true; };
 export const sound = () => audible() && !stale;
+// "Restart the sound" in the menu, inside a real touch: whatever the phone says about the old output, it goes and a new one is built. Asked again shortly after, because closing the old one can take the phone's sound away once more.
+export function renewSound() {
+  try { const s = navigator.audioSession; if (s) { s.type = 'auto'; s.type = 'playback'; } } catch { /* older Safari */ }
+  stale = true; startAudio(true); const a = A; for (const ms of [300, 1200]) setTimeout(() => { if (A === a && a.state !== 'closed') a.resume().catch(() => {}); }, ms);
+}
 export function startAudio(touch = false) {
   if (A && !(touch && (stale || A.state === 'closed' || A.state !== 'running' && performance.now() - born > 2500))) { if (A.state !== 'closed') A.resume().catch(() => {}); return; }
   if (A) { const old = A; A = null; S = null; if (old.state !== 'closed') old.close().catch(() => {}); } stale = false; clock = -1; since = born = performance.now(); lastHit = lastBump = hold = 0; A = new AudioContext(); A.resume().catch(() => {}); const lim = A.createDynamicsCompressor(), out = N(), car = A.createBiquadFilter(); lim.threshold.value = -14; lim.ratio.value = 5; lim.attack.value = .004; lim.release.value = .18; out.gain.value = .75; out.connect(lim).connect(A.destination); car.type = 'lowpass'; car.frequency.value = 9000; car.Q.value = .3; car.connect(out);

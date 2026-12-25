@@ -15,7 +15,7 @@ let t = 0, api = null; export const init = a => { api = a; };
 export function near(p, r) { for (const s of SITES) if (Math.abs(s.x - p.x) < r && Math.abs(s.z - p.z) < r) return true; if (C.keep && Math.abs(C.keep[0] - p.x) < r && Math.abs(C.keep[1] - p.z) < r) return true; const g = api.ghosts(); for (let i = 0; i < g.length; i++) if (g[i].h.paddle) return true; return false; }
 export function step(dt, cam, P) {
   if (C.mod) return C.mod.frame(dt, cam, P); if (C.off || C.state || !P || (t -= dt) > 0) return; t = .7; if (!near(P.pos, 700)) return;
-  C.state = 1; import('./canoe.js').then(m => m.begin(api)).then(m => { C.mod = m; C.state = 2; }).catch(e => { C.state = 0; t = 20; console.error('canoe', e); });
+  C.state = 1; import('./canoe.js').then(m => m.begin(api)).then(m => { m.V.P = P; /* before anything asks for a verb: who stands by a canoe when this arrives would stop every picture */ C.mod = m; C.state = 2; }).catch(e => { C.state = 0; t = 20; console.error('canoe', e); });
 }
 // short ways for the code that asks in every picture
 export const is = c => !!c?.h.paddle, held = () => C.mod?.V.held || null, slow = () => C.mod ? C.mod.pace() : 1;
