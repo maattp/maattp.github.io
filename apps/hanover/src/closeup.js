@@ -1,0 +1,23 @@
+// Boards with writing, sharp when one stands in front of them. The sign sheets hold every board of the towns at a size that is right from the road (a phone has half of it), so small words are a smear from two metres.
+// Every board with words that is built tells its drawing and its four corners here; the few that fill most of the view and lack pixels are drawn once more, large, on a picture of their own just in front of the old one.
+// `who` knows a place on a sheet by its array: paint functions hand out the same array for the same drawing. Drawings must give the same picture when called again (seed their chance inside).
+import { THREE, U, PHONE, LESS } from './core.js';
+import { attribute, texture, uv, vec4, float } from 'three/tsl';
+import { nearer } from './city.js';
+const W = PHONE ? 768 : 1024, H = W / 2, N = LESS ? 2 : PHONE ? 4 : 6, L = [], who = new WeakMap(), SL = []; let words = 0, mk = null, wait = 0; export const S = { boards: L, slots: SL };
+export const wrote = () => { words++; };                 // txt() in facade.js calls it
+export function drawn(q, wm, hm, fn, ppm, draw) { const n = words; draw(); if (words > n) who.set(q, { wm, hm, fn, ppm }); return q; }
+// a, b, c, d: the corners as they are built (below left, below right, above right, above left), n: where the board looks
+export function board(q, a, b, c, d, n, lit) { const w = q && who.get(q); if (w) L.push({ w, a, b, c, d, n, lit, x: (a[0] + c[0]) / 2, y: (a[1] + c[1]) / 2, z: (a[2] + c[2]) / 2 }); }
+const paint = (s, w) => { const g = s.g; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.save(); g.scale(W / w.wm / 100, H / w.hm / 100); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; try { w.fn(g, w.wm * 100, w.hm * 100); } finally { g.restore(); } s.t.needsUpdate = true; };
+const shape = o => { const m = mk(), k = .004, f = p => p.map((v, i) => v + o.n[i] * k); m.quad(f(o.a), f(o.b), f(o.c), f(o.d), o.n, [1, 1, 1], o.lit, [0, 1, 1, 1, 1, 0, 0, 0]); const g = m.geo(); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(o.x, o.y, o.z), o.w.wm + o.w.hm); return g; };
+// the same material as the sheets of villagesigns.js, so the graphics chip has it ready
+export function init(g, make) { mk = make; if (!L.length) return; for (let i = 0; i < N; i++) { const c = new OffscreenCanvas(W, H), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 16; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+  const A = attribute('fc', 'vec4'), x = texture(t, uv()), m = new THREE.MeshStandardNodeMaterial(); m.colorNode = vec4(x.rgb.mul(A.rgb).mul(.82), 1); m.opacityNode = x.a; m.alphaTest = .45; m.roughnessNode = float(.5); m.emissiveNode = x.rgb.mul(A.w).mul(U.night.mul(.9).add(.05)); m.positionNode = nearer(float(3.3));
+  const o = new THREE.Mesh(shape(L[0]), m); o.matrixAutoUpdate = false; o.castShadow = false; o.receiveShadow = true; o.name = 'board close by'; o.userData.d = o.userData.lim = 60; o.userData.off = true; const s = { g: c.getContext('2d'), t, o, at: null }; SL.push(s); g.add(o); } }
+// how much of the view a board fills, 0 if the sheet's picture is good enough from here or it cannot be read
+const DIR = new THREE.Vector3(); function worth(o, p, k, kept) { const x = p.x - o.x, y = p.y - o.y, z = p.z - o.z, d = Math.hypot(x, y, z), w = o.w; if (d > 45) return 0; const f = (x * o.n[0] + y * o.n[1] + z * o.n[2]) / (d || 1); if (f < .12) return 0; const near = Math.max(.6, d - w.wm * .4); if (w.ppm * near > k * (kept ? 1.15 : 1)) return 0; if (-(x * DIR.x + y * DIR.y + z * DIR.z) < -w.wm) return 0; return Math.sqrt(w.wm * w.hm) * f / near * (kept ? 1.3 : 1); }
+export function step(cam) { if (!SL.length || ++wait % 12) return; const k = innerHeight * Math.min(devicePixelRatio || 1, 2) * cam.projectionMatrix.elements[5] / 2 * .8, p = cam.position; cam.getWorldDirection(DIR); const best = [];
+  for (const o of L) { if (Math.abs(o.x - p.x) > 45 || Math.abs(o.z - p.z) > 45) continue; const v = worth(o, p, k, SL.some(s => s.at === o)); if (v > .02) best.push([v, o]); } best.sort((a, b) => b[0] - a[0]); best.length = Math.min(best.length, N); const want = best.map(b => b[1]);
+  for (const s of SL) if (s.at && !want.includes(s.at)) { s.at = null; s.o.userData.off = true; }
+  const o = want.find(o => !SL.some(s => s.at === o)), s = o && SL.find(s => !s.at); if (s) { s.at = o; if (s.w !== o.w) { try { paint(s, o.w); } catch (e) { console.warn('board: ' + e.message); L.splice(L.indexOf(o), 1); s.at = s.w = null; return; } s.w = o.w; } s.o.geometry.dispose(); s.o.geometry = shape(o); s.o.userData.off = false; } }      // one drawing at a time
