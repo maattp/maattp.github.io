@@ -616,6 +616,8 @@ Raw data is gitignored in `data/`.
 - `MENU` in `drivelanes.js` is the only list of what drive-thrus sell; `menuboards.js` draws it. A new item needs a picture in `ART`. `thru.mjs` picks items by position, so check it after a change.
 - `GRIP` in `drivethru.js` holds the hand positions of the clip `garden` from `people.bin`; work it out again if people are rebuilt. `p.over` = 64 + clip + weight keeps an arm still in the clip's first picture.
 - `thruqueue.js`: queue cars stay in `Tr.cars` with a made-up road piece (`d.thru`); `Tr.lane.hold/obs` are its two hooks. A car turns in only if the whole queue has room behind the window. `net.js` must skip `d.thru`. After changes: `thru.mjs - queue line` (`Queue.Q.force=1` makes everybody hungry).
+- The big map has two pictures: `map.webp` for computers, `map_s.webp` (half the size) for phones, both from `build_map.py`. Unpacking the large one took 122 MB at once on a phone that is close to its limit. `tools/hanover/safmap.sh` measures the page while the map opens and closes.
+- The starter in `index.html` keeps the files an update missed and asks only for those at the next start: `node tools/hanover/update.mjs` after any change to it.
 - **`closeup.js`**: boards with words (`txt`) are drawn once more, large, when one stands before them: 4 at a time on a phone, 6 on a computer. `sign`, `blade` and a village sheet's `quad` tell it their boards by themselves; do not raise `ppm` or `big` only to make small words readable. A drawing must give the same picture when called again.
 - The sign sheet is full: share draw functions between equal signs, and watch the bake output for "sign sheet full".
 - Tests: `thru.mjs [prefix|-] [lanes play phone line queue two pics cars]`, MAX in ms, `QS=raw=1` before a bake.

@@ -23,5 +23,5 @@ canopy = gaussian_filter(np.clip(n, 0, 25), 1.0) * (tree > .2); cz, cx = np.grad
 shade = 1 + np.clip((-gx - gz) * 1.5, -.16, .13) + np.clip((-cx - cz) * .05, -.10, .08); im *= np.where(wet, 1, shade)[..., None]
 cov = np.frombuffer(gzip.open(f'{D}/cover.bin.gz').read(), 'u1')[:5120 * 5120].reshape(5120, 5120).astype('f4'); c = np.clip((cov - 120) / 16, 0, 1).reshape(1280, 4, 1280, 4).mean((1, 3)); a = (11264 - 2560) // 4
 b = im[a:a + 1280, GW + a:GW + a + 1280]; b[:] = b * (1 - c[..., None] * .8) + np.array([224, 221, 213], 'f4') * c[..., None] * .8
-o = Image.fromarray(np.clip(im, 0, 255).astype('u1')).resize((N, 4656), Image.LANCZOS); o.save(f'{D}/map.webp', quality=78, method=6); print(os.path.getsize(f'{D}/map.webp') >> 10, 'KB')
+o = Image.fromarray(np.clip(im, 0, 255).astype('u1')).resize((N, 4656), Image.LANCZOS); o.save(f'{D}/map.webp', quality=78, method=6); o.resize((N // 2, 2328), Image.LANCZOS).save(f'{D}/map_s.webp', quality=82, method=6); print(os.path.getsize(f'{D}/map.webp') >> 10, 'KB')
 os.makedirs(f'{H}/shots-map', exist_ok=True); o.resize((1500, 1071), Image.LANCZOS).save(f'{H}/shots-map/m0.jpg'); o.crop((1500, 1700, 2600, 2800)).save(f'{H}/shots-map/m1.jpg')
