@@ -29,6 +29,13 @@ function banks(w, n) {
     const v = w[i] | w[i + n] << 8; if (!v || H[i] >= v) continue; const c = K[i] & 15; if (c === 2 || c === 12) continue; const x = (i % HN) * CELL - WEST, z = (i / HN | 0) * CELL - HALF; if (inside(x, z)) continue;
     let shore = false; for (const d of near) if ((K[i + d] & 15) === 2) { shore = true; break; } if (shore) H[i] = v + 4; else w[i] = w[i + n] = 0; }
 }
+// The current for whoever asks later (a float on the water): one corner in four of the surface, sorted by place, 6 bytes each. flowAt fills o with the way it runs (up to 1 long) and returns whether there is any
+let FK = null, FV = null; const place = (x, z) => Math.floor((z + HALF) / 8) * 8192 + Math.floor((x + WEST) / 8);
+function keep(p, f) { const L = []; for (let i = 0; i < p.length; i += 3) { const a = (p[i] + WEST) / CELL | 0, b = (p[i + 2] + HALF) / CELL | 0; if (!(a & 1 || b & 1) && (f[i] || f[i + 1])) L.push(i); } const K = Uint32Array.from(L, i => place(p[i], p[i + 2])), n = L.length, o = new Uint32Array(n).map((_, i) => i).sort((a, b) => K[a] - K[b]); FK = new Uint32Array(n); FV = new Int8Array(n * 2); for (let i = 0; i < n; i++) { const q = L[o[i]]; FK[i] = place(p[q], p[q + 2]); FV[i * 2] = f[q] * 127; FV[i * 2 + 1] = f[q + 1] * 127; } }
+export function flowAt(x, z, o) {
+  o.x = o.z = 0; if (FL) { const i = clamp((x + WEST) / CELL | 0, 0, HN - 1), j = clamp((z + HALF) / CELL | 0, 0, NZ - 1), a = FL[0].at(i, j), b = FL[1].at(i, j); if (!a && !b) return false; o.x = (a - 128) / 127; o.z = (b - 128) / 127; return true; }
+  if (!FK) return false; let n = 0; for (let e = 0; e < 5; e++) { const k = place(x + (e === 1 ? 8 : e === 2 ? -8 : 0), z + (e === 3 ? 8 : e === 4 ? -8 : 0)); let a = 0, b = FK.length; while (a < b) { const m = a + b >> 1; if (FK[m] < k) a = m + 1; else b = m; } if (FK[a] === k) { o.x += FV[a * 2] / 127; o.z += FV[a * 2 + 1] / 127; n++; if (!e) break; } } if (n) { o.x /= n; o.z /= n; } return n > 0;
+}
 const level = (x, z) => WL.at(clamp((x + WEST) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, NZ - 1));
 export const waterY = (x, z) => { const v = level(x, z); return v ? 200 + v * .01 : -1e9; };
 // tiling ripples: slope in RG, height in B, fine froth in A
@@ -46,7 +53,7 @@ function surface() {
   const v = (ids, x, z, w) => { let i = ids[x]; if (i < 0) { ids[x] = i = P.length / 3; P.push((x + .5) * CELL - WEST, 200 + w * .01, (z + .5) * CELL - HALF); const fx = FL[0].at(x, z), fz = FL[1].at(x, z), on = fx || fz; F.push(on ? (fx - 128) / 127 : 0, on ? (fz - 128) / 127 : 0, FL[2].at(x, z) / 248); } return i; };
   for (let z = 0; z < NZ - 1; z++) { for (let x = 0; x < HN - 1; x++) { if (!(x & 63) && WL.I[(z >> 6) * WL.w + (x >> 6)] === -1) { x += 63; continue; } const wa = WL.at(x, z), wb = wa && WL.at(x + 1, z), wc = wb && WL.at(x, z + 1), wd = wc && WL.at(x + 1, z + 1); if (!wd) continue; if (cutDams((x + .5) * CELL - WEST, (z + .5) * CELL - HALF, o => { const k = P.length / 3, T = tiles[(z * B / HN | 0) * B + (x * B / HN | 0)] ||= new Grow(Uint32Array, 384), fx = FL[0].at(x, z), fz = FL[1].at(x, z), on = fx || fz; for (const p of o) { P.push(...p); F.push(on ? (fx - 128) / 127 : 0, on ? (fz - 128) / 127 : 0, FL[2].at(x, z) / 248); } for (let i = 2; i < o.length; i++) T.push(k, k + i - 1, k + i); })) continue; const a = v(up, x, z, wa), b = v(up, x + 1, z, wb), c = v(dn, x, z + 1, wc), d = v(dn, x + 1, z + 1, wd); (tiles[(z * B / HN | 0) * B + (x * B / HN | 0)] ||= new Grow(Uint32Array, 384)).push(a, c, b, b, c, d); } const t = up; up = dn; dn = t.fill(-1); }
   const p = P.take(), n = tiles.reduce((a, t) => a + (t?.length || 0), 0), I = new Uint32Array(n), Q = []; let q = 0; const p3 = new THREE.Vector3(); for (const t of tiles) if (t) { const i = t.take(); I.set(i, q); const bx = new THREE.Box3(); for (const k of i) bx.expandByPoint(p3.fromArray(p, k * 3)); Q.push([q, i.length, bx.getBoundingSphere(new THREE.Sphere()), 1e9]); q += i.length; drop(i); }
-  FL = null; return { P: p, F: F.take(), I, Q };
+  FL = null; const f = F.take(); keep(p, f); return { P: p, F: f, I, Q };
 }
 // the amphibious car on the water: inside its hull there is none, and it draws a wake. A second material, used only while such a car is about: a hole in the water costs a phone more than it is worth
 export const BOAT = { c: null, at: uniform(new THREE.Vector4(0, 0, 0, 1)), go: uniform(new THREE.Vector4()) };      // x, z and heading; speed, propellers, curve of its track, how deep it floats (0 to 1)

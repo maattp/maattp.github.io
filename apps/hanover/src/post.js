@@ -121,7 +121,7 @@ export function makePost(renderer, scene, camera) {
     const old = textureLoad(hi, ivec2(clamp(floor(sp), vec2(0), u.out.sub(1)))).a, was = abs(old), way = select(dlt.x.lessThan(0), float(-1), float(1)), hit = r0.greaterThan(1).and(abs(dlt.x).greaterThan(.012)), flip = hit.and(way.mul(old).lessThan(0)), ev = clamp(was.mul(.94).add(select(flip, float(STEADY ? .3 : 0), float(0))), .001, 1), mark = select(hit, way, select(old.lessThan(0), float(-1), float(1))).mul(ev),
       mr = r0.div(ev.mul(select(vv.a.greaterThan(.5), float(0), smoothstep(24, 6, mv))).mul(5).add(1)), cl = select(mr.greaterThan(1), mu.add(dlt.div(mr)), hc);
     const off = puv.x.lessThan(0).or(puv.y.lessThan(0)).or(puv.x.greaterThan(1)).or(puv.y.greaterThan(1)), al = clamp(u.blend.mul(wm).add(smoothstep(0, 40, mv).mul(.08)).add(.012), 0, 1), k = select(off.or(u.reset.greaterThan(.5)), float(1), al);
-    return vec4(max(itm(RGB(mix(cl, cur, k))), 0), select(k.greaterThan(.99), float(.001), mark));
+    return vec4(max(itm(RGB(mix(cl, cur, k))), 0), select(k.greaterThan(.99).or(vv.a.greaterThan(.5)), float(.001), mark)      /* what moves leaves no opened box behind: over glittering water a fishing rod trailed copies of itself */);
   })());
   // --- motion blur: half-shutter along the screen velocity
   const mbRT = rt(), mbSrc = texture(hist[0].texture), mblur = quad(Fn(() => {

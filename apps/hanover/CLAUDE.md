@@ -581,3 +581,11 @@ Raw data is gitignored in `data/`.
 - `hideOutside` hides the groups in `OUT` round the render call only, when no window or door is in view. A new outdoor group belongs in that list.
 - Pictures with a free camera must set `U.indoor` themselves (2.4 by day, .35 at night), or stores look dark by day and burnt out at night.
 - Tests: `node shoptest.mjs` (`PHONE=1`), `SHOP=0|1|2 node gpumem.mjs`, `ONLY=shop node together.mjs`.
+
+## v101: fishing
+
+- `fishing.js` the game; `fishkinds.js` kinds, chances and the fight, imports nothing; `fishmesh.js` one mesh reshaped per kind; `rivers.js` names of the waters and dams. `near()` in play.js offers it on foot by water deep enough, after disc golf and the pit. It shares the touch set 'g' and `I.fire` with disc golf. The float drifts with `flowAt` (water.js). Records: `hanover-fish`.
+- The mesh 'fish' must stay in the list of `settle()` (fast.js): its buffers are rewritten for each kind. Its normals come from the winding: turned inside out, the fish look dark in sunlight and glow underneath.
+- `BARE` phones draw no river, so fishing lays its own sheet of water. Class `fl` is hidden until a plane has been flown: never use it for anything else.
+- In `taa` things that move leave no flicker mark behind, or the rod draws copies of itself over glittering water.
+- Test: `node fish.mjs [out] [fights touch pad keys kinds]` (`SPOT=x,z,yaw`). `H.Fish.show('pike', 80)` puts a fish into the hand.
