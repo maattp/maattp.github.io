@@ -546,3 +546,8 @@ Raw data is gitignored in `data/`.
 - No media element: WebKit plays such a stream but hands the mixer silence (`createMediaElementSource`), and an iPhone ignores the element's volume. The MP3 frames are fetched and cut here and decoded 98 at a time by the browser; every piece is decoded with 10 frames before and 4 after and cut alike, so the seams are exact to the sample in Chrome and WebKit.
 - The line is only open while it can be heard: closed 8 s after getting out, 20 s into a pause, at once when the page is hidden. After a failure it tries again after 4, 8, 16 ... 60 s and says nothing.
 - The tests (`?test=1`) do not call the station; `&radio=1` turns it on: `node radio.mjs`, and `WK=1 node radio.mjs`, listen to what reaches the mixer.
+- With the radio on, playing alone does contact a server: the station's. Nothing else does before "Play together".
+
+## v97: the sleigh of Christmas Eve
+
+- `sleigh.js`: on the real 24 and 25 December, at night in the game, a sleigh passes about every two minutes (`EVERY`), timed by the real clock so that all players in a room see it together. On other days nothing of it is built; `?sleigh=1` shows it, the tests leave it out. One mesh and one draw of sparks in `post.over`.
