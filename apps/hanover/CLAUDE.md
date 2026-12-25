@@ -626,3 +626,11 @@ Raw data is gitignored in `data/`.
 - `durham-fields.js`: frames DFS (soccer), DFP (play corner), DFL (Legion), DFC (cemetery board), DFB (pioneer cemetery). DSF belongs to `durham-south.js`.
 - `height()` cannot be called while a plot is being defined; use a fixed floor number.
 - Rebake after any plot edit before running tests. No phone or house numbers on signs.
+
+## v105: baling hay
+
+- `src/baler.js` (machine, work, bales, tally `hanover-bales`, net), `src/hay.js` (windrows and bales as drawn), `src/hayplaces.js` (the three fields; keep them clear of paddocks), `Pin` in `src/hitch.js` (ball joint at the drawbar). Models: `tools/hanover/build_baler.py`.
+- Windrows use the cut map of the combines: `mow(..., got, swept)`. `swept` must be wider than the heap, or slivers stay behind.
+- A bale is moved only by the player whose own machine touches it; the others get old and new place and let it glide. Machines of other players never push bales here. At most 30 bales; the oldest goes.
+- Test with `node bale.mjs` (HAY=0..2), `ONLY=bale node together.mjs`, `node touch.mjs - bale`, `COMBINE=b0` for `drivflash` and `gpumem`.
+- `haul.mjs` on real roads: one wagon wheel can be 22 cm in the ground for a moment (limit 20) when the parts run after one another; alone it passes.

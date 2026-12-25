@@ -15,14 +15,15 @@ function make(a, b) {      // a new page; when all are in use the one farthest f
 export function isCut(x, z) { if (!cutOn.value) return false; const i = Math.floor(x / C), j = Math.floor(z / C), k = find(i >> 8, j >> 8); return k >= 0 && (D[TAB + k * W + (j & 255) * 8 + ((i & 255) >> 5)] >>> (i & 31) & 1) === 1; }
 setCut((x, z, c) => c < 4 && isCut(x, z) ? 4 : c);
 // cuts the triangles of one step of the head, from the line a-b to the line c-d (x, z each): got[crop] grows by the square metres that still stood
-export function mow(ax, az, bx, bz, cx, cz, dx, dz, got) {
-  tri(ax, az, bx, bz, dx, dz, got); tri(ax, az, dx, dz, cx, cz, got);
+// hay(x, z): for the pickup of a baler (baler.js), which takes windrows instead: got[0] is then their area
+export function mow(ax, az, bx, bz, cx, cz, dx, dz, got, hay) {
+  tri(ax, az, bx, bz, dx, dz, got, hay); tri(ax, az, dx, dz, cx, cz, got, hay);
 }
-function tri(x0, z0, x1, z1, x2, z2, got) {
+function tri(x0, z0, x1, z1, x2, z2, got, hay) {
   const s = (x1 - x0) * (z2 - z0) - (z1 - z0) * (x2 - x0); if (Math.abs(s) < 1e-6) return; const g = s < 0 ? -1 : 1, e = -1e-3 * Math.max(1, Math.abs(s)), i0 = Math.floor(Math.min(x0, x1, x2) / C), i1 = Math.floor(Math.max(x0, x1, x2) / C), j0 = Math.floor(Math.min(z0, z1, z2) / C), j1 = Math.floor(Math.max(z0, z1, z2) / C);
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const x = (i + .5) * C, z = (j + .5) * C; if (g * ((x1 - x0) * (z - z0) - (z1 - z0) * (x - x0)) < e || g * ((x2 - x1) * (z - z1) - (z2 - z1) * (x - x1)) < e || g * ((x0 - x2) * (z - z2) - (z0 - z2) * (x - x2)) < e) continue;
-    const c = cropRaw(x, z); if (c < 1 || c > 3) continue; let k = find(i >> 8, j >> 8); if (k < 0) k = make(i >> 8, j >> 8); const o = TAB + k * W + (j & 255) * 8 + ((i & 255) >> 5), m = 1 << (i & 31); if (D[o] & m) continue; D[o] |= m; got[c] += C * C;
+    const c = hay ? hay(x, z) ? 0 : 9 : cropRaw(x, z) || 9; if (c > 3) continue; let k = find(i >> 8, j >> 8); if (k < 0) k = make(i >> 8, j >> 8); const o = TAB + k * W + (j & 255) * 8 + ((i & 255) >> 5), m = 1 << (i & 31); if (D[o] & m) continue; D[o] |= m; got[c] += C * C;
     const r = dirty.get(k), v = j & 255; if (!r) dirty.set(k, [v, v]); else { if (v < r[0]) r[0] = v; if (v > r[1]) r[1] = v; }
   }
 }

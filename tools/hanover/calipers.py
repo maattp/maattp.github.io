@@ -72,6 +72,7 @@ def rims(n, h, P, d, ix, F):
         k = d[T[:, 0], 7]; hasT = (k % 16 == 7).any(); tyre = (k % 16 == 7)[t] if hasT else r > .66
         # where the tyre begins: the ring from which on it is what one sees
         g = (np.minimum((r * 50).astype(int), 49) * NA + ((an + np.pi) / 2 / np.pi * NA).astype(int) % NA); o = np.lexsort((x, g)); last = o[np.r_[g[o][1:] != g[o][:-1], True]]; sh = np.array([tyre[last][(g[last] // NA) == i].mean() if ((g[last] // NA) == i).any() else 0 for i in range(50)]); e = next((i for i in range(20, 50) if sh[i] > (.93 if hasT else .5)), 34) / 50
+        if not (r < e).any(): return None       # a turning part of a farm machine, no wheel
         u = r < e; i = np.minimum((r[u] / e * NR).astype(int), NR - 1); g = i * NA + ((an[u] + np.pi) / 2 / np.pi * NA).astype(int) % NA; X = x[u]; o = np.lexsort((X, g)); last = o[np.r_[g[o][1:] != g[o][:-1], True]]; ring = g[last] // NA; tt = t[u][last]; v = T[tt, 0]
         col = (d[v, 12:15] / 255.) ** 2.2; tx = (d[v, 7] % 32) > 15
         if tex is not None and tx.any():
@@ -96,6 +97,7 @@ if __name__ == '__main__':
         h, P, d, ix = load(n); F, note = {}, ''
         if n not in SKIP: h, F, note = calipers(n)
         if len(h['wheels']) > 3 and n not in ('quad', 'sportquad', 'sxs', 'tractor'): rim[n] = rims(n, h, P, d, ix, F)
+        if n in rim and not rim[n]: del rim[n]
         print(f'{n:10}', len(F), note, '| rims', len(rim[n][1]) if rim.get(n) else 0)
         if not F: continue
         v = sorted(F); R = []; e = 0; i = 0

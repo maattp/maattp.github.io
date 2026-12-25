@@ -43,3 +43,17 @@ export class Tow {
   }
   after(dt) { const { a, b } = this; b.after(dt, this.in, b.p.x, b.p.y, b.p.z); b.lit = 0; if (dt > 0 && a.v.distanceToSquared(b.v) < 400) { const o = overlap(a, b); if (o) { o.d = Math.min(o.d, .05); bump(a, b, o); } } for (const c of [a, b]) if (!Number.isFinite(c.p.x + c.v.x + c.w.x + c.q.x)) { this.straight(); break; } }
 }
+// A trailer on one axle whose own drawbar ends in the pin: a ball joint. EYE is the hole at its end (baler.js)
+const AX = [new V(1, 0, 0), new V(0, 1, 0), new V(0, 0, 1)];
+export class Pin {
+  constructor(tractor, trailer) { this.a = tractor; this.b = trailer; this.eye = new V(...trailer.h.eye_); this.in = { thr: .04, brk: 0, steer: 0, hb: false, park: 0, lock: 0 }; this.phi = 0; this.psi = 0; this.reach(); this.soft = clamp(this.d, 0, 1.2); }
+  reach() { const { a, b } = this; ra.set(0, PIN.y - a.cg.y, PIN.z - a.cz).applyQuaternion(a.q); P0.copy(ra).add(a.p); rb.set(0, this.eye.y - b.cg.y, this.eye.z - b.cz).applyQuaternion(b.q); P1.copy(rb).add(b.p); n.subVectors(P0, P1); for (const c of [a, b]) { c.f.set(0, 0, -1).applyQuaternion(c.q); c.r.set(1, 0, 0).applyQuaternion(c.q); } /* the angle between the two: positive when the tractor points further right than what it pulls */ this.psi = -Math.atan2(b.f.dot(a.r), b.f.dot(a.f)); return this.d = n.length(); }
+  straight() { const { a, b } = this, l = PIN.z - this.eye.z, o = a.b.pos; b.place(o.x - a.f.x * l, o.z - a.f.z * l, Math.atan2(-a.f.x, -a.f.z), o.y + 1.5); b.v.copy(a.v); b.b.fresh = true; this.soft = 0; this.reach(); }
+  before(dt, c) { const { a, b } = this; if (this.reach() > 2.6) this.straight(); this.soft = Math.max(0, this.soft - dt * .7); const go = Math.abs(c.thr || 0) > .02 || c.brk > .05 && a.fwd < .8 && c.park == null, i = this.in, still = a.v.length() < .3 && !go; i.park = still || c.park || c.hb && a.v.length() < 3 ? 1 : 0; i.thr = still ? 0 : .04; i.brk = 0; b.before(dt, i); }
+  sub(h) {
+    const { a, b } = this; b.sub(h, this.in); for (let k = 0; k < 2; k++) { this.reach(); const d = this.d, e = d > this.soft ? (d - this.soft) / (d || 1) : 0; for (const x of AX) { row.la.copy(x); row.aa.crossVectors(ra, x); row.lb.copy(x).negate(); row.ab.crossVectors(rb, x).negate(); solve(a, b, clamp(-n.dot(x) * e * .16 / h, -.9, .9), -1e9, 1e9); } }
+    const o = Math.abs(this.psi) - FOLD; if (o > 0) { const s = Math.sign(this.psi); row.la.set(0, 0, 0); row.lb.set(0, 0, 0); row.aa.copy(up).multiplyScalar(s); row.ab.copy(up).multiplyScalar(-s); solve(a, b, Math.min(.8, o * 4), 0, 1e9); }      /* steel against the wheel of the tractor */
+  }
+  after(dt) { const { a, b } = this; b.after(dt, this.in, b.p.x, b.p.y, b.p.z); b.lit = 0; for (const c of [a, b]) if (!Number.isFinite(c.p.x + c.v.x + c.w.x + c.q.x)) { this.straight(); break; } }
+}
+const FOLD = 1.12;

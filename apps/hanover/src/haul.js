@@ -27,7 +27,7 @@ function tip(w, o) { return local(w, Math.sin(w.phi) * REACH, PIVOT.y, PIVOT.z -
 export function hitch(c, w, quiet) { c.tow = new Tow(c, w.car); c.tow.w = w; w.tow = c; w.rest = 0; w.moved = true; w.gone = false; c.keep = true; if (!quiet) clank(.5); }
 export function drop(c) { const w = c?.tow?.w; if (!w) return; w.phi = clamp(c.tow.phi, -1.1, 1.1); c.tow = null; w.tow = null; w.still = w.rest = 0; w.open = false; clank(.4); }
 // the wagon one could hitch: its tongue behind the drawbar, and how it lies to it
-function before(c) {
+export function before(c) {
   let b = null, bd = 14; pinOf(c, v1); for (const w of wagons) { if (w.tow || w.ghost || w.gone || Math.abs(w.b.pos.x - v1.x) + Math.abs(w.b.pos.z - v1.z) > 26) continue; tip(w, v2); const dx = v2.x - v1.x, dz = v2.z - v1.z, d = Math.hypot(dx, dz); if (d < bd) { bd = d; const a = -w.phi + Math.atan2(-w.car.f.x, -w.car.f.z), y = Math.atan2(-c.f.x, -c.f.z); b = { w, d, back: -(dx * c.f.x + dz * c.f.z), right: dx * c.r.x + dz * c.r.z, turn: Math.abs(Math.atan2(Math.sin(a - y), Math.cos(a - y))) }; } }
   return b;
 }
