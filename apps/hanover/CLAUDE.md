@@ -645,3 +645,12 @@ Raw data is gitignored in `data/`.
 - The sun's shadow bias swallows the last 60 cm above the ground: thin things that need a shadow there move their `castShadowPositionNode` half a metre towards the light.
 - After changing animals: `node beasts.mjs [dbchs] [0|1|2]` (ten simulated minutes per herd, wild ones, deer crossings). `H.Herds.HD.all = 1` brings the wild ones out at any hour, `HD.on = false` removes all animals.
 - When comparing costs of two versions, swap the order between runs: the second one can measure up to .3 ms dearer for no reason of its own.
+
+## v107: harness racing
+
+- `races.js` (always loaded, tiny) fetches `racenight.js` near the track; `racesim.js` and `racetrack.js` have no imports. Post times are in `POSTS`, 450 s apart (`SLOT`). Positions follow from `S.tod` and the date.
+- After any change to `racesim.js` run `node racesim.mjs 300`; after changes to paths run `node race.mjs - probe` (nobody through anybody). Tests: `race.mjs`, `ONLY=race together.mjs`.
+- `trotters.js` draws all teams; `Trot.take` hands them to the races. Shape: `build_trotter.py` writes `data/trotter.bin`.
+- Riding uses the touch set `h`. Peers send `{k:'r'}`, checked in `hear()`.
+- Horses' names are invented jokes; the later post times and that every day is race day are ours, the real track races on some Saturdays from 1:30 pm.
+- Trees: `open()` in `trees.js` (leaves shrink away from the chase camera) must work on levels 0 and 1. Small trees change level inside that radius, and half a crown went in one picture.
