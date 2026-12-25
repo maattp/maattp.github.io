@@ -7,7 +7,7 @@ import { MAXP, SEATS, DREC, D, info } from './people.js';
 export const riders = [], X = { off: false }; const places = new Array(SEATS).fill(null), OUT = PHONE ? 24 : 48, v = new THREE.Vector3(), f = new THREE.Vector3(), u = new THREE.Vector3(), L = []; let n = 0, drive, ride, last = 0, seed = 1;
 // The top of the floor under the feet, metres above the road, where the seat is so low that a tall driver's shoes would come out below it
 const FLOOR = { camaro69: .27, corvette: .21, viper: .175, camaro: .23, amphicar: .31, corolla: .23, mustang: .2, civic: .25, rav4: .32, passat: .16, model3: .19, crownvic: .23, suvgen: .3, cruze: .22, cessna: .69, piper: .73 };
-const fits = b => { const h = b.model?.h; return h && h.eye && !h.bar && !h.hinge && h.n !== 'harley'; };
+const fits = b => { const h = b.model?.h; return h && h.eye && !h.afloat && !h.bar && !h.hinge && h.n !== 'harley'; };
 const drop = r => { places[r.i - MAXP] = null; riders.splice(riders.indexOf(r), 1); D[(r.i * DREC + 3) * 4 + 3] = 0; if (r.side > 0) r.car.real = false; else r.car.beside = null; };
 function sit(b, side) {
   const i = places.indexOf(null); if (i < 0) return; const s = b.soul ||= b.mine ? 11 : 100 + seed++, r = { i: MAXP + i, car: b, side, seat: true, fresh: true, k: 1, x: 0, y: 0, z: 0, yaw: 0, kit: null, sx: 0, sz: 0, t: 0, ty: 0 }, old = Math.random; Math.random = rng(s * 7 + (side < 0 ? 3 : 0));      // the same person every time

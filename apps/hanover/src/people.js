@@ -5,21 +5,21 @@ import { THREE, U, PHONE, gz, bitmap, free } from './core.js';
 import { uniform, uniformArray, R3, shed, drop } from './fast.js';
 import { VP } from './cars.js'; import { roomLight } from './mart.js';
 import { Fn, If, Loop, Return, attribute, storage, texture, varying, vertexIndex, instanceIndex, vec2, vec3, vec4, float, int, uint, select, mix, smoothstep, min, max, abs, sin, cos, atan, pow, Discard, sign, fract, floor, step, dot, cross, normalize, length, dFdx, dFdy, cameraViewMatrix, mrt, faceDirection } from 'three/tsl';
-export const MAXP = PHONE ? 32 : 64, SEATS = PHONE ? 8 : 20, NP = MAXP + SEATS, NB = 20, DREC = 6, LREC = 8, BASES = 'mfkd', SCALE = 14000; let H = null; export const info = () => H;
+export const MAXP = PHONE ? 32 : 64, SEATS = PHONE ? 8 : 20, NP = MAXP + SEATS, NB = 20, DREC = 6, LREC = 8, BASES = 'mfkd', SCALE = 14000, LIVE = 4; let H = null, clipA = null; export const info = () => H;
 const LISTS = PHONE ? 1500 : 4000, dyn = new Float32Array(NP * DREC * 4), look = new Float32Array(NP * LREC * 4), leads = new Float32Array(8); let dynB, lookB, step_, odd, rope, ropeU, pass = [];
 export const D = dyn, K = look, dirty = { look: false };
 export async function loadPeople() {
   const [b, pic] = await Promise.all([gz('data/people.bin'), bitmap('data/people.webp')]), buf = b.buffer || b, n = new Uint32Array(buf, 0, 1)[0]; H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); let o = 4 + n; const { nv, nc, ct } = H;
-  const pl = new Uint8Array(buf, o, nv * 16), V = new Uint8Array(nv * 16); for (let k = 0; k < 16; k++) for (let i = 0, q = k * nv; i < nv; i++) V[i * 16 + k] = pl[q + i]; o += nv * 16; const T = new Uint32Array(buf.slice(o, o += nc * ct * 12)), q = new Int16Array(buf.slice(o)), C = new Float32Array(q.length); for (let i = 0; i < q.length; i++) C[i] = q[i] / 32000; drop(buf);
+  const pl = new Uint8Array(buf, o, nv * 16), V = new Uint8Array(nv * 16); for (let k = 0; k < 16; k++) for (let i = 0, q = k * nv; i < nv; i++) V[i * 16 + k] = pl[q + i]; o += nv * 16; const T = new Uint32Array(buf.slice(o, o += nc * ct * 12)), q = new Int16Array(buf.slice(o)), C = new Float32Array(q.length + LIVE * 32 * NB * 4); for (let i = 0; i < q.length; i++) C[i] = q[i] / 32000; drop(buf);
   const s = PHONE ? 512 : 1024, h = s * 2, px = new Uint8Array(s * h * 4), cv = new OffscreenCanvas(s, h), cg = cv.getContext('2d', { willReadFrequently: true });
   for (let k = 0; k < 4; k++) { const hh = k < 3 ? h : h / 2; cg.drawImage(pic, 0, k * 2048, 1024, k < 3 ? 2048 : 1024, 0, 0, s, hh); const A = cg.getImageData(0, 0, s, hh).data; for (let i = 0, n = s * hh; i < n; i++) px[i * 4 + k] = A[i * 4]; } pic.close?.();
-  H.data = { V: new Uint32Array(V.buffer), T, C }; const t = H.tex = new THREE.DataTexture(px, s, h); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; free(t, true); H.names = Object.keys(H.clips); H.stride = H.names.map(k => H.clips[k][1]); H.id = Object.fromEntries(H.names.map((k, i) => [k, i]));
+  H.data = { V: new Uint32Array(V.buffer), T, C }; const t = H.tex = new THREE.DataTexture(px, s, h); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; free(t, true); H.names = Object.keys(H.clips); H.stride = H.names.map(k => H.clips[k][1]); H.live0 = q.length / 4 / 32 / NB; H.id = Object.fromEntries(H.names.map((k, i) => [k, i]));
 }
 const FIXED = [[.62, .61, .58], [.50, .38, .20], [.012, .012, .013], [.13, .068, .030], [.55, .55, .53], [.42, .025, .018]];      // slots 6 to 11: white, straw, black, boot leather, soles, mower
 const qrot = (q, v) => { const t = cross(q.xyz, v).mul(2); return v.add(t.mul(q.w)).add(cross(q.xyz, t)); };
 const qmul = (a, b) => vec4(b.xyz.mul(a.w).add(a.xyz.mul(b.w)).add(cross(a.xyz, b.xyz)), a.w.mul(b.w).sub(dot(a.xyz, b.xyz)));
 export function initPeople(scene) {
-  const { V, T, C } = H.data, sb = (a, n, t) => storage(shed(new THREE.StorageBufferAttribute(a, n)), t, a.length / n); const verts = sb(V, 4, 'uvec4').toReadOnly(), tris = sb(T, 1, 'uint').toReadOnly(), clips = sb(C, 4, 'vec4').toReadOnly(), palA = shed(new THREE.StorageBufferAttribute(new Float32Array(2 * NP * NB * 8), 4)), palN = palA.count, pal = storage(palA, 'vec4', palN), palR = storage(palA, 'vec4', palN).toReadOnly();
+  const { V, T, C } = H.data, sb = (a, n, t) => storage(shed(new THREE.StorageBufferAttribute(a, n)), t, a.length / n); const verts = sb(V, 4, 'uvec4').toReadOnly(), tris = sb(T, 1, 'uint').toReadOnly(), clips = storage(clipA = shed(new THREE.StorageBufferAttribute(C, 4)), 'vec4', C.length / 4).toReadOnly(), palA = shed(new THREE.StorageBufferAttribute(new Float32Array(2 * NP * NB * 8), 4)), palN = palA.count, pal = storage(palA, 'vec4', palN), palR = storage(palA, 'vec4', palN).toReadOnly();
   dynB = new THREE.StorageBufferAttribute(dyn, 4); lookB = new THREE.StorageBufferAttribute(look, 4); const dynR = storage(dynB, 'vec4', dynB.count).toReadOnly(), lookR = storage(lookB, 'vec4', lookB.count).toReadOnly(); odd = uniform(0, 'uint');
   const J = uniformArray([...BASES].flatMap(k => H.joints[k].map(j => new THREE.Vector4(...j, H.size[k]))), 'vec4'), PAR = uniformArray([-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 13, 0, 15, 16, 17, -1], 'int'), M = uniformArray(H.mats.map(m => new THREE.Vector4(...m, 0)), 'vec4'), EY = uniformArray(H.eyes.flatMap(e => [new THREE.Vector4(...e.slice(0, 4)), new THREE.Vector4(...e.slice(4))]), 'vec4'), HC = uniformArray([...BASES].map(k => new THREE.Vector4(...(H.head[k] || [0, 0, 0, 1]))), 'vec4'), FX = uniformArray(FIXED.map(c => new THREE.Vector3(...c)), 'vec3');
   // ---- joints
@@ -83,6 +83,8 @@ export function initPeople(scene) {
   H.data = null; return pass.map(p => p.o);
 }
 // the clusters of a set of shapes at the three levels, ready to be copied into a pass
+// LIVE clips past the recorded ones hold one picture each, written while playing (canoe.js): four numbers for each of 20 joints
+export function live(k, a) { const b = R3.r.backend.get(clipA).buffer; if (b) R3.r.backend.device.queue.writeBuffer(b, k * 32 * NB * 16, a); }
 export function outfit(i, names) { return [0, 1, 2].map(l => { const L = []; for (const n of names) { const p = H.pieces[n]; if (!p) throw new Error('no shape ' + n); const [a, c] = p[l]; for (let k = 0; k < c; k++) L.push((i | a + k << 8) >>> 0); } return Uint32Array.from(L); }); }
 const put = (p, L) => { if (p.n + L.length > p.most) return false; p.a.set(L, p.n); p.n += L.length; return true; };
 const fr = new THREE.Frustum(), m4 = new THREE.Matrix4(), sp = new THREE.Sphere(new THREE.Vector3(), 1.6);

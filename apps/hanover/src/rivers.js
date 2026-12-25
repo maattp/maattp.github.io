@@ -20,6 +20,8 @@ export function waterName(x, z, moving) {
   let d = 95, w = null; for (const [n, a] of P) for (let i = 2; i < a.length; i += 2) { const ux = a[i] - a[i - 2], uz = a[i + 1] - a[i - 1], t = Math.max(0, Math.min(1, ((x - a[i - 2]) * ux + (z - a[i - 1]) * uz) / (ux * ux + uz * uz || 1))), q = Math.hypot(x - a[i - 2] - ux * t, z - a[i - 1] - uz * t); if (q < d) { d = q; w = n; } }
   return w ? { n: 'the ' + w, r: w } : moving ? { n: 'the creek', r: 'creek' } : { n: 'the pond', r: 'pond' };
 }
+// the line of a river as [x, z, x, z, ...], one for each piece of it on the map, downstream (canoe.js counts kilometres along it)
+export const course = name => { if (!P) read(); return P.filter(p => p[0] === name).map(p => p[1]); };
 // metres to the nearest dam: fish gather in the pool below one
 export const damNear = (x, z) => { let d = 1e9; for (let i = 0; i < DAMS.length; i += 2) d = Math.min(d, Math.hypot(x - DAMS[i], z - DAMS[i + 1])); return d; };
 // settling ponds of a sewage works: no place to fish

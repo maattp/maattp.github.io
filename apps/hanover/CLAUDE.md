@@ -654,3 +654,12 @@ Raw data is gitignored in `data/`.
 - Riding uses the touch set `h`. Peers send `{k:'r'}`, checked in `hear()`.
 - Horses' names are invented jokes; the later post times and that every day is race day are ours, the real track races on some Saturdays from 1:30 pm.
 - Trees: `open()` in `trees.js` (leaves shrink away from the chase camera) must work on levels 0 and 1. Small trees change level inside that radius, and half a crown went in one picture.
+
+## v108: canoes
+
+- `paddle.js` is the small part that is always loaded (`SITES`); `canoe.js` (everything about canoes) and `riverlife.js` load near a canoe. `?canoe=0` turns it off.
+- `Car.held` is the time in gear. A canoe in somebody's hands is `Car.carried`, and `overlap` skips it.
+- The hole in the water (`PADDLE` in `water.js`) must match `hull()` in `build_canoe.py`. Uniforms that change every picture on static meshes must come from `fast.js`, or the river shows inside the hull.
+- `people.js`: the extra live clips hold one picture each; add 64 in `p.over`, or the arm vanishes.
+- `L.piers` in `riverlife.js` repeats the bridge columns of `bridge()` in `roads.js`: change both.
+- Tests: `canoe.mjs [out|-] [sums river keys touch pad]`, `ONLY=canoe together.mjs`, `JSF=canoecost.js node phonecost.mjs`. In page scripts with `play=1`, set `P.on = true` or nobody walks.
