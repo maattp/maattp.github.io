@@ -141,7 +141,7 @@ function mkMats(h, tex) {
       if (seated && h.ws && !h.prop) {      // from the driver's seat cockpit.js draws the pillars, roof and dashboard; the vehicle's own are cut away
         const seat = ex9.y.greaterThan(1.5), x = abs(lpv.x), end = lpv.z.lessThan(eyeU.z.add(.40));
         Discard(seat.and(end).and(x.lessThan(wsU.w)).and(lpv.z.greaterThan(wsU.x.sub(.04))).and(lpv.y.greaterThan(wsU.y.sub(.03)))); Discard(seat.and(x.lessThan(wsU.z.add(.02))).and(lpv.z.greaterThan(wsU.x.add(.02))).and(lpv.z.lessThan(eyeU.z.add(1.0))).and(lpv.y.lessThan(eyeU.y.sub(.13))));
-        Discard(seat.and(length(lpv.sub(eyeU).mul(vec3(1.2, 1, 1))).lessThan(.55)).and(x.lessThan(wsU.z.add(.1)))); }
+        Discard(seat.and(length(lpv.sub(eyeU).mul(vec3(1.2, 1, 1))).lessThan(.55)).and(x.lessThan(wsU.z.add(.1)))); if (h.n === 'viper') Discard(seat.and(cabin)); /* cabviper.js draws every part of its inside */ }
       rough.assign(mr.y); metal.assign(mr.x); coat.assign(0); coatR.assign(.03); emis.assign(vec3(0)); alpha.assign(1); sheen.assign(1); nB.assign(n1); nC.assign(n1); If(textured, () => { col.assign(tc.rgb); });
       const hd = bit(LIT.head).toVar(), br = bit(LIT.brake).toVar(), rv = bit(LIT.reverse).toVar(), sig = select(lpv.x.lessThan(0), bit(LIT.left), bit(LIT.right)).toVar(), bl = step(.5, fract(U.time.mul(1.45))).mul(sig).toVar(), lum = select(textured, max(tc.r, max(tc.g, tc.b)), float(1)).toVar(), day = float(1).sub(U.night).toVar(), hv = hd.mul(U.night.mul(20).add(9)).toVar(), run = hd.mul(mix(float(1.1), float(.10), U.night)).toVar(), nf = mix(float(1), float(.17), U.night).toVar(), nb = mix(float(1), float(.055), U.night).toVar();      // the eye opens at night, so lamps are turned down to keep their colour
       If(is(PAINT), () => {

@@ -1,3 +1,12 @@
+# Map, ground and pictures from above
+
+- Roads, water, places: © OpenStreetMap contributors, Open Database Licence (https://www.openstreetmap.org/copyright).
+- Outlines of buildings that OpenStreetMap lacks: Overture Maps Foundation (https://docs.overturemaps.org/attribution), which draws on OpenStreetMap and others.
+- Aerial photographs (Ontario GeoHub): contains information licensed under the Open Government Licence – Ontario.
+- Lidar terrain (HRDEM, Natural Resources Canada) and the Annual Crop Inventory (Agriculture and Agri-Food Canada): contains information licensed under the Open Government Licence – Canada.
+- Colours of fields in summer: contains modified Copernicus Sentinel data.
+- Surface textures: Poly Haven (CC0).
+
 # Sound sources
 
 All of these are CC0 or public domain, so no credit is required; this records where they come from. `tools/hanover/build_recorded.py` turns them into the files in `sound/`.

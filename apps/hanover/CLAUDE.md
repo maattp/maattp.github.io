@@ -512,3 +512,10 @@ Raw data is gitignored in `data/`.
 - `Math.hypot` makes garbage in Chrome: use `Math.sqrt` in code that runs every picture.
 - **Viper** (`viper`, 2008 SRT10 Coupe) replaces `sedan10`: `build_viper.py`, dials and wheel in `cabviper.js`. `SPEC.x.tops` holds a car's own gear steps; `loose` also lets the wheels spin on cars with ABS but no stability control (`elec === 1`); the `ten` engine is made from the V8 loops (`ten()` in audio.js). When reusing the Camaro toolkit, pass your own top line to `xz(SIDE, HS_, TOP)`.
 - **Propellers of a boat** are parts 102 and 103 about the hubs in the header's `props`, turned by `b.prop` against each other. The Amphicar steers with its front wheels only, like the real one: do not steer it with the propellers.
+
+## v92
+
+- **The Viper's cabin** is all in `cabviper.js` (`cab()`); one line in cars.js hides the model's own interior from the seat. Keep 4 cm round the wheel rim, and nothing nearer than 20 cm to the eye (the camera's near plane is 12 cm).
+- **Credits**: the title screen names OpenStreetMap, Overture and the two Open Government Licences (Ontario, Canada). They are conditions of the data: keep them. The full list is in CREDITS.md.
+- **`bake.mjs --check` also starts the game as a phone**: a place whose random stream is used up differently on a phone puts its solids elsewhere, and the phone then refuses the baked map. Give positions a stream of their own (`grave` in formosa-church.js).
+- FRAME=west tools count from the middle of their own square: coordinates read off the map must be moved first (`SET`, `PIN` in align_roads.py).
