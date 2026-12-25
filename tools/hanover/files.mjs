@@ -1,0 +1,7 @@
+// The list of the game's files with their fingerprints: what a phone needs to fetch after a release (index.html, sw.js).   node files.mjs   writes apps/hanover/files.json; --check only compares. The last step of every release.
+import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { createHash } from 'node:crypto'; import { execFileSync } from 'node:child_process';
+const root = path.resolve(process.env.APP || path.join(import.meta.dirname, '../../apps/hanover')), out = path.join(root, 'files.json'), names = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '.'], { cwd: root, encoding: 'utf8' }).trim().split('\n').filter(f => !/\.md$|^(files\.json|sw\.js)$/.test(f) && fs.existsSync(path.join(root, f))).sort();
+const files = {}; for (const f of names) { const b = fs.readFileSync(path.join(root, f)); files[f] = [createHash('sha1').update(b).digest('hex').slice(0, 12), Math.max(1, Math.round((/\.(webp|png|gz)$/.test(f) ? b.length : zlib.gzipSync(b, { level: 5 }).length) / 1000))]; }
+const v = /id="ver">(v\d+)</.exec(fs.readFileSync(path.join(root, 'index.html'), 'utf8'))[1], s = JSON.stringify({ v, files }).replace(/\],/g, '],\n') + '\n';
+if (process.argv.includes('--check')) { const same = fs.existsSync(out) && fs.readFileSync(out, 'utf8') === s; console.log(same ? 'files.json up to date' : 'files.json is OLD: node files.mjs'); process.exit(same ? 0 : 1); }
+fs.writeFileSync(out, s); console.log(v, names.length, 'files', Math.round(Object.values(files).reduce((a, e) => a + e[1], 0) / 1000), 'MB');
