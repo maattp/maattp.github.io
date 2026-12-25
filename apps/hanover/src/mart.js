@@ -5,7 +5,7 @@ import { squeeze } from './bc.js';
 import { lampAt } from './props.js';
 import { skyLookup } from './sky.js';
 import { txt, bg } from './facade.js';
-import { attribute, texture, uv, vec2, vec3, vec4, float, mix, dot, max, min, abs, floor, fract, sin, smoothstep, step, normalize, normalWorld, positionWorld, Fn, mx_noise_float, select } from 'three/tsl'; import { uniform } from './fast.js';
+import { attribute, texture, uv, vec2, vec3, vec4, float, mix, dot, max, min, abs, floor, fract, sin, smoothstep, step, normalize, normalWorld, positionWorld, Fn, mx_noise_float, select, interleavedGradientNoise, screenCoordinate } from 'three/tsl'; import { uniform } from './fast.js';
 // ---- one sheet of drawings: 32 shelf rows (1.28 x .4 m), heaps, doors, racks, signs
 const N = 2048, M = 3072, AS = PHONE ? 2 : 1, AV = 'Avenir Next', R = {}, hsl = (h, s, l) => `hsl(${h},${s}%,${l}%)`;
 const NIGHT_OUT = 3;
@@ -118,10 +118,17 @@ export class Mart {
 // the front wall as seen from inside, cut where the facade has its windows and doors
 Mart.prototype.front = function (R) { const h = this.o.h, w = this.o.wall || [.72, .71, .68], dk = w.map(v => v * .6); for (const [t0, t1, , , s] of R) { if (s.includes('f')) continue; const H = this.F.ho.filter(q => q.t1 > t0 && q.t0 < t1), c = (v, a, b) => Math.min(b, Math.max(a, v)), X = [...new Set([t0, t1, ...H.flatMap(q => [c(q.t0, t0, t1), c(q.t1, t0, t1)])])].sort((a, b) => a - b); for (let i = 0; i < X.length - 1; i++) { const m = (X[i] + X[i + 1]) / 2, q = H.find(q => m > q.t0 && m < q.t1), f = (y0, y1) => y1 - y0 > .03 && this.face(X[i + 1], .16, X[i], .16, y0, y1, 'white', [y0 < .1 ? dk : w, w]); if (!q) f(0, h); else { f(0, q.y0); f(q.y1, h); } } } };
 export const MARTS = [];
+// how bright a store is, and what takes the street lamps' share out again. post.js lights everything near a lamp, rooms too: that share is removed here, and at night the rooms shine out at whoever stands outside
+export function roomLight(w = positionWorld, n = normalWorld) {
+  const amb = dot(skyLookup(vec3(0, 1, 0)), vec3(.33)).mul(.10);
+  return { unlamp: Fn(() => vec3(1).div(vec3(1.45, .8, .322).mul(lampAt(w.xz).mul(5.2)).mul(n.y.mul(.55).add(.45).max(.20)).mul(U.night).mul(4.6).add(1)))(), lit: vec3(1, .955, .88).mul(U.night.mul(-.68).add(1.08)).mul(U.indoor).mul(U.night.mul(smoothstep(.62, .95, U.indoor)).mul(NIGHT_OUT).add(1)).add(amb) };
+}
+// The simple rooms made here are what one sees from outside. When the full inside of a store is there (shop.js) they dissolve, the nearest parts first, and come back the same way: FADE x = how far gone. thin(o, true) gives a mesh the material that can do it
+export const FADE = uniform(0); const THIN = new Map(), tiny = g => { const e = new THREE.BufferGeometry(); for (const k in g.attributes) { const a = g.attributes[k]; e.setAttribute(k, new THREE.BufferAttribute(a.array.slice(0, 3 * a.itemSize), a.itemSize, a.normalized)); } e.setIndex([0, 1, 2]); e.boundingSphere = g.boundingSphere.clone(); return e; }; export const thin = (o, on) => { const m = o.material; if (on ? THIN.has(m) : m.userData.full) { o.material = on ? THIN.get(m) : m.userData.full; o.userData.dirty = 4; } };
+const thinner = m => { const c = m.clone(); c.colorNode = m.colorNode; c.maskNode = interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mul(5.588238))).greaterThan(FADE.mul(1.7).sub(positionWorld.sub(U.cam).length().div(80).min(.65))); c.userData = { full: m }; THIN.set(m, c); return c; };
 export function finishMarts(g, done) {
   if (!MARTS.length) return; const cv = sheet(), X = squeeze(cv, { srgb: true, aniso: 8 }) || free(new THREE.CanvasTexture(cv)); X.colorSpace = THREE.SRGBColorSpace; X.flipY = false; X.anisotropy = 8; X.generateMipmaps = true; X.minFilter = THREE.LinearMipmapLinearFilter;
-  const C = attribute('mc', 'vec4'), amb = dot(skyLookup(vec3(0, 1, 0)), vec3(.33)).mul(.10), // post.js lights everything near a lamp, rooms too: that share is taken out again here, and at night the rooms shine out at whoever stands outside
-    unlamp = Fn(() => vec3(1).div(vec3(1.45, .8, .322).mul(lampAt(positionWorld.xz).mul(5.2)).mul(normalWorld.y.mul(.55).add(.45).max(.20)).mul(U.night).mul(4.6).add(1)))(), lit = vec3(1, .955, .88).mul(U.night.mul(-.68).add(1.08)).mul(U.indoor).mul(U.night.mul(smoothstep(.62, .95, U.indoor)).mul(NIGHT_OUT).add(1)).add(amb), t = texture(X, uv()).rgb, M = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), glow = C.a;
+  const C = attribute('mc', 'vec4'), { lit, unlamp } = roomLight(), t = texture(X, uv()).rgb, M = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), glow = C.a;
   const sg = smoothstep(.42, .46, glow).mul(smoothstep(.58, .54, glow)); M.colorNode = vec4(mix(t.mul(C.rgb).mul(lit).mul(float(1).add(min(glow, .4).mul(2.2))), mix(C.rgb, vec3(1), t.g).mul(lit).mul(1.1), sg).mul(unlamp), 1);
   // floor (a = 0) and ceiling (a = 1): uv are store metres; the polished floor carries the rows of tubes
   const FL = {}, flat = G => FL[G.r.map(v => v.toFixed(2))] ||= (() => {
@@ -130,6 +137,6 @@ export function finishMarts(g, done) {
   const far = min(positionWorld.sub(U.cam).length().mul(.0016), .2), tl = st.div(.61), ln = abs(fract(tl).sub(.5)), jt = smoothstep(float(.485).sub(far), float(.5), max(ln.x, ln.y)).mul(.10), id = floor(tl), spk = fract(sin(dot(id, vec2(12.99, 78.23))).mul(4375.5)).sub(.5).mul(.05), dirt = mx_noise_float(vec2(st.x.mul(.35), st.y.mul(.35))).mul(.07);
   const refl = tubes(st.add(vec2(rx, rd).mul(k)), float(.22)).mul(float(1).sub(V.y.negate()).pow(3).mul(.6).add(.10)), fl = C.rgb.mul(float(.94).sub(jt).add(spk).add(dirt)).mul(lit).mul(.8).add(lit.mul(refl).mul(.62));
   const tb = tubes(st, far.mul(.5)), ce = mix(C.rgb.mul(float(.86).sub(jt.mul(2.4)).add(spk)).mul(lit).mul(.78), vec3(1.7, 1.66, 1.55).mul(U.night.mul(-.45).add(1)).mul(U.indoor), tb); K2.colorNode = vec4(select(C.a.greaterThan(.5), ce, fl).mul(unlamp), 1); return K2; })();
-  for (const m of MARTS) for (const lite of [0, 1]) { m.A = new Mesh(); m.S = new Mesh(); m.lite = lite; m.r = rng(m.o.seed || 3); m.o.fn(m); for (const [q, mt, near, d] of [[m.A, M, lite ? 150 : 0, lite ? 800 : 150], ...(lite ? [] : [[m.S, flat(m.F), 0, 800]])]) { const o = q.mesh(mt); o.userData.d = d; o.userData.n = near; o.renderOrder = 0; o.name = 'mart'; g.add(o); } if (!lite && m.o.walk) done(m); }
+  for (const m of MARTS) for (const lite of [0, 1]) { if (!lite) m.show = []; m.A = new Mesh(); m.S = new Mesh(); m.lite = lite; m.r = rng(m.o.seed || 3); m.o.fn(m); for (const [q, mt, near, d] of [[m.A, M, lite ? 150 : 0, lite ? 800 : 150], ...(lite ? [] : [[m.S, flat(m.F), 0, 800]])]) { const o = q.mesh(mt); o.userData.d = d; o.userData.n = near; o.renderOrder = 0; o.name = 'mart'; g.add(o); if (!THIN.has(mt)) { const c = o.clone(); c.geometry = tiny(o.geometry); c.material = thinner(mt); c.userData = { d: -1e9 }; c.name = 'mart thin'; g.add(c); } m.show.push(o); } if (!lite && m.o.walk) done(m); }
   MARTS.length = 0;
 }

@@ -570,3 +570,14 @@ Raw data is gitignored in `data/`.
 - Peers send five numbers (`tell` / `heard`); each game works out the other's cut from its movement.
 - Tests: `combine.mjs [site ...]`, `touch.mjs - combine`, `ONLY=combine together.mjs`, `COMBINE=n` for drivflash.mjs and gpumem.mjs, `JSF=reapcost.js phonecost.mjs`. A new worktree needs `shots-memory/wk` (`swiftc -O wk.swift -o shots-memory/wk`) for `WK=1 safari.mjs`.
 - Run calipers.py again after rebuilding the combine model; keep it below 65,535 points.
+
+## v100: the insides of the three big stores
+
+- `shop.js` life cycle and drawing, `shopkit.js` shelves, bins and counters, `shopplans.js` one plan per chain (Walmart, Independent, Food Basics), `shopfolk.js` people. The detail exists only near an entrance (62 m, phones 48 m); `S.show` in `stores.js` is the simple version seen from outside. `?shops=0` turns it off; BARE phones never load it.
+- Goods, packages and signs are built by `node shop/build.mjs` (`tools/hanover/shop/`) into `data/shop*`. No copied artwork: every brand is invented.
+- All goods are one mesh, sorted by shape and distance. Over `CAP`, `L.few` thins from nearer on; never drop goods, or shelves stand empty.
+- `folk.js` owns `p.d`, `p.t`, `p.path`, `p.face`, `p.side`, `p.stuck`: people moved by another module need field names of their own (`shopfolk.js` uses `ta`, `da`, `track`, `aim`).
+- `K(2).w` of a person: 1 sits in a closed car, 4 stands under store lamps (`indoors()`).
+- `hideOutside` hides the groups in `OUT` round the render call only, when no window or door is in view. A new outdoor group belongs in that list.
+- Pictures with a free camera must set `U.indoor` themselves (2.4 by day, .35 at night), or stores look dark by day and burnt out at night.
+- Tests: `node shoptest.mjs` (`PHONE=1`), `SHOP=0|1|2 node gpumem.mjs`, `ONLY=shop node together.mjs`.

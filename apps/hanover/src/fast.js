@@ -79,6 +79,8 @@ export class Mail {
     t.b.unmap(); const c = D.createCommandEncoder(); for (const [b, s, d, n] of L) c.copyBufferToBuffer(t.b, s, b, d, n); D.queue.submit([c.finish()]); t.b.mapAsync(GPUMapMode.WRITE).then(() => { t.m = t.b.getMappedRange(); trays.push(t); }, () => { made--; }); return !q.length;
   }
 }
+// a vertex or index list in a buffer from the pool, on its way with mail. g.userData.pooled is what retire() hands back
+export function berth(g, name, arr, w, norm, mail) { const a = new THREE.BufferAttribute(new arr.constructor(0), w, norm), kind = name ? VERT : INDEX, bytes = arr.byteLength + 3 & ~3; a.count = arr.length / w; a.once = true; const b = lend(bytes, kind); R3.r.backend.get(a).buffer = b; R3.r._attributes.update(a, kind); mail.add(b, 0, arr, arr.byteLength); (g.userData.pooled ||= []).push([a, b]); if (name) g.setAttribute(name, a); else g.setIndex(a); g.lean = true; return a; }
 const pad = new Int8Array(SLICE);
 // A corner of a wall on the graphics chip, 28 bytes: position 12, normal 3 and the kind of material 1, bU 8 (u, v, x and the fourth number of the colour, half floats), bC 4: the root of red, green and blue
 // in 10 bits each, and in two bits which of four faces in one plane lies in front (see nearer() in city.js). Glass (kinds 10 and 15) and signs (14) keep numbers there instead of a colour: glass two dice as they are
