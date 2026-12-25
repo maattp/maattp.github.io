@@ -539,3 +539,10 @@ Raw data is gitignored in `data/`.
 - Tower legs are in `T.extra` and must not go through props, or the bake becomes stale. `struck()` is the test for aircraft only.
 - `phonecost.mjs` and `stillflash.mjs` need the folder `tools/hanover/shots-map/wk` in a new worktree.
 - Test loops that call `h.frame()` themselves must call `renderer._nodes.nodeFrame.update()` before each picture. Without it shadows and picture come apart whenever the loop runs ahead of the browser, and `drivflash.mjs` reported tower shadows blinking that never blink in play. `PICS=10,200` saves those pictures. A pressed button in `pit.mjs` is held until three pictures have passed.
+
+## v96: the car radio
+
+- `radio.js` plays the live stream of 101.7 The One in the vehicle one drives or rides in (not in planes, tractors, quads, on the Harley). On by default; key N or the pause menu, kept in `hanover-radio`. No controller button: all are taken.
+- No media element: WebKit plays such a stream but hands the mixer silence (`createMediaElementSource`), and an iPhone ignores the element's volume. The MP3 frames are fetched and cut here and decoded 98 at a time by the browser; every piece is decoded with 10 frames before and 4 after and cut alike, so the seams are exact to the sample in Chrome and WebKit.
+- The line is only open while it can be heard: closed 8 s after getting out, 20 s into a pause, at once when the page is hidden. After a failure it tries again after 4, 8, 16 ... 60 s and says nothing.
+- The tests (`?test=1`) do not call the station; `&radio=1` turns it on: `node radio.mjs`, and `WK=1 node radio.mjs`, listen to what reaches the mixer.

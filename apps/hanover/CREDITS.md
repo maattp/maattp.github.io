@@ -32,3 +32,7 @@ Engine loops, by way of https://github.com/Jxstrr0/350Chev (`sounds/CREDITS.md`)
 - Ram 3500 5.9 Cummins startup and idle, by Therancher01 (CC0 1.0): https://freesound.org/people/Therancher01/sounds/610771/
 - Semi-trailer truck idle, deep and close, by kyles (CC0 1.0): https://freesound.org/people/kyles/sounds/637916/
 - Mack semi idle and pull-away, by kyles (CC0 1.0): https://freesound.org/people/kyles/sounds/451935/
+
+# Car radio
+
+The radio in the cars plays the live stream of 101.7 The One (CKNX-FM), Blackburn Media Inc., straight from the station's own server: https://1017theone.ca/. Nothing of it is stored here.

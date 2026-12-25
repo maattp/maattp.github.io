@@ -48,6 +48,8 @@ ASIDE = {(7625, -966): (-2.7, -1.3), (7845, -861): (-.8, -3)}
 LOW = [((-7096, -6466), (-6929, -6426), (-6956, -6408)), ((7255, -1176), (7390, -1134), (7390, -1101))]
 SIZES = {500: (46, 62, 12.5), 230: (32, 52, 8.3), 115: (12.5, 16, 7)}      # lowest and highest tower believed, clearance of the wires that is kept
 LOWEST = {500: (25.9, 13), 230: (17.7, 7.6), 115: (2.7, 3.9)}              # how far below the top the lowest wires hang (or the frame's), and how far out
+# Wooden frames made a little taller: a wire hung 10 cm too low over a field as the game has it, and close over a roof
+RAISE = [((7118, 10815), .4), ((995, -964), .5)]
 def build():
     out = []; notes = []
     for name, kv, sag, ways in LINES:
@@ -93,6 +95,11 @@ def build():
             kinds.append(1 if bend > (5 if big else 7) or i < 0 or j >= len(Q) or i in low or (k - 1) in low or (k + 1) in low else 0); hs.append(min(hi, max(lo, H[k] + (1 if big else 1.4))))
         for k, q in enumerate(Q):
             if kinds[k] == 4: hs[k] = float(np.median([h for h, c in zip(hs, kinds) if c < 2]))
+        for p, up in RAISE:      # the span nearest to p, on the line of wooden frames it belongs to
+            if kv != 115: continue
+            def away(k): a, b = Q[k], Q[k + 1]; dx, dz = b[0] - a[0], b[1] - a[1]; u = max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz))); return math.dist(p, (a[0] + dx * u, a[1] + dz * u))
+            k = min(range(len(Q) - 1), key=away)
+            if away(k) < 4: hs[k] += up; hs[k + 1] += up; notes.append(f'{name}: span at {p} raised by {up} m')
         S = []; short = 0
         def spans():
             for k in range(len(Q) - 1):
