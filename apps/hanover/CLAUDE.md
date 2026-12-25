@@ -671,3 +671,11 @@ Raw data is gitignored in `data/`.
 - Flashes: at most 3 a second, and `X.calm` holds TAA and exposure still during one.
 - The Saturday firework is invented, not a real Hanover event.
 - Tests: `storm.mjs [out] [plan storm bow night mist flies show]`, `ONLY=storm together.mjs`, `touch.mjs - storm`. Cost: `JSF=stormcost.js` or `JSF=stormparts.js` with `phonecost.mjs`.
+
+## v110: shopping
+
+- `shopping.js` is the player's side and runs all tills (belt, scan, pay, slip, bags, mist, announcements). `shopfit.js` holds displays, racks and stands. `shopfolk.js` moves the people.
+- Lines: `lane.who` is the order, `p.lined` means has really arrived, `shift(lane)` moves up those still walking. The player is in `who` as `B.me`; leave only through `quit()`. `floorPlan` opens the lane past each belt and keeps places at least .95 m apart.
+- The Walmart's outer boxes reach into the room (t = .20 at the left, d = .6 at the pickup bay): inner walls must stand in front of them.
+- Brands in `goods.mjs` are invented: check every new name against real ones. After a change run `node shop/build.mjs`.
+- Tests: `node shopping.mjs` (`ONLY=0|1|2`, `PHONE=1`), `touch.mjs - shop` (`SHOP=n`), `JSF=shopinside.js node phonecost.mjs`.

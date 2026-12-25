@@ -4,7 +4,7 @@ import { THREE, U } from './core.js';
 import { slab } from './slabs.js';
 import { swish } from './audio.js'; import { VP } from './cars.js';
 import { uniformArray } from './fast.js'; import { attribute, vec2, vec3, vec4, float, mrt, varying, positionWorld, normalWorld, cameraViewMatrix, normalize, dot, abs, pow, mix } from 'three/tsl';
-export const STORES = [], DOORS = [];
+export const STORES = [], DOORS = [], BUY = { on: null, B: null };      // BUY: what one can take and pay, while a store is open (shopping.js)
 const fr = F => ({ a: F.a, r: F.r, n: F.n, y0: F.y0 });
 // a pair of leaves that part in the middle of [t0, t1]; each is a quarter of it
 export const door = (F, t0, t1, o, h, c) => { const w = (t1 - t0) / 4, q = F.p((t0 + t1) / 2, 0, o); DOORS.push({ F: fr(F), w, o, h, c, m: (t0 + t1) / 2, x: q[0], y: q[1], z: q[2], k: 0, was: 0, hold: 0 }); return [t0 + w, t1 - w]; };
