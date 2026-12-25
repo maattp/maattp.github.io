@@ -2,7 +2,7 @@
 import { K } from './city.js';
 import { lin, bg, txt } from './facade.js';
 import { DK, WH, CON, STN, BLK, ALU, BRZ, TAR, GRV, TPO, RED, HN, AV, GE, FU, CP, RK, BR, T, bench, planter, bin, poster, store } from './downtown.js';
-import { ZONES, it, ew, stalls, light, line, trees, letters, gone, dumps, canopy, pump, arrow, two, solid, glow, bollard, corral, fence, menu, WHT, YEL } from './strip.js';
+import { ZONES, it, ew, stalls, light, line, trees, letters, gone, dumps, canopy, pump, arrow, two, solid, glow, bollard, corral, fence, WHT, YEL } from './strip.js';
 import { site, block, rows, strip, plate, exit, lobby, roofed, wallSign, bar, tri3, quad3, mow, pole } from './places.js';
 import { tree, town, lot, poly, walk, green, road, name, park, RB, RB3, CREAM } from './walkerton.js';
 // a sign on two posts by the road: boards from the top down as [height, fn, colour of its case]

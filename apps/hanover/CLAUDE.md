@@ -609,3 +609,20 @@ Raw data is gitignored in `data/`.
 - Peers send eight numbers for a wagon, five for a combine; an empty tail means unhitched.
 - A pit and its scale lie on one line: move both together. Yards slope: lay flat things over the ground in small pieces.
 - Tests: `haul.mjs [hitch turn back rough points loop long bump net]`, `touch.mjs - haul`, `ONLY=haul together.mjs`, `COMBINE=h0` for drivflash.mjs and gpumem.mjs. What a big store costs: `JSF=shopcost.js node phonecost.mjs`.
+
+## v104: drive-thrus that work
+
+- `drivelanes.js` holds the numbers of all nine lanes (path, order points, windows, floor height) for the builders, the game and the tests; change a lane only there, then bake and run `node tools/hanover/thru.mjs - lanes`. `thru()` and `hatchway()` in `strip.js` build boards and windows. `drivethru.js` is the exchange, the crew and the goods; orders are local, nothing goes over the net.
+- `MENU` in `drivelanes.js` is the only list of what drive-thrus sell; `menuboards.js` draws it. A new item needs a picture in `ART`. `thru.mjs` picks items by position, so check it after a change.
+- `GRIP` in `drivethru.js` holds the hand positions of the clip `garden` from `people.bin`; work it out again if people are rebuilt. `p.over` = 64 + clip + weight keeps an arm still in the clip's first picture.
+- `thruqueue.js`: queue cars stay in `Tr.cars` with a made-up road piece (`d.thru`); `Tr.lane.hold/obs` are its two hooks. A car turns in only if the whole queue has room behind the window. `net.js` must skip `d.thru`. After changes: `thru.mjs - queue line` (`Queue.Q.force=1` makes everybody hungry).
+- The sign sheet is full: share draw functions between equal signs, and watch the bake output for "sign sheet full".
+- Tests: `thru.mjs [prefix|-] [lanes play phone line queue two pics cars]`, MAX in ms, `QS=raw=1` before a bake.
+
+### Also in v104: villages and cemeteries
+
+- `neustadt.js` and `ayton.js` are drawn from street pictures. Their plots are OUTER, held only near the camera. `neustadt.js` exports kit helpers: striped, hood, rail, balcony, shutters, box1, basket, pot, over, quonset, mast.
+- `graves.js` + `data/graves.bin` (built by `tools/hanover/build_graves.py`): stones detected in the aerial photo inside OSM cemetery outlines, drawn instanced through KIND in `farms.js`. Stones stay blank. Formosa is hand built. The skip list is in the script. The feet go deep on purpose: shadows start late near the ground, and shallow stones seem to float.
+- `durham-fields.js`: frames DFS (soccer), DFP (play corner), DFL (Legion), DFC (cemetery board), DFB (pioneer cemetery). DSF belongs to `durham-south.js`.
+- `height()` cannot be called while a plot is being defined; use a fixed floor number.
+- Rebake after any plot edit before running tests. No phone or house numbers on signs.

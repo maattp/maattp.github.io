@@ -1,5 +1,5 @@
 // The smaller dams of the country round about: Maple Hill between Hanover and Walkerton, the mill dam at Ayton, two on the Rocky Saugeen. Crests and levels from the laser and the aerial photo (dams.js has the water); the concrete is plain and partly a guess.
-import { K } from './city.js';
+import { K } from './city.js'; import { addLane, GRAVEL } from './farmlanes.js';
 import { solid } from './strip.js';
 import { quad3 } from './places.js';
 import { facing } from './neustadt.js';
@@ -25,3 +25,5 @@ dam('RSU', 'rocky, upper', (f, d) => { trees(-4, 52, -6, 18); block(f, -3, 13.8,
   /* the small powerhouse at the foot */
   facing(8.2, 9.2, 'S', F => { F.box(-3, 3, -1.5, 3.3, -3, 3, K.concrete, PALE); F.box(-3.25, 3.25, 3.3, 3.55, -3.25, 3.25, K.trim, [.16, .165, .17]); F.box(-.5, .5, 0, 2.05, 3, 3.05, K.metal, [.20, .23, .22]); for (const t of [-2, 2]) F.box(t - .45, t + .45, 1.3, 2.2, 3, 3.04, K.shut, [.05, .06, .065]); for (const t of [-2, 0, 2]) for (const o of [-2, 0, 2]) solid(F, t, o, 1.25); }); });
 dam('RSL', 'rocky, lower', (f, d) => { trees(-3, 57, -5, 13); block(f, -3, 6.4, 314.5, 311.3, 1, 1.2); block(f, 47.6, 57, 314.5, 311.3, 1, 1.2); strew(f, 12, 8, 46, 6, 12, .3, .7, .34, 310.8); strew(f, 12, -2, 6, 2, 9, .3, .7, .34); strew(f, 12, 48, 55, 2, 9, .3, .7, .34); });
+// Sideroad 5 goes on south of its bridge to the edge of the map
+addLane({ t: 0, m: GRAVEL, w: 7.2, g: 0, r0: 0, r1: 0, p: [[4498.6, 14309], [4500.2, 14321], [4503, 14339]] });

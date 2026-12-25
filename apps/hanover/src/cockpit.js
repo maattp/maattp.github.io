@@ -95,6 +95,15 @@ class Geo {
   pivot(i, p, x) { this.pv[i] = [p, x]; this.part = i; }
 }
 const cell = i => { const x = i % 4 / 4, y = (i >> 2) / 4, e = .0015; return [[x + e, y + .25 - e], [x + .25 - e, y + .25 - e], [x + .25 - e, y + e], [x + e, y + e]]; };
+// where a cup and a bag can stand in this vehicle (drivethru.js): the highest flat spot of the dash right of the middle, and the cushion of the other front seat. Looked up in the finished shape of the inside
+export function perch(h) {
+  let q = built.get(h.n); if (q === undefined) built.set(h.n, q = build(h)); if (!q || h.prop || h.jet) return null; const p = q.g.attributes.position.array, I = q.g.index?.array; if (!p.length || !I?.length) return null; const E = h.eye;
+  const top = (x, z, most) => { let y = -9, n = 0; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, d = (p[b + 2] - p[c + 2]) * (p[a] - p[c]) + (p[c] - p[b]) * (p[a + 2] - p[c + 2]); if (Math.abs(d) < 1e-9) continue; const u = ((p[b + 2] - p[c + 2]) * (x - p[c]) + (p[c] - p[b]) * (z - p[c + 2])) / d, v = ((p[c + 2] - p[a + 2]) * (x - p[c]) + (p[a] - p[c]) * (z - p[c + 2])) / d; if (u < 0 || v < 0 || u + v > 1) continue; const Y = p[a + 1] * u + p[b + 1] * v + p[c + 1] * (1 - u - v); if (Y > y && Y < most) y = Y; } return y; };
+  let cup = null, best = 1e9; for (const x of [.16, .22, .28, .10]) for (let z = h.ws[0] + .02; z < E[2] - .42; z += .03) { const m = E[1] - .10, a = top(x, z, m); if (a < E[1] - .5) continue; const f = Math.max(...[[.035, 0], [-.035, 0], [0, .035], [0, -.035]].map(([i, k]) => Math.abs(top(x + i, z + k, m) - a))), w = f * 14 + Math.abs(E[2] - .72 - z) * .4 + Math.abs(x - .18) * .5; if (f < .018 && w < best) { best = w; cup = [x, a, z]; } }
+  /* as far forward on the cushion, and as near to the driver, as it is still level under the whole bag: a short look to the right is enough to see it */
+  const s0 = -E[0] || .36, m = E[1] - .35, seat = top(s0, E[2] - .06, m); let bag = null; if (seat > E[1] - 1.05) for (const s of [s0 - .24, s0 - .16, s0 - .08, s0]) { for (let z = E[2] - .02; z > E[2] - .62; z -= .03) { const F = [[0, 0], [-.085, .05], [.085, .05], [-.085, -.05], [.085, -.05]].map(([i, k]) => top(s + i, z + k, m)), y = Math.max(...F); if (y - Math.min(...F) < .035 && Math.abs(y - seat) < .05) bag = [s, y - .004, z]; else if (bag) break; } if (bag) break; }
+  return { cup, bag };
+}
 export const seatAt = (h, o) => o.set(...(h.eye || [0, h.hi[1] * .8, 0]));
 // what fills the middle of the dash: nothing here means a screen
 const STYLE = { fj: 'fj', corolla: 'corolla', rav4: 'rav4', ram: 'old', pickup90: 'old', crownvic: 'old', suburban: 'old', schoolbus: 'old', minivan: 'old', camaro69: 'old', amphicar: 'old', civic: 'old', model3: 'tesla', viper: 'viper' };

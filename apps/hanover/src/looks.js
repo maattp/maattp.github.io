@@ -74,6 +74,12 @@ const L = [
   [-15284, 9387, W, 1, 'white'],            // dark brown shingle; split level, white over brick
   [-14918, 9453, GB, 1, 'white'],           // grey shingle; Community Drive, brick
   [-14788, 9404, LG, 1.5, 'white'],         // grey shingle; gabled porch over the garage; Convent Street, north side
+  // Neustadt and Ayton (street pictures, summer 2024)
+  [2032.4, 8254.3, RB, 2, 'white'],         // hipped roof, wide eaves
+  [2101.8, 8463.5, OR, 2, 'white'],         // large, on the corner of William Street
+  [2080.3, 8156.2, CR, 2, 'white'],         // brown roof, a porch over the whole front
+  [8162.7, 11007.3, LG, 2, 'white'],        // pointed gable, porch on wooden posts
+  [8166.6, 11030.3, Y, 2, 'white'],         // gable to the street, porch
 ];
 const G = new Map(), key = (x, z) => Math.floor(x / 64) * 65536 + Math.floor(z / 64); for (const l of L) { const k = key(l[0], l[1]); G.has(k) ? G.get(k).push(l) : G.set(k, [l]); }
 export function look(b) { let r = null, d = 25; for (const w of b.W) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const l of G.get(key(w.x + i * 8, w.z + j * 8)) || []) { const q = (l[0] - w.x) ** 2 + (l[1] - w.z) ** 2; if (q < d) { d = q; r = l; } } return r && { wall: K[r[2][0]], wc: r[2][1], n: r[3], trim: TRIM[r[4]] }; }

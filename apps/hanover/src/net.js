@@ -124,7 +124,7 @@ function sail(p, s, dt) {
 // ---- traffic. A driver is a real one in every game (traffic.js); the leader says which roads it takes and where it is on them, and between two such words each game drives it on by the same rules
 const seg = s => s.e.i * 4 + (s.dir > 0 ? 2 : 0) + (s.lane ? 1 : 0), unseg = k => { const e = R.edges[k >> 2]; return e && k >= 0 ? [e, k & 2 ? 1 : -1, k & 1] : null; }; let tag = 0;
 function lead(p) {
-  if (p.s?.f !== Z.id || p.lost) return; const x = p.s.c && p.s.m === 1 ? p.s.c[3] : p.s.p[0], z = p.s.c && p.s.m === 1 ? p.s.c[5] : p.s.p[2], L = []; for (const d of Tr.cars) { if (d.crash || !d.path[d.i]) continue; const q = Math.hypot(d.b.pos.x - x, d.b.pos.z - z); if (q < 900) L.push([q, d]); } L.sort((a, b) => a[0] - b[0]);
+  if (p.s?.f !== Z.id || p.lost) return; const x = p.s.c && p.s.m === 1 ? p.s.c[3] : p.s.p[0], z = p.s.c && p.s.m === 1 ? p.s.c[5] : p.s.p[2], L = []; for (const d of Tr.cars) { if (d.crash || d.thru || !d.path[d.i]) continue; const q = Math.hypot(d.b.pos.x - x, d.b.pos.z - z); if (q < 900) L.push([q, d]); } L.sort((a, b) => a[0] - b[0]);
   const c = L.slice(0, 44).map(([, d]) => { const s = d.path[d.i], K = []; if (s.turn) K.push(seg(s.a)); for (let i = d.i; i < d.path.length && K.length < 4; i++) if (!d.path[i].turn) K.push(seg(d.path[i])); return [d.tag ||= ++tag, d.name, d.b.color.getHex(), s.turn ? 1 : 0, r2(d.u), P.paused ? 0 : r2(d.v), d.ride ? 1 : 0, r2(d.f), ...K]; });
   tell(p.id, { k: 't', l: Math.round(Z.rtt / 2), z: P.paused ? 1 : 0, c });
 }
