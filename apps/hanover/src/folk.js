@@ -47,6 +47,7 @@ const place = (p, x, z, yaw) => { p.x = x; p.z = z; p.gy = p.y = groundY(x, z); 
 // the player's own body, seen from behind under a parachute: made when pos is given, kept there, dropped when it is null
 export function hang(p, pos, yaw) { if (p && !folk.includes(p)) p = null; if (!pos || !on) { if (p) drop(p); return null; } if (!p) { p = make({ kind: 'm', age: 1, hold: [0, 0] }); if (!p) return null; p.pin = true; p.mine = true; p.fresh = true; } p.x = pos.x; p.z = pos.z; p.y = p.gy = pos.y; p.yaw = yaw; p.pos.copy(pos); return p; }
 // somebody stands under the lamps of a store: the sun and the sky are switched off for them (people.js)
+export const sizeOf = p => info().size[p.kind] * p.scale;
 export const indoors = (p, v, k = 1) => { if (p.lit === v) return; p.lit = v; K[p.i * LREC * 4 + 11] = v ? 3 + k : 0; dirty.look = true; };
 ;      // k: how bright the room is at night, 1 a store
 // the player with a catch in both hands (fishing.js): the same person every time, nothing else in the hands. clip: how wide the hands are apart; key: another catch, another figure
@@ -56,10 +57,12 @@ export function angler(p, pos, yaw, clip, key) {
 }
 // change of movement: from what is shown now into another clip
 export const act = (p, n, q = .35) => { const c = cid[n]; if (p.b === c) return; if (p.k > .5) { p.a = p.b; p.fa = p.fb; } p.b = c; if (!ST[c] || !ST[p.a]) p.fb = ST[c] ? 0 : Math.random() * 32; else p.fb = p.fa; p.k = 0; p.kt = 1 / q; };
-// another player on foot (net.js): the same person every time, told by the name
+// another player on foot (net.js): the same person every time, told by the name. SEAT.at(pos), when a place with seats has set it (church.js), gives the way he faces when he sits there, or null
+export const SEAT = { at: null };
 export function standIn(p, pos, yaw, v = 0, dt = 0, name = '') {
   if (p && !folk.includes(p)) p = null; if (!pos || !on) { if (p) drop(p); return null; } if (!p) { const old = Math.random; let h = 7; for (const c of name) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; Math.random = rng(h % 99991 + 1); try { p = make({ kind: 'm', age: 1, hold: [0, 0] }); } finally { Math.random = old; } if (!p) return null; p.pin = true; p.mine = true; p.fresh = true; }
-  p.x = pos.x; p.z = pos.z; p.y = p.gy = pos.y; p.yaw = yaw; p.pos.copy(pos); p.v = v; act(p, v > 3.4 ? 'jog' : v > .25 ? 'walk' : 'idle', .2); if (p.k < 1) p.k = Math.min(1, p.k + dt * p.kt); const a = ST[p.a], b = ST[p.b], g = v * dt; p.fa += a ? g / (a * p.size) * 32 : dt * 8; p.fb += b ? g / (b * p.size) * 32 : dt * 8; if (a && b) p.fa = p.fb; if (p.fa > 3200) p.fa -= 3200; if (p.fb > 3200) p.fb -= 3200; return p;
+  p.x = pos.x; p.z = pos.z; p.y = p.gy = pos.y; p.yaw = yaw; p.pos.copy(pos); p.v = v; const w = v < .2 && SEAT.at ? SEAT.at(pos) : null; act(p, w != null ? 'sit' : v > 3.4 ? 'jog' : v > .25 ? 'walk' : 'idle', w != null || p.mode === 'sit' ? .4 : .2); if (p.k < 1) p.k = Math.min(1, p.k + dt * p.kt); const a = ST[p.a], b = ST[p.b], g = v * dt; p.fa += a ? g / (a * p.size) * 32 : dt * 8; p.fb += b ? g / (b * p.size) * 32 : dt * 8; if (a && b) p.fa = p.fb; if (p.fa > 3200) p.fa -= 3200; if (p.fb > 3200) p.fb -= 3200;
+  if (w != null) { const c = sizeOf(p), f = .4 * c - .15; p.mode = 'sit'; p.lift = .06 + (.44 - .43 * c); p.yaw = w; p.x += Math.sin(w) * f; p.z += Math.cos(w) * f; p.pos.x = p.x; p.pos.z = p.z; } else if (p.mode === 'sit') { p.mode = ''; p.lift = 0; } return p;
 }
 // ---- the ground they know
 const BIN = 48, bins = new Map(), LINE = []; let END, X, W2;              // LINE: [first point, count, closed]; bins: points by square

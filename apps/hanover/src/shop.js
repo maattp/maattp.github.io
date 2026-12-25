@@ -2,7 +2,7 @@
 // Until all is there one sees the simple rooms of mart.js, which then dissolve. The layouts are in shopplans.js, how things are built up in shopkit.js, who walks about in shopfolk.js.
 // Everything for sale is one mesh: a single list of corners holds all shapes in three levels of detail, an instance is one thing (32 bytes), sorted by shape before each draw (sort()).
 import { THREE, U, PHONE, BARE, Q, gz, get } from './core.js';
-import { uniform, berth, Mail, retire, R3 } from './fast.js'; import { squeezeTiles } from './bc.js'; import { roomLight, FADE, thin } from './mart.js'; import { STORES } from './stores.js'; import { VP } from './cars.js'; import * as Folk from './shopfolk.js'; import { shopSound } from './audio.js';
+import { uniform, berth, Mail, retire, R3 } from './fast.js'; import { squeezeTiles } from './bc.js'; import { roomLight, FADE, thin } from './mart.js'; import { STORES } from './stores.js'; import { VP } from './cars.js'; import * as Folk from './shopfolk.js'; import { shopSound } from './audio.js'; import * as Church from './church.js';
 import { attribute, texture, vec2, vec3, vec4, float, mix, dot, max, min, abs, floor, fract, sin, cos, smoothstep, step, normalize, cross, normalWorld, positionWorld, positionLocal, varying, Fn, If, mod, mrt, cameraViewMatrix, mx_noise_float, select, pow, reflect } from 'three/tsl';
 export const SHOP = { folk: Folk.Shop, on: null, state: '', fade: 0, kit: null, ready: false, F: null, ms: 0, worst: 0, step: '', slow: [], shown: 0, tris: 0 };
 const TAU = Math.PI * 2, { min: mn, max: mx, sqrt, ceil } = Math, BUDGET = PHONE ? 1.6 : 2.2, CAP = PHONE ? 11000 : 24000, THINNED = PHONE ? 16 : 30, L1 = PHONE ? 2.6 : 4.2, L2 = PHONE ? 7.5 : 13, CUT = 1400, GO = 300, ROWS = 22;
@@ -105,7 +105,7 @@ function closed(cam) {
   return true;
 }
 // true when the shadows have to be drawn anew, because what is outside comes back
-export function hideOutside(scene, cam) { outs ||= OUT.map(n => scene.children.find(o => o.name === n)).filter(Boolean); const was = SHOP.closed; SHOP.closed = !SHOP.all && closed(cam); showOutside(); if (SHOP.closed) for (const o of outs) if (o.visible) { o.visible = false; hid.push(o); } return was && !SHOP.closed; }
+export function hideOutside(scene, cam) { outs ||= OUT.map(n => scene.children.find(o => o.name === n)).filter(Boolean); const was = SHOP.closed; SHOP.closed = !SHOP.all && (closed(cam) || Church.closed(cam)); showOutside(); if (SHOP.closed) for (const o of outs) if (o.visible) { o.visible = false; hid.push(o); } return was && !SHOP.closed; }
 export function showOutside() { for (const o of hid) o.visible = true; hid.length = 0; }
 export function stepPeople(dt, cam, P) { if (SHOP.on && live?.goods) { Folk.step(dt, cam, P); if (SHOP.ready) { Buy?.step(dt, cam, P); MF.value = Buy ? Buy.MIST.v : 0; if (live.mist) live.mist.userData.off = !MF.value; } } shopSound(dt, SHOP.on && P?.indoor ? 1 : 0); }
 export function stepShop(dt, cam, P) {
