@@ -559,3 +559,14 @@ Raw data is gitignored in `data/`.
 - The lamps are drawn in `post.over` after the temporal pass, at a steady size in pixels and with nine depth samples, so they do not twinkle; `MS.clock` is their clock.
 - `clearMasts` removes trees the lidar made out of masts. `mastHit` is the counterpart of `struck()`.
 - The lidar's three "towers" of 126 to 145 m at (-4985,-3362), (-12867,-10924) and (-1345,-6999) are false returns in closed forest.
+
+## v99: combines and harvesting
+
+- `harvest.js` (models from `tools/hanover/build_combine.py`, 11 files in `cars/`): a combine is an ordinary car of physics.js plus a `rig` (head, auger, heaps, screen). Places are in `SITES`. Nothing loads until one is within 700 m. `?combine=0` switches it off.
+- `cut.js` is a bit map of what has been cut (25 cm cells, 48 pages of 64 m, .4 MB). `mow()` cuts a quad, `cutAt` / `cutSoft` read it in shaders, `isCut` in scripts. It lasts for the session.
+- `RIPE` in crops.js lists the field values that stand dry; `WAY` in harvest.js is the row direction of the four fields.
+- `h.rs` in a model's header means rear steering. `c.ext` is a second collision box (the head). Lamps of such a vehicle sit on the roof (w = 2 in the headlight list in post.js).
+- A mesh named 'cars' must place itself in its `positionNode`: its own matrix is ignored.
+- Peers send five numbers (`tell` / `heard`); each game works out the other's cut from its movement.
+- Tests: `combine.mjs [site ...]`, `touch.mjs - combine`, `ONLY=combine together.mjs`, `COMBINE=n` for drivflash.mjs and gpumem.mjs, `JSF=reapcost.js phonecost.mjs`. A new worktree needs `shots-memory/wk` (`swiftc -O wk.swift -o shots-memory/wk`) for `WK=1 safari.mjs`.
+- Run calipers.py again after rebuilding the combine model; keep it below 65,535 points.

@@ -24,6 +24,7 @@ export function initTyres(scene, post) {
   puffs = new THREE.Mesh(g, m); puffs.name = 'puffs'; puffs.frustumCulled = false; (post ? post.over : scene).add(puffs);      // seen (empty) until the game has run a second, so that its shader is built behind the loading screen
 }
 function puff(x, y, z, vx, vy, vz, kind, a) { if (made >= MAXB) return; made++; pA.array.set([x, y, z, t], pk * 4); pB.array.set([vx, vy, vz, kind + clamp(a, .01, .95)], pk * 4); pA.addUpdateRange(pk * 4, 4); pB.addUpdateRange(pk * 4, 4); pA.needsUpdate = pB.needsUpdate = true; pk = (pk + 1) % NP; pEnd = t + 2.4; }
+export const dust = (x, y, z, vx, vy, vz, a) => { const m = made; made = 0; puff(x, y, z, vx, vy, vz, 1, a); made = m; };      // harvest.js, which keeps count itself
 function mark(c, w, i, a, paved) {      // on the road under the wheel, not at the height of the body: under the brakes the nose goes down and took the marks below the asphalt
   one.set(w.x, -w.see, w.z + c.cz).applyQuaternion(c.b.quat).add(c.b.pos); p.copy(one); p.y += .015; let k = w.mk; const L = k && Math.hypot(p.x - k.x, p.z - k.z); if (!k || L > 2.5 || k.paved !== paved) { w.mk = { x: p.x, y: p.y, z: p.z, a: 0, e: null, paved }; return; } if (L < STEP) return;
   const hw = (c.h.wheels[i]?.[4] || .22) * .42, dx = (p.x - k.x) / L, dz = (p.z - k.z) / L; r.set(-dz, 0, dx).multiplyScalar(hw); r.y = c.r.y * hw * Math.sign(r.dot(c.r) || 1); const e = [p.x - r.x, p.y - r.y, p.z - r.z, p.x + r.x, p.y + r.y, p.z + r.z], s = k.e || [k.x - r.x, k.y - r.y, k.z - r.z, k.x + r.x, k.y + r.y, k.z + r.z];

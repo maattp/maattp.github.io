@@ -51,4 +51,5 @@ export function packHeights() {
 export function normal(x, z, out) { const e = 2, a = height(x - e, z) - height(x + e, z), b = height(x, z - e) - height(x, z + e); return out.set(a, 2 * e, b).normalize(); }
 let cell = null; export const setCell = f => { cell = f; };      // a finer grid over part of the map (block.js): -1 outside it
 const land = (x, z) => { const v = cell ? cell(x, z) : -1; return v < 0 ? LC.at(clamp((x + WEST) / CELL | 0, 0, HN - 1), clamp((z + HALF) / CELL | 0, 0, NZ - 1)) : v; };
-export const klass = (x, z) => land(x, z) & 15, crop = (x, z) => land(x, z) >> 4, cropIJ = (i, j) => LC.at(i, j) >> 4, land8 = (i, j) => LC.at(i, j);
+let cut = null; export const setCut = f => { cut = f; };      // cut.js: what a combine has taken counts as stubble
+export const klass = (x, z) => land(x, z) & 15, cropRaw = (x, z) => land(x, z) >> 4, crop = (x, z) => { const c = land(x, z) >> 4; return c && cut ? cut(x, z, c) : c; }, cropIJ = (i, j) => LC.at(i, j) >> 4, land8 = (i, j) => LC.at(i, j);
