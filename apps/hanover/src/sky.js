@@ -1,5 +1,5 @@
 // Single-scattering atmosphere baked to a small equirect whenever the sun moves; used as backdrop, fog colour and image-based light.
-import { THREE, U, S, clamp } from './core.js';
+import { THREE, U, S, clamp } from './core.js'; import { X } from './skies.js';
 import { Fn, vec2, vec3, vec4, float, uv, texture, exp, sqrt, max, min, dot, sin, cos, atan, asin, abs, sign, mix, smoothstep, Loop, pow, length, normalize, positionWorld, cameraPosition, select, clamp as tclamp, fract } from 'three/tsl';
 const PI = Math.PI, Rg = 6360e3, Rt = 6440e3, HR = 8000, HM = 1200, BR = [5.8e-6, 13.5e-6, 33.1e-6], BM = 4.2e-6, BO = [0.65e-6, 1.88e-6, 0.085e-6];
 export const SUN = 22;                       // top-of-atmosphere sun, scene units
@@ -32,13 +32,13 @@ const scatter = Fn(([d, sun]) => {
 });
 const quad = (fn) => { const m = new THREE.NodeMaterial(); m.fragmentNode = fn; m.depthTest = m.depthWrite = false; return new THREE.QuadMesh(m); };
 export const overcast = () => smoothstep(.45, .92, U.cloud);            // 0 fair, 1 a closed grey sky
-const bakeSky = quad(Fn(() => { const p = uv(), e = p.y.oneMinus().sub(.5).mul(2), el = sign(e).mul(e.mul(e)).mul(PI / 2), az = p.x.sub(.5).mul(2 * PI); const c = scatter(vec3(cos(el).mul(cos(az)), sin(max(el, .0)), cos(el).mul(sin(az))).normalize(), U.sunDir), o = overcast(), g = vec3(.94, .99, 1.06).mul(dot(U.sunCol, vec3(.2, .7, .1)).mul(max(U.sunDir.y, 0)).mul(.085).add(dot(c, vec3(.33)).mul(.35)).add(U.night.mul(.0035))).mul(sin(max(el, 0)).mul(.45).add(.75)); return vec4(mix(c, g, o), 1); })());
+const bakeSky = quad(Fn(() => { const p = uv(), e = p.y.oneMinus().sub(.5).mul(2), el = sign(e).mul(e.mul(e)).mul(PI / 2), az = p.x.sub(.5).mul(2 * PI); const c = scatter(vec3(cos(el).mul(cos(az)), sin(max(el, .0)), cos(el).mul(sin(az))).normalize(), U.sunDir), o = overcast(), g = vec3(.94, .99, 1.06).mul(dot(U.sunCol, vec3(.2, .7, .1)).mul(max(U.sunDir.y, 0)).mul(.085).add(dot(c, vec3(.33)).mul(.35)).add(U.night.mul(.0035))).mul(sin(max(el, 0)).mul(.45).add(.75)).mul(mix(vec3(1), vec3(.40, .47, .46), X.gloom)); return vec4(mix(c, g, o), 1); })());
 const bakeEnv = quad(Fn(() => {
   const p = uv(), el = p.y.sub(.5).mul(PI), az = p.x.sub(.5).mul(2 * PI), d = vec3(cos(el).mul(cos(az)), sin(el), cos(el).mul(sin(az))), sky = skyLookup(vec3(d.x, max(d.y, .004), d.z).normalize());
   const lit = U.sunCol.mul(max(U.sunDir.y, 0)).mul(1 / PI).add(skyLookup(vec3(0, 1, 0))), g = vec3(.062, .066, .046).mul(lit), cl = mix(sky, vec3(dot(lit, vec3(.33))).mul(.62), U.cloud.mul(.6).min(.5).mul(smoothstep(0, .25, d.y)));
   return vec4(mix(g, cl, smoothstep(-.03, .02, d.y)), 1);
 })());
-let last = null, lastT = -1e9, lastC = 0;
+let last = null, lastT = -1e9, lastC = 0, lastG = 0;
 export const sunLight = new THREE.DirectionalLight(0xffffff, 1);
 export function setSun(tod) {                // mid-July at 44.15 N; tod is local daylight time
   const dec = 21.5 * PI / 180, lat = 44.15 * PI / 180, H = (tod - 13.48) / 12 * PI, sy = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H), x = -Math.cos(dec) * Math.sin(H), n = Math.cos(lat) * Math.sin(dec) - Math.sin(lat) * Math.cos(dec) * Math.cos(H);
@@ -63,8 +63,8 @@ function blurStep(renderer) {
 export function updateSky(renderer, scene, now, force) {
   setSun(S.tod); const d = U.sunDir.value; lightDir.copy(d); if (d.y < -.02) lightDir.set(-.4, .75, .35).normalize(); else lightDir.y = Math.max(lightDir.y, .03);
   if (!G) { G = renderer.getPMREMGenerator(); const f = G.fromEquirectangular; G.fromEquirectangular = function (t, r) { const o = f.call(this, t, r); if (t === envRT.texture) A = o; return o; }; }
-  const leap = force || !last || !A || last.angleTo(d) > .06 || Math.abs(U.cloud.value - lastC) > .12;
+  const leap = force || !last || !A || last.angleTo(d) > .06 || Math.abs(U.cloud.value - lastC) > .12 && !X.storm.value;      /* a storm comes over slowly: in steps, like the sun */
   if (!leap && job >= 0) return blurStep(renderer);
-  if (!leap && (last.angleTo(d) < .004 && Math.abs(U.cloud.value - lastC) < .01 || now - lastT < .25)) return; last = d.clone(); lastT = now; lastC = U.cloud.value; bake(renderer);
+  if (!leap && (last.angleTo(d) < .004 && Math.abs(U.cloud.value - lastC) < .01 && Math.abs(X.gloom.value - lastG) < .01 || now - lastT < .25)) return; last = d.clone(); lastT = now; lastC = U.cloud.value; lastG = X.gloom.value; bake(renderer);
   if (leap) { job = -1; envRT.texture.needsPMREMUpdate = true; } else job = 0; if (scene.environment !== envRT.texture) scene.environment = envRT.texture;
 }

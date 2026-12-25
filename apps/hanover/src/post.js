@@ -2,7 +2,7 @@
 import { THREE, U, S, PHONE, Q } from './core.js'; import { N } from './link.js';
 import { makeOcc } from './occ.js';
 import { QL } from './quality.js';
-import { skyLookup } from './sky.js';
+import { skyLookup } from './sky.js'; import { X } from './skies.js'; import { starry, stormSky, flashSky, flashLand, bowed, misty } from './heaven.js';
 import { lampAt } from './props.js';
 import { march, marchFew, CU } from './clouds.js';
 import { heightAt } from './terrain.js';
@@ -70,8 +70,8 @@ export function makePost(renderer, scene, camera) {
     const p = uv(), px = ivec2(floor(p.mul(u.res))), d = D(px), w = worldAt(p, max(d, 1e-7)), ray = w.sub(U.cam), dir = normalize(ray), c = textureLoad(main.textures[0], px).rgb.toVar();
     If(d.lessThan(1e-7), () => {
       const s = skyLookup(dir), mu = dot(dir, U.sunDir), disc = smoothstep(.99996, .999975, mu).mul(400).add(pow(max(mu, 0), 900).mul(1.2)); c.assign(s.add(U.sunCol.mul(disc).mul(smoothstep(-.01, .0, dir.y))));
-      If(U.night.greaterThan(.05).and(dir.y.greaterThan(0)), () => {     // stars on a cube grid, the moon where its light comes from
-        const a = abs(dir), m = max(a.x, max(a.y, a.z)), f = select(a.y.equal(m), vec3(dir.xz.div(m), 1), select(a.x.equal(m), vec3(dir.yz.div(m), 2), vec3(dir.xy.div(m), 3))), g = f.xy.mul(170), id = floor(g), hs = k => fract(sin(dot(vec3(id, f.z), vec3(127.1, 311.7, 74.7)).add(k)).mul(43758.5453)), o = vec2(hs(1.7), hs(5.3)).mul(.7).add(.15), r = length(fract(g).sub(o)), mag = pow(hs(9.1), 22).mul(3).add(step2(.93, hs(3.3)).mul(.10)), st = smoothstep(.13, .0, r).mul(mag); c.addAssign(mix(vec3(1, .85, .7), vec3(.75, .85, 1), hs(2.2)).mul(st).mul(.11).mul(U.night).mul(smoothstep(0, .25, dir.y)));
+      If(U.night.greaterThan(.05).and(dir.y.greaterThan(0)), () => {     // stars (heaven.js), the moon where its light comes from
+        starry(c, dir);
         const md = normalize(vec3(-.4, .75, .35)), mc = dot(dir, md), on = smoothstep(.999962, .999972, mc), ph = smoothstep(-.35, .5, dot(normalize(dir.sub(md).add(vec3(0, 1e-7, 0))), normalize(vec3(.8, .2, -.5))).mul(length(dir.sub(md)).div(.0088))); c.addAssign(vec3(1, .97, .9).mul(on.mul(ph).mul(.9).add(pow(max(mc, 0), 1800).mul(.012))).mul(U.night));
       });
     }).Else(() => {
@@ -96,9 +96,11 @@ export function makePost(renderer, scene, camera) {
           If(hit.greaterThan(.5), () => { const e = huv.sub(.5).abs(), fd = smoothstep(.5, .42, max(e.x, e.y)), wr = u.view.transpose().mul(vec4(R, 0)).xyz, hc = min(textureLoad(main.textures[0], ivec2(floor(huv.mul(u.res)))).rgb, vec3(12)); c.assign(max(c.add(hc.sub(skyLookup(normalize(vec3(wr.x, max(wr.y, .02), wr.z)))).mul(F).mul(fd)), c.mul(.25))); });
         });
       });
+      If(X.flash.w.greaterThan(1), () => { flashLand(c, w, u.view.transpose().mul(vec4(nr.xyz.mul(2).sub(1), 0)).xyz); });
       const dist = length(ray), H = 900, k = ray.y.div(H), dens = exp(U.cam.y.sub(u.fogY).max(-50).div(-H)).mul(select(abs(k).lessThan(.001), float(1), float(1).sub(exp(k.negate())).div(k))), od = dist.mul(dens).mul(U.haze);
       const T = exp(vec3(1.15e-5, 2.0e-5, 4.1e-5).mul(1.35).add(1.9e-5).mul(od).negate()), hz = vec3(dir.x, max(dir.y, .015), dir.z).normalize(), S1 = skyLookup(hz), g = pow(max(dot(dir, U.sunDir), 0), 8).mul(.25).add(.92); c.assign(c.mul(T).add(S1.mul(g).mul(vec3(1).sub(T))));
     }); If(d.lessThan(1e-7).or(U.cam.y.greaterThan(CU.base)), () => { const k = cloudT.sample(p); c.assign(c.mul(k.a.min(1)).add(k.rgb)); });
+    If(d.lessThan(1e-7), () => { stormSky(c, dir); flashSky(c, dir); }); { const dist = select(d.lessThan(1e-7), float(1e5), length(ray)); misty(c, dir, dist, interleavedGradientNoise(screenCoordinate.xy.add(U.frame.mul(5.588238)))); bowed(c, dir, dist); }
     /* wires, dust, smoke and rain write no depth: against the sky they are all there is in the picture, and they hang in front of the clouds */
     If(d.lessThan(1e-7), () => { const o = textureLoad(main.textures[0], px); c.assign(c.mul(o.a.oneMinus()).add(o.rgb)); }); return vec4(max(c, 0), 1);
   })());
@@ -118,9 +120,9 @@ export function makePost(renderer, scene, camera) {
     const hc = YC(tm(max(h.rgb, 0))), mv = length(puv.sub(p).mul(u.out)), gm = mix(float(1.35), float(.9), smoothstep(0, 12, mv)), dlt = hc.sub(mu), r = abs(dlt).div(max(sd.mul(gm), 1e-4)), r0 = max(r.x, max(r.y, r.z));
     // Bars and leaves finer than a pixel come and go with the jitter: the neighbours are now all dark, now all bright, and clipping to them made the picture flash. The history's alpha remembers it: its size says how often the
     // clipping changed direction lately, its sign says which way it went last. There the box is opened. A real change pushes one way only, so nothing is held back and nothing trails. Not on things that move by themselves: digits changing on a dashboard look like flicker too
-    const old = textureLoad(hi, ivec2(clamp(floor(sp), vec2(0), u.out.sub(1)))).a, was = abs(old), way = select(dlt.x.lessThan(0), float(-1), float(1)), hit = r0.greaterThan(1).and(abs(dlt.x).greaterThan(.012)), flip = hit.and(way.mul(old).lessThan(0)), ev = clamp(was.mul(.94).add(select(flip, float(STEADY ? .3 : 0), float(0))), .001, 1), mark = select(hit, way, select(old.lessThan(0), float(-1), float(1))).mul(ev),
+    const old = textureLoad(hi, ivec2(clamp(floor(sp), vec2(0), u.out.sub(1)))).a, was = abs(old), way = select(dlt.x.lessThan(0), float(-1), float(1)), hit = r0.greaterThan(1).and(abs(dlt.x).greaterThan(.012)).and(X.calm.greaterThan(.5))      /* a flash of lightning goes up and down again: no flicker to be remembered */, flip = hit.and(way.mul(old).lessThan(0)), ev = clamp(was.mul(.94).add(select(flip, float(STEADY ? .3 : 0), float(0))), .001, 1), mark = select(hit, way, select(old.lessThan(0), float(-1), float(1))).mul(ev),
       mr = r0.div(ev.mul(select(vv.a.greaterThan(.5), float(0), smoothstep(24, 6, mv))).mul(5).add(1)), cl = select(mr.greaterThan(1), mu.add(dlt.div(mr)), hc);
-    const off = puv.x.lessThan(0).or(puv.y.lessThan(0)).or(puv.x.greaterThan(1)).or(puv.y.greaterThan(1)), al = clamp(u.blend.mul(wm).add(smoothstep(0, 40, mv).mul(.08)).add(.012), 0, 1), k = select(off.or(u.reset.greaterThan(.5)), float(1), al);
+    const off = puv.x.lessThan(0).or(puv.y.lessThan(0)).or(puv.x.greaterThan(1)).or(puv.y.greaterThan(1)), al = clamp(u.blend.mul(wm).add(smoothstep(0, 40, mv).mul(.08)).add(.012).add(X.calm.oneMinus().mul(.16)), 0, 1), k = select(off.or(u.reset.greaterThan(.5)), float(1), al);
     return vec4(max(itm(RGB(mix(cl, cur, k))), 0), select(k.greaterThan(.99).or(vv.a.greaterThan(.5)), float(.001), mark)      /* what moves leaves no opened box behind: over glittering water a fishing rod trailed copies of itself */);
   })());
   // --- motion blur: half-shutter along the screen velocity
@@ -130,7 +132,7 @@ export function makePost(renderer, scene, camera) {
   })());
   const exRT = [0, 1].map(() => { const t = new THREE.RenderTarget(1, 1, { type: HFT, depthBuffer: false }); t.texture.minFilter = t.texture.magFilter = THREE.NearestFilter; return t; }), exPrev = texture(exRT[0].texture), exSrc = texture(bl[4].texture), expo = quad(Fn(() => {
     const s = float(0).toVar(), w = float(0).toVar(); Loop({ start: int(0), end: int(12), name: 'y', type: 'int' }, ({ y }) => Loop({ start: int(0), end: int(12), name: 'x', type: 'int' }, ({ x }) => { const p = vec2(float(x), float(y)).add(.5).div(12), k = exp(dot(p.sub(vec2(.5, .58)), p.sub(vec2(.5, .58))).mul(-5)); s.addAssign(clamp(lum(exSrc.sample(p).level(0).rgb).mul(u.expo).max(1e-4).log2(), -9, 3).mul(k)); w.addAssign(k); }));
-    const avg = s.div(w), want = clamp(float(-1.9).sub(avg).mul(.55), -.7, 1.9), pr = exPrev.sample(vec2(.5)).x, k = select(u.reset.add(u.young).greaterThan(.5), float(1), U.dt.mul(select(want.greaterThan(pr), float(1.1), float(2.4))).min(1)); return vec4(mix(pr, want, k), avg, 0, 1);
+    const avg = s.div(w), want = clamp(float(-1.9).sub(avg).mul(.55), -.7, 1.9), pr = exPrev.sample(vec2(.5)).x, k = select(u.reset.add(u.young).greaterThan(.5), float(1), U.dt.mul(select(want.greaterThan(pr), float(1.1), float(2.4))).mul(X.calm).min(1));      /* and the exposure waits until a flash is over */ return vec4(mix(pr, want, k), avg, 0, 1);
   })()), exT = texture(exRT[0].texture);
   // --- bloom pyramid
   const src = texture(hist[0].texture), tx = uniform(new THREE.Vector2()), down = quad(Fn(() => { const p = uv(), s = (x, y) => src.sample(p.add(vec2(x, y).mul(tx))).level(0).rgb, k = c => c.div(lum(c).mul(.04).add(1)); return vec4(k(s(0, 0)).mul(.5).add(k(s(-1, -1)).add(k(s(1, -1))).add(k(s(-1, 1))).add(k(s(1, 1))).mul(.125)), 1); })());
@@ -144,7 +146,7 @@ export function makePost(renderer, scene, camera) {
     const enc = select(g.lessThanEqual(.0031308), g.mul(12.92), pow(g, 1 / 2.4).mul(1.055).sub(.055)), dn = interleavedGradientNoise(screenCoordinate.xy.add(U.frame)).sub(.5).div(255); return vec4(enc.add(dn), 1);
   })());
   const occ = makeOcc(renderer, main.depthTexture, u.res, u.near); let i = 0, aoW = 0, first = true; const vp = new THREE.Matrix4(), PJ = new THREE.Matrix4(), size = new THREE.Vector2();
-  const post = { fires: [], quads: { ao, clouds: cloudFew, cloudFill, cloudsAll: cloudQ, combine: comb, upscale: taa, blur: mblur, bloomDown: down, bloomUp: upq, final: fin }, scale: PHONE ? .7 : .67, main, u, sceneMRT, maxOut: PHONE ? 1748 * 804 : 2560 * 1600,
+  const post = { target: () => hist[0], cloudsNow: cloudT, fires: [], quads: { ao, clouds: cloudFew, cloudFill, cloudsAll: cloudQ, combine: comb, upscale: taa, blur: mblur, bloomDown: down, bloomUp: upq, final: fin }, scale: PHONE ? .7 : .67, main, u, sceneMRT, maxOut: PHONE ? 1748 * 804 : 2560 * 1600,
     resize(w, h, force) {
       const key = [w, h, this.scale, this.maxOut, devicePixelRatio] + ''; if (key === this.key && !force) return false; this.key = key;      // phones send the same size several times, and every setSize empties the canvas
       const pr = Math.min(devicePixelRatio, Math.sqrt(this.maxOut / (w * h))); renderer.setPixelRatio(pr); renderer.setSize(w, h); renderer.getDrawingBufferSize(size); const o = size, r = [Math.round(o.x * this.scale), Math.round(o.y * this.scale)];

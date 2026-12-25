@@ -663,3 +663,11 @@ Raw data is gitignored in `data/`.
 - `people.js`: the extra live clips hold one picture each; add 64 in `p.over`, or the arm vanishes.
 - `L.piers` in `riverlife.js` repeats the bridge columns of `bridge()` in `roads.js`: change both.
 - Tests: `canoe.mjs [out|-] [sums river keys touch pad]`, `ONLY=canoe together.mjs`, `JSF=canoecost.js node phonecost.mjs`. In page scripts with `play=1`, set `P.on = true` or nobody walks.
+
+## v109: storms and summer nights
+
+- Sky events: uniforms in `skies.js` (`X`), run by `heaven.js`. `storm.js`, `fireflies.js` and `fireworks.js` load only when needed. Storm strokes and the firework programme are functions of seed and time, so two players agree; never use `Math.random` there.
+- `?test=1` turns off sky events that come by themselves; `heaven=1` turns them on, `day=6` is Saturday, `north=1` gives the northern light.
+- Flashes: at most 3 a second, and `X.calm` holds TAA and exposure still during one.
+- The Saturday firework is invented, not a real Hanover event.
+- Tests: `storm.mjs [out] [plan storm bow night mist flies show]`, `ONLY=storm together.mjs`, `touch.mjs - storm`. Cost: `JSF=stormcost.js` or `JSF=stormparts.js` with `phonecost.mjs`.

@@ -2,11 +2,13 @@
 import { PHONE, THREE, U, gz, free } from './core.js';
 import { skyLookup, overcast } from './sky.js';
 import { Fn, vec2, vec3, vec4, float, texture3D, mix, smoothstep, clamp, max, min, exp, pow, dot, Loop, If, Break, length, abs, select } from 'three/tsl';
-import { uniform } from './fast.js';
+import { uniform } from './fast.js'; import { X } from './skies.js';
 export const CU = { base: uniform(1420), thick: uniform(1050), wind: uniform(new THREE.Vector2()) };
 let ct; export async function loadClouds() { const t = ct = free(new THREE.Data3DTexture(new Uint8Array(await gz('data/cloud.bin')), 128, 128, 128), true); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; }
-const tx = p => texture3D(ct, p, 0);
-const cover = Fn(([xz]) => { const a = tx(vec3(xz.x.div(15500), .37, xz.y.div(15500))).x, b = tx(vec3(xz.x.div(5100), .81, xz.y.div(5100))).x; return clamp(a.mul(.55).add(b.mul(.45)).sub(.5).mul(2.6).add(U.cloud), 0, 1); });
+export const tx = p => texture3D(ct, p, 0);
+// how far a place (x, metres) lies under a thunderstorm: 0 before its edge and behind its end
+export const under = x => smoothstep(X.front.add(900), X.front.sub(1300), x).mul(smoothstep(X.tail.sub(900), X.tail.add(1300), x)).mul(X.storm);
+const cover = Fn(([xz]) => { const a = tx(vec3(xz.x.div(15500), .37, xz.y.div(15500))).x, b = tx(vec3(xz.x.div(5100), .81, xz.y.div(5100))).x; return clamp(a.mul(.55).add(b.mul(.45)).sub(.5).mul(2.6).add(U.cloud), 0, 1).max(under(xz.x.sub(CU.wind.x))); });      // a thunderstorm closes the sky behind its edge
 const dens = Fn(([p, fine]) => {
   const h = p.y.sub(CU.base).div(CU.thick), xz = p.xz.add(CU.wind), c = cover(xz).toVar(), out = float(0).toVar();
   If(c.greaterThan(.02).and(h.greaterThan(0)).and(h.lessThan(1)), () => {
@@ -15,7 +17,7 @@ const dens = Fn(([p, fine]) => {
     out.assign(clamp(d.mul(3.2), 0, 1));
   }); return out;
 });
-export const cloudShadow = Fn(([w]) => { const s = max(U.sunDir.y, .12), p = w.add(U.sunDir.mul(CU.base.add(CU.thick.mul(.16)).sub(w.y).div(s))); const o = overcast(); return mix(float(1), float(.24), smoothstep(.0, .5, dens(p, float(0)))).mul(mix(float(1), float(.12), o)); });
+export const cloudShadow = Fn(([w]) => { const s = max(U.sunDir.y, .12), p = w.add(U.sunDir.mul(CU.base.add(CU.thick.mul(.16)).sub(w.y).div(s))); const o = overcast(); return mix(float(1), float(.24), smoothstep(.0, .5, dens(p, float(0)))).mul(mix(float(1), float(.12), o)).mul(X.shut.mul(-.995).add(1)); });
 // rgb = light scattered in, a = transmittance
 const marcher = (N, far) => Fn(([o, dir, tMax, ns]) => {
   const col = vec3(0).toVar(), T = float(1).toVar(), y0 = CU.base.sub(o.y), y1 = y0.add(CU.thick), dy = select(abs(dir.y).lessThan(.0005), float(.0005), dir.y), a = y0.div(dy), b = y1.div(dy), t0 = max(min(a, b), 0).toVar(), t1 = min(min(max(a, b), tMax), 42000).toVar(), dep = float(0).toVar();

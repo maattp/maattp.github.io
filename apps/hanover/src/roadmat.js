@@ -1,5 +1,6 @@
 // One material for everything laid on the ground: asphalt with its history (tone from the photo, patches, tar, cracks, polish), gravel, concrete, iron, paint, bridge parts and the airfield.
 import { THREE, U, texMean, texC, texN } from './core.js';
+import { X } from './skies.js';
 import { gMean, gC, nz, raw, crack, sc, sn, gc, gn, hash1, hash2 } from './gtex.js';
 import { Fn, vec2, vec3, vec4, float, int, attribute, positionWorld, mix, smoothstep, abs, fract, step, max, min, select, length, cameraViewMatrix, normalize, dFdx, dFdy, If, dot, floor, sin, property, varying, sign, exp, Discard } from 'three/tsl';
 const M = i => vec3(...texMean[i]), GM = i => vec3(...gMean[i]);
@@ -81,6 +82,7 @@ export function roadMaterial() {
     // rain: everything darkens, water stands in the low spots
     const up = smoothstep(.75, .95, N0.y), pud = flat.mul(smoothstep(.25, .9, wetAll)).mul(up).toVar(), por = select(is(9).or(is(4)).or(is(13)), float(.15), float(.58)); c.mulAssign(wetAll.mul(por).mul(pud.mul(.35).add(1)).oneMinus()); const rw = mix(r, r.mul(.44).add(.02), wetAll.mul(up)); r.assign(mix(rw, float(.035), pud)); nx.mulAssign(wetAll.mul(.45).oneMinus().mul(pud.mul(.96).oneMinus()));
     If(U.rain.greaterThan(.02).and(pud.greaterThan(.1)), () => { const rp = nz(w.mul(1.9).add(vec2(U.time.mul(1.3), U.time.mul(.9))), dx.mul(1.9), dy.mul(1.9)).xw.add(nz(w.mul(2.3).sub(vec2(U.time.mul(1.1), U.time.mul(1.7))), dx.mul(2.3), dy.mul(2.3)).wx).sub(1); nx.addAssign(rp.mul(.10).mul(U.rain).mul(pud).mul(nr)); });
+    If(X.pour.greaterThan(.02).and(is(3)).and(pud.greaterThan(.05)), () => { const f = nz(vec2(u.mul(1.6), l.mul(.22).sub(U.time.mul(.55))), dx.mul(1.6), dy.mul(1.6)).xw.sub(.5); nx.addAssign(f.mul(.55).mul(X.pour).mul(pud).mul(nr)); c.addAssign(vec3(.05, .042, .030).mul(X.pour).mul(pud)); });      /* a cloudburst runs off along the kerb */
     bump.assign(normalize(vec3(N0.x.add(nx.x), N0.y, N0.z.sub(nx.y)))); return vec4(max(c, 0), r);
   })().toVar();
   const kv = B.x.mul(255).add(.5).toInt(); m.colorNode = vec4(s.rgb, 1); m.roughnessNode = s.a; m.metalnessNode = select(kv.equal(int(9)), float(.7), select(kv.equal(int(4)), float(.35), float(0)));

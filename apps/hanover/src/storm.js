@@ -1,0 +1,36 @@
+// The lightning and thunder of a thunderstorm (weather.js moves the storm itself). Fetched when the first storm is called. The strokes follow from the storm's seed, so two players see the same ones: when, where and what kind.
+// A flash is a soft brightening: never more than three in a second (at most two to a stroke, .4 s apart, strokes at least 1.3 s apart), slower, dimmer and single where the player's system asks for less motion.
+import { THREE, U, rng, clamp } from './core.js';
+import { X } from './skies.js'; import { height } from './ground.js'; import { uniform } from './fast.js'; import { thunder } from './audio.js'; import { ahead } from './ahead.js';
+import { vec3, float, attribute, positionGeometry, varying, smoothstep, max, length, normalize, cross, select, textureLoad, ivec2, screenUV, positionView, floor, exp, abs } from 'three/tsl';
+const less = matchMedia('(prefers-reduced-motion: reduce)'), SEG = 240, A = new Float32Array(SEG * 4), B = new Float32Array(SEG * 4), glow = uniform(0); let mesh = null, geo = null;
+export const Lightning = { list: null, strokes: 0, bolts: 0, heard: [], times: [], get gentle() { return less.matches || Lightning.force; }, force: false };
+let cur = null, k = 0, seed = -1, age = 0; const queue = [], pulses = [];
+export async function ready(post) {
+  const g = geo = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); for (const [n, a] of [['sa', A], ['sb', B]]) { const q = new THREE.InstancedBufferAttribute(a, 4); q.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, q); } g.instanceCount = 1;
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), a = attribute('sa', 'vec4'), b = attribute('sb', 'vec4'), p = positionGeometry, dir = normalize(b.xyz.sub(a.xyz)), q = a.xyz.add(b.xyz.sub(a.xyz).mul(p.y.mul(1.04).sub(.02))), to = q.sub(U.cam), D = length(to), w = max(a.w, D.mul(U.pix).mul(.62)), sd = normalize(cross(dir, to));
+  m.positionNode = q.add(sd.mul(p.x.mul(w).mul(1.6))); const e = varying(p.x), v = varying(b.w.mul(a.w.div(w).pow(.35)).mul(exp(D.div(-9500))).mul(smoothstep(0, 1, attribute('sb', 'vec4').w.mul(3)))), see = textureLoad(post.main.depthTexture, ivec2(floor(screenUV.mul(post.u.res)))).x.lessThan(float(.12).div(positionView.z.negate())).select(1, 0);
+  m.colorNode = vec3(.80, .86, 1).mul(smoothstep(1, .25, abs(e))).mul(v).mul(glow); m.opacityNode = see; m.depthTest = false; m.toneMapped = false; mesh = new THREE.Mesh(g, m); mesh.name = 'bolt'; mesh.frustumCulled = false; mesh.visible = false; await ahead(post, mesh); post.over.add(mesh); return { step, Lightning };
+}
+// every stroke of a storm, from its seed: seconds after it was called; place; does it reach the ground
+function plan(st, W) {
+  const r = rng(st.seed), L = []; let t = 5 + r() * 3; const { V, LEAD, DEEP } = W, end = (LEAD + DEEP + 9000) / V; while (t < end) { const f = st.x - LEAD + V * t, deep = 700 + r() ** 1.3 * 11000, side = (r() + r() + r() - 1.5) * 7600, ground = r() < .46, two = r() < .5; L.push({ t, x: f - deep, z: st.z + side, ground, two, gap: .40 + r() * .22, s: r() * 1e6 | 0, amp: .65 + r() * .35 }); const busy = t * V - LEAD > 0 && t * V - LEAD < 17000; t += 1.3 + (busy ? 2.2 : 4.2) * (.3 - Math.log(1 - r() * .95) * .75); } return L;
+}
+// a channel from the cloud to the ground: it wanders, and lets go of side channels that die away in the air
+function draw(o, near) {
+  const r = rng(o.s), y0 = height(o.x, o.z), top = y0 + 1180 + r() * 200; let n = 0; const put = (a, b, w, l) => { if (n >= SEG) return; A.set([a[0], a[1], a[2], w], n * 4); B.set([b[0], b[1], b[2], l], n * 4); n++; }, arms = [], walk = (p, d, len, w, l, side) => { let vx = d[0], vz = d[2]; const S = clamp(near / 48, 16, 46), M = .85 - S / 90, N = Math.ceil(len / S); for (let i = 0; i < N && n < SEG; i++) { vx = vx * M + (r() - .5) * 1.7 + d[0] * (1 - M); vz = vz * M + (r() - .5) * 1.7 + d[2] * (1 - M); let y = d[1] * (.55 + r() * .8); const e = [p[0] + vx * S, p[1] + y * S, p[2] + vz * S]; if (!side) { const h = clamp((p[1] - y0) / 500, .06, 1) ** (S / 46); e[0] = o.x + (e[0] - o.x) * (.5 + .5 * h); e[2] = o.z + (e[2] - o.z) * (.5 + .5 * h); } const fade = side ? 1 - i / N : 1; put(p, e, w * (side ? fade : 1), l * fade * clamp((top - p[1]) / 260, .12, 1)); if (r() < (side ? .10 : .22) * S / 40 && l > .2 && i > 2) arms.push([e, [(r() - .5) * 1.9 + vx * .5, -(.35 + r() * .6), (r() - .5) * 1.9 + vz * .5], len * (side ? .40 : .14 + r() * .30), w * .5, l * .45, true]); p = e; if (!side && p[1] <= y0 + S) { put(p, [o.x, y0 - 1, o.z], w, l); return; } } };
+  const X0 = o.x + (r() - .5) * 700, Z0 = o.z + (r() - .5) * 700, H = top - y0; walk([X0, top, Z0], [(o.x - X0) / H, -1, (o.z - Z0) / H], H * 1.6, .55, 1, false); for (let i = 0; i < arms.length && n < SEG; i++) walk(...arms[i]); geo.instanceCount = Math.max(1, n); geo.attributes.sa.needsUpdate = geo.attributes.sb.needsUpdate = true;
+}
+const env = (t, up, down) => t < 0 ? 0 : t < up ? t / up : Math.exp(-(t - up) / down);
+export function step(dt, cam, W) {
+  const st = W.storm, c = cam.position, gentle = Lightning.gentle; if (st && (st.seed !== seed || Math.abs(st.age - age) > 2)) { seed = st.seed; Lightning.list = plan(st, W); k = 0; while (k < Lightning.list.length && Lightning.list[k].t < st.age - 1) k++; queue.length = 0; }
+  if (st) age = st.age; if (st && Lightning.list) while (k < Lightning.list.length && Lightning.list[k].t <= st.age) strike(Lightning.list[k++], c, gentle);
+  for (let i = queue.length - 1; i >= 0; i--) { const q = queue[i]; if ((q.t -= dt) <= 0) { queue.splice(i, 1); thunder(q.d, q.v, q.s, q.pan); Lightning.heard.push([q.d, q.due]); if (Lightning.heard.length > 20) Lightning.heard.shift(); } }
+  if (!cur) return; cur.a += dt; let v = 0; const up = gentle ? .32 : .055, down = gentle ? .55 : .17; for (const p of cur.P) v = Math.max(v, env(cur.a - p[0], up, down) * p[1]); if (!cur.o.ground || cur.a > .9) mesh.visible = false;
+  if (cur.a > (gentle ? 2.6 : 1.7)) { cur = null; mesh.visible = false; X.flash.value.w = 0; X.flat.value = 0; X.calm.value = 1; return; }
+  const n = clamp((.22 - U.sunDir.value.y) / .30, 0, 1), D = Math.sqrt((cur.o.x - c.x) ** 2 + (cur.o.z - c.z) ** 2), k0 = v * cur.o.amp * (gentle ? .30 : 1), g = (.60 + 13 * n ** 1.6) * k0, land = 1 + 2.6 * n; X.flash.value.set(cur.o.x, cur.y + 700, cur.o.z, 2600); X.flashC.value.set(.82 * g, .90 * g, 1.10 * g).multiplyScalar(land); X.flat.value = (cur.o.ground ? 1 : 1.3) / land; X.calm.value = 0; glow.value = v * (gentle ? .35 : 1) * (3.2 + 3 * (1 - n));
+}
+function strike(o, c, gentle) {
+  const y = height(o.x, o.z), D = Math.sqrt((o.x - c.x) ** 2 + (o.z - c.z) ** 2 + 500 ** 2); cur = { o, y, a: 0, P: o.two && !gentle ? [[0, 1], [o.gap, .7]] : [[0, 1]] }; Lightning.strokes++; Lightning.times.push(...cur.P.map(p => o.t + p[0])); if (Lightning.times.length > 400) Lightning.times.splice(0, 200); if (o.ground) { Lightning.bolts++; draw(o, D); mesh.visible = true; }
+  if (D < 19000) { const s = Math.atan2(o.x - c.x, -(o.z - c.z)); queue.push({ t: D / 340, due: D / 340, d: D, v: o.amp * (o.ground ? 1 : .8), s: o.s, pan: Math.sin(s) * .5 }); }
+}

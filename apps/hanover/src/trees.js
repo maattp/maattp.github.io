@@ -1,6 +1,6 @@
 // 1.9 million surveyed trees. Models grown offline (tools/hanover/grow_trees.py) are thinned continuously with distance, then handed over to
 // octahedral impostors baked at boot from the same models. One compute pass sorts every tree into indirect draws for the view and for each shadow cascade.
-import { Shelf } from './slim.js';
+import { X } from './skies.js'; import { Shelf } from './slim.js';
 import { watch } from './counts.js';
 import { hidden } from './occ.js';
 import { QL } from './quality.js';
@@ -60,7 +60,7 @@ function choose(i, x, z) {                   // model + tint * 256
 class LeafLight extends THREE.LightingModel {
   constructor(m) { super(); this.m = m; }
   direct({ lightDirection: L, lightColor, reflectedLight }) {
-    const m = this.m, nl = dot(normalView, L), V = positionViewDirection, thru = max(nl.negate().mul(.8).add(.2), 0), fwd = pow(max(dot(V.negate(), L), 0), 5), hv = normalize(L.add(V)), sp = pow(max(dot(m.leafN || normalView, hv), 0), mix(float(18), float(60), U.wet)).mul(mix(float(.045), float(.30), U.wet)).mul(max(nl, 0)).mul(m.gloss ?? 1);
+    const m = this.m, nl = dot(normalView, L), V = positionViewDirection, thru = max(nl.negate().mul(.8).add(.2), 0), fwd = pow(max(dot(V.negate(), L), 0), 5), hv = normalize(L.add(V)), sp = pow(max(dot(m.leafN || normalView, hv), 0), mix(float(18), float(60), U.wet)).mul(mix(float(.045), float(.30), max(U.wet, X.dew.mul(.55)))).mul(max(nl, 0)).mul(m.gloss ?? 1);
     reflectedLight.directDiffuse.addAssign(lightColor.mul(diffuseColor.rgb.mul(max(nl.mul(.80).add(.20), 0)).add(m.trans.mul(thru.mul(.55).add(fwd.mul(.95))))).mul(1 / Math.PI)); reflectedLight.directSpecular.addAssign(lightColor.mul(sp).mul(1 / Math.PI));
   }
   indirect({ context }) { const m = this.m, sc = U.sunCol.mul(max(U.sunDir.y, 0).pow(.6)).mul(m.inner); context.reflectedLight.indirectDiffuse.addAssign(context.irradiance.mul(diffuseColor.rgb.add(m.trans.mul(.30))).add(sc.mul(m.trans.mul(.75).add(diffuseColor.rgb.mul(.35)))).mul(m.aoN).mul(1 / Math.PI)); }
