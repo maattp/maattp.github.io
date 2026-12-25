@@ -634,3 +634,14 @@ Raw data is gitignored in `data/`.
 - A bale is moved only by the player whose own machine touches it; the others get old and new place and let it glide. Machines of other players never push bales here. At most 30 bales; the oldest goes.
 - Test with `node bale.mjs` (HAY=0..2), `ONLY=bale node together.mjs`, `node touch.mjs - bale`, `COMBINE=b0` for `drivflash` and `gpumem`.
 - `haul.mjs` on real roads: one wagon wheel can be 22 cm in the ground for a moment (limit 20) when the parts run after one another; alone it passes.
+
+## v106: animals
+
+- `src/beasts.js` draws them (one draw per kind and level of detail, one material, joints from a storage buffer with this and the last pose; legs are worked out on the CPU from feet that stay where they stand), `src/herds.js` decides who is where and what they do. Shapes are tables in `tools/hanover/beasts/` (`build_beasts.py` and `kinds.py` write `data/beasts.bin`; `preview DIR` draws them).
+- Where a farm animal wants to be follows from its number and `S.tod` alone, so two players see the same herd; reactions are local. No random numbers in `planOf`, `spot`, `lying`. `start()` must put a fresh animal where a watched one would be, including on its way to lie down.
+- `src/herdplaces.js` is written by `node herdsites.mjs`, never by hand; it asks the running game (land class, crop, roads, buildings, trunks, water). `KEEP` in `herdsites.js` reads elevators, bins, combines, dams and cemeteries from their own files; after adding any, or changing land cover, roads or barns, run it again. `farms.js` puts the wire round the paddocks, `grass.js` keeps the grass in the two nearest short (`PENS`).
+- Coat patterns, feathers and face marks are drawn in the shader from model coordinates and the animal's number. Cattle heads have a frame of their own in `kinds.py`: `H(a, d)`, a down the face from the poll, d towards the throat; if its origin or slope changes, change the same numbers in `beasts.js` (`face(...)`, the Hereford's eye patch, the tag's height). A coat name that does not exist draws magenta.
+- The neck joint `JN[0]` decides whether an animal can graze: check the grazing pose after any change to neck or head.
+- The sun's shadow bias swallows the last 60 cm above the ground: thin things that need a shadow there move their `castShadowPositionNode` half a metre towards the light.
+- After changing animals: `node beasts.mjs [dbchs] [0|1|2]` (ten simulated minutes per herd, wild ones, deer crossings). `H.Herds.HD.all = 1` brings the wild ones out at any hour, `HD.on = false` removes all animals.
+- When comparing costs of two versions, swap the order between runs: the second one can measure up to .3 ms dearer for no reason of its own.
