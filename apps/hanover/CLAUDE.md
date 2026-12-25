@@ -551,3 +551,11 @@ Raw data is gitignored in `data/`.
 ## v97: the sleigh of Christmas Eve
 
 - `sleigh.js`: on the real 24 and 25 December, at night in the game, a sleigh passes about every two minutes (`EVERY`), timed by the real clock so that all players in a room see it together. On other days nothing of it is built; `?sleigh=1` shows it, the tests leave it out. One mesh and one draw of sparks in `post.over`.
+
+## v98: the TV tower and the masts
+
+- `src/masts.js`, sources in `tools/hanover/masts_notes.md`: the 198 m TV tower near Formosa, seven smaller masts and a tower crane, one row each in `MASTS`. The lattice is one piece drawn many times (ribbons, with a solid version close by); beyond 0.6 to 1.5 km it is one ribbon per band of paint. Materials and shapes are shared with `power.js`; material 7 is a closed round shape (dishes).
+- Solid parts are hidden per bar by their `mid` attribute, never per vertex.
+- The lamps are drawn in `post.over` after the temporal pass, at a steady size in pixels and with nine depth samples, so they do not twinkle; `MS.clock` is their clock.
+- `clearMasts` removes trees the lidar made out of masts. `mastHit` is the counterpart of `struck()`.
+- The lidar's three "towers" of 126 to 145 m at (-4985,-3362), (-12867,-10924) and (-1345,-6999) are false returns in closed forest.

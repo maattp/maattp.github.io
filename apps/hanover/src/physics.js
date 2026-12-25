@@ -5,7 +5,7 @@ import { height, klass, pavedAt } from './ground.js';
 import { surface, roadAt } from './roads.js';
 import { laneAt } from './farmlanes.js';
 import { buildingsNear, roofAt, roofY } from './city.js'; import { flimsy, isDown, knock } from './knock.js';
-import { trunks } from './trees.js'; import { struck } from './power.js';
+import { trunks } from './trees.js'; import { struck } from './power.js'; import { mastHit } from './masts.js';
 import { airSurface } from './airport.js';
 import { waterY, BOAT } from './water.js'; import { FLAT } from './cars.js';
 const was = new THREE.Vector3(), V = THREE.Vector3, v3 = (x, y, z) => new V(x, y, z), G = 9.81;
@@ -122,7 +122,7 @@ export class Car {
       let n, pen; if (d > .001) { n = v3(-(this.r.x * ex - this.f.x * ez) / d, 0, -(this.r.z * ex - this.f.z * ez) / d); pen = r + c - d; } else { const px = X - Math.abs(lx), pz = Math.min(lz - z0, z1 - lz), sx = Math.sign(lx) || 1, sz = lz - z0 < z1 - lz ? -1 : 1; n = px < pz ? v3(-this.r.x * sx, 0, -this.r.z * sx) : v3(-this.f.x * -sz, 0, -this.f.z * -sz); pen = Math.min(px, pz) + r; } this.contact(v3(x, this.p.y - .1, z), n, pen, .5); });
   }
   // In the air: the wires and towers of the high-voltage lines. A wire takes most of the speed and lets go again after a second, or one would hang in a line for ever
-  wires(x, y, z, dt) { if (this.snag > 0) { this.snag -= dt; return; } if (this.v.length() < 6) return; was.set(x, y, z); const h = struck(was, this.p, this.h.hi[0] * .8); if (!h) return; const n = h.n ? v3(...h.n) : this.v.clone().normalize().negate(); this.contact(v3(h.x, h.y + .3, h.z), n, h.n ? .5 : 0, .6); this.hit = Math.max(this.hit, 6); this.snag = h.n ? .25 : 1; }
+  wires(x, y, z, dt) { if (this.snag > 0) { this.snag -= dt; return; } if (this.v.length() < 6) return; was.set(x, y, z); const h = struck(was, this.p, this.h.hi[0] * .8) || mastHit(was, this.p, this.h.hi[0] * .8); if (!h) return; const n = h.n ? v3(...h.n) : this.v.clone().normalize().negate(); this.contact(v3(h.x, h.y + .3, h.z), n, h.n ? .5 : 0, .6); this.hit = Math.max(this.hit, 6); this.snag = h.n ? .25 : 1; }
   contact(at, n, pen, fr) { this.p.addScaledVector(n, pen * .7); const v = this.vel(at, v3()), vn = v.dot(n); if (vn >= 0) return; const j = -vn * this.s.m * .62, t = v3().copy(v).addScaledVector(n, -vn), tl = t.length(); this.impulse(v3().copy(n).multiplyScalar(j * 1.12), at); if (tl > .1) this.impulse(t.multiplyScalar(-Math.min(j * .35 * fr, tl * this.s.m * .3) / tl), at); this.hit = Math.max(this.hit, -vn); this.scrape = Math.max(this.scrape, tl); }
 }
 // overlap of two car footprints: returns {n (from b to a), d, at} or null.  o: {x,z,f:{x,z},hw,zf,zb,y,top}
