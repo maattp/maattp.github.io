@@ -81,7 +81,7 @@ export async function loadModel(name) {
     // shadows come from the lighter meshes: the second level for the nearest map, the third for the others (layers as in trees.js)
     for (const [l, mask] of [[PHONE ? 2 : 1, 1 << 10], [3, 14 << 10]]) { const L = list(), o = add(L, h.lods[Math.min(l, h.lods.length - 1)][0], m.mats[0]); o.castShadow = true; o.layers.mask = mask; m.sh.push(L); }
     m.sit = () => m.own ||= (() => { const L = list(); h.lods[0].forEach((r, k) => { if (r[1]) { const o = add(L, r, k ? m.mats[k] : m.mats.seated()); o.receiveShadow = k !== 1; o.renderOrder = k === 1 ? 5 : 0; } }); return L; })();      // the car the player sits in: its material cuts the cabin open, which would slow the others
-    return m; })(); M.set(name, pr); const m = await pr; M.set(name, m); return m;
+    return m; })(); M.set(name, pr); let m; try { m = await pr; } catch (e) { M.delete(name); throw e; } M.set(name, m); return m;
 }
 // ---- what shiny things see: the baked sky, clouds, a treeline that slides past as you drive, and the road or grass below
 export const lit0 = Fn(() => U.sunCol.mul(max(U.sunDir.y, 0)).mul(1 / Math.PI).add(skyLookup(vec3(0, 1, 0))));

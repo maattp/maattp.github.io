@@ -43,7 +43,7 @@ export function act(a, c, say, mode) {
   if (c?.h.n !== 'tractor') return false; const w = c.tow?.w, slow = c.v.length() < 1.2, K = mode === 'pad' ? 'X' : mode === 'touch' ? 'Unload' : 'U';
   if (a === 'work') {
     if (w) { if (!slow) say('Stop first, then unhitch'); else { drop(c); told = w; say(w.bu > 1 ? 'Unhitched. The wagon stays here with its load' : 'Unhitched'); } return true; }
-    const q = before(c); if (!q) return false; if (!slow) say('Slower: stop with the drawbar at the tongue'); else if (!fits(q)) say(q.turn >= 1 ? 'The tractor has to stand with its back to the wagon' : `The tongue is ${q.d.toFixed(1)} m from the drawbar`); else { hitch(c, q.w); say(q.w.bu > 1 ? `Hitched, ${Math.round(q.w.bu)} bushels of ${WORD[q.w.kind].toLowerCase()} on board` : 'Hitched, the wagon is empty'); told = null; } return true;
+    const q = before(c); if (!q) { say('Back up to a wagon or a baler first'); return true; } if (!slow) say('Slower: stop with the drawbar at the tongue'); else if (!fits(q)) say(q.turn >= 1 ? 'The tractor has to stand with its back to the wagon' : `The tongue is ${q.d.toFixed(1)} m from the drawbar`); else { hitch(c, q.w); say(q.w.bu > 1 ? `Hitched, ${Math.round(q.w.bu)} bushels of ${WORD[q.w.kind].toLowerCase()} on board` : 'Hitched, the wagon is empty'); told = null; } return true;
   }
   if (!w) { say('Hitch a wagon first'); return true; } if (w.open) { w.open = false; say('Gate shut'); return true; } if (w.bu < 1) { say('The wagon is empty'); return true; }
   const p = at(w); if (!p) { say('The chute on the right side has to be over a pit or a hopper'); return true; } if (!slow) { say('Stop first'); return true; } w.open = true; w.point = p; w.given = 0; say(`Gate open. ${K} shuts it`); return true;

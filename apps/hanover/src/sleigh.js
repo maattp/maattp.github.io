@@ -47,7 +47,7 @@ export function initSleigh(post) {
 // every pass has its own direction and comes by the camera at some distance to one side; its line is fixed when it begins
 let pass = -1, R = null;
 export function stepSleigh(dt, cam) {
-  if (!grp) return; const T = Date.now() / 1000, n = Math.floor(T / EVERY), t = T - n * EVERY, on = t < FLIGHT && U.night.value > .5 && !!R | n !== pass && t < FLIGHT - 20 && U.night.value > .5; Sleigh.on = !!on; for (const q of grp) q.visible = !!on; if (!on) return; const c = cam.position;
+  if (!grp) return; const T = Date.now() / 1000, n = Math.floor(T / EVERY), t = T - n * EVERY, on = U.night.value > .5 && (n === pass ? !!R && t < FLIGHT : t < FLIGHT - 20); Sleigh.on = !!on; for (const q of grp) q.visible = !!on; if (!on) return; const c = cam.position;
   if (pass !== n) { pass = n; const r = rng(n % 100000 + 7), a = r() * 6.283, side = (r() < .5 ? -1 : 1) * (45 + r() * 60), f = [Math.cos(a), Math.sin(a)]; R = { f, x: c.x - f[1] * side, z: c.z + f[0] * side, y: Math.max(height(c.x, c.z), c.y - 20) + 75 + r() * 45 }; }
   const s = (t - FLIGHT / 2) * V, x = R.x + R.f[0] * s, z = R.z + R.f[1] * s, y = R.y + (s / 1000) ** 2 * 45; base.value.set(x, y, z); Sleigh.at = [x, y, z, R.f[0], R.f[1]]; fwd.value.set(R.f[0], s / 1000 * .09, R.f[1]).normalize(); now.value = T % 3600; fade.value = Math.min(1, t / 4, (FLIGHT - t) / 4) * Math.min(1, (U.night.value - .5) * 4);
   const d = Sleigh.d = Math.hypot(x - c.x, y - c.y, z - c.z); if (d < 700 && (ring -= dt) < 0) { ring = .27; bells((1 - d / 700) ** 2); }

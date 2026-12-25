@@ -31,15 +31,19 @@ export const U = { pix: uniform(.0018),      /* how wide a pixel is, a metre awa
 };
 export const S = { tod: 15.2, player: null, vehicle: null, quality: 1 };   // time of day in hours, live game state
 export const resize = (a, n) => { const b = a.buffer, T = a.constructor; if (b.transfer && a.byteOffset === 0) return new T(b.transfer(n * T.BYTES_PER_ELEMENT)); const c = new T(n); c.set(n < a.length ? a.subarray(0, n) : a); return c; };
+// a file of the game; asked for three times, because on a poor line one lost file would take its thing away for the whole visit
+export async function get(url) {
+  for (let n = 0; ; n++) { let r = null, why = null; try { r = await fetch(url); } catch (e) { why = e; } if (r?.ok) return r; if (n > 1 || r && r.status < 500 && r.status !== 429) throw why || new Error(url + ' ' + r.status); await new Promise(f => setTimeout(f, 500 + n * 2000)); }
+}
 export async function gz(url) {
-  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  const r = await get(url);
   let b = await r.arrayBuffer(); const h = new Uint8Array(b, 0, 2);
   if (h[0] === 0x1f && h[1] === 0x8b) { const c = b; b = await new Response(new Response(c).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); drop(c); }
   return b;
 }
 const RAW = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
 export async function bitmap(url, opt) {
-  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const b = await createImageBitmap(await r.blob(), { ...RAW, ...opt });
+  const r = await get(url); const b = await createImageBitmap(await r.blob(), { ...RAW, ...opt });
   if (!PHONE || !/leaf|herb|macro|cars\//.test(url) || b.width < 1024) return b; const h = await createImageBitmap(b, { ...RAW, resizeWidth: b.width >> 1, resizeHeight: b.height >> 1, resizeQuality: 'high' }); b.close(); return h;   // a phone gets the big pictures at half size
 }
 // a texture nobody reads from script: drop the script's copy once it is on the GPU

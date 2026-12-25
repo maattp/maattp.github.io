@@ -1,7 +1,7 @@
 // The full inside of a big store. Nothing of it is kept while nobody is near: the shapes, pictures and layout come when somebody walks or drives slowly up to an entrance, a little in every picture, and go again afterwards.
 // Until all is there one sees the simple rooms of mart.js, which then dissolve. The layouts are in shopplans.js, how things are built up in shopkit.js, who walks about in shopfolk.js.
 // Everything for sale is one mesh: a single list of corners holds all shapes in three levels of detail, an instance is one thing (32 bytes), sorted by shape before each draw (sort()).
-import { THREE, U, PHONE, BARE, Q, gz } from './core.js';
+import { THREE, U, PHONE, BARE, Q, gz, get } from './core.js';
 import { uniform, berth, Mail, retire, R3 } from './fast.js'; import { squeezeTiles } from './bc.js'; import { roomLight, FADE, thin } from './mart.js'; import { STORES } from './stores.js'; import { VP } from './cars.js'; import * as Folk from './shopfolk.js'; import { shopSound } from './audio.js';
 import { attribute, texture, vec2, vec3, vec4, float, mix, dot, max, min, abs, floor, fract, sin, cos, smoothstep, step, normalize, cross, normalWorld, positionWorld, positionLocal, varying, Fn, If, mod, mrt, cameraViewMatrix, mx_noise_float, select, pow, reflect } from 'three/tsl';
 export const SHOP = { folk: Folk.Shop, on: null, state: '', fade: 0, kit: null, ready: false, F: null, ms: 0, worst: 0, step: '', slow: [], shown: 0, tris: 0 };
@@ -49,7 +49,7 @@ export function initShop(s) {
 }
 // ---- coming and going. A generator does the work, step by step; stepShop lets it run for about two milliseconds a picture
 let Buy = null, cam0 = null, eyeP = null, job = null, busy = false, lib = null, plans = null, mail = null, live = null, idle = 0; const files = new URL('../data/', import.meta.url).href, wait = p => { const w = { done: false, v: null, e: null }; p.then(v => { w.v = v; w.done = true; }, e => { w.e = e; w.done = true; }); return w; };
-const pic = async n => { const r = await fetch(files + n); if (!r.ok) throw new Error(n + ' ' + r.status); return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); };
+const pic = async n => { const r = await get(files + n); return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); };
 function* until(w) { while (!w.done) yield 1; if (w.e) throw w.e; return w.v; }
 function* build(S) {
   const code = wait(Promise.all([import('./shopkit.js'), import('./shopplans.js'), import('./shopping.js')])), bin = wait(gz(files + 'shop.bin')), a = wait(pic(PHONE ? 'shop-s.webp' : 'shop.webp')), b = wait(pic('shopsign.webp')); live = { S, geos: [], tex: [], meshes: [], bufs: [] };
