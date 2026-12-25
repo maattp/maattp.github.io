@@ -530,3 +530,12 @@ Raw data is gitignored in `data/`.
 - Bare gravel (class 10) grows weeds only in patches (`grass.js`: `cover()` and the herbs use the same noise).
 - Test: `node pit.mjs [out] [solo phone two tune]`, `QS=raw=1` before baking. `spawn=` needs a road within 60 m or the game starts downtown: `3389,-2868` for the pit.
 - `w.hang` (physics.js) is how far a wheel drops in the air: what its spring reaches, .15 m on quads. It was .25 m for everything, and cars stood on stilts.
+
+## v95
+
+- **High-voltage lines** (`power.js`, `data/power.json` from `tools/hanover/build_power.py`): two 500 kV lines from the Bruce, 230 kV, 115 kV on wooden frames, and the substation at (-330,-1790). Places, heights and sag come from the lidar, which shows every wire. Run `node lines.mjs` after any change to ground, roads or the data; it exits with 1 for its known leftovers: three spans over a field, one roof and four roadside poles.
+- Bars and wires are ribbons at least 1.5 pixels wide that fade instead of thinning, without depth. They carry their own haze, because the haze pass has no distance for what stands before the sky. Towers within 150 m (phones 95) are solid too.
+- The lidar took the wires for trees. `clearLines` fells them at start, before anything is laid out round trees.
+- Tower legs are in `T.extra` and must not go through props, or the bake becomes stale. `struck()` is the test for aircraft only.
+- `phonecost.mjs` and `stillflash.mjs` need the folder `tools/hanover/shots-map/wk` in a new worktree.
+- Test loops that call `h.frame()` themselves must call `renderer._nodes.nodeFrame.update()` before each picture. Without it shadows and picture come apart whenever the loop runs ahead of the browser, and `drivflash.mjs` reported tower shadows blinking that never blink in play. `PICS=10,200` saves those pictures. A pressed button in `pit.mjs` is held until three pictures have passed.
