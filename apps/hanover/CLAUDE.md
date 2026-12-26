@@ -691,3 +691,10 @@ Raw data is gitignored in `data/`.
 - Wheelies (`Car.wheelie`, `QUAD.*.wheelie` = how steep, in radians): stick back, Shift, or the left thumb pulled down, with some gas. While it lasts the pitch is steered straight to the balance point, what the wheels do to it is taken out, the springs push along the ground's normal (along the body they braked and hopped), and yaw follows the stick because the front tyres are in the air. `c.up` is what the challenge counts.
 - `b.rps` of a quad is how far the rider leans back, of the buggy how long the flames are; it travels to other players in the slot of the propeller. Part 119 are the flames, kind REV in a model with `flame`.
 - Test: `node pit.mjs [out] machines`.
+
+## v119: shaders that came late
+
+- An iPhone stopped at 136 km/h, 11 m up in the buggy, with 650 MB held and less than a second after a normal picture ("unknown", no message). **Cause not known.** The same run in Safari's engine on a Mac (`JSF=buggysafari.js phonecost.mjs`: 18 laps, wild driving, new shaders, every graphics call checked by Metal) never stopped, and its graphics process stayed at 800 to 815 MB. Long freezes are not it: the last second was normal.
+- Found on the way, in Safari: the first ride-on machine of a kind to come into view stopped the picture for 1.3 s, the first animal for 0.4 s. After loading, `helpers.js` now wakes one worker for a late shader (it goes after 20 idle seconds), and `warm.js` draws everything once more when all shaders are there, with one of each kind whose count is 0 (a count of 0 never reaches the chip). Now 0.04 and 0.01 s. Small phones do not get the second round.
+- The stop report says how long before the end the last picture was sent and finished, and how many shaders were being built.
+- Do not run WebKit with Metal's shader validation (`__XPC_MTL_SHADER_VALIDATION`): it resets the graphics chip for every program on the Mac. `__XPC_MTL_DEBUG_LAYER=1` alone is fine; its "Group Update Resources Failed" lines come from the sandbox.
