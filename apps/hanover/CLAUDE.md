@@ -684,3 +684,10 @@ Raw data is gitignored in `data/`.
 - The Walmart's outer boxes reach into the room (t = .20 at the left, d = .6 at the pickup bay): inner walls must stand in front of them.
 - Brands in `goods.mjs` are invented: check every new name against real ones. After a change run `node shop/build.mjs`.
 - Tests: `node shopping.mjs` (`ONLY=0|1|2`, `PHONE=1`), `touch.mjs - shop` (`SHOP=n`), `JSF=shopinside.js node phonecost.mjs`.
+
+## v118: dune buggy and wheelies
+
+- `buggy` is a sand rail made by `build_atv.py`, driven by the rules for quads (`QUAD` in physics.js: `hang`, `stop` are its longer springs). It stands in the row at the gravel pit in place of the second utility quad. `SPEC.buggy.nos`: push, how long a bottle lasts and refills. It pushes only with a wheel on the ground. A on a controller, Shift, or the touch button `nos`, which also give full gas. In a run A stops the challenge only once the buggy stands still (`nosPit` in play.js).
+- Wheelies (`Car.wheelie`, `QUAD.*.wheelie` = how steep, in radians): stick back, Shift, or the left thumb pulled down, with some gas. While it lasts the pitch is steered straight to the balance point, what the wheels do to it is taken out, the springs push along the ground's normal (along the body they braked and hopped), and yaw follows the stick because the front tyres are in the air. `c.up` is what the challenge counts.
+- `b.rps` of a quad is how far the rider leans back, of the buggy how long the flames are; it travels to other players in the slot of the propeller. Part 119 are the flames, kind REV in a model with `flame`.
+- Test: `node pit.mjs [out] machines`.

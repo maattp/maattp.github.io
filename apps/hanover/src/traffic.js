@@ -176,7 +176,7 @@ let lk = 0, ln = 0, ranked = false; function parkLots(p) {     // the shops' lot
     const b = new Body(name, d.c ?? colour(name, r())); b.lot = 1; if (d.sale) b.dirt = 0; b.pos.set(d.x, 0, d.z); const c = new Car(b, M.get(name).h, d.yaw); parked.set(key, { b, yaw: d.yaw, f: { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, hw: c.hw, zf: c.zf, zb: c.zb }); d.on = 1; ln++; }
 }
 // Quads in the country: by barns, at the edge of woods and hayfields, beside houses that stand alone. The places are worked out once, tested against everything solid, and filled only near the player.
-export const COATS = { quad: [0x9c1010, 0x1f5a2a, CAMO], sportquad: [0xc9a400, 0x1246a8], sxs: [0x9c1010, 0x1f5a2a, CAMO], amphicar: [0x8fd0e4] }, RIDES = [];
+export const COATS = { quad: [0x9c1010, 0x1f5a2a, CAMO], sportquad: [0xc9a400, 0x1246a8], sxs: [0x9c1010, 0x1f5a2a, CAMO], buggy: [0xd2480a], amphicar: [0x8fd0e4] }, RIDES = [];
 function clear(x, z, r) {                      // open, fairly level ground with nothing within r metres
   if ([2, 3, 12].includes(klass(x, z)) || [1, 2, 3, 5].includes(cropAt(x, z)) || roadAt(x, z, null, r + .6) || (pave(x, z)?.d ?? 9) < r + .6) return false; const ln = laneAt(x, z, r + .5); if (ln && ln.le < r + .5) return false; const h = height(x, z);
   for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (Math.abs(height(X, Z) - h) > r * .16 || waterY(X, Z) > height(X, Z) - .3 || [2, 3, 12].includes(klass(x + Math.cos(a) * 9, z + Math.sin(a) * 9))) return false; for (const b of buildingsNear(X, Z)) for (const w of b.W) if (inW(w, X, Z, -.35)) return false; }

@@ -7,7 +7,7 @@ const STREAM = 'https://blackburn-ais.leanstream.co/CKNXFM-MP3', KEY = 'hanover-
 // N is a multiple of 49, so that a piece is a whole number of samples at 48 kHz too.
 const N = 98, LEAD = 10, TAIL = 4;
 export const Radio = { on: true, live: false, tries: 0, gaps: 0, pieces: 0, ahead: 0 }; try { Radio.on = localStorage.getItem(KEY) !== '0'; } catch { /* private mode */ }
-const NONE = new Set(['canoe', 'tractor', 'harley', 'quad', 'sportquad', 'sxs']);
+const NONE = new Set(['canoe', 'tractor', 'harley', 'quad', 'sportquad', 'sxs', 'buggy']);
 let g = null, lp = null, ctx = null, line = null, retry = 0, away = 0, told = false, seated = 0, tell = () => {};
 export const say = f => { tell = f; };
 export const has = c => ABLE && !!c && !c.plane && !NONE.has(c.h.n);

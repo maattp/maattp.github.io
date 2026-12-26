@@ -1,5 +1,5 @@
-"""Quads and a side-by-side, modelled here from scratch and written in the vehicle format of build_cars.py.  build_atv.py [quad sportquad sxs]
-Extra parts: 130+i the suspension arm of wheel i, 134 the rear axle of the sport quad; 105 what turns with the handlebars (or steering wheel); 110..118 the rider, where part - 110 over 8 says how much a point follows the bars.  Header `bar`: pivot, axis, turn per steer angle."""
+"""Quads and a side-by-side, modelled here from scratch and written in the vehicle format of build_cars.py.  build_atv.py [quad sportquad sxs buggy]
+Extra parts: 130+i the suspension arm of wheel i, 134 the rear axle of the sport quad; 105 what turns with the handlebars (or steering wheel); 110..118 the rider, where part - 110 over 8 says how much a point follows the bars.  119 the flames of the buggy.  Header `bar`: pivot, axis, turn per steer angle."""
 import sys, gzip, json, math, os
 import numpy as np
 APP = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + '/../../apps/hanover')
@@ -257,6 +257,52 @@ def sxs(l):
     for t in (.15, pi - .15, 1.5 * pi): e = c + .160 * (X * math.cos(t) + U * math.sin(t)); m.rod(c - ax * .008, e, [.013, .010], col=DRK, me=.3, ro=.5)
     m.part = 0; rider(m, (-.345, .72, .27), (.12, .44, -.46), (.15, .80, -.13), (.155, 1.055, -.285), (.10, .045, .02), (.42, .42, .40), lean=-.17, wheelhands=True)
     return m, ZZ, R, dict(hood=[1.25, -.80], look=.17, lean=.12, eye=[-.345, 1.46, .26], bar=[*c, *ax, 1.9], lamp=dict(h=[[s * .275, .775, -1.44, .07] for s in (-1, 1)], t=[[s * .57, .94, 1.55, .05] for s in (-1, 1)]))
+def buggy(l):                                                                     # a sand rail: a bent-tube frame, two seats, a V8 behind them, a nitrous bottle and a flag on a whip
+    m = Mesh(l); ZF, ZR, RF, RR = -1.32, 1.24, .345, .425; rim = (.62, .62, .63); ZZ = [(-.80, ZF, .20), (.80, ZF, .20), (-.80, ZR, .36), (.80, ZR, .36)]; S2 = (-1, 1); T = lambda q, r=.022, k=PAINT, c=BLK, **o: m.tube(q, r, k=k, col=c, **{'round_': .09, 'ro': .35, **o})
+    for i, (x, z, w) in enumerate(ZZ): wheel(m, i, x, z, RF if i < 2 else RR, w, .195 if i < 2 else .200, rim, 8 if i < 2 else 5)
+    arms(m, ZF, RF, .22, .64, .36); arms(m, ZR, RR, .24, .56, .40)
+    for s in S2:
+        coil(m, (s * .56, .43, ZF + .02), (s * .30, .90, ZF + .13), .040, (.75, .50, .02)); coil(m, (s * .54, .48, ZR + .06), (s * .36, 1.10, ZR - .02), .048, (.75, .50, .02))
+        # frame: lower and upper rails, the cage with its back stays
+        T([(s * .17, .36, -1.74), (s * .30, .30, -.95), (s * .47, .28, -.40), (s * .47, .28, .62), (s * .33, .34, 1.02), (s * .25, .42, 1.66)]); T([(s * .17, .36, -1.74), (s * .17, .50, -1.72), (s * .31, .64, -.98), (s * .50, .74, -.48), (s * .53, .76, .30), (s * .52, .84, .70), (s * .36, .86, 1.10), (s * .25, .74, 1.66), (s * .25, .42, 1.66)])
+        T([(s * .50, .74, -.50), (s * .475, 1.20, -.22), (s * .44, 1.51, -.02), (s * .43, 1.555, .16), (s * .43, 1.55, .62), (s * .50, 1.16, .73), (s * .50, .28, .66)], .024); T([(s * .43, 1.54, .60), (s * .36, 1.13, 1.20), (s * .25, .74, 1.66)])
+        if l < 2: T([(s * .47, .30, -.40), (s * .53, .76, .28)], .016, round_=0); T([(s * .50, .30, .62), (s * .53, .75, .14)], .016, round_=0); T([(s * .50, 1.16, .73), (s * .36, .86, 1.10)], .016, round_=0)
+        m.panel(lambda u, v: V(s * (.475 + .045 * v + .012 * math.sin(v * pi)), .29 + .44 * v, -.42 + 1.06 * u + .02 * v), [7, 4, 2][l], [5, 3, 2][l], PAINT, BLK, out=V(0, .5, 0))
+        x = s * .235; m.loft([(-.06, .425, .165, .050, 3.2, x), (-.02, .435, .195, .070, 3.4, x), (.22, .415, .200, .065, 3.4, x), (.40, .41, .185, .06, 3.4, x)], col=SEAT, ro=.65); a = np.linspace(0, 2 * pi, [19, 12, 8][l])
+        m.grid(np.array([[(x + w * np.sign(math.cos(t)) * abs(math.cos(t)) ** .55, y + .01 * math.sin(t), z + d * np.sign(math.sin(t)) * abs(math.sin(t)) ** .7) for t in a] for y, w, d, z in ((.38, .190, .07, .40), (.55, .205, .080, .43), (.78, .205, .070, .48), (.94, .175, .060, .515), (1.00, .115, .045, .53), (1.16, .110, .040, .56), (1.21, .07, .025, .565))]), GEN, SEAT, closed=True, ro=.65)
+        if l < 2: [m.tube([(x + e * .10, .985, .455), (x + e * .08, .80, .395), (x + e * .09, .52, .335)], .013, col=(.42, .02, .015), ro=.8) for e in S2]
+    for q in ([(-.17, .36, -1.74), (.17, .36, -1.74)], [(-.17, .50, -1.72), (.17, .50, -1.72)], [(-.31, .64, -.98), (.31, .64, -.98)], [(-.50, .74, -.49), (.50, .74, -.49)], [(-.44, 1.51, -.02), (.44, 1.51, -.02)], [(-.43, 1.55, .61), (.43, 1.55, .61)], [(-.50, 1.10, .73), (.50, 1.10, .73)], [(-.25, .74, 1.66), (.25, .74, 1.66)], [(-.25, .42, 1.66), (.25, .42, 1.66)]): T(q, .020, round_=0)
+    T([(-.33, .62, ZF + .10), (-.30, .93, ZF + .13), (.30, .93, ZF + .13), (.33, .62, ZF + .10)], .019); T([(-.42, 1.50, .02), (.42, 1.54, .60)], .016, round_=0); T([(-.36, 1.13, 1.20), (.36, 1.13, 1.20)], .019, round_=0)
+    # nose, floor, wall behind the seats, dash
+    m.loft([(-1.71, .43, .10, .035, 3.2), (-1.66, .435, .155, .060, 3.4), (-1.35, .455, .205, .105, 3.6), (-.98, .475, .285, .155, 4), (-.52, .52, .465, .215, 4.5), (-.39, .52, .478, .220, 4.5)], PAINT); m.panel(lambda u, v: V((u - .5) * .94, .30, -.56 + 1.2 * v), 3, 3, GEN, (.30, .30, .31), out=V(0, -2, 0), me=.6, ro=.5); m.panel(lambda u, v: V((u - .5) * .96, .30 + .52 * v, .66), 3, 3, GEN, (.30, .30, .31), out=V(0, .5, 2), me=.6, ro=.5)
+    m.loft([(-.56, .72, .44, .05, 5), (-.46, .755, .47, .065, 5), (-.38, .745, .47, .060, 5), (-.35, .72, .45, .04, 5)], col=BLK, ro=.7); m.box((-.235, .845, -.42), (.075, .042, .035), col=BLK, b=.016, ro=.5); m.quad([(-.295, .815, -.383), (-.175, .815, -.383), (-.175, .875, -.383), (-.295, .875, -.383)], GEN, (.10, .16, .13), n=(0, 0, 1), ro=.15)
+    if l < 2: [m.box((.05 + q * .07, .745, -.343), (.016, .012, .006), col=(.5, .03, .02) if q == 0 else GRY, b=.004, ro=.4) for q in range(5)]; m.rod((0, .32, .06), (0, .62, .02), .011, col=STL, k=CHROME, me=1, ro=.2); m.lathe([(-.022, .002), (-.016, .020), (.016, .020), (.022, .002)], V(0, .64, .02), GEN, (.5, .02, .015), 10, ro=.3)
+    # nitrous: a blue bottle across the car, with its valve and a braided line
+    c = V(0, .985, .86); m.lathe([(-.27, .002), (-.268, .050), (-.235, .082), (.17, .082), (.215, .060), (.235, .026), (.262, .024), (.264, .002)], c, GEN, (.010, .075, .42), [22, 13, 8][l], me=.2, ro=.22); m.box(c + V(.290, .012, 0), (.026, .030, .022), col=STL, k=CHROME, me=1, ro=.25, b=.006)
+    if l < 2:
+        for x in (-.16, .10): m.lathe([(x - .014, .087), (x + .014, .087)], c, GEN, STL, [22, 13][l], me=.9, ro=.3); T([(x, .90, .86), (x, .86, .90), (x * 1.6, .85, .98)], .010, GEN, BLK)
+        m.lathe([(-.105, .0835), (.045, .0835)], c, GEN, (.75, .75, .74), [22, 13][l], ro=.4); m.tube([(.30, 1.01, .86), (.33, 1.06, .95), (.20, 1.10, 1.10), (.06, 1.06, 1.20)], .007, col=STL, k=CHROME, me=.9, ro=.35, seg=6, round_=.05)
+    # engine: a V8 with its gearbox behind it, eight open pipes on top, headers into two raised megaphones
+    m.box((0, .56, 1.16), (.15, .13, .27), col=GRY, b=.03, me=.5, ro=.5); m.box((0, .40, 1.16), (.12, .05, .25), col=BLK, b=.02, ro=.6); m.loft([(1.40, .52, .17, .15, 3), (1.52, .50, .14, .12, 3), (1.80, .47, .10, .09, 3), (1.88, .47, .07, .06, 2.5)], col=GRY, me=.5, ro=.5); m.lathe([(-.40, .035), (.40, .035)], V(0, .40, ZR), GEN, GRY, [12, 8, 5][l], me=.6, ro=.4)
+    for s in S2:
+        R_ = np.array([[math.cos(.75), s * math.sin(.75), 0], [-s * math.sin(.75), math.cos(.75), 0], [0, 0, 1]]); m.box((s * .155, .73, 1.16), (.075, .070, .255), col=GRY, b=.012, me=.5, ro=.5, rot=R_); m.box((s * .215, .795, 1.16), (.060, .028, .245), k=PAINT, b=.018, rot=R_, ro=.4)
+        for q in range([4, 4, 0][l]):
+            z = .97 + q * .127; m.tube([(s * .21, .66, z), (s * .31, .62, z + .02), (s * .345, .66, z + .10), (s * .33, .78, 1.52 + q * .02)], .019, col=(.50, .46, .40), k=CHROME, me=.95, ro=.32, round_=.05, seg=[10, 6][l]); m.tube([(s * .055, .82, z), (s * .062, .93, z), (s * .064, .975, z), (s * .066, .990, z)], [.026, .025, .029, .038], col=STL, k=CHROME, me=1, ro=.2, seg=[12, 7][l], cap=False); m.fan([(s * .064 + .024 * math.cos(t), .965, z + .024 * math.sin(t)) for t in np.linspace(0, 2 * pi, 9)[:-1]], V(0, 1, 0), col=BLK)
+        a, b = V(s * .33, .78, 1.50), V(s * .33, 1.02, 2.02); m.tube([a, a + (b - a) * .35, b], [.040, .046, .062], col=(.50, .46, .40), k=CHROME, me=.95, ro=.30, cap=False); d = unit(b - a); u = np.cross(d, [1, 0, 0]); m.fan([b - d * .02 + .058 * (V(1, 0, 0) * math.cos(t) + u * math.sin(t)) for t in np.linspace(0, 2 * pi, 13)[:-1]], d, col=(.008, .008, .008), ro=.95)
+        # what comes out of them with the nitrous on (part 119, drawn only then, stretched from `flame`)
+        m.part = 119; g = lambda t, r: [b + d * t + r * (V(1, 0, 0) * math.cos(q) + u * math.sin(q)) for q in np.linspace(0, 2 * pi, [11, 8, 6][l])]
+        for prof, col in ((((.10, .050), (.26, .095), (.50, .085), (.80, .042), (1.02, .001)), (.98, .38, .13)), (((0, .052), (.08, .074), (.22, .070), (.40, .038), (.52, .002)), (.22, .42, 1.0))): m.grid(np.array([g(t, r) for t, r in prof]), 15, col, closed=True)
+        m.part = 0
+        m.rod((s * .33, .86, 1.66), (s * .25, .74, 1.62), .010, col=BLK)
+        for x in (.12, .34): c = V(s * x, 1.585, -.075); m.quad([c + V(-.07, -.055, 0), c + V(.07, -.055, 0), c + V(.07, .055, 0), c + V(-.07, .055, 0)], HEAD, STL, n=(0, 0, -1)); m.box(c + V(0, 0, .030), (.078, .063, .028), col=BLK, b=.016, ro=.45)
+        tail(m, (s * .20, .80, 1.70), .045, .024); m.tube([(s * .52, 1.02, -.32), (s * .60, 1.05, -.33)], .010, col=BLK); m.box((s * .665, 1.055, -.325), (.070, .045, .018), col=BLK, b=.016, ro=.5); m.quad([(s * .665 - .06, 1.018, -.305), (s * .665 + .06, 1.018, -.305), (s * .665 + .06, 1.092, -.305), (s * .665 - .06, 1.092, -.305)], MIRROR, STL, n=(0, 0, 1), me=1, ro=.05)
+    m.box((0, .62, 1.86), (.02, .02, .02), col=BLK); w = [(.50, 1.16, .73), (.52, 1.75, .78), (.53, 2.35, .90), (.53, 2.62, .99)]; m.tube(w, [.007, .005, .004], col=(.8, .8, .78), seg=5, ro=.4)
+    for e in S2: m.panel(lambda u, v: V(.53 + .004 * e + .035 * math.sin(u * 5) * u, 2.60 - .20 * v * (1 - .55 * u) - .05 * u, .985 - .055 * v + .30 * u), [7, 4, 3][l], 2, GEN, (.95, .20, .02), out=V(.53 - e, 2.5, 1.1), ro=.7)
+    # steering wheel and driver
+    c, ax = V(-.235, .845, -.17), unit(V(0, .36, .93)); X = V(1, 0, 0); U = np.cross(ax, X); m.rod(c - ax * .02, c - ax * .24, .018, col=BLK); m.part = BAR; m.tube([c + .145 * (X * math.cos(t) + U * math.sin(t)) for t in np.linspace(0, 2 * pi, [33, 19, 11][l])], .0145, col=BLK, seg=[9, 6, 4][l], cap=False, ro=.75); m.rod(c - ax * .025, c + ax * .006, .035, col=GRY, me=.6, ro=.4)
+    for t in (0, pi, 1.5 * pi): e = c + .14 * (X * math.cos(t) + U * math.sin(t)); m.rod(c - ax * .008, e, [.013, .010], col=STL, k=ALLOY, me=.8, ro=.35)
+    m.part = 0; rider(m, (-.235, .435, .26), (.055, .355, -.62), (.12, .62, -.26), (.135, .875, -.155), (.045, .045, .05), (.75, .75, .73), lean=-.17, wheelhands=True)
+    return m, ZZ, RF, dict(rr=RR, tall=1.66, hood=[1.02, -.60], look=.12, lean=.10, eye=[-.235, 1.20, .25], bar=[*c, *ax, 1.9], flame=[.33, 1.02, 2.02], lamp=dict(h=[[s * .23, 1.585, -.08, .10] for s in S2], t=[[s * .20, .80, 1.70, .05] for s in S2]))
 l2s = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055)
 def write(name, f):
     recs, spans, base, lo, hi = [], [], 0, None, None
@@ -270,7 +316,7 @@ def write(name, f):
         u, inv = np.unique(np.frombuffer(r.tobytes(), 'V20'), return_inverse=True); recs.append(u.tobytes()); spans.append((base + inv.ravel()).astype('<u4')); base += len(u)
     I = np.concatenate(spans); lods, at = [], 0
     for q in spans: lods.append([[at, len(q)], [0, 0], [0, 0]]); at += len(q)
-    f3 = lambda a: [round(float(v), 3) for v in a]; rr = ex.pop('rr', RF); h = dict(n=name, s=S, nv=base, ni=len(I), lods=lods, wheels=[[x, RF if z < 0 else rr, z, RF if z < 0 else rr, w] for x, z, w in ZZ], lo=[f3(lo)[0], 0., f3(lo)[2]], hi=f3(hi), tex=False, ground=f3([hi[0], lo[2], hi[2]]), **ex); j = json.dumps(h, default=float).encode(); j += b' ' * (-(len(j) + 4) % 4)
+    f3 = lambda a: [round(float(v), 3) for v in a]; rr = ex.pop('rr', RF); hi = np.minimum(hi, [9, ex.pop('tall', 9), 9]); h = dict(n=name, s=S, nv=base, ni=len(I), lods=lods, wheels=[[x, RF if z < 0 else rr, z, RF if z < 0 else rr, w] for x, z, w in ZZ], lo=[f3(lo)[0], 0., f3(lo)[2]], hi=f3(hi), tex=False, ground=f3([hi[0], lo[2], hi[2]]), **ex); j = json.dumps(h, default=float).encode(); j += b' ' * (-(len(j) + 4) % 4)
     open(f'{APP}/cars/{name}.bin', 'wb').write(gzip.compress(len(j).to_bytes(4, 'little') + j + b''.join(recs) + I.tobytes(), 9, mtime=0)); print(f"{name}: {np.round(hi - lo, 2).tolist()} m, tris {[len(q) // 3 for q in spans]}, verts {base}, {os.path.getsize(f'{APP}/cars/{name}.bin') // 1024} kB, low point {lo[1]:.3f}")
 if __name__ == '__main__':
-    for n in sys.argv[1:] or ('quad', 'sportquad', 'sxs'): write(n, globals()[n])
+    for n in sys.argv[1:] or ('quad', 'sportquad', 'sxs', 'buggy'): write(n, globals()[n])

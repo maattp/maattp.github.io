@@ -10,11 +10,11 @@ export const G = { phase: '', hold: false, t: 0, score: 0, air: 0, len: 0, high:
 let say = () => {}, el = null, clock = 0, calls = [], stopAsk = -9, still = 0;
 const now = () => performance.now() / 1000;
 // ---- the vehicle: what it does in the air and on the ground
-const CLASS = { quad: 'ATV', sportquad: 'ATV', sxs: 'Side-by-side', fj: '4x4', bronco: '4x4', f150: '4x4', ram: '4x4', c10: '4x4', pickup90: '4x4', compass: '4x4', suburban: '4x4' };
-export const HANDICAP = { ATV: 1, 'Side-by-side': 1, '4x4': 1.25, Car: 1.2 };      // what flies and turns less gets more for it (tools/hanover/pit.mjs measures all of them)
-const J = { on: false, x: 0, z: 0, t: 0, top: 0, v: 0, roof: false }, L = { on: false, s: 0, up: 1, hit: 0, t: 0, d: 0, h: 0, v: 0, x: 0, z: 0, v1: 0 }, D = { t: 0, gap: 0, pts: 0 }, H = { low: 1e9, top: -1e9, x: 0, z: 0, far: 0, px: 0, pz: 0, flat: 0 }, GOOD = [0, 0, 0, 0, 0, 0], last = { c: null, x: 0, y: 0, z: 0, vy: 0 };
+const CLASS = { quad: 'ATV', sportquad: 'ATV', sxs: 'Side-by-side', buggy: 'Dune buggy', fj: '4x4', bronco: '4x4', f150: '4x4', ram: '4x4', c10: '4x4', pickup90: '4x4', compass: '4x4', suburban: '4x4' };
+export const HANDICAP = { ATV: 1, 'Side-by-side': 1, 'Dune buggy': .7, '4x4': 1.25, Car: 1.2 };      // what flies and turns less gets more for it (tools/hanover/pit.mjs measures all of them)
+const J = { on: false, x: 0, z: 0, t: 0, top: 0, v: 0, roof: false }, L = { on: false, s: 0, up: 1, hit: 0, t: 0, d: 0, h: 0, v: 0, x: 0, z: 0, v1: 0 }, D = { t: 0, gap: 0, pts: 0 }, UP = { t: 0, d: 0, gap: 0 }, H = { low: 1e9, top: -1e9, x: 0, z: 0, far: 0, px: 0, pz: 0, flat: 0 }, GOOD = [0, 0, 0, 0, 0, 0], last = { c: null, x: 0, y: 0, z: 0, vy: 0 };
 let goodT = 0, rolled = 0, held = 0, spots = [], kind = '';
-const drop = () => { J.on = L.on = false; D.t = D.pts = D.gap = 0; H.low = 1e9; H.top = -1e9; H.far = 0; };
+const drop = () => { J.on = L.on = false; D.t = D.pts = D.gap = UP.t = UP.d = UP.gap = 0; H.low = 1e9; H.top = -1e9; H.far = 0; };
 const label = t => t >= 2.15 ? 'HUGE AIR' : t >= 1.45 ? 'BIG AIR' : t >= .85 ? 'NICE AIR' : 'AIR';
 export const airPoints = (t, d, h) => 110 * t * t + 5 * d + 12 * Math.max(0, h - 1);
 function watch(dt, c) {
@@ -27,6 +27,8 @@ function watch(dt, c) {
   if (!run) return;
   // sliding: the nose at an angle to the way it goes, on the wheels
   const side = Math.abs(v.x * c.r.x + v.z * c.r.z), on = c.on >= 3 && sp > 6 && c.u.y > .75 && side > sp * .34; if (on) { D.t += dt; D.gap = 0; D.pts += dt * Math.min(sp, 20) * (3 + 5 * Math.min(1, side / sp)) * (D.t > 4 ? .3 : 1); } else if (D.t > 0) { D.gap += dt; if (D.gap > .4 || J.on) { if (D.t >= .7) award('slide', D.pts * scale, D.t > 2.2 ? 'LONG SLIDE' : 'SLIDE', `${D.t.toFixed(1)} s`, p.x, p.z); D.t = D.pts = D.gap = 0; } }
+  // a quad on its back wheels
+  if (c.up && c.fwd > 3) { UP.t += dt; UP.d += sp * dt; UP.gap = 0; } else if (UP.t > 0 && (UP.gap += dt) > .3) { if (UP.t >= 1) award('wheelie', (40 * Math.min(UP.t, 5) + 2.5 * Math.min(UP.d, 60)) * scale, UP.t > 3 ? 'LONG WHEELIE' : 'WHEELIE', `${UP.t.toFixed(1)} s, ${UP.d.toFixed(0)} m`, p.x, p.z); UP.t = UP.d = UP.gap = 0; }
   // hills: metres gained in one go, steep on average; paid where it ends, also by flying off the top
   if (c.on >= 2) { const hx = p.x - H.px, hz = p.z - H.pz, e = Math.sqrt(hx * hx + hz * hz); if (H.low > 1e8) { H.low = H.top = p.y; H.far = 0; H.px = p.x; H.pz = p.z; } else if (e > 2) { H.far += e; H.px = p.x; H.pz = p.z; if (p.y > H.top) { H.top = p.y; H.flat = 0; } else H.flat += e; if (H.top - H.low < 1.5 && (p.y < H.low || H.far > 14)) { H.low = H.top = p.y; H.far = H.flat = 0; } } }
   if (H.low < 1e8 && H.top - H.low > .5 && (H.flat > 8 || H.top - p.y > .8 || J.on && J.t > .4)) { const g = H.top - H.low, far = H.far - H.flat; if (g >= 6 && g / Math.max(far, 1) > .14) award('hill', (g * 18 + 20) * scale, 'HILL CLIMB', `${g.toFixed(0)} m up`, p.x, p.z); H.low = 1e9; H.top = -1e9; }
