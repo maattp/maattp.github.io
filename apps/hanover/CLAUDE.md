@@ -711,3 +711,13 @@ Raw data is gitignored in `data/`.
 - `pieces.js` looks through roads and poles in groups of eight (`balls`), `terrain.js` tests its squares without calls, three.js compares uniform blocks eight words a turn (HANOVER PATCH in `updateBinding`).
 - Measured with `--jitless`, three runs each in turns, four places: 18.5 to 17.3, 19.3 to 17.6, 10.5 to 9.8, 13.9 to 12.6 ms of script. In Safari's engine with phone settings a whole picture takes as long as before.
 - To check anything marked static: go away, change quality or size, come back, take a picture, call `refresh(6)`, draw 64 pictures with the clock standing still (the jitter repeats after 64), compare.
+
+## v122: people and cars
+- **Nobody stops a vehicle.** `startle.js`: `dodge` (notice, choose a side, run, leap at the last moment, or be bowled over), `tumble` (fall, dazed, get up, dust off, a sign to the driver), `stir` / `gawk` (whoever stands near turns round, one goes over). A bump takes 2 to 10 % of the speed by the vehicle's weight. How early somebody notices is `p.heed`; the horn, a car off the road and an earlier fright (`p.wary`) all help. About one in ten people run at by surprise is caught.
+- **Slapstick, for all audiences**: no pain, no blood, nobody stays down. `guarded()` are never touched: children, whoever is with one or with a dog, older people, whoever mows. Keep both rules.
+- Falls and gestures are not in `people.bin`: `python people/moves.py` writes `data/moves.bin` (56 kB) from key poses (`moves.py show out.png fall,dive` draws them). The first four (`FROZEN` in folk.js) play once and must not run on while they fade. While a person is in a sequence (`p.seq`) their hands are free (`p.held` keeps what they carried).
+- A falling body needs room: `room` / `settle` turn it along a wall.
+- Street life: both ways are looked at before crossing (`wait`), there must be time to get across (`clearRoad`), a raised hand for a driver who waits (`hail`), shop windows and shelter from rain (`stroll`), a hello or a word between two who meet (`meet`). Whoever leaves the sidewalk goes back the way they came (`p.spot`), or they cut through a corner of a shop.
+- Players see only their own people; another player's car makes them jump here without slowing that car.
+- Tests: `node people/knock.mjs` (must exit 0), `node people/check.mjs`, `node people/tumble.mjs out.jpg [speed] [heed]` for pictures.
+- **Lost people**: a target exactly where somebody stood gave 0/0, and `avoid` handed the broken number on to whoever came near, until dozens were gone (old, also before v122). `move` now checks its result and notes the inputs in `F.lost`, which must stay empty: `node people/longdrive.mjs`, `node people/wild.mjs` (an hour in fast motion).
