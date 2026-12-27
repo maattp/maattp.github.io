@@ -721,3 +721,15 @@ Raw data is gitignored in `data/`.
 - Players see only their own people; another player's car makes them jump here without slowing that car.
 - Tests: `node people/knock.mjs` (must exit 0), `node people/check.mjs`, `node people/tumble.mjs out.jpg [speed] [heed]` for pictures.
 - **Lost people**: a target exactly where somebody stood gave 0/0, and `avoid` handed the broken number on to whoever came near, until dozens were gone (old, also before v122). `move` now checks its result and notes the inputs in `F.lost`, which must stay empty: `node people/longdrive.mjs`, `node people/wild.mjs` (an hour in fast motion).
+
+## v123: less script for each picture
+
+Measured with the compiler off (`JSFLAGS=--jitless`, `tools/hanover/rush.mjs`), where script and not the graphics chip is the limit.
+
+- **The short lane** (`_shortLane` in `vendor/three.webgpu.js`): a mesh marked `static` whose pass, geometry, material version and pipeline are the same as at its last draw goes straight to the draw call. So a static mesh must not have its material's settings, textures or numbers of its own changed without `userData.dirty`. `globalThis.HANOVER_LANE = false` turns it off for a comparison.
+- **Shared numbers carry a version** (`nodeFrame.tick`, `look`, `updateSeen`): a block of uniforms is compared by version, not value by value. Shadow settings, the same few for every material, are read once per tick from one list.
+- **Shadow layers leave out what throws no shadow** before looking at it (`project`), and so is anything hidden.
+- **Roads** are looked up in flat 32 m cells (`cellAt` in `roads.js`); `paveSlow` is the old way and must give the same answer.
+- **Trees**: the look at which kinds are in view is spread over about five pictures and works on the view as it was when it began. It may say yes too often, never no: `node tools/hanover/askcheck.mjs` must report 0 missing after any change to `ask`, `scan` or `one1`.
+- **Finished blocks** go to the graphics chip in slices sized by measured speed (`PACE` in `fast.js`), and their bounds are worked out over several pictures (`marked` with `until`, which returns null for "call again"). A fixed slice of 393 KB took up to 55 ms without the compiler.
+- Never keep a property called `at`, `fill` or the like on an array: `M.at || 0` found the built-in method, and the block came out without a single part.

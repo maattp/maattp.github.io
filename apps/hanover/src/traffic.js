@@ -100,9 +100,10 @@ export function sense(d, obs = []) {
       dist = base + s.len; }
   return { v0, gap, dv };
 }
+const WAY = [];      // where the road leads, every 2.2 m, for the driver at hand
 // anything else standing or walking in the way
 export function bodies(d, obs, { v0, gap, dv }) {
-  const front = -d.zf; d.honk = false; for (const o of obs) { if (o.me === d) continue; const x = o.b.pos.x - d.b.pos.x, z = o.b.pos.z - d.b.pos.z; if (x * x + z * z > 2500 || Math.abs(o.b.pos.y - d.b.pos.y) > 4) continue; const rad = d.hw + .35, L = o.foot ? 0 : (o.zb - o.zf) / 2; for (let r = 0; r < 44; r += 2.2) { const p = d.ahead(front + r); let hit = false; for (const m of o.foot ? [0] : [-L * .8, 0, L * .8]) { const fx = o.f?.x || 0, fz = o.f?.z || 0; if ((p[0] - o.b.pos.x - fx * m) ** 2 + (p[2] - o.b.pos.z - fz * m) ** 2 < (rad + o.hw) ** 2) hit = true; } if (hit) { const g = Math.max(r - 1.2, .02), w = o.v ? Math.max(0, o.v.x * p[3] + o.v.z * p[4]) : 0; if (g < gap) { gap = g; dv = d.v - w; if (d.v < 1 && !o.calm) d.honk = true; } break; } } }
+  const front = -d.zf; let n = 0; d.honk = false; for (const o of obs) { if (o.me === d) continue; const x = o.b.pos.x - d.b.pos.x, z = o.b.pos.z - d.b.pos.z; if (x * x + z * z > 2500 || Math.abs(o.b.pos.y - d.b.pos.y) > 4) continue; const rad = d.hw + .35, L = o.foot ? 0 : (o.zb - o.zf) / 2; const R = rad + o.hw, far = (R + L * .8 + .01) ** 2, fx = o.f?.x || 0, fz = o.f?.z || 0; let i = 0; for (let r = 0; r < 44; r += 2.2, i++) { if (i === n) WAY[n++] = d.ahead(front + r); const p = WAY[i], ox = p[0] - o.b.pos.x, oz = p[2] - o.b.pos.z; if (ox * ox + oz * oz > far) continue; const hit = ox * ox + oz * oz < R * R || !o.foot && ((ox + fx * L * .8) ** 2 + (oz + fz * L * .8) ** 2 < R * R || (ox - fx * L * .8) ** 2 + (oz - fz * L * .8) ** 2 < R * R); if (hit) { const g = Math.max(r - 1.2, .02), w = o.v ? Math.max(0, o.v.x * p[3] + o.v.z * p[4]) : 0; if (g < gap) { gap = g; dv = d.v - w; if (d.v < 1 && !o.calm) d.honk = true; } break; } } }
   return { v0, gap, dv };
 }
 let seen = null; const eye = v3(); export const lane = { hold: null, obs: null };      // cars at a drive-thru (thruqueue.js)

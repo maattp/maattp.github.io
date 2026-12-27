@@ -19,7 +19,7 @@ export const hidden = Fn(([p, r]) => {
   }); return out;
 });
 export function makeOcc(renderer, depth, res, nearU) {
-  const quad = f => { const m = new THREE.NodeMaterial(); m.fragmentNode = f; m.depthTest = m.depthWrite = false; m.toneMapped = false; return new THREE.QuadMesh(m); };
+  const quad = f => { const m = new THREE.NodeMaterial(); m.fragmentNode = f; m.depthTest = m.depthWrite = false; m.toneMapped = false; const q = new THREE.QuadMesh(m); q.frustumCulled = false; q.camera.matrixWorldAutoUpdate = false; return q; };
   const q0 = quad(Fn(() => { // every pixel of the cell and at least one row more on each side, four to a lookup
     const g = vec2(...G[0]), c = floor(uv().mul(g)), a = ivec2(floor(c.div(g).mul(res))).toVar(), b = ivec2(floor(c.add(1).div(g).mul(res))).min(ivec2(res).sub(1)).toVar(), m = float(1).toVar();
     Loop({ start: a.y, end: b.y, name: 'y', type: 'int', condition: '<=', update: 2 }, ({ y }) => Loop({ start: a.x, end: b.x, name: 'x', type: 'int', condition: '<=', update: 2 }, ({ x }) => { const v = texture(depth, vec2(ivec2(x, y)).add(1).div(res)).gather().toVar(); m.assign(min(m, min(min(v.x, v.y), min(v.z, v.w)))); })); return vec4(m, 0, 0, 1); })());

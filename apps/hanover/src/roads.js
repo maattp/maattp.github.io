@@ -63,7 +63,7 @@ export function clearTrees(T) { let n = 0; const wall = wallDistance(); T.driven
 const fr2 = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L; return { x0, z0, ux, uz, at: (s, v) => [x0 + ux * s - uz * v, z0 + uz * s + ux * v] }; };
 export const DT = { A: fr2(-150, 6, 300, -92.6), W: fr2(-330, 17.4, -190, 14.2) };
 const hash = new Map(); let HI = null, HS = null, HD = null;      // road pieces by 32 m cell: lists while they are read in, then one row of numbers (HD), where each cell begins (HS) and which cell is which (HI)
-export function slimRoads() { let n = 0, i = 0, k = 0; for (const l of hash.values()) n += l.length; HI = new Map(); HS = new Uint32Array(hash.size + 1); HD = new Uint32Array(n); for (const [q, l] of hash) { HI.set(q, i); HS[i++] = k; HD.set(l, k); k += l.length; } HS[i] = k; hash.clear(); }
+export function slimRoads() { let n = 0, i = 0, k = 0; for (const l of hash.values()) n += l.length; HI = new Map(); HS = new Uint32Array(hash.size + 1); HD = new Uint32Array(n); for (const [q, l] of hash) { HI.set(q, i); HS[i++] = k; HD.set(l, k); k += l.length; } HS[i] = k; hash.clear(); CELLS.clear(); }
 // nearest road at a point: {e, k, t, d (signed offset), y, s}; pred filters edges
 export function roadAt(x, z, pred, reach = 4) {
   const q = Math.floor(x / 32) * 4096 + Math.floor(z / 32), c = HI ? HI.get(q) : 0, h = HI ? HD : hash.get(q); if (!h || c === undefined) return null; let bd = 1e9, be = null, bk = 0, bt = 0, bo = 0;
@@ -75,7 +75,21 @@ export function roadAt(x, z, pred, reach = 4) {
 }
 // The driven surface: each road's profile plus its crown, blended across junctions by how close each road is. 2 cm above the graph at a lane's middle.
 const crown = (e, d) => .02 + (e.g ? .032 : .02) * (e.w / 4 - Math.sqrt(d * d + .2)), PV = { y: 0, tone: 0, g: 0 };
+// What pave() and surface() ask of a 32 m cell, once the roads stand still: whether a bridge is near, and the pavements on the ground as rows of numbers (corner x and z, step x and z, its length squared, height, rise),
+// one stretch after the other, edge by edge in the order of the list. Asked hundreds of times a picture, by every wheel; going through the edges themselves cost half as much again without the compiler
+const NONE = { bridge: false, E: [], S: [0], D: new Float64Array(0) }, CELLS = new Map();
+function cellAt(x, z) {
+  const q = Math.floor(x / 32) * 4096 + Math.floor(z / 32); let C = CELLS.get(q); if (C) return C; const c = HI.get(q); if (CELLS.size > 1500) CELLS.clear(); if (c === undefined) { CELLS.set(q, NONE); return NONE; }
+  C = { bridge: false, E: [], S: [], D: null }; const D = []; for (let i = HS[c], N = HS[c + 1]; i < N;) { const e = R.edges[HD[i]], n = D.length; if (e.br && e.c < 7) C.bridge = true; for (; i < N && HD[i] === e.i; i += 2) { if (e.c > 3 || e.br) continue; const k = HD[i + 1] * 3, P = e.P, dx = P[k + 3] - P[k], dz = P[k + 5] - P[k + 2]; D.push(P[k], P[k + 2], dx, dz, dx * dx + dz * dz || 1, P[k + 1], P[k + 4] - P[k + 1]); } if (D.length > n) { C.E.push(e); C.S.push(n); } }
+  C.S.push(D.length); C.D = Float64Array.from(D); CELLS.set(q, C); return C;
+}
 export function pave(x, z, deck = false) {
+  if (deck || !HI) return paveSlow(x, z, deck); const C = cellAt(x, z), { E, S, D } = C, n = E.length; let W = 0, Y = 0, T = 0, G = 0, nd = 1e9, ny = 0, ne = null;
+  for (let j = 0; j < n; j++) { const e = E[j]; let bd = 1e9, by = 0; for (let i = S[j], N = S[j + 1]; i < N; i += 7) { const px = x - D[i], pz = z - D[i + 1], dx = D[i + 2], dz = D[i + 3]; let t = (px * dx + pz * dz) / D[i + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const ox = px - dx * t, oz = pz - dz * t, d = ox * ox + oz * oz; if (d < bd) { bd = d; by = D[i + 5] + D[i + 6] * t; } }
+    const d = Math.sqrt(bd), o = d - e.w / 2; if (o >= 6 && o >= nd) continue; const y = by + crown(e, d); if (o < nd) { nd = o; ny = y; ne = e; } if (o < 6) { const a = o > 0 ? 1 - o / 6 : 1, w = a * a; W += w; Y += w * y; T += w * e.tone; G += w * e.g; } }
+  if (!ne) return null; if (W > 1e-4) { PV.y = Y / W; PV.tone = T / W; PV.g = G / W; } else { PV.y = ny; PV.tone = ne.tone; PV.g = ne.g; } PV.d = nd; return PV;
+}
+export function paveSlow(x, z, deck = false) {
   const q = Math.floor(x / 32) * 4096 + Math.floor(z / 32), c = HI ? HI.get(q) : 0, h = HI ? HD : hash.get(q), N = HI ? HS[c + 1] : h?.length; if (!h || c === undefined) return null; let W = 0, Y = 0, T = 0, G = 0, nd = 1e9, ny = 0, ne = null;
   for (let i = HI ? HS[c] : 0; i < N;) { const e = R.edges[h[i]]; let bd = 1e9, by = 0; for (; i < N && h[i] === e.i; i += 2) { if (e.c > 3 || !e.br !== !deck) continue; const k = h[i + 1] * 3, P = e.P, ax = P[k], az = P[k + 2], dx = P[k + 3] - ax, dz = P[k + 5] - az, L = dx * dx + dz * dz || 1; let t = ((x - ax) * dx + (z - az) * dz) / L; t = t < 0 ? 0 : t > 1 ? 1 : t; const ox = x - ax - dx * t, oz = z - az - dz * t, d = ox * ox + oz * oz; if (d < bd) { bd = d; by = P[k + 1] + (P[k + 4] - P[k + 1]) * t; } }
     if (bd > 1e8) continue; const d = Math.sqrt(bd), y = by + crown(e, d), o = d - e.w / 2; if (o < nd) { nd = o; ny = y; ne = e; } if (o < 6) { const a = o > 0 ? 1 - o / 6 : 1, w = a * a; W += w; Y += w * y; T += w * e.tone; G += w * e.g; } }
@@ -83,9 +97,10 @@ export function pave(x, z, deck = false) {
 }
 // beyond the square end of a deck, where the road takes over
 const past = (b, x, z) => { const e = b.e, P = e.P, A = b.s <= 0, k = b.k * 3; if (!A && b.s < e.L - 1e-3) return false; const dx = P[k + 3] - P[k], dz = P[k + 5] - P[k + 2]; return A ? (x - P[k]) * dx + (z - P[k + 2]) * dz < 0 : (x - P[k + 3]) * dx + (z - P[k + 5]) * dz > 0; };
+const DECK = e => e.br && e.c < 7;
 // height you drive or stand on: deck of a bridge, pavement with its kerb, else ground
 export function surface(x, z, y = 1e9) {
-  const b = roadAt(x, z, e => e.br && e.c < 7, 6); if (b && past(b, x, z)) { const p = pave(x, z); if (p && p.d < 0) return p.y; } else if (b && Math.abs(b.d) - b.e.w / 2 < 1.2 && b.y < y + 2.5) return b.y + crown(b.e, b.d) + (Math.abs(b.d) > b.e.w / 2 ? .16 : 0);
+  const b = HI && !cellAt(x, z).bridge ? null : roadAt(x, z, DECK, 6); if (b && past(b, x, z)) { const p = pave(x, z); if (p && p.d < 0) return p.y; } else if (b && Math.abs(b.d) - b.e.w / 2 < 1.2 && b.y < y + 2.5) return b.y + crown(b.e, b.d) + (Math.abs(b.d) > b.e.w / 2 ? .16 : 0);
   const f = field(x, z); if (!f || f.d > .3) return f ? f.h : height(x, z); const h = f.h, d = f.d, p = pave(x, z); if (!p) return h; const k = ss(-.02, .22, d); return p.y * (1 - k) + h * k;
 }
 // ---- meshes. Per vertex: rA = across, along, distance to the junction, half width; rB = kind, paint, lanes and flags, tone (bytes)

@@ -50,7 +50,7 @@ export class Cascades extends CSMShadowNode {
       const l = L[i], every = QL.turns[i] || 1, pad = i > 1 || every > 1 ? 1.18 : 1, sc = l.shadow.camera;      // the far layers are drawn a little wider, so a turning view can wait for its turn
       if (pad > 1 && l.padded !== sc.right) { sc.left *= pad; sc.right *= pad; sc.top *= pad; sc.bottom *= pad; sc.updateProjectionMatrix(); l.padded = sc.right; keep[i] = null; } l.shadow.autoUpdate = false;
       const kk = keep[i], turned = !kk || n - kk.n > 1 && (kk.d.x * -e[8] + kk.d.y * -e[9] + kk.d.z * -e[10] < (i === 2 ? .991 : .985) || kk.p.distanceTo(c.position) > (i === 2 ? 5 : 16));
-      if (every === 1 || i > 1 && turned || i < 2 && !kk || n - kk.n >= every && n % every === [0, 1, 0, 2][i] % every) { l.shadow.needsUpdate = true; keep[i] = { n, d: new THREE.Vector3(-e[8], -e[9], -e[10]), p: c.position.clone(), a: l.position.clone(), t: l.target.position.clone() }; }
+      if (every === 1 || i > 1 && turned || i < 2 && !kk || n - kk.n >= every && n % every === [0, 1, 0, QL.turns[2] === 2 ? 1 : 2][i] % every /* never two far layers in one picture */) { l.shadow.needsUpdate = true; keep[i] = { n, d: new THREE.Vector3(-e[8], -e[9], -e[10]), p: c.position.clone(), a: l.position.clone(), t: l.target.position.clone() }; }
       else { l.position.copy(kk.a); l.target.position.copy(kk.t); l.updateMatrixWorld(); l.target.updateMatrixWorld(); }
     }
   }
@@ -85,6 +85,8 @@ export class Mail {
 // a vertex or index list in a buffer from the pool, on its way with mail. g.userData.pooled is what retire() hands back
 export function berth(g, name, arr, w, norm, mail) { const a = new THREE.BufferAttribute(new arr.constructor(0), w, norm), kind = name ? VERT : INDEX, bytes = arr.byteLength + 3 & ~3; a.count = arr.length / w; a.once = true; const b = lend(bytes, kind); R3.r.backend.get(a).buffer = b; R3.r._attributes.update(a, kind); mail.add(b, 0, arr, arr.byteLength); (g.userData.pooled ||= []).push([a, b]); if (name) g.setAttribute(name, a); else g.setIndex(a); g.lean = true; return a; }
 const pad = new Int8Array(SLICE);
+// how many corners (of each list of a Feed) this computer gets through in a millisecond, measured as it goes. Without the compiler a full slice took 12 to 54 ms, so a slice holds no more than about a millisecond and a half of work
+const PACE = [3e4, 3e4, 2e4, 1e4, 1e6];
 // A corner of a wall on the graphics chip, 28 bytes: position 12, normal 3 and the kind of material 1, bU 8 (u, v, x and the fourth number of the colour, half floats), bC 4: the root of red, green and blue
 // in 10 bits each, and in two bits which of four faces in one plane lies in front (see nearer() in city.js). Glass (kinds 10 and 15) and signs (14) keep numbers there instead of a colour: glass two dice as they are
 // and its height in metres (the root of a sixteenth), a sign its number. dress() writes n corners from number o on into those three; U and C hold half floats
@@ -108,10 +110,11 @@ export class Feed {
   step(bytes = 0) {
     const q = R3.r.backend.device.queue, soft = !bytes; let t = null; if (soft) { bytes = SLICE; if (this.k < 5 && !(t = tray())) return false; }
     while (this.k < 5 && bytes > 0) {
-      const p = this.parts[this.k], n = Math.min(p.n - this.at, Math.max(4, Math.min(bytes, SLICE) / p.z & ~3)), o = this.at; let d;
+      const p = this.parts[this.k], k0 = this.k, t0 = soft ? performance.now() : 0, n = Math.min(p.n - this.at, Math.max(4, Math.min(bytes, SLICE) / p.z & ~3), soft ? Math.max(1024, PACE[k0] * 1.5 & ~3) : 1e9), o = this.at; let d;
       if (this.k === 0) { d = p.src.subarray(o * 3, (o + n) * 3); const { lo, hi } = this; for (let i = 0; i < d.length; i += 3) for (let k = 0; k < 3; k++) { const v = d[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } }
       else if (this.k < 4) { d = this.k === 1 ? pad.subarray(0, n * 4) : this.k === 2 ? new Uint16Array(pad.buffer, 0, n * 4) : new Uint32Array(pad.buffer, 0, n); dress(this.k, d, ...this.from, o, n); }
-      else { const m = n + (n & 1 && p.z === 2 ? 1 : 0); d = p.z === 2 ? new Uint16Array(pad.buffer, 0, m) : p.src.subarray(o, o + n); if (p.z === 2) { for (let i = 0; i < n; i++) d[i] = p.src[o + i]; if (m > n) d[n] = 0; } }
+      else { const m = n + (n & 1 && p.z === 2 ? 1 : 0); d = p.z === 2 ? new Uint16Array(pad.buffer, 0, m) : p.src.subarray(o, o + n); if (p.z === 2) { d.set(p.src.subarray(o, o + n)); if (m > n) d[n] = 0; } }
+      if (soft && n > 1000) PACE[k0] += (Math.min(1e6, n / Math.max(.05, performance.now() - t0)) - PACE[k0]) * .5;
       if (n) { if (soft) { new Uint8Array(t.m).set(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)); sendTray(t, p.b, o * p.z, d.byteLength); bytes = 0; } else q.writeBuffer(p.b, o * p.z, d); } else if (soft) { trays.push(t); bytes = 0; } bytes -= n * p.z; this.at += n; if (this.at >= p.n) { this.k++; this.at = 0; p.src = null; }
     }
     if (this.k < 5) return false; this.from = null; const { lo, hi } = this; this.g.boundingSphere = new THREE.Sphere(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2); return true;

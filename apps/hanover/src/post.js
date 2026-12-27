@@ -12,7 +12,7 @@ import { uniform, uniformArray, still } from './fast.js';
 const seen = o => o.visible;
 const V3 = THREE.Vector3, HFT = THREE.HalfFloatType;
 const rt = (o = {}) => new THREE.RenderTarget(8, 8, { type: HFT, depthBuffer: false, ...o });
-const quad = f => { const m = new THREE.NodeMaterial(); m.fragmentNode = f; m.depthTest = m.depthWrite = false; m.toneMapped = false; return new THREE.QuadMesh(m); };
+const quad = f => { const m = new THREE.NodeMaterial(); m.fragmentNode = f; m.depthTest = m.depthWrite = false; m.toneMapped = false; const q = new THREE.QuadMesh(m); q.frustumCulled = false; q.camera.matrixWorldAutoUpdate = false; return q; };
 const step2 = (a, b) => b.greaterThan(a).select(float(1), float(0));
 const lum = c => dot(c, vec3(.2126, .7152, .0722));
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = i / b | 0; } return r; };

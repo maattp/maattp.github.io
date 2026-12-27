@@ -6610,6 +6610,7 @@ class RenderObject {
 		this.geometry.removeEventListener( 'dispose', this.onGeometryDispose );
 
 		this.lightsNode.removeEventListener( 'dispose', this.onLightsNodeDispose );
+		this.disposed = true; // HANOVER PATCH: see _shortLane
 
 		if ( this._sourceMaterial !== null ) {
 
@@ -9150,11 +9151,13 @@ class Bindings extends DataMap {
 
 					if ( updatedGroup === false ) continue;
 
-					const updated = binding.update();
+					const quick = binding.isNodeUniformsGroup === true && globalThis.HANOVER_LANE !== false; // HANOVER PATCH
+					const updated = quick ? binding.updateSeen( this.nodes.nodeFrame.tick ) : binding.update();
+					if ( quick === false ) binding._seen = undefined;
 
 					if ( updated ) {
 
-						this.backend.updateBinding( binding );
+						if ( quick ) this.backend.updateBindingPart( binding, binding.first, binding.last ); else this.backend.updateBinding( binding );
 
 					}
 
@@ -9402,6 +9405,7 @@ class Bindings extends DataMap {
 
 			if ( binding.isUniformBuffer ) {
 
+				binding._seen = undefined; // HANOVER PATCH
 				const updated = binding.update();
 
 				if ( updated ) {
@@ -17315,6 +17319,7 @@ class NodeFrame {
 		 * @default 0
 		 */
 		this.renderId = 0;
+		this.tick = 0; // HANOVER PATCH: never the same for two passes, nor before and after something that ran in the middle of one (see updateSeen)
 
 		/**
 		 * Used to control the {@link Node#update} call.
@@ -17423,6 +17428,15 @@ class NodeFrame {
 	 *
 	 * @param {Node} node - The node that should be updated.
 	 */
+	// HANOVER PATCH: what runs before an object may change any number
+	_before( node ) {
+
+		const r = node.updateBefore( this );
+		this.tick ++;
+		return r;
+
+	}
+
 	updateBeforeNode( node ) {
 
 		const updateType = node.getUpdateBeforeType( this );
@@ -17438,7 +17452,7 @@ class NodeFrame {
 
 				nodeUpdateBeforeMap.frameId = this.frameId;
 
-				if ( node.updateBefore( this ) === false ) {
+				if ( this._before( node ) === false ) {
 
 					nodeUpdateBeforeMap.frameId = previousFrameId;
 
@@ -17456,7 +17470,7 @@ class NodeFrame {
 
 				nodeUpdateBeforeMap.renderId = this.renderId;
 
-				if ( node.updateBefore( this ) === false ) {
+				if ( this._before( node ) === false ) {
 
 					nodeUpdateBeforeMap.renderId = previousRenderId;
 
@@ -17466,7 +17480,7 @@ class NodeFrame {
 
 		} else if ( updateType === NodeUpdateType.OBJECT ) {
 
-			node.updateBefore( this );
+			this._before( node );
 
 		}
 
@@ -17548,6 +17562,8 @@ class NodeFrame {
 
 			}
 
+			if ( reference === node && nodeUpdateMap.frameId === this.frameId ) node._upFrame = this.frameId; // HANOVER PATCH: see updateForRender
+
 		} else if ( updateType === NodeUpdateType.RENDER ) {
 
 			const nodeUpdateMap = this._getMaps( this.updateMap, reference );
@@ -17561,6 +17577,8 @@ class NodeFrame {
 				}
 
 			}
+
+			if ( reference === node && nodeUpdateMap.renderId === this.renderId ) node._upRender = this.renderId; // HANOVER PATCH: see updateForRender
 
 		} else if ( updateType === NodeUpdateType.OBJECT ) {
 
@@ -19122,6 +19140,17 @@ class NodeManager extends DataMap {
 
 		const cacheKeyData = this.callHashCache.get( _chainKeys$1 ) || {};
 
+		// HANOVER PATCH: a full screen pass has no lights, no sky and no fog: its key stays the same as long as these settings do
+
+		if ( cacheKeyData.renderId !== undefined && cacheKeyData.renderId !== renderId && cacheKeyData.plain !== undefined ) {
+
+			const shadowMap = this.renderer.shadowMap, target = this.renderer.getOutputRenderTarget(), p = cacheKeyData.plain;
+
+			if ( lightsNode.getLights().length === 0 && p.multiview === ( target !== null && target.multiview === true ) && p.lighting === this.renderer.lighting.enabled && p.enabled === shadowMap.enabled && p.type === shadowMap.type && p.transmitted === shadowMap.transmitted && ! this.getEnvironmentNode( scene ) && ! this.getFogNode( scene ) ) cacheKeyData.renderId = renderId;
+
+		}
+
+
 		if ( cacheKeyData.renderId !== renderId ) {
 
 			_cacheKeyValues.push( this.renderer.getOutputRenderTarget() && this.renderer.getOutputRenderTarget().multiview ? 1 : 0 );
@@ -19145,6 +19174,13 @@ class NodeManager extends DataMap {
 
 			cacheKeyData.renderId = renderId;
 			cacheKeyData.cacheKey = hashArray( _cacheKeyValues );
+
+			{
+
+				const shadowMap = this.renderer.shadowMap, target = this.renderer.getOutputRenderTarget();
+				cacheKeyData.plain = lightsNode.getLights().length === 0 && ! this.getEnvironmentNode( scene ) && ! fogNode ? { multiview: target !== null && target.multiview === true, lighting: this.renderer.lighting.enabled, enabled: shadowMap.enabled, type: shadowMap.type, transmitted: shadowMap.transmitted } : undefined;
+
+			}
 
 			this.callHashCache.set( _chainKeys$1, cacheKeyData );
 
@@ -19604,6 +19640,27 @@ class NodeManager extends DataMap {
 
 	}
 
+	// HANOVER PATCH: see updateForRender
+	_planFor( state ) {
+
+		const plan = state._plan = { fixed: [], rest: [], version: - 1 }, all = this._fixed || ( this._fixed = [] );
+
+		if ( this._fixedVersion === undefined ) this._fixedVersion = 0;
+
+		for ( const node of state.updateNodes ) {
+
+			if ( node.type !== 'ReferenceNode' || ! node.object || node.updateType !== NodeUpdateType.OBJECT ) { plan.rest.push( node ); continue; }
+
+			plan.fixed.push( node );
+
+			if ( all.some( e => e.object === node.object && e.property === node.property ) === false ) all.push( { node, object: node.object, property: node.property, value: node.getValueFromReference( node.object ) } );
+
+		}
+
+		return plan;
+
+	}
+
 	/**
 	 * Triggers the call of `update()` methods
 	 * for all nodes of the given render object.
@@ -19614,8 +19671,36 @@ class NodeManager extends DataMap {
 
 		const nodeFrame = this.getNodeFrameForRender( renderObject );
 		const nodeBuilder = renderObject.getNodeBuilderState();
+		const { renderId, frameId } = nodeFrame;
 
-		for ( const node of nodeBuilder.updateNodes ) {
+		// HANOVER PATCH: settings of one fixed thing (the shadow of a light) are read once a tick, not by each of 45 materials for itself; a material takes them over when one has changed
+
+		const plan = nodeBuilder._plan || this._planFor( nodeBuilder );
+
+		if ( this._fixedTick !== nodeFrame.tick ) {
+
+			this._fixedTick = nodeFrame.tick;
+
+			for ( const e of this._fixed ) {
+
+				const v = e.node.getValueFromReference( e.object );
+				if ( v !== e.value ) { e.value = v; this._fixedVersion ++; }
+
+			}
+
+		}
+
+		if ( plan.version !== this._fixedVersion ) {
+
+			plan.version = this._fixedVersion;
+			for ( const node of plan.fixed ) nodeFrame.updateNode( node );
+
+		}
+
+		for ( const node of plan.rest ) {
+
+			// HANOVER PATCH: most were brought up to date by another material of this pass
+			if ( node._upRender === renderId || node._upFrame === frameId ) continue;
 
 			nodeFrame.updateNode( node );
 
@@ -23101,9 +23186,17 @@ class StandardDrawingPipeline {
 
 		const children = object.children;
 
+		// HANOVER PATCH: what is hidden, and in a shadow layer what throws no shadow, is left out before anything is worked out about it
+
+		const shadow = clippingContext !== null && clippingContext.shadowPass === true && renderer.shadowMap.type !== VSMShadowMap;
+
 		for ( let i = 0, l = children.length; i < l; i ++ ) {
 
-			this.project( children[ i ], camera, groupOrder, renderList, clippingContext );
+			const child = children[ i ];
+
+			if ( child.visible === false || shadow && child.castShadow !== true && child.isMesh === true && child.children.length === 0 ) continue;
+
+			this.project( child, camera, groupOrder, renderList, clippingContext );
 
 		}
 
@@ -26262,7 +26355,7 @@ class Renderer {
 		this.info.render.frameCalls ++;
 		this.info.beginRender( scene, camera, renderTarget, this.getActiveCubeFace(), this.getActiveMipmapLevel() );
 
-		nodeFrame.renderId = this.info.calls;
+		nodeFrame.renderId = this.info.calls; nodeFrame.tick ++; // HANOVER PATCH: tick, see updateSeen
 
 		//
 
@@ -26419,7 +26512,7 @@ class Renderer {
 
 		// restore render tree
 
-		nodeFrame.renderId = previousRenderId;
+		nodeFrame.renderId = previousRenderId; nodeFrame.tick ++; // HANOVER PATCH
 		this._currentRenderContext = previousRenderContext;
 		this._currentRenderObjectFunction = previousRenderObjectFunction;
 		this._handleObjectFunction = previousHandleObjectFunction;
@@ -27514,7 +27607,7 @@ class Renderer {
 		this.info.compute.frameCalls ++;
 		this.info.beginCompute( computeNodes );
 
-		nodeFrame.renderId = this.info.calls;
+		nodeFrame.renderId = this.info.calls; nodeFrame.tick ++; // HANOVER PATCH: tick, see updateSeen
 
 		//
 
@@ -27580,7 +27673,7 @@ class Renderer {
 
 		//
 
-		nodeFrame.renderId = previousRenderId;
+		nodeFrame.renderId = previousRenderId; nodeFrame.tick ++; // HANOVER PATCH
 
 		//
 
@@ -28200,6 +28293,19 @@ class Renderer {
 
 		object.onBeforeRender( this, scene, camera, geometry, material, group );
 
+		// HANOVER PATCH: a mesh marked static that was drawn in this pass before goes straight to its draw command (see _shortLane)
+
+		if ( object.static !== true ) {
+
+			if ( object._lanes !== undefined ) object._lanes = undefined;
+
+		} else if ( globalThis.HANOVER_LANE !== false && ( material.transparent !== true || material.side !== DoubleSide || material.forceSinglePass === true || scene.overrideMaterial !== null ) && this._shortLane( object, scene, camera, material, group, lightsNode, clippingContext, passId ) === true ) {
+
+			object.onAfterRender( this, scene, camera, geometry, material, group );
+			return;
+
+		}
+
 		//
 
 		if ( material.allowOverride === true && scene.overrideMaterial !== null ) {
@@ -28264,11 +28370,14 @@ class Renderer {
 
 		if ( material.transparent === true && material.side === DoubleSide && isSinglePass === false ) {
 
+			// HANOVER PATCH: each of the two by its own short lane
+			const short = object.static === true && materialOverride === false && globalThis.HANOVER_LANE !== false;
+
 			material.side = BackSide;
-			this._handleObjectFunction( object, material, scene, camera, lightsNode, group, clippingContext, 'backSide' ); // create backSide pass id
+			if ( short === false || this._shortLane( object, scene, camera, material, group, lightsNode, clippingContext, 'backSide' ) === false ) this._handleObjectFunction( object, material, scene, camera, lightsNode, group, clippingContext, 'backSide' ); // create backSide pass id
 
 			material.side = FrontSide;
-			this._handleObjectFunction( object, material, scene, camera, lightsNode, group, clippingContext, passId ); // use default pass id
+			if ( short === false || this._shortLane( object, scene, camera, material, group, lightsNode, clippingContext, passId ) === false ) this._handleObjectFunction( object, material, scene, camera, lightsNode, group, clippingContext, passId ); // use default pass id
 
 			material.side = DoubleSide;
 
@@ -28335,7 +28444,8 @@ class Renderer {
 	 */
 	_renderObjectDirect( object, material, scene, camera, lightsNode, group, clippingContext, passId ) {
 
-		const renderObject = this._objects.get( object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId );
+		const context = this._currentRenderContext; // HANOVER PATCH: for the short lane below
+		const renderObject = this._objects.get( object, material, scene, camera, lightsNode, context, clippingContext, passId );
 		renderObject.drawRange = object.geometry.drawRange;
 		renderObject.group = group;
 
@@ -28381,11 +28491,123 @@ class Renderer {
 
 			if ( refreshType !== RenderObjectRefreshType.NONE ) this._nodes.updateAfter( renderObject );
 
+			// HANOVER PATCH: next time by the short lane
+			if ( object.static === true && clippingContext !== null && clippingContext === context.clippingContext && this._currentRenderBundle === null && camera.isArrayCamera !== true && context._pass !== undefined ) {
+
+				const source = this._currentSourceMaterial || material, lanes = object._lanes || ( object._lanes = [] ), pass = context._pass;
+				let lane = null;
+
+				for ( let i = 0; i < lanes.length; i ++ ) if ( lanes[ i ].pass === pass && lanes[ i ].passId === passId ) lane = lanes[ i ];
+				if ( lane === null ) lanes.push( lane = { pass, passId } );
+
+				const data = this.backend.get( renderObject.pipeline );
+
+				lane.stamp = pass.stamp; lane.ro = renderObject; lane.source = source; lane.version = source.version; lane.geometry = object.geometry; lane.shade = object.receiveShadow; lane.pipeline = data;
+
+			}
+
 		} else if ( this._currentRenderBundle !== null ) {
 
 			this.backend.get( this._currentRenderBundle ).version = -1;
 
 		}
+
+	}
+
+	/**
+	 * HANOVER PATCH: draws a mesh marked static (see src/fast.js) with what was worked out for it in this pass before: its render object,
+	 * pipeline and bind groups. What all objects of a pass have in common is compared once per pass (`stamp`), the object's own by a few fields.
+	 * Anything new, and the first picture after `static` was off, takes the long way, which writes the lane anew.
+	 *
+	 * @private
+	 * @return {boolean} Whether the object was drawn.
+	 */
+	_shortLane( object, scene, camera, material, group, lightsNode, clippingContext, passId ) {
+
+		const context = this._currentRenderContext;
+
+		if ( context === null || clippingContext === null || clippingContext !== context.clippingContext || this._currentRenderBundle !== null || this._handleObjectFunction !== this._renderObjectDirect ) return false;
+
+		const over = scene.overrideMaterial, renderId = this._nodes.nodeFrame.renderId;
+
+		if ( camera.isArrayCamera === true ) return false;
+
+		// the pass: a context may serve several (the shadow layers), one after the other
+
+		let pass = context._pass;
+
+		if ( pass === undefined || pass.lights !== lightsNode || pass.over !== over ) {
+
+			const passes = context._passes || ( context._passes = [] );
+			pass = undefined;
+
+			for ( let i = 0; i < passes.length; i ++ ) if ( passes[ i ].lights === lightsNode && passes[ i ].over === over ) pass = passes[ i ];
+			if ( pass === undefined ) passes.push( pass = { stamp: 0, renderId: - 1, lights: lightsNode, over, overVersion: - 1, node: null, nodeVersion: 0, env: 0, samples: 0, key: '', clip: '' } );
+
+			context._pass = pass;
+
+		}
+
+		if ( pass.renderId !== renderId ) {
+
+			const node = this.contextNode, env = over !== null && over.isShadowPassMaterial === true ? 0 : this._nodes.getCacheKey( scene, lightsNode ), overVersion = over !== null ? over.version : 0;
+
+			if ( pass.overVersion !== overVersion || pass.node !== node || pass.nodeVersion !== node.version || pass.env !== env || pass.samples !== context.sampleCount || pass.key !== context.buildKey || pass.clip !== clippingContext.cacheKey ) {
+
+				pass.stamp ++;
+				pass.overVersion = overVersion; pass.node = node; pass.nodeVersion = node.version; pass.env = env; pass.samples = context.sampleCount; pass.key = context.buildKey; pass.clip = clippingContext.cacheKey;
+
+			}
+
+			pass.renderId = renderId;
+
+		}
+
+		const lanes = object._lanes;
+
+		if ( lanes === undefined ) return false;
+
+		let lane = null;
+
+		for ( let i = 0; i < lanes.length; i ++ ) if ( lanes[ i ].pass === pass && lanes[ i ].passId === passId ) { lane = lanes[ i ]; break; }
+
+		if ( lane === null || lane.stamp !== pass.stamp || lane.source !== material || lane.version !== material.version || lane.geometry !== object.geometry || lane.shade !== object.receiveShadow || lane.ro.disposed === true ) return false;
+		if ( over !== null && material.allowOverride !== true ) return false;
+
+		const renderObject = lane.ro;
+
+		// nothing in view: nothing to do. (Its shared numbers are asked for by whoever is drawn)
+
+		if ( object.isBatchedMesh === true && object._mergedDrawCount === 0 ) return true;
+
+		renderObject.camera = camera;
+		renderObject.drawRange = object.geometry.drawRange;
+		renderObject.group = group;
+
+		const refreshType = this._nodes.needsRefresh( renderObject );
+
+		if ( refreshType !== RenderObjectRefreshType.NONE ) {
+
+			const previous = this._currentSourceMaterial;
+			this._currentSourceMaterial = over !== null ? material : null;
+
+			this._nodes.updateBefore( renderObject );
+
+			if ( refreshType === RenderObjectRefreshType.FULL ) this._geometries.updateForRender( renderObject );
+
+			this._nodes.updateForRender( renderObject );
+
+			if ( refreshType === RenderObjectRefreshType.FULL ) this._bindings.updateForRender( renderObject ); else this._bindings.updateSharedForRender( renderObject );
+
+			this._currentSourceMaterial = previous;
+
+		}
+
+		this.backend.drawAgain( renderObject, lane.pipeline, this.info );
+
+		if ( refreshType !== RenderObjectRefreshType.NONE ) this._nodes.updateAfter( renderObject );
+
+		return true;
 
 	}
 
@@ -29139,6 +29361,7 @@ class UniformsGroup extends UniformBuffer {
 		clone._updateRanges = [];
 		clone._updateRangeCache = new Map();
 		clone._addedIndices = new Set();
+		clone._seen = undefined; // HANOVER PATCH
 
 		return clone;
 
@@ -29470,7 +29693,86 @@ let _id$3 = 0;
  * @private
  * @augments UniformsGroup
  */
+// HANOVER PATCH: gives a node's value a version. It is looked at once per tick, however many blocks hold it
+function look( node, tick ) {
+
+	node._lookTick = tick;
+
+	const v = node.value;
+
+	if ( v === null || typeof v !== 'object' ) {
+
+		if ( node._look !== v || node._lookVersion === undefined ) { node._look = v; node._lookVersion = ( node._lookVersion || 0 ) + 1; }
+		return;
+
+	}
+
+	let k = node._look, same = true;
+	const e = v.elements;
+
+	if ( k === undefined || k === null || typeof k !== 'object' ) { k = node._look = []; same = false; }
+
+	if ( e !== undefined ) {
+
+		for ( let i = 0, l = e.length; i < l; i ++ ) if ( k[ i ] !== e[ i ] ) { k[ i ] = e[ i ]; same = false; }
+
+	} else if ( v.isColor === true ) {
+
+		if ( k[ 0 ] !== v.r || k[ 1 ] !== v.g || k[ 2 ] !== v.b ) { k[ 0 ] = v.r; k[ 1 ] = v.g; k[ 2 ] = v.b; same = false; }
+
+	} else if ( k[ 0 ] !== v.x || k[ 1 ] !== v.y || k[ 2 ] !== v.z || k[ 3 ] !== v.w ) { k[ 0 ] = v.x; k[ 1 ] = v.y; k[ 2 ] = v.z; k[ 3 ] = v.w; same = false; }
+
+	if ( same === false ) node._lookVersion = ( node._lookVersion || 0 ) + 1;
+
+}
+
 class NodeUniformsGroup extends UniformsGroup {
+
+	/**
+	 * HANOVER PATCH: update() for a block that many materials have a copy of. Three thousand numbers a picture were compared one by one, though only
+	 * some 350 are different ones: now each is looked at once per tick and a block compares versions. first and last tell which part is new.
+	 *
+	 * @param {number} tick - See NodeFrame.
+	 * @return {boolean} Whether anything is new.
+	 */
+	updateSeen( tick ) {
+
+		const uniforms = this.uniforms, n = uniforms.length;
+		let seen = this._seen, nodes = this._nodes, updated = false;
+
+		if ( seen === undefined || seen.length !== n ) {
+
+			seen = this._seen = new Array( n ).fill( - 1 );
+			nodes = this._nodes = uniforms.map( u => u.nodeUniform.node );
+
+		}
+
+		this.first = Infinity; this.last = 0;
+
+		for ( let i = 0; i < n; i ++ ) {
+
+			const node = nodes[ i ];
+
+			if ( node._lookTick !== tick ) look( node, tick );
+			if ( seen[ i ] === node._lookVersion ) continue;
+
+			seen[ i ] = node._lookVersion;
+
+			const uniform = uniforms[ i ];
+
+			if ( this.updateByType( uniform ) === true ) {
+
+				updated = true;
+				if ( uniform.offset < this.first ) this.first = uniform.offset;
+				if ( uniform.offset + uniform.itemSize > this.last ) this.last = uniform.offset + uniform.itemSize;
+
+			}
+
+		}
+
+		return updated;
+
+	}
 
 	/**
 	 * Constructs a new node-based uniforms group.
@@ -48649,7 +48951,8 @@ class WebGPUBindingUtils {
 		if ( globalThis.HANOVER_LEAN !== false && array.BYTES_PER_ELEMENT === 4 && array.byteLength <= 4096 ) {
 
 			const data = backend.get( binding ), now = new Uint32Array( array.buffer, array.byteOffset, array.length );
-			const old = data.sentTo === buffer ? data.sent : undefined;
+			const old = data.sentTo === buffer && data.partly !== true ? data.sent : undefined;
+			data.partly = false;
 			let lo = 0, hi = now.length;
 
 			if ( old !== undefined ) {
@@ -53222,6 +53525,21 @@ class WebGPUBackend extends Backend {
 	 * @param {RenderObject} renderObject - The render object.
 	 * @return {boolean} Whether the render pipeline requires an update or not.
 	 */
+	// HANOVER PATCH: draw() for a static mesh whose pipeline is known (see _shortLane)
+	drawAgain( renderObject, pipelineData, info ) {
+
+		if ( pipelineData.error === true || pipelineData.pipeline === undefined ) return;
+
+		const context = renderObject.context, data = this.get( context ), drawParams = renderObject.getDrawParameters();
+
+		if ( drawParams === null ) return;
+
+		if ( context.occlusionQueryCount > 0 ) { this.draw( renderObject, info ); return; }
+
+		if ( data.currentPass ) this._draw( renderObject, info, data, pipelineData.pipeline, renderObject.getBindings(), renderObject.getVertexBuffers(), drawParams, data.currentPass, data.currentSets );
+
+	}
+
 	needsRenderUpdate( renderObject ) {
 
 		const data = this.get( renderObject );
@@ -53739,6 +54057,18 @@ class WebGPUBackend extends Backend {
 	updateBinding( binding ) {
 
 		this.bindingUtils.updateBinding( binding );
+
+	}
+
+	// HANOVER PATCH: only the numbers from first to last are new (see updateSeen)
+	updateBindingPart( binding, first, last ) {
+
+		const data = this.get( binding ), array = binding.buffer;
+
+		if ( data.buffer === undefined || data.sentTo !== data.buffer || array.BYTES_PER_ELEMENT !== 4 ) { this.updateBinding( binding ); return; }
+
+		data.partly = true;
+		this.device.queue.writeBuffer( data.buffer, first * 4, array, first, Math.min( last, array.length ) - first );
 
 	}
 
