@@ -737,3 +737,10 @@ Measured with the compiler off (`JSFLAGS=--jitless`, `tools/hanover/rush.mjs`), 
 ## v124: every race has a result
 
 In one race of forty a horse on the outside let the one inside go by while that one was held up behind it: both slowed to a stand, the field piled up behind them and the result, which waits for all eight, never came. `wait()` in `racesim.js`: whoever holds the other up drives on, and nobody waits below 11.6 m/s. After any change to how the drivers think: `node tools/hanover/racestuck.mjs` (exit 0) and `racesim.mjs` (times and odds).
+
+## v125: Danny's Hotel, and what "unknown" means in a stop report
+- `dannys.js`: the hotel on 7th Avenue, its lot and the mill's brown steel wall. Frame DH runs along the road, DNW along the wall. Outside only, with a plain sign. Frame names are shared by the whole game: `DW` is the drive-in's, and a second one of that name silently builds there. Search for `'XX'` before taking a name.
+- The shop on the corner in Walkerton stood over both sidewalks: `front(..., { nv })` sets one front back from the row.
+- **The reason in a stop report tells two things apart.** Safari's graphics process ended from outside (`kill -9` in a test, `lost` by memory on small iPhones): "destroyed". Work that came back from the graphics chip with an error: "unknown" (WebKit's Queue.mm; its watchdog of 3 s says the same). A full iPhone stopped v118 (buggy, in the air) and v122 (under the parachute) with "unknown", below the most each had held, so running out of memory as a whole is unlikely. **Cause still not known.**
+- Not the cause: buffers let go while in use. In flight and under the parachute nothing is let go (0 of 3600 pictures); only a jump to another place does that. Each line of the report now gives how many buffers and pictures were made and let go in that second.
+- `JSF=chutesafari.js phonecost.mjs` flies the jet over town, jumps and lands in Safari's engine along the run that stopped. It never did here.
