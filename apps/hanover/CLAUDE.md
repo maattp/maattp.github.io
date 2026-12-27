@@ -698,3 +698,10 @@ Raw data is gitignored in `data/`.
 - Found on the way, in Safari: the first ride-on machine of a kind to come into view stopped the picture for 1.3 s, the first animal for 0.4 s. After loading, `helpers.js` now wakes one worker for a late shader (it goes after 20 idle seconds), and `warm.js` draws everything once more when all shaders are there, with one of each kind whose count is 0 (a count of 0 never reaches the chip). Now 0.04 and 0.01 s. Small phones do not get the second round.
 - The stop report says how long before the end the last picture was sent and finished, and how many shaders were being built.
 - Do not run WebKit with Metal's shader validation (`__XPC_MTL_SHADER_VALIDATION`): it resets the graphics chip for every program on the Mac. `__XPC_MTL_DEBUG_LAYER=1` alone is fine; its "Group Update Resources Failed" lines come from the sandbox.
+
+## v120: small savings, no change to the picture
+- See-through materials with `side: DoubleSide` are drawn twice by three.js, all backs and then all fronts. Everything flat (wires, towers, rain, smoke, dust, skids, contact shadows, painted marks) now says `forceSinglePass: true`; give it to every new one. Vehicle windows and store glass stay with two: there the order shows.
+- `runs` (chunks.js): an instanced mesh whose list stays as it is, drawn in stretches that are in view and in reach (`_mergedDrawFirsts`, HANOVER PATCH). Used for distant wires and towers. `to` must not be less than the distance at which the shader has faded them out.
+- `pieces` asks twelve neighbours at once before it asks each (`balls`), so a list handed to it must not change afterwards (one that does passes `most`).
+- Measured in Safari's engine, five places, both orders: 1.4 to 2.8 % less per picture (`JSF=spots.js`, `APP=` for the other copy). Without the compiler 19.0 to 18.4 ms of script, one run each. `PROF=file` on cpu.mjs keeps the whole profile.
+- Tried and left: joining the 54 to 92 small uploads and 23 submits of a picture. Twenty more of both cost 0.17 ms, so there is little to win.

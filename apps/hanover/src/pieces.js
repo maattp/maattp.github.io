@@ -4,7 +4,7 @@
 // nothing is made or thrown away while driving. Until a pack is there the ground texture shows the road.
 // data/land/index.json: what is where. data/land/<x>_<z>.bin: gzipped packs of one 2048 m region; data/land/far.bin: pavement, which is seen from everywhere.
 import { THREE, HALF, WEST, SIZE, SIZEZ, PHONE, LEAN, LESS, Q, clamp, drop } from './core.js';
-import { ranged, pieces, longer } from './chunks.js'; import { QL } from './quality.js';
+import { ranged, pieces, longer, seen, inside } from './chunks.js'; import { QL } from './quality.js';
 import { R3, Mail } from './fast.js';
 import { RG } from './field.js';
 const F32 = Float32Array, I8 = Int8Array, U8 = Uint8Array, F16 = Float16Array;
@@ -100,7 +100,6 @@ export function buildPieces(scene, mats) {
   const fits = q => { for (const e of q.S) { const A = arenas[e.set]; e.v = A.V.take(e.nv); e.i = A.I.take(e.ni); if (e.v < 0 || e.i < 0) { for (const f of q.S) { if (f.v >= 0) arenas[f.set].V.give(f.v, f.nv); if (f.i >= 0) arenas[f.set].I.give(f.i, f.ni); f.v = f.i = -1; } return false; } } return true; };
   const begin = q => { if (!fits(q)) { const d = reach(q, eye), sets = new Set(q.S.map(e => e.set)), far = packs.filter(o => o !== q && o.state === 3 && reach(o, eye) > d && o.S.some(e => sets.has(e.set))).sort((a, b) => reach(b, eye) - reach(a, eye)); let ok = false; for (const o of far) { free(o); o.wait = frees; S.moved++; if (ok = fits(q)) break; } if (!ok) { S.full++; q.bytes = null; q.state = 0; q.wait = frees; return null; } for (const o of far) if (!o.state) o.wait = frees; } return { q, it: raw ? copy(q, null, mail) : unpack(q, q.bytes, mail) }; };
   let rev = 0, eye = { x: 0, z: 0 }; const done = q => { q.state = 3; q.bytes = null; if (flat(q, eye) < 300) rev++; };
-  const pm = new THREE.Matrix4(), fr = new THREE.Frustum(), sp = new THREE.Sphere();
   // of the 2000 packs of the map only those that could come into reach before the camera has gone 32 m, and those that are here: found anew every 32 m, in the order of the whole list
   let near = [], nx = 1e9, nz = 0, turn = 0; const gather32 = p => { nx = p.x; nz = p.z; near = packs.filter(q => q.state || flat(q, p) < q.see + AHEAD + 40); const N = new Set(near); for (const w of draws) w.N = w.L.filter(e => N.has(e[0])); };
   g.userData.update = cam => {
@@ -110,8 +109,8 @@ export function buildPieces(scene, mats) {
     if (!raw && files.size > 1 && !asked && turn++ % 20 === 0) for (const [n] of files) if (!packs.some(q => q.state < 3 && fileOf(q) === n && reach(q, p) < q.see + (q.far ? 1e9 : 900))) files.delete(n);
     const until = t0 + (late ? 2 : 1); if (!job && best) job = begin(best); while (job && performance.now() < until) { const r = job.it.next(); if (r.done) { const b = job.q.bytes; done(job.q); if (b) drop(b); job = null; } else if (r.value) break; }
     // what to draw: the pieces in reach and in view. Poles near enough to throw a shadow are drawn whether in view or not
-    pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm, cam.coordinateSystem, cam.reversedDepth);
-    const cast = (PHONE ? 180 : 260) * longer(); for (const w of draws) { w.m.userData.none(); if (w.near) { w.near.userData.P.length = 0; w.near.userData.limS = cast; } const far = see(w.set); for (let i = 0; i < w.N.length; i++) { const q = w.N[i][0], e = w.N[i][1]; if (q.state === 3) for (let k = 0; k < e.parts.length; k++) { const a = e.parts[k], dx = a[2] - p.x, dy = a[3] - p.y, dz = a[4] - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) - a[5]; if (d >= far) continue; if (w.near && d < cast) { const o = a.o ||= [0, a[1], new THREE.Sphere(new THREE.Vector3(a[2], a[3], a[4]), a[5])]; o[0] = e.i + a[0]; w.near.userData.P.push(o); continue; } sp.center.set(a[2], a[3], a[4]); sp.radius = a[5]; if (fr.intersectsSphere(sp)) w.m.userData.add(e.i + a[0], a[1]); } } if (w.near) { w.near.userData.P.sort((a, b) => a[0] - b[0]); w.near.visible = w.near.userData.P.length > 0; } }
+    const f = seen(cam);
+    const cast = (PHONE ? 180 : 260) * longer(); for (const w of draws) { w.m.userData.none(); if (w.near) { w.near.userData.P.length = 0; w.near.userData.limS = cast; } const far = see(w.set); for (let i = 0; i < w.N.length; i++) { const q = w.N[i][0], e = w.N[i][1]; if (q.state === 3) for (let k = 0; k < e.parts.length; k++) { const a = e.parts[k], dx = a[2] - p.x, dy = a[3] - p.y, dz = a[4] - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) - a[5]; if (d >= far) continue; if (w.near && d < cast) { const o = a.o ||= [0, a[1], new THREE.Sphere(new THREE.Vector3(a[2], a[3], a[4]), a[5])]; o[0] = e.i + a[0]; w.near.userData.P.push(o); continue; } if (inside(f, a[2], a[3], a[4], a[5])) w.m.userData.add(e.i + a[0], a[1]); } } if (w.near) { w.near.userData.P.sort((a, b) => a[0] - b[0]); w.near.visible = w.near.userData.P.length > 0; } }
     S.work = performance.now() - t0;
   };
   // the same roads and walks in another material, for the map of what is paved (grass.js): pick() chooses the pieces round a point, rev() changes when one near the camera has come in

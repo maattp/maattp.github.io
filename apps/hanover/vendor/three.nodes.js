@@ -260,7 +260,22 @@ function cyrb53( value, seed = 0 ) {
  * @param {string} str - The string to be hashed.
  * @return {number} The hash.
  */
-const hashString = ( str ) => cyrb53( str );
+// HANOVER PATCH: the same short names are asked for again and again, several times a picture
+const _hashes = new Map();
+const hashString = ( str ) => {
+
+	if ( str.length > 80 ) return cyrb53( str );
+	let h = _hashes.get( str );
+	if ( h === undefined ) {
+
+		h = cyrb53( str );
+		if ( _hashes.size < 4000 ) _hashes.set( str, h );
+
+	}
+
+	return h;
+
+};
 
 /**
  * Computes a hash for the given array.

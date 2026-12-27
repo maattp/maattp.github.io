@@ -52970,6 +52970,9 @@ class WebGPUBackend extends Backend {
 
 				const instanceCount = instanceCounts[ i ];
 
+				// HANOVER PATCH: stretches of an instanced mesh, each with its own first instance (see runs() in src/chunks.js)
+				if ( object._mergedDrawFirsts !== undefined ) firstInstance = object._mergedDrawFirsts[ i ];
+
 				if ( hasIndex === true ) {
 
 					passEncoderGPU.drawIndexed( counts[ i ], instanceCount, starts[ i ] / bytesPerElement, 0, firstInstance );
