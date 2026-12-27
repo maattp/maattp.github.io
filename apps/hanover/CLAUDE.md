@@ -705,3 +705,9 @@ Raw data is gitignored in `data/`.
 - `pieces` asks twelve neighbours at once before it asks each (`balls`), so a list handed to it must not change afterwards (one that does passes `most`).
 - Measured in Safari's engine, five places, both orders: 1.4 to 2.8 % less per picture (`JSF=spots.js`, `APP=` for the other copy). Without the compiler 19.0 to 18.4 ms of script, one run each. `PROF=file` on cpu.mjs keeps the whole profile.
 - Tried and left: joining the 54 to 92 small uploads and 23 submits of a picture. Twenty more of both cost 0.17 ms, so there is little to win.
+
+## v121: less script without the compiler
+- **Vehicles, trees, grass, crops and the mirrors' copies are marked `static` too** (`settled` in fast.js says when it is safe). three.js then no longer looks at their uniforms, textures and buffers. So on these meshes: uniforms only from `fast.js` (the shared group), no texture or buffer swapped after the first draw, and a list that changes is sent by hand (`R3.r._attributes.update`, as in `show` in cars.js). A per-object value would silently stay as it was. The vehicle one sits in (`own`) is not static: its cabin has screens.
+- `pieces.js` looks through roads and poles in groups of eight (`balls`), `terrain.js` tests its squares without calls, three.js compares uniform blocks eight words a turn (HANOVER PATCH in `updateBinding`).
+- Measured with `--jitless`, three runs each in turns, four places: 18.5 to 17.3, 19.3 to 17.6, 10.5 to 9.8, 13.9 to 12.6 ms of script. In Safari's engine with phone settings a whole picture takes as long as before.
+- To check anything marked static: go away, change quality or size, come back, take a picture, call `refresh(6)`, draw 64 pictures with the clock standing still (the jitter repeats after 64), compare.

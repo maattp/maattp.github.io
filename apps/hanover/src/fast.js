@@ -24,9 +24,12 @@ export const together = (r, list) => { if (LEANER) r.compute(list); else for (co
 export const send = g => { globalThis.__sent?.(g); if (!g.boundingSphere) g.computeBoundingSphere(); g.lean = true; const A = R3.r._attributes; for (const a of Object.values(g.attributes)) if (a.isBufferAttribute && a.usage === THREE.StaticDrawUsage) { if (!a.once) once(a); A.update(a, 1); } if (g.index) { if (!g.index.once) once(g.index); A.update(g.index, 2); } return g; };
 export const gpuOnly = n => { n.value.own = true; once(n.value); R3.r._attributes.update(n.value, 3); return n; };      // a storage buffer that only shaders read after its first upload
 const lean = o => { const g = o.geometry; if (!g || g.lean) return; g.lean = true; if (!g.boundingSphere) g.computeBoundingSphere(); for (const a of [...Object.values(g.attributes), g.index]) if (a) { const b = a.data || a; if (b.usage === THREE.StaticDrawUsage && !b.once) once(b); } };
-let hold = 0; export const refresh = (n = 3) => { hold = n; };      // after a resize or a new environment map: rebind everything for a few frames
+let hold = 0; export let settled = false;      /* this picture: nothing needs binding anew, so meshes may be marked static */
+export const refresh = (n = 3) => { hold = n; };      // after a resize or a new environment map: rebind everything for a few frames
 export function settle(scene) {                                     // call once per frame before drawing
-  scene.matrixWorldAutoUpdate = false; const on = hold <= 0; if (hold > 0) hold--;
+  scene.matrixWorldAutoUpdate = false; const on = settled = hold <= 0; if (hold > 0) hold--;
+  // Trees, grass and crops: what they draw is worked out on the graphics chip, so their meshes need no looking at either (their geometry is left alone)
+  for (const g of scene.children) if (g.name === 'trees' || g.name === 'grass' || g.name === 'crops') for (const o of g.children) o.static = on;
   for (const g of scene.children) if (!g.name) { if (g.geometry?.attributes.cid) lean(g); } else if (g.name !== 'cars' && g.name !== 'contacts' && g.name !== 'grass' && g.name !== 'crops' && g.name !== 'skids' && g.name !== 'trees' && g.name !== 'fish') { if (g.isMesh) g.static = on && !g.geometry.isInstancedBufferGeometry; else for (const o of g.children) { const k = o.userData.dirty || 0; if (k) o.userData.dirty = k - 1; o.static = on && !k; lean(o); } }
 }
 // What throws pixels away (Discard, alphaTest) cannot tell the chip beforehand what it will cover: everything drawn after it and in front of it has been shaded for nothing underneath. So whole surfaces come first, whatever they are

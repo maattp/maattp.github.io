@@ -2,7 +2,7 @@
 // Each cell looks from its mirror's glass the way the driver's glance is thrown back, just wide enough. One draw per model and shape: a copy of a vehicle knows its cell, and what leaves the cell is dropped.
 // cockpit.js lays the cells on the glass, over the road, trees and sky it traces itself. Only while someone sits in the driver's seat.
 import { THREE, U, PHONE, BARE } from './core.js';
-import { uniformArray, undress } from './fast.js';
+import { uniformArray, undress, R3, settled } from './fast.js';
 import { M, REC, rec, lit0, four8, corner } from './cars.js'; import { ranged } from './chunks.js'; import { K } from './city.js';
 import { lampAt } from './props.js'; import { skyLookup } from './sky.js';
 import { Fn, vec2, vec3, vec4, float, attribute, texture, varying, mix, smoothstep, select, step, max, abs, floor, fract, normalize, dot, reflect, pow, positionWorld, Discard, clamp, instanceIndex } from 'three/tsl';
@@ -54,11 +54,11 @@ const copyOf = o => { let e = houses.get(o.geometry); if (e) return e; const g =
 const behind = (s, more = 0) => { const o = s.center, r = s.radius; for (let i = 0; i < 3; i++) { const p = at.array[i], f = ahead.array[i], a = right.array[i], x = o.x - p.x, y = o.y - p.y, z = o.z - p.z; if (x * x + y * y + z * z > (REACH + r + more) ** 2) return false; const d = x * f.x + y * f.y + z * f.z, q = 1 / p.w; if (d > -r && Math.abs(x * a.x + y * a.y + z * a.z) - r * Math.hypot(1, q) < Math.max(d, 0) * q) return true; } return false; };
 function town(city) {
   for (const e of houses.values()) e.userData.none(); if (!city) return; if (turn++ % 12 === 0) near = city.children.filter(o => o.isMesh && o.geometry.attributes.bC && o.geometry.boundingSphere && o.geometry.pieces && Math.hypot(o.geometry.boundingSphere.center.x - at.array[0].x, o.geometry.boundingSphere.center.z - at.array[0].z) - o.geometry.boundingSphere.radius < REACH + 60);
-  for (const o of near) { if (!o.parent || !o.visible || !o.geometry.pieces || !behind(o.geometry.boundingSphere)) continue; let e = null, k = 0; const lim = Math.min(o.userData.lim ?? 1e9, REACH); for (const p of o.geometry.pieces) { if (k >= MOSTP || !behind(p[2])) continue; const c = p[2].center, a = at.array[0]; if (Math.hypot(c.x - a.x, c.z - a.z) - p[2].radius > lim) continue; e ||= copyOf(o); e.userData.add(p[0], p[1]); k++; } }
+  for (const o of near) { if (!o.parent || !o.visible || !o.geometry.pieces || !behind(o.geometry.boundingSphere)) continue; let e = null, k = 0; const lim = Math.min(o.userData.lim ?? 1e9, REACH); for (const p of o.geometry.pieces) { if (k >= MOSTP || !behind(p[2])) continue; const c = p[2].center, a = at.array[0]; if (Math.hypot(c.x - a.x, c.z - a.z) - p[2].radius > lim) continue; e ||= copyOf(o); e.static = settled; e.userData.add(p[0], p[1]); k++; } }
 }
 
 export function drawRear(renderer, city) { if (BARE) return;      // after drawCars, which fills in where everybody is
-  if (!RT || !live && !n || !Rear.on) return; town(Rear.town ? city : null); for (const s of sets.values()) for (const l of s) for (const { e, ids } of l.p) { e.visible = l.n > 0; e.geometry.instanceCount = l.n; if (l.n) ids.needsUpdate = true; }
+  if (!RT || !live && !n || !Rear.on) return; town(Rear.town ? city : null); for (const s of sets.values()) for (const l of s) for (const { e, ids } of l.p) { e.visible = l.n > 0; e.geometry.instanceCount = l.n; e.static = settled; if (l.n) { ids.needsUpdate = true; R3.r._attributes.update(ids, 1); } }      /* static and sent by hand, as in cars.js */
   const was = renderer.getRenderTarget(), mrt = renderer.getMRT(), al = renderer.getClearAlpha(), col = renderer.getClearColor(new THREE.Color()), auto = renderer.autoClear; renderer.setMRT(null); renderer.autoClear = true; renderer.setClearColor(0, 0); renderer.setRenderTarget(RT); renderer.render(scene, cam); renderer.setRenderTarget(was); renderer.setMRT(mrt); renderer.setClearColor(col, al); renderer.autoClear = auto; 
 }
 export function warmRear(renderer, city) { if (BARE) return;      // build what the mirrors need behind the loading screen: every model that is loaded, once

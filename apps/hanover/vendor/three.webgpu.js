@@ -48654,10 +48654,13 @@ class WebGPUBindingUtils {
 
 			if ( old !== undefined ) {
 
+				// eight at a time while they agree, and the copy made in one go: without the compiler each turn of a loop over a block's words costs
+				while ( lo + 8 <= hi && now[ lo ] === old[ lo ] && now[ lo + 1 ] === old[ lo + 1 ] && now[ lo + 2 ] === old[ lo + 2 ] && now[ lo + 3 ] === old[ lo + 3 ] && now[ lo + 4 ] === old[ lo + 4 ] && now[ lo + 5 ] === old[ lo + 5 ] && now[ lo + 6 ] === old[ lo + 6 ] && now[ lo + 7 ] === old[ lo + 7 ] ) lo += 8;
 				while ( lo < hi && now[ lo ] === old[ lo ] ) lo ++;
 				if ( lo === hi ) return;
+				while ( hi - 8 >= lo && now[ hi - 1 ] === old[ hi - 1 ] && now[ hi - 2 ] === old[ hi - 2 ] && now[ hi - 3 ] === old[ hi - 3 ] && now[ hi - 4 ] === old[ hi - 4 ] && now[ hi - 5 ] === old[ hi - 5 ] && now[ hi - 6 ] === old[ hi - 6 ] && now[ hi - 7 ] === old[ hi - 7 ] && now[ hi - 8 ] === old[ hi - 8 ] ) hi -= 8;
 				while ( now[ hi - 1 ] === old[ hi - 1 ] ) hi --;
-				for ( let i = lo; i < hi; i ++ ) old[ i ] = now[ i ];
+				old.set( now );
 
 			} else {
 

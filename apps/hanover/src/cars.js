@@ -1,7 +1,7 @@
 // Vehicle models and their instanced renderer. One storage record per vehicle; wheels spin and steer in the vertex shader.
 import { QL } from './quality.js';
 import { THREE, gz, U, S, clamp, rng, PHONE, LESS, bitmap, squeeze, drop, free as free_ } from './core.js';
-import { uniform, uniformArray, shed } from './fast.js'; import { STILL, RIM } from './stills.js';
+import { uniform, uniformArray, shed, R3, settled } from './fast.js'; import { STILL, RIM } from './stills.js';
 import { skyLookup, envRT } from './sky.js';
 import { Fn, If, vec2, vec3, vec4, float, int, attribute, storage, texture, varying, property, pmremTexture, mix, smoothstep, select, step, max, min, abs, fract, floor, sin, cos, exp, atan, normalize, dot, cross, pow, reflect, cameraViewMatrix, positionWorld, mrt, length, dFdx, dFdy, Discard, sign, instanceIndex } from 'three/tsl';
 export const MAXV = 640, REC = 13, data = new Float32Array(MAXV * REC * 4), M = new Map();
@@ -217,5 +217,9 @@ let clock = 0; export function drawCars(cam) {
     const R = Math.max(H.hi[2], -H.lo[2]), e2 = d * z / QL.tree, own = b.cockpit && H.ws; sp.center.copy(b.pos); sp.radius = R + 7; const near = d < 24, seen = fr.intersectsSphere(sp); if (!seen && !near) continue;      // the 7 m let its shadow into the view
     const l = b.lod ?? (e2 < (PHONE ? 7 : b.lot ? 11 : 17) ? 0 : e2 < (PHONE ? 20 : b.lot ? 30 : 55) ? 1 : e2 < (PHONE ? 38 : b.lot ? 60 : 110) ? 2 : e2 < (PHONE ? 110 : 260) ? 3 : 4); if (own || seen) put(own ? b.model.sit() : b.model.lods[l], b.id); if (near) put(b.model.sh[0], b.id); if (d < (PHONE ? 90 : 160)) put(b.model.sh[1], b.id);
   }
-  buf.clearUpdateRanges(); buf.addUpdateRange(0, used * REC * 4); buf.needsUpdate = true; for (const m of M.values()) if (m.lods) for (const l of [...m.lods, ...m.sh, ...(m.own ? [m.own] : [])]) { if (l.n) l.ids.needsUpdate = true; for (const o of l.mesh) { o.visible = l.n > 0; o.geometry.instanceCount = l.n; } }
+  buf.clearUpdateRanges(); buf.addUpdateRange(0, used * REC * 4); buf.needsUpdate = true; R3.r._attributes.update(buf, 3);
+  // Vehicle meshes are marked static: all their numbers are in shared uniforms and in two kinds of list, so three.js need not look through each mesh's uniforms and buffers anew for every draw of every pass.
+  // What it would have sent while doing so is sent here: the states above, and below the list of who is drawn (a mesh that is static is never asked about its buffers again)
+  for (const m of M.values()) if (m.lods) { for (const l of m.lods) show(l); for (const l of m.sh) show(l); if (m.own) show(m.own, false); }      /* the car one sits in stays as it was: its cabin has screens whose pictures change */
 }
+const show = (l, keep = true) => { if (l.n) { l.ids.needsUpdate = true; R3.r._attributes.update(l.ids, 1); } for (const o of l.mesh) { o.visible = l.n > 0; o.geometry.instanceCount = l.n; o.static = keep && settled; } };
