@@ -6,6 +6,8 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x, FREE = 11.2, EVEN = 13.45,
 export const post = i => .35 + i * 2.02;      // behind the gate
 const cost = (h, v, dr) => { const x = Math.max(0, (v / h.a - WIND * dr - FREE) / (EVEN - FREE)); return x ** POW / 120; };
 const top = h => h.a * (15.7 - 4.4 * (1 - Math.min(1, h.E / .16)) ** 2);
+// how fast to go to let horse o on the inside by. If he is held up behind h himself, h drives on and clears him: each waiting for the other, they once came to a stand on the back stretch, and no result ever came
+const wait = (h, o, d) => o.ahead === h && h.m > o.m ? 13.6 : Math.max(11.6, o.v - d);
 // the speed that brings a horse to the wire with nothing left
 function spend(h, rem) { let v = 13.5; if (h.E <= .01) return 11.3 * h.a; for (let i = 0; i < 9; i++) { const T = rem / v, x = (Math.max(.004, h.E - .015) * 120 / T) ** (1 / POW); v = v * .4 + .6 * h.a * (FREE + x * (EVEN - FREE) + WIND * h.dr); } return Math.min(v, top(h)); }
 export class Race {
@@ -24,10 +26,10 @@ export class Race {
     const inside = () => { const t = h.w - LANE; if (h.w > .5 && this.free(h, Math.max(0, h.w < LANE * 1.5 ? 0 : t))) { w = h.w < LANE * 1.5 ? 0 : t; return true; } return false; };
     if (h.br > 0) { h.want = this.free(h, h.w + LANE, 3) && h.w < 4 ? h.w + LANE : h.w; return; }
     if (h.m < 270) {      // off the gate: some go, some look for a seat on the rail
-      go = h.role === 'leave' ? 14.35 : h.role === 'tuck' ? 13.75 : 12.9; if (h.m > 6 && !inside() && h.w > .5) { if (h.role !== 'leave' || h.m > 190) { const o = this.H.filter(o => o !== h && o.w < h.w - .6 && Math.abs(o.m - h.m) < LONG + 1.5).sort((a, b) => b.m - a.m)[0]; if (o) go = Math.min(go, o.v - .55); } } }
+      go = h.role === 'leave' ? 14.35 : h.role === 'tuck' ? 13.75 : 12.9; if (h.m > 6 && !inside() && h.w > .5) { if (h.role !== 'leave' || h.m > 190) { const o = this.H.filter(o => o !== h && o.w < h.w - .6 && Math.abs(o.m - h.m) < LONG + 1.5).sort((a, b) => b.m - a.m)[0]; if (o) go = Math.min(go, wait(h, o, .55)); } } }
     else if (rem > MILE - h.sprint) {
       if (lead && h.w < 1) { const o = this.order[1], side = o && o.w > .9 && h.m - o.m < LONG; go = (h.m < 800 ? 13.02 : h.m < 1100 ? 13.15 : 13.4) + (side ? .16 : 0) + h.ph * .22; }
-      else if (h.w > .9 && !(h.role === 'over' || h.role === 'over2' || h.pulled) || h.w > .9 && h.m < h.when) { go = 13.2; if (!inside()) { const o = this.H.filter(o => o !== h && o.w < h.w - .6 && Math.abs(o.m - h.m) < LONG + 1.5).sort((a, b) => b.m - a.m)[0]; if (o) go = o.v - .5; } }
+      else if (h.w > .9 && !(h.role === 'over' || h.role === 'over2' || h.pulled) || h.w > .9 && h.m < h.when) { go = 13.2; if (!inside()) { const o = this.H.filter(o => o !== h && o.w < h.w - .6 && Math.abs(o.m - h.m) < LONG + 1.5).sort((a, b) => b.m - a.m)[0]; if (o) go = wait(h, o, .5); } }
       else { go = L.v + .45; if (h.w < .9 && h.m > h.when && h.E > (h.role === 'over' ? .36 : .40) && !lead && this.free(h, LANE, 2.5, 4)) { w = LANE; h.pulled = true; } if (h.w > .9) { go = L.v + (L.m - h.m > 3 ? .42 : -.02); if (h.E < .16) inside(); } } }
     else {      // the drive home
       go = spend(h, Math.max(20, rem)); h.pulled = true; const o = h.ahead; if (o && gap < 5 && go > o.v + .10) { const a = h.w + LANE, b = h.w - LANE; let best = null; for (const q of [a, b, h.w + LANE * 2]) { if (q < -.05 || q > 9 || !this.free(h, q, 1.4, 1)) continue; const s = this.look(h, q) ? h.gap : 60, c = Math.min(s, 30) - Math.abs(q - h.w) * 1.6 - q * .5; if (!best || c > best[0]) best = [c, q]; } h.gap = gap; if (best && best[0] > gap + .5) w = best[1]; }

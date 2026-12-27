@@ -733,3 +733,7 @@ Measured with the compiler off (`JSFLAGS=--jitless`, `tools/hanover/rush.mjs`), 
 - **Trees**: the look at which kinds are in view is spread over about five pictures and works on the view as it was when it began. It may say yes too often, never no: `node tools/hanover/askcheck.mjs` must report 0 missing after any change to `ask`, `scan` or `one1`.
 - **Finished blocks** go to the graphics chip in slices sized by measured speed (`PACE` in `fast.js`), and their bounds are worked out over several pictures (`marked` with `until`, which returns null for "call again"). A fixed slice of 393 KB took up to 55 ms without the compiler.
 - Never keep a property called `at`, `fill` or the like on an array: `M.at || 0` found the built-in method, and the block came out without a single part.
+
+## v124: every race has a result
+
+In one race of forty a horse on the outside let the one inside go by while that one was held up behind it: both slowed to a stand, the field piled up behind them and the result, which waits for all eight, never came. `wait()` in `racesim.js`: whoever holds the other up drives on, and nobody waits below 11.6 m/s. After any change to how the drivers think: `node tools/hanover/racestuck.mjs` (exit 0) and `racesim.mjs` (times and odds).
