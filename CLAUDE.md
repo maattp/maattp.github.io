@@ -340,7 +340,8 @@ numbers — read it before building a performance-sensitive game or app here.**
 handed over, and commit the rebuilt `hyperline.z64` with it.
 
 A Trackmania-style time-trial racer for a real Nintendo 64 (libdragon + Tiny3D),
-**locked 60 fps, 16:9 TV**. Not part of the website. The benchmark on the title
+**locked 60 fps, 16:9 TV, NTSC with 8 MB only** (don't spend effort on 4 MB or
+PAL). Not part of the website. The benchmark on the title
 screen is how it is tuned: Matt photographs the results page from the real
 console, and only those numbers count, never an emulator's. After any change to
 physics or tracks run `tools/sim.sh check`, `opt 9000` and `laps`, and bump

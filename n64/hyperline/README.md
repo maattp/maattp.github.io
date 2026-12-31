@@ -4,7 +4,7 @@ A fast time-trial racer for the Nintendo 64, in the spirit of Trackmania: ten sh
 loops, jumps, wall rides, magnetic road, ice and boosts, an instant restart, and ghosts to chase.
 Built with libdragon (preview branch) and Tiny3D. **Goal: a locked 60 frames per second.**
 
-ROM: `hyperline.z64`. It needs a flash cart with 256 Kbit SRAM saves; It uses no more than 4 MB of memory by design, but has only been run with 8 MB.
+ROM: `hyperline.z64`. It needs a flash cart with 256 Kbit SRAM saves; **Target: an NTSC console with 8 MB (Expansion Pak).** 4 MB and PAL are not supported or tested.
 
 ![Screenshots](docs/screens.jpg)
 
