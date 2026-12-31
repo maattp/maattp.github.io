@@ -12,6 +12,7 @@ import { ringApp } from "./ring";
 import { llmApp } from "./llm";
 import { PodRoom } from "./podroom";
 import { podcastsApp, podStub } from "./podcasts";
+import { tapeApp } from "./tape";
 import { authorized } from "./session";
 import { hardApp, WS_TICKET_PREFIX } from "./hard";
 import { scheduled } from "./hardcron";
@@ -43,6 +44,7 @@ type Bindings = HardEnv & {
   PODCASTS: R2Bucket;
   PODCAST_OWNER: string;
   PODCAST_MAC_TOKEN: string;
+  TAPE_CLAUDE_SHA256: string;
 };
 
 type Variables = {
@@ -900,6 +902,7 @@ app.route("/ring", ringApp);
 app.route("/chat", chatApp);
 app.route("/llm", llmApp);
 app.route("/podcasts", podcastsApp);
+app.route("/tape", tapeApp);
 
 export default {
   fetch: app.fetch,

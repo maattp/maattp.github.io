@@ -270,6 +270,19 @@ heliocentric speed, bumped so every moon fits inside the SOI) — don't hand-edi
 GMs. Verify headlessly with `node tools/solarverify.mjs` (needs
 `python3 -m http.server 8000`), then look at the shots in `tools/data/solarshots/`.
 
+## Family Tape App
+
+### Version Management
+
+**IMPORTANT:** Increment `VERSION` in `/apps/tape/index.html` once per PR.
+
+A private recording with its transcript, for Matt and Tingting only: listen,
+leave notes at a moment, and Claude folds the notes into the next transcript
+version. **This repo is public: no names, transcript text, questions or audio may
+be committed.** They live in D1/R2 behind the login (`/tape/*`, see the Family
+Tape section of `worker/CLAUDE.md`). Transcript versions are separate from the
+app's `VERSION`. Transcript and note text renders as text nodes, never innerHTML.
+
 ## LLM App
 
 ### Version Management

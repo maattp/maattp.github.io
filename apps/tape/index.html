@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171613" media="(prefers-color-scheme: dark)">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com; style-src 'unsafe-inline' https://accounts.google.com; img-src 'self' data:; media-src https://cloudflare-backend.maattp.workers.dev http://localhost:8787; connect-src https://cloudflare-backend.maattp.workers.dev http://localhost:8787 https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
+<link rel="apple-touch-icon" href="../icon.png">
+<title>Family Tape</title>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<!--
+  Family Tape — listen to a private recording with its transcript, and leave
+  notes that go into the next version. Backend: /tape/* (worker/src/tape.ts).
+  This file is public: no names, transcript text or questions belong in it.
+  Transcript and notes are only ever set as text nodes, never innerHTML.
+-->
+<style>
+  :root {
+    --ground:#f6f3ec; --surface:#fffdf8; --raised:#ebe6da; --line:#ddd6c6;
+    --ink:#23201a; --dim:#6a6457; --accent:#8a3324; --on-accent:#fff;
+    --ask:#fdf0cf; --ask-line:#d9a431; --ask-ink:#6b4a05; --now:#f3e3d5; --ok:#2f6b4f; --note:#e6eef0; --note-line:#6d97a3;
+    --sat:env(safe-area-inset-top); --sab:env(safe-area-inset-bottom); --kb:0px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ground:#171613; --surface:#211f1b; --raised:#322f28; --line:#3d392f;
+      --ink:#ece7db; --dim:#aaa392; --accent:#e58f78; --on-accent:#23120d;
+      --ask:#392e14; --ask-line:#b98a2a; --ask-ink:#f0d08a; --now:#3a2b23; --ok:#7cc4a0; --note:#1f2c30; --note-line:#4f7a87; }
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  html, body { margin:0; background:var(--ground); color:var(--ink); font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; -webkit-text-size-adjust:100%; }
+  button { font:inherit; border:0; border-radius:10px; min-height:44px; padding:8px 14px; background:var(--raised); color:var(--ink); cursor:pointer; touch-action:manipulation; }
+  button.primary { background:var(--accent); color:var(--on-accent); font-weight:600; }
+  button.link { background:none; color:var(--accent); padding:6px 8px; }
+  button:disabled { opacity:.5; }
+  :focus-visible { outline:3px solid var(--ask-line); outline-offset:2px; }
+  .dim { color:var(--dim); } .small { font-size:14px; }
+  .wrap { max-width:760px; margin:0 auto; padding:0 16px; }
+
+  #top { position:sticky; top:0; z-index:5; background:var(--ground); border-bottom:1px solid var(--line); padding-top:var(--sat); }
+  #top .row { display:flex; align-items:center; gap:8px; padding:6px 0; }
+  #top a { color:var(--accent); text-decoration:none; padding:10px 8px 10px 0; white-space:nowrap; }
+  #top h1 { font-size:18px; margin:0; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #verbtn { font-weight:600; font-size:14px; white-space:nowrap; }
+  .seg { display:flex; background:var(--raised); border-radius:10px; padding:3px; }
+  .seg button { background:none; min-height:38px; padding:4px 13px; border-radius:8px; font-size:15px; white-space:nowrap; }
+  .seg button[aria-pressed=true] { background:var(--surface); font-weight:600; box-shadow:0 1px 3px #0002; }
+  #tabs { flex:1; } #tabs button { flex:1; }
+  .banner { display:flex; align-items:center; gap:10px; background:var(--ask); color:var(--ask-ink); border-radius:12px; padding:8px 8px 8px 14px; margin:12px 0; }
+  .banner span { flex:1; }
+
+  main { padding-bottom:calc(var(--sab) + 220px); }
+  #intro h2 { font:600 25px/1.3 "Songti SC","Noto Serif CJK SC",Georgia,serif; margin:22px 0 2px; }
+  #intro p { margin:4px 0 10px; }
+  details.box { background:var(--surface); border:1px solid var(--line); border-radius:12px; margin:10px 0; }
+  details.box > summary { cursor:pointer; padding:12px 14px; font-weight:600; }
+  details.box > div { padding:0 14px 12px; }
+
+  .p { position:relative; border-left:4px solid transparent; border-radius:4px 12px 12px 4px; padding:10px 10px 8px 12px; margin:4px 0 4px -4px; scroll-margin:150px; }
+  .p.fair { border-left-color:var(--ask-line); } .p.poor { border-left:4px dashed var(--ask-line); }
+  .p.now { background:var(--now); }
+  .phead { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-height:44px; }
+  .time { font-variant-numeric:tabular-nums; background:none; color:var(--accent); font-weight:600; padding:6px 10px 6px 0; }
+  .tag { font-size:13px; padding:2px 9px; border-radius:10px; background:var(--ask); color:var(--ask-ink); }
+  .tag.new { background:none; color:var(--ok); border:1px solid var(--ok); }
+  .addn { margin-left:auto; }
+  .txt { cursor:pointer; }
+  .zh { font-size:20px; line-height:1.75; margin:0 0 4px; } .en { font-size:16px; color:var(--dim); margin:0 0 6px; }
+  body.lang-en .en { color:var(--ink); font-size:18px; line-height:1.6; }
+  body.lang-zh .en, body.lang-en .zh { display:none; }
+  .who { font-weight:700; color:var(--accent); }
+  mark { background:var(--ask); color:inherit; border-bottom:2px solid var(--ask-line); border-radius:3px; padding:0 1px; }
+  .ask, .note { border-radius:10px; padding:10px 12px; margin:8px 0; border-left:4px solid var(--ask-line); background:var(--ask); color:var(--ask-ink); }
+  .ask b { display:block; font-size:14px; } .ask p { margin:2px 0 6px; } .ask .acts { display:flex; gap:8px; flex-wrap:wrap; }
+  .ask.done { background:none; border-left-color:var(--ok); color:var(--dim); }
+  .ask button { background:var(--surface); }
+  .note { background:var(--note); border-left-color:var(--note-line); color:var(--ink); }
+  .note p { margin:2px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .note .meta { display:flex; gap:4px 10px; align-items:center; flex-wrap:wrap; font-size:14px; color:var(--dim); }
+  .note .meta b { color:var(--ink); } .note .reply { border-top:1px solid var(--note-line); margin-top:6px; padding-top:6px; }
+  .alts summary { cursor:pointer; color:var(--dim); font-size:14px; padding:8px 0; } .alts li { margin:4px 0; }
+
+  #player { position:fixed; inset:auto 0 0; z-index:6; background:var(--surface); border-top:1px solid var(--line); padding:6px 0 calc(var(--sab) + 8px); }
+  #seekbox { position:relative; height:34px; }
+  #seek { position:absolute; inset:0; width:100%; margin:0; background:none; -webkit-appearance:none; appearance:none; height:34px; cursor:pointer; }
+  #seek::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:linear-gradient(to right,var(--accent) var(--done,0%),var(--raised) var(--done,0%)); }
+  #seek::-moz-range-track { height:6px; border-radius:3px; background:var(--raised); } #seek::-moz-range-progress { height:6px; border-radius:3px; background:var(--accent); }
+  #seek::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:22px; margin-top:-8px; border-radius:50%; background:var(--accent); border:3px solid var(--surface); }
+  #marks { position:absolute; left:11px; right:11px; top:0; height:6px; pointer-events:none; }
+  #marks i { position:absolute; width:3px; height:7px; border-radius:2px; background:var(--ask-line); transform:translateX(-50%); } #marks i.n { background:var(--note-line); }
+  .ctl { display:flex; align-items:center; gap:8px; }
+  .ctl .clock { font-variant-numeric:tabular-nums; font-size:14px; color:var(--dim); min-width:92px; }
+  #play { width:58px; height:58px; border-radius:50%; background:var(--accent); color:var(--on-accent); padding:0; display:grid; place-items:center; flex:none; }
+  #play svg { width:26px; height:26px; fill:currentColor; }
+  .ctl .mid { flex:1; display:flex; justify-content:center; align-items:center; gap:8px; }
+  #noteBtn { white-space:nowrap; }
+  .ctl2 { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  #follow { position:fixed; right:16px; bottom:calc(var(--sab) + 172px); z-index:5; box-shadow:0 2px 10px #0003; border-radius:22px; }
+
+  dialog { border:0; padding:0; color:var(--ink); background:var(--surface); width:100%; max-width:640px; border-radius:18px 18px 0 0; margin:auto auto 0; max-height:calc(100dvh - var(--sat) - 20px); overflow:auto; }
+  dialog::backdrop { background:#0007; }
+  dialog .in { padding:16px 16px calc(var(--sab) + 16px + var(--kb)); }
+  dialog h3 { margin:0 0 8px; font-size:19px; }
+  @media (min-width:700px) { dialog { margin:auto; border-radius:18px; } }
+  textarea { font:inherit; font-size:18px; width:100%; min-height:120px; border-radius:12px; border:1px solid var(--line); background:var(--ground); color:var(--ink); padding:12px; resize:vertical; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+  .chips button { border-radius:20px; min-height:40px; font-size:15px; } .chips button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+  .about { background:var(--ground); border-radius:10px; padding:8px 12px; margin:8px 0; font-size:15px; max-height:7.5em; overflow:auto; }
+  .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .bar .sp { flex:1; }
+  .err { color:var(--accent); min-height:1.4em; margin:6px 0; }
+  .ver { display:block; width:100%; text-align:left; margin:8px 0; border:2px solid transparent; } .ver[aria-current=true] { border-color:var(--accent); }
+  #signin { text-align:center; padding:22vh 20px 0; } #gbtn { display:inline-block; min-height:44px; }
+  #toast { position:fixed; left:50%; bottom:calc(var(--sab) + 190px); transform:translateX(-50%); background:var(--ink); color:var(--ground); padding:10px 18px; border-radius:20px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:9; max-width:90vw; }
+  #toast.show { opacity:1; }
+  @media (max-width:430px) { .ctl .clock { min-width:0; width:46px; } .ctl .clock .tot { display:none; } .seg button { padding:4px 10px; } }
+  @media (max-height:480px) { .ctl2 { display:none; } main { padding-bottom:140px; } #follow { bottom:120px; } #top { position:static; } }
+</style>
+</head>
+<body>
+<div id="signin" hidden>
+  <h1>Family Tape</h1>
+  <p class="dim">Private. Please sign in. · 私人内容，请登录。</p>
+  <div id="gbtn"></div>
+  <p id="signerr" class="err" role="alert"></p>
+</div>
+
+<div id="app" hidden>
+  <div id="top"><div class="wrap">
+    <div class="row"><a href="../">‹ Apps</a><h1 id="title"></h1><button id="verbtn"></button></div>
+    <div class="row"><div id="tabs" class="seg"></div>
+      <div id="langs" class="seg"><button data-l="both">中+EN</button><button data-l="zh">中</button><button data-l="en">EN</button></div></div>
+  </div></div>
+  <main class="wrap">
+    <div id="banner"></div>
+    <section id="intro"></section>
+    <section id="list"></section>
+    <p class="dim small" id="foot"></p>
+  </main>
+  <button id="follow" hidden></button>
+  <div id="player"><div class="wrap">
+    <div id="seekbox"><div id="marks"></div><input id="seek" type="range" min="0" max="100" step="0.1" value="0"></div>
+    <div class="ctl">
+      <span class="clock"><span id="cur">0:00</span><span class="tot" id="tot"></span></span>
+      <span class="mid"><button id="back">−5</button><button id="play"></button><button id="fwd">+5</button></span>
+      <button id="noteBtn" class="primary"></button>
+    </div>
+    <div class="ctl2"><button id="speed" class="link"></button><button id="next" class="link"></button></div>
+  </div></div>
+</div>
+
+<dialog id="dlg"><div class="in">
+  <h3 id="dTitle"></h3>
+  <div id="dQ" class="ask" hidden></div>
+  <div id="dWhere">
+    <div class="bar"><button id="dMinus">−2s</button><b id="dTime"></b><button id="dPlus">+2s</button><span class="sp"></span><button id="dHear"></button></div>
+    <div id="dAbout" class="about"></div>
+  </div>
+  <div id="dKinds" class="chips"></div>
+  <textarea id="dBody" maxlength="8000"></textarea>
+  <div class="bar"><button id="dCopy" class="link"></button></div>
+  <p id="dErr" class="err" role="alert"></p>
+  <div class="bar"><button id="dCancel"></button><button id="dDiscard" class="link" hidden></button><span class="sp"></span><button id="dSave" class="primary"></button></div>
+</div></dialog>
+<dialog id="vdlg"><div class="in"><h3 id="vTitle"></h3><div id="vList"></div><div class="bar"><span class="sp"></span><button id="vClose"></button></div></div></dialog>
+<div id="toast" role="status"></div>
+<audio id="au" preload="metadata"></audio>
+
+<script>
+const VERSION = 'v1'; // the app's version; the transcript has its own, from the server
+const API = (() => {
+  const o = new URLSearchParams(location.search).get('api');
+  return o && location.hostname === 'localhost' ? o : 'https://cloudflare-backend.maattp.workers.dev';
+})();
+const CLIENT_ID = '611505411727-94u34em16j7sd0rdigejmvfdgnjj67ma.apps.googleusercontent.com';
+const $ = (id) => document.getElementById(id);
+const au = $('au');
+const store = { get: (k, d = null) => { try { return JSON.parse(localStorage.getItem('tape-' + k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem('tape-' + k, JSON.stringify(v)), del: (k) => localStorage.removeItem('tape-' + k) };
+
+let session = store.get('session'), lang = store.get('lang', 'both'), side = store.get('side', null);
+let me = '', cur = null, versions = [], notes = [];  // cur = the version on screen
+let ticket = null, loadedAudio = null, pendingSeek = null, wantPlay = false, clipEnd = null;
+let follow = true, nowId = null, draft = null, wasPlaying = false;
+
+const t = (en, zh) => lang === 'zh' ? zh : en;
+const pick = (o) => lang === 'zh' ? [o.zh] : lang === 'en' ? [o.en] : [o.zh, o.en];
+const clock = (s) => { s = Math.floor(s + 1e-6); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const day = (ms) => new Date(ms).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const names = { matt: 'Matt', tingting: 'Tingting' };
+const KINDS = [['speaker', 'Who’s talking', '谁在说话'], ['words', 'Wrong words', '字句不对'], ['name', 'Name or place', '人名地名'], ['story', 'Story or clue', '背景线索'], ['other', 'Other', '其他']];
+const kindName = (k) => { const x = KINDS.find((q) => q[0] === k); return x ? t(x[1], x[2]) : k; };
+
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+function toast(msg) { const x = $('toast'); x.textContent = msg; x.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => x.classList.remove('show'), 2600); }
+
+async function api(method, path, body) {
+  const res = await fetch(API + '/tape/api' + path, { method, headers: { Authorization: 'Bearer ' + session, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (res.status === 401 || res.status === 403) { signOut(res.status === 403 ? 'This account can’t open this. · 此账号无权访问。' : ''); throw new Error('signed out'); }
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error || 'HTTP ' + res.status);
+  return j;
+}
+
+/* ---------- sign-in: Google ID token -> POST /auth -> session, as in the other apps ---------- */
+function signOut(err = '') { store.del('session'); session = null; ticket = null; au.pause(); showSignin(err); }
+function showSignin(err = '') { for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('app').hidden = true; $('signin').hidden = false; $('signerr').textContent = err; renderButton(); }
+function renderButton() {
+  if (!window.google?.accounts) return;
+  google.accounts.id.initialize({ client_id: CLIENT_ID, callback: onCredential });
+  google.accounts.id.renderButton($('gbtn'), { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'filled_black' : 'outline', size: 'large', shape: 'pill' });
+}
+window.onGoogleLibraryLoad = () => { if (!session) renderButton(); };
+async function onCredential(r) {
+  $('signerr').textContent = '';
+  try {
+    const res = await fetch(API + '/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: r.credential }) });
+    if (!res.ok) { $('signerr').textContent = 'That account isn’t allowed here. · 此账号无权访问。'; return; }
+    session = (await res.json()).sessionId; store.set('session', session); start();
+  } catch { $('signerr').textContent = 'Could not reach the server. · 连接失败。'; }
+}
+
+/* ---------- data ---------- */
+const sideOf = (id) => cur.doc.sides.find((s) => s.id === id);
+const passages = () => cur.doc.passages.filter((p) => p.side === side);
+const at = (s, time) => { let r = null; for (const p of cur.doc.passages) if (p.side === s) { if (p.t0 <= time + 0.05) r = p; else { r ??= p; break; } } return r; };
+const latest = () => versions[0]?.version ?? 0;
+// Notes are placed by time, not passage id, so they survive a re-split transcript.
+const notePassage = (n) => n.side == null ? null : at(n.side, n.t);
+const answered = (q) => notes.some((n) => n.question === q.id);
+// A spot needs checking until someone has said something about it.
+function spots(s) {
+  const noted = new Set(notes.map(notePassage).filter(Boolean).map((p) => p.id));
+  const asked = new Set(cur.doc.questions.filter((q) => q.passage && !answered(q)).map((q) => q.passage));
+  return cur.doc.passages.filter((p) => p.side === s && (asked.has(p.id) || (p.conf !== 'good' && !noted.has(p.id))));
+}
+
+/* ---------- render ---------- */
+function rich(el, text) { // highlight 〔uncertain〕 and (?) without ever parsing HTML
+  for (const part of text.split(/(〔[^〕]*〕|\([^()]*\?\))/)) if (part) el.append(/^(〔|\(.*\?\)$)/.test(part) ? h('mark', {}, part) : part);
+  return el;
+}
+function noteEl(n) {
+  const mine = n.author === me;
+  return h('div', { class: 'note', 'data-note': n.id },
+    h('div', { class: 'meta' }, h('b', {}, names[n.author] || n.author), h('span', {}, kindName(n.kind)), n.t != null ? h('button', { class: 'link', onclick: () => seek(n.t, true) }, clock(n.t)) : null, h('span', {}, day(n.created_at))),
+    h('p', {}, n.body),
+    n.reply ? h('p', { class: 'reply' }, h('b', {}, 'Claude: '), n.reply) : null,
+    h('div', { class: 'meta' },
+      h('span', {}, n.status === 'used' ? t(`✓ Used in version ${n.used_in}`, `✓ 已用于第 ${n.used_in} 版`) : n.status === 'asked' ? t('Claude has a follow-up question', 'Claude 还想再问一下') : t('Waiting for the next version', '等待下一版')),
+      mine ? h('button', { class: 'link', onclick: () => openNote({ edit: n }) }, t('Edit', '修改')) : null,
+      mine ? h('button', { class: 'link', onclick: (e) => delNote(n, e.currentTarget) }, t('Delete', '删除')) : null));
+}
+function askEl(q, p) {
+  const done = answered(q);
+  return h('div', { class: 'ask' + (done ? ' done' : '') }, h('b', {}, done ? t('✓ Answered', '✓ 已回答') : t('Claude asks', 'Claude 想问')), pick(q).map((x) => h('p', {}, x)),
+    h('div', { class: 'acts' }, p ? h('button', { onclick: () => playClip(p) }, t('▶ Hear it', '▶ 听这段')) : null, h('button', { onclick: () => openNote({ q, side: p?.side ?? null, time: p?.t0 ?? null }) }, done ? t('Add more', '再补充') : t('Answer', '回答'))));
+}
+function passageEl(p) {
+  const qs = cur.doc.questions.filter((q) => q.passage === p.id), ns = notes.filter((n) => notePassage(n)?.id === p.id);
+  const label = p.conf === 'fair' ? t('Not sure', '不太确定') : p.conf === 'poor' ? t('Mostly a guess', '多半是猜的') : null;
+  return h('article', { class: `p ${p.conf}${p.id === nowId ? ' now' : ''}`, id: 'p-' + p.id },
+    h('div', { class: 'phead' }, h('button', { class: 'time', onclick: () => seek(p.t0, true), 'aria-label': t('Play from ', '播放 ') + clock(p.t0) }, '▶ ' + clock(p.t0)),
+      label ? h('span', { class: 'tag' }, label) : null, p.changed ? h('span', { class: 'tag new' }, t(`New in version ${cur.version}`, `第 ${cur.version} 版有改动`)) : null,
+      h('button', { class: 'link addn', onclick: () => openNote({ side: p.side, time: p.t0 }) }, t('+ Note', '+ 留言'))),
+    h('div', { class: 'txt', onclick: () => { if (!String(getSelection())) seek(p.t0, true); } },
+      p.lines.map((l) => [rich(h('p', { class: 'zh', lang: 'zh' }, l.who ? h('span', { class: 'who' }, l.who + '：') : null), l.zh), rich(h('p', { class: 'en', lang: 'en' }, l.who ? h('span', { class: 'who' }, l.who + ': ') : null), l.en)])),
+    qs.map((q) => askEl(q, p)),
+    p.alts?.length ? h('details', { class: 'alts' }, h('summary', {}, t('What the computer heard', '电脑原始识别')), h('ol', { lang: 'zh' }, p.alts.map((a) => h('li', {}, a || '—')))) : null,
+    ns.map(noteEl));
+}
+function render() {
+  document.body.className = 'lang-' + lang; document.documentElement.lang = lang === 'zh' ? 'zh' : 'en';
+  const d = cur.doc, old = cur.version < latest();
+  $('title').textContent = pick(d.title)[0];
+  $('verbtn').textContent = t(`Version ${cur.version}`, `第 ${cur.version} 版`) + ' ▾';
+  $('tabs').replaceChildren(...d.sides.map((s) => h('button', { 'aria-pressed': String(s.id === side), onclick: () => setSide(s.id) }, s.label)));
+  for (const b of $('langs').children) b.setAttribute('aria-pressed', String(b.dataset.l === lang));
+  $('banner').replaceChildren(old ? h('div', { class: 'banner' }, h('span', {}, t(`Version ${latest()} is ready. You’re reading version ${cur.version}.`, `第 ${latest()} 版已就绪，您正在看第 ${cur.version} 版。`)), h('button', { onclick: () => showVersion(latest()) }, t('Show newest', '看最新版'))) : '');
+  const whole = d.questions.filter((q) => !q.passage), wn = notes.filter((n) => n.side == null), wq = whole.filter((q) => !answered(q)).length, wasOpen = $('whole')?.open, helpOpen = $('help')?.open;
+  $('intro').replaceChildren(
+    h('h2', {}, pick(d.title).join(' · ')), h('p', { class: 'dim' }, pick(d.subtitle).join(' · ')),
+    h('details', { class: 'box', id: 'help', open: helpOpen ? '' : null }, h('summary', {}, t('How this works', '使用方法')), h('div', {},
+      [['Tap any line to hear it. Yellow marks are places Claude isn’t sure about.', '点任意一句就能听。黄色标记是 Claude 不确定的地方。'],
+       ['Tap “Add note” any time. It pauses the tape so you can write who is talking, fix words, or tell the story behind it. Chinese or English is fine.', '随时点“留言”，录音会暂停。可以写谁在说话、改正字句，或讲讲背景。中英文都可以。'],
+       ['Notes go into the next version of the transcript. The version is shown at the top. If it differs from what you hear, trust your ears.', '留言会用来做下一版文字稿，版本号在页面上方。如果和听到的不一样，以耳朵为准。']].map((x) => h('p', {}, t(...x))))),
+    h('details', { class: 'box', id: 'whole', open: wasOpen ? '' : null }, h('summary', {}, t('Questions about the whole tape', '关于整盘录音的问题') + (wq ? ` (${wq})` : '')),
+      h('div', {}, whole.map((q) => askEl(q, null)), wn.map(noteEl), h('button', { onclick: () => openNote({ side: null, time: null }) }, t('+ General note', '+ 整体留言')))));
+  $('list').replaceChildren(...passages().map(passageEl));
+  $('foot').textContent = `${names[me] || me} · ${t('app', '应用')} ${VERSION} · ${t('transcript version', '文字稿第')} ${cur.version}${t('', ' 版')}`;
+  $('noteBtn').textContent = t('Add note', '留言'); $('follow').textContent = t('↓ Follow along', '↓ 跟随播放');
+  $('back').setAttribute('aria-label', t('Back 5 seconds', '后退5秒')); $('fwd').setAttribute('aria-label', t('Forward 5 seconds', '前进5秒')); $('seek').setAttribute('aria-label', t('Position in the tape', '播放位置'));
+  const sp = spots(side), dur = sideOf(side).duration;
+  $('next').textContent = sp.length ? t(`Next to check (${sp.length} left) ›`, `下一处待核对（剩 ${sp.length} 处）›`) : t('Nothing left to check here ✓', '这一面都核对过了 ✓'); $('next').disabled = !sp.length;
+  $('marks').replaceChildren(...sp.map((p) => h('i', { style: `left:${p.t0 / dur * 100}%` })), ...notes.filter((n) => n.side === side).map((n) => h('i', { class: 'n', style: `left:${n.t / dur * 100}%` })));
+  $('seek').max = dur; $('tot').textContent = ' / ' + clock(dur);
+  setSpeed(au.playbackRate); drawPlay(); tick();
+}
+
+/* ---------- player ---------- */
+const ICON = { play: 'M7 4v16l13-8z', pause: 'M6 4h4v16H6zM14 4h4v16h-4z' };
+function drawPlay() {
+  const on = !au.paused, svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); path.setAttribute('d', on ? ICON.pause : ICON.play); svg.append(path);
+  $('play').replaceChildren(svg); $('play').setAttribute('aria-label', on ? t('Pause', '暂停') : t('Play', '播放'));
+  $('dHear').textContent = on ? t('❚❚ Pause', '❚❚ 暂停') : t('▶ Hear it', '▶ 听这段');
+}
+const position = () => pendingSeek ?? au.currentTime;
+async function loadAudio(fresh = false) {
+  const name = sideOf(side).audio;
+  if (!fresh && loadedAudio === name) return;
+  loadedAudio = name;
+  if (!ticket || fresh) ticket = (await api('POST', '/ticket')).ticket;
+  if (loadedAudio !== name) return; // the side changed while we waited
+  const rate = au.playbackRate;
+  au.src = `${API}/tape/audio/${name}?ticket=${ticket}`; au.defaultPlaybackRate = rate; au.playbackRate = rate;
+  if (wantPlay) au.play().catch(playFailed);
+}
+function playFailed(e) { if (e.name === 'NotAllowedError') { wantPlay = false; toast(t('Tap play to start', '请点播放键')); } }
+au.addEventListener('loadedmetadata', () => { if (pendingSeek != null) { au.currentTime = pendingSeek; pendingSeek = null; } failures = 0; });
+// A ticket lasts a day, and phones drop connections: get a new one and carry on.
+let failures = 0;
+au.addEventListener('error', async () => {
+  if (!au.src || !session) return;
+  pendingSeek ??= au.currentTime || store.get('pos-' + side, 0);
+  if (++failures > 3) { wantPlay = false; drawPlay(); toast(t('The audio didn’t load. Check the connection and tap play.', '录音加载失败，请检查网络后再点播放。')); loadedAudio = null; return; }
+  await new Promise((r) => setTimeout(r, 400 * failures));
+  loadAudio(true).catch(() => { loadedAudio = null; toast(t('No connection', '没有网络连接')); });
+});
+function play() { wantPlay = true; if (loadedAudio !== sideOf(side).audio) { failures = 0; loadAudio(true).catch(() => { loadedAudio = null; toast(t('No connection', '没有网络连接')); }); } else au.play().catch(playFailed); }
+function pause() { wantPlay = false; au.pause(); }
+function seek(time, go = false) {
+  time = Math.max(0, Math.min(time, sideOf(side).duration - 0.2)); clipEnd = null;
+  if (au.readyState >= 1 && loadedAudio === sideOf(side).audio) au.currentTime = time; else pendingSeek = time;
+  if (go) { setFollow(true); play(); }
+  tick();
+}
+function playClip(p) { if (p.side !== side) setSide(p.side); seek(p.t0, true); clipEnd = p.t1; }
+function setSpeed(r) { au.playbackRate = r; $('speed').textContent = t('Speed ', '速度 ') + r + '×'; }
+function setFollow(on) { follow = on; $('follow').hidden = on; if (on) scrollToNow(true); }
+function scrollToNow(force) {
+  const el = nowId && $('p-' + nowId); if (!el || (!follow && !force)) return;
+  scrollBy({ top: el.getBoundingClientRect().top - Math.min(170, innerHeight * .25), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+function tick() {
+  if (!cur) return;
+  const time = position(), dur = sideOf(side).duration;
+  if (clipEnd != null && time >= clipEnd && !au.paused) { clipEnd = null; pause(); }
+  if (document.activeElement !== $('seek') || !seeking) $('seek').value = time;
+  $('seek').style.setProperty('--done', (time / dur * 100) + '%'); $('seek').setAttribute('aria-valuetext', clock(time)); $('cur').textContent = clock(time);
+  const id = at(side, time)?.id ?? null;
+  if (id !== nowId) { if (nowId) $('p-' + nowId)?.classList.remove('now'); nowId = id; $('p-' + id)?.classList.add('now'); if (!au.paused) scrollToNow(); }
+}
+let seeking = false, savedAt = 0;
+au.addEventListener('timeupdate', () => { tick(); if (pendingSeek == null && Math.abs(au.currentTime - savedAt) > 3) { savedAt = au.currentTime; store.set('pos-' + side, savedAt); } });
+for (const e of ['play', 'pause', 'ended']) au.addEventListener(e, drawPlay);
+au.addEventListener('ended', () => { wantPlay = false; });
+function setSide(id) {
+  if (id === side) return;
+  pause(); side = id; store.set('side', id); nowId = null; clipEnd = null; pendingSeek = store.get('pos-' + id, 0); loadedAudio = null; au.removeAttribute('src'); au.load();
+  render(); setFollow(true); loadAudio().catch(() => { loadedAudio = null; });
+}
+function nextSpot() {
+  const sp = spots(side); if (!sp.length) return;
+  const here = at(side, position()), p = sp.find((x) => x.t0 > (here?.t0 ?? -1) + 0.01) || sp[0];
+  playClip(p);
+}
+$('play').onclick = () => { clipEnd = null; au.paused ? play() : pause(); };
+$('back').onclick = () => seek(position() - 5); $('fwd').onclick = () => seek(position() + 5);
+$('speed').onclick = () => { const r = [1, 0.85, 0.7, 1.25, 1.5], i = r.indexOf(au.playbackRate); setSpeed(r[(i + 1) % r.length]); };
+$('next').onclick = nextSpot; $('follow').onclick = () => setFollow(true); $('noteBtn').onclick = () => openNote({ side, time: position() });
+$('seek').addEventListener('input', () => { seeking = true; seek(Number($('seek').value)); }); $('seek').addEventListener('change', () => { seeking = false; setFollow(true); });
+for (const e of ['wheel', 'touchmove']) $('app').addEventListener(e, (ev) => { if (follow && !au.paused && !ev.target.closest('#player')) { follow = false; $('follow').hidden = false; } }, { passive: true });
+document.addEventListener('keydown', (e) => {
+  if ($('app').hidden || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('button,summary,a,textarea')) return;
+  if (e.key === ' ') { e.preventDefault(); $('play').click(); }
+  else if (e.target.id !== 'seek' && e.key === 'ArrowLeft') seek(position() - 5); else if (e.target.id !== 'seek' && e.key === 'ArrowRight') seek(position() + 5);
+  else if (e.key === 'n') { e.preventDefault(); $('noteBtn').click(); }
+});
+if ('mediaSession' in navigator) {
+  const m = navigator.mediaSession, on = (a, f) => { try { m.setActionHandler(a, f); } catch {} };
+  on('play', play); on('pause', pause); on('seekbackward', () => seek(position() - 5)); on('seekforward', () => seek(position() + 5));
+}
+
+/* ---------- notes ---------- */
+// The draft is saved on every keystroke, so a closed tab or lost signal never eats a note.
+function openNote({ q = null, side: s = null, time = null, edit = null }) {
+  wasPlaying = !au.paused; pause(); clipEnd = null;
+  draft = edit ? { id: edit.id, side: edit.side, t: edit.t, question: edit.question, kind: edit.kind, body: edit.body, edit: true }
+    : { id: crypto.randomUUID(), side: s, t: time == null ? null : Math.round(time * 10) / 10, question: q?.id ?? null, kind: s == null || q ? 'story' : 'speaker', body: '' };
+  showDraft();
+}
+function showDraft() {
+  const q = draft.question && cur.doc.questions.find((x) => x.id === draft.question);
+  $('dTitle').textContent = draft.edit ? t('Edit note', '修改留言') : t('Add a note', '留言');
+  $('dQ').hidden = !q; if (q) $('dQ').replaceChildren(...pick(q).map((x) => h('p', {}, x)));
+  $('dBody').value = draft.body; $('dBody').placeholder = t('What do you hear? Who is it? What should Claude know?', '您听到什么？是谁？有什么线索？'); $('dBody').setAttribute('aria-label', t('Your note', '留言内容'));
+  $('dKinds').replaceChildren(...KINDS.map(([k]) => h('button', { 'aria-pressed': String(draft.kind === k), onclick: () => { draft.kind = k; for (const b of $('dKinds').children) b.setAttribute('aria-pressed', String(b.textContent === kindName(k))); saveDraft(); } }, kindName(k))));
+  $('dCopy').textContent = t('Start from the current text', '在现有文字上修改'); $('dSave').textContent = t('Save', '保存'); $('dCancel').textContent = t('Cancel', '取消'); $('dDiscard').textContent = t('Discard what I wrote', '不保留已写内容'); $('dDiscard').hidden = true; $('dErr').textContent = '';
+  $('dSave').disabled = false; whereDraft(); drawPlay(); $('dlg').showModal();
+  if (matchMedia('(pointer: fine)').matches) $('dBody').focus();
+}
+function whereDraft() {
+  const whole = draft.side == null; $('dWhere').hidden = whole; $('dCopy').hidden = whole; if (whole) return;
+  const p = at(draft.side, draft.t); $('dTime').textContent = `${sideOf(draft.side)?.label ?? draft.side} · ${clock(draft.t)}`;
+  $('dAbout').textContent = p.lines.map((l) => (lang === 'en' ? l.en : l.zh)).join('\n');
+}
+function saveDraft() { draft.body = $('dBody').value; if (draft.body.trim()) store.set('draft', draft); else store.del('draft'); }
+function nudge(s) { draft.t = Math.round(Math.max(0, Math.min(draft.t + s, sideOf(draft.side).duration - 1)) * 10) / 10; whereDraft(); saveDraft(); }
+function closeNote() { pause(); store.del('draft'); draft = null; $('dlg').close(); }
+$('dBody').addEventListener('input', () => { saveDraft(); $('dDiscard').hidden = true; });
+$('dMinus').onclick = () => nudge(-2); $('dPlus').onclick = () => nudge(2);
+// Hear a little before the note's moment through to the end of its passage.
+$('dHear').onclick = () => {
+  if (!au.paused) return pause();
+  const d = draft, p = at(d.side, d.t); if (d.side !== side) setSide(d.side);
+  seek(Math.max(p.t0, d.t - 4), true); clipEnd = Math.max(p.t1, d.t + 3);
+};
+$('dCopy').onclick = () => {
+  const p = at(draft.side, draft.t), text = p.lines.map((l) => (l.who ? l.who + '：' : '') + (lang === 'en' ? l.en : l.zh)).join('\n');
+  $('dBody').value = ($('dBody').value.trim() ? $('dBody').value.trimEnd() + '\n' : '') + text; draft.kind = 'words';
+  for (const b of $('dKinds').children) b.setAttribute('aria-pressed', String(b.textContent === kindName('words'))); saveDraft(); $('dBody').focus();
+};
+$('dCancel').onclick = () => { const orig = draft.edit ? notes.find((n) => n.id === draft.id)?.body : ''; if ($('dBody').value.trim() && $('dBody').value !== orig) { $('dDiscard').hidden = false; $('dErr').textContent = t('You haven’t saved this note.', '留言还没有保存。'); } else closeNote(); };
+$('dDiscard').onclick = closeNote;
+$('dlg').addEventListener('cancel', (e) => { e.preventDefault(); $('dCancel').click(); });
+$('dSave').onclick = async () => {
+  saveDraft(); const d = draft;
+  if (!d.body.trim()) { $('dErr').textContent = t('Write something first.', '请先写点内容。'); return; }
+  $('dSave').disabled = true; $('dErr').textContent = '';
+  try {
+    const n = await api('PUT', '/notes/' + d.id, { side: d.side, t: d.t, question: d.question, kind: d.kind, body: d.body, version: cur.version });
+    notes = notes.filter((x) => x.id !== n.id).concat(n).sort((a, b) => a.created_at - b.created_at); changes++;
+    const resume = wasPlaying; closeNote(); keepScroll(render); toast(t('Saved. Thank you!', '已保存，谢谢！')); if (resume) play();
+  } catch (e) { if (session) { $('dErr').textContent = t('Not saved yet. Your words are kept here; try again.', '还没保存成功。内容还在，请再试一次。') + ` (${e.message})`; $('dSave').disabled = false; } }
+};
+async function delNote(n, btn) {
+  if (!btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = t('Really delete?', '确定删除？'); setTimeout(() => { delete btn.dataset.sure; btn.textContent = t('Delete', '删除'); }, 4000); return; }
+  try { await api('DELETE', '/notes/' + n.id); notes = notes.filter((x) => x.id !== n.id); changes++; keepScroll(render); } catch { toast(t('Could not delete it', '删除失败')); }
+}
+// Re-rendering must not move what the reader is looking at.
+function keepScroll(f) {
+  const el = [...document.querySelectorAll('.p')].find((x) => x.getBoundingClientRect().bottom > 160), y = el?.getBoundingClientRect().top; f();
+  const now = el && $(el.id); if (now) scrollBy({ top: now.getBoundingClientRect().top - y, behavior: 'instant' });
+}
+
+/* ---------- versions ---------- */
+$('verbtn').onclick = () => {
+  $('vTitle').textContent = t('Transcript versions', '文字稿版本'); $('vClose').textContent = t('Close', '关闭');
+  $('vList').replaceChildren(...versions.map((v) => h('button', { class: 'ver', 'aria-current': String(v.version === cur.version), onclick: () => showVersion(v.version) },
+    h('b', {}, t(`Version ${v.version}`, `第 ${v.version} 版`) + (v.version === latest() ? t(' · newest', ' · 最新') : '') + (v.version === cur.version ? t(' · showing now', ' · 正在看') : '')), h('div', { class: 'dim small' }, day(v.created_at)), pick(v.summary).map((x) => h('div', {}, x)))));
+  $('vdlg').showModal();
+};
+$('vClose').onclick = () => $('vdlg').close();
+async function showVersion(n) {
+  try { const v = await api('GET', '/versions/' + n), time = position(), going = !au.paused; const same = v.doc.sides.find((s) => s.id === side)?.audio === sideOf(side).audio;
+    cur = v; $('vdlg').close(); if (!sideOf(side)) side = v.doc.sides[0].id; nowId = null; keepScroll(render);
+    if (!same) { pendingSeek = time; wantPlay = going; loadAudio().catch(() => { loadedAudio = null; }); }
+  } catch { toast(t('Could not load that version', '无法载入该版本')); }
+}
+
+/* ---------- start and poll ---------- */
+let timer = 0, changes = 0;
+async function poll() {
+  if (document.hidden || !session || !cur || document.querySelector('dialog[open]')) return;
+  const before = changes;
+  try {
+    const s = await api('GET', '/notes');
+    if (before !== changes || document.querySelector('dialog[open]')) return; // a save overtook this answer
+    if (JSON.stringify([s.versions, s.notes]) === JSON.stringify([versions, notes])) return;
+    ({ versions, notes } = s); keepScroll(render);
+  } catch {}
+}
+async function start() {
+  $('signin').hidden = true;
+  try {
+    const s = await api('GET', '/state');
+    if (!s.current) { toast('No transcript yet'); return; }
+    me = s.me; cur = s.current; versions = s.versions; notes = s.notes;
+  } catch (e) { if (session) { $('signin').hidden = false; $('signerr').replaceChildren('Could not load. · 加载失败。 ', h('button', { onclick: start }, 'Try again · 重试')); } return; }
+  const m = /^#([^-]+)-(\d+):(\d\d)$/.exec(decodeURIComponent(location.hash)); // link to a moment: #B-17:58 (shown times are rounded down)
+  if (m && sideOf(m[1])) side = m[1];
+  if (!side || !sideOf(side)) side = cur.doc.sides[0].id;
+  pendingSeek = m && side === m[1] ? m[2] * 60 + +m[3] + 0.95 : store.get('pos-' + side, 0);
+  $('app').hidden = false; render(); if (pendingSeek > 0) scrollToNow(true);
+  if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: cur.doc.title.en });
+  loadAudio().catch(() => { loadedAudio = null; });
+  clearInterval(timer); timer = setInterval(poll, 30000);
+  const d = store.get('draft'); if (d && (d.side == null || sideOf(d.side))) { draft = d; wasPlaying = false; showDraft(); toast(t('Your unsaved note is still here', '您没保存的留言还在')); }
+}
+for (const b of $('langs').children) b.onclick = () => { lang = b.dataset.l; store.set('lang', lang); keepScroll(render); };
+document.addEventListener('visibilitychange', poll);
+// Keep the note's buttons above the iPhone keyboard.
+window.visualViewport?.addEventListener('resize', () => { const v = visualViewport; document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - v.height - v.offsetTop) + 'px'); });
+if (session) start(); else showSignin();
+</script>
+</body>
+</html>

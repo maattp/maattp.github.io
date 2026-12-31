@@ -39,6 +39,9 @@ VAPID_SUBJECT = "mailto:m.polkiewicz@gmail.com"
 # /podcasts/mac/*) is a secret: `wrangler secret put PODCAST_MAC_TOKEN`.
 PODCAST_OWNER = "m.polkiewicz@gmail.com"
 CHAT_SENDERS = "m.polkiewicz@gmail.com:matt,ting520143@gmail.com:tingting"
+# Family Tape (/tape/claude/*): SHA-256 of Claude's 256-bit random token. Only the
+# hash is here, so it is safe in a public repo; the token stays on Matt's Mac.
+TAPE_CLAUDE_SHA256 = "a2cc41145e684d850310a7ca9223fc313464036000916b75aacd89fa8ba8b630"
 
 [durable_objects]
 bindings = [

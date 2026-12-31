@@ -139,8 +139,9 @@ podcastsApp.on(["GET", "HEAD"], "/feed/:token/feed.xml", async (c) => {
   });
 });
 
-async function serveObject(env: PodBindings, req: Request, key: string, type: string): Promise<Response> {
-  const head = await env.PODCASTS.head(key);
+// Shared with tape.ts: any private MP3 in R2 that a player needs to seek in.
+export async function serveObject(bucket: R2Bucket, req: Request, key: string, type: string): Promise<Response> {
+  const head = await bucket.head(key);
   if (!head) return NOT_FOUND();
   const size = head.size;
   const range = parseRange(req.headers.get("Range"), size);
@@ -159,13 +160,13 @@ async function serveObject(env: PodBindings, req: Request, key: string, type: st
     return new Response(null, { status: 200, headers });
   }
   if (range) {
-    const obj = await env.PODCASTS.get(key, { range });
+    const obj = await bucket.get(key, { range });
     if (!obj) return NOT_FOUND();
     headers.set("Content-Range", `bytes ${range.offset}-${range.offset + range.length - 1}/${size}`);
     headers.set("Content-Length", String(range.length));
     return new Response((obj as R2ObjectBody).body, { status: 206, headers });
   }
-  const obj = await env.PODCASTS.get(key);
+  const obj = await bucket.get(key);
   if (!obj) return NOT_FOUND();
   headers.set("Content-Length", String(size));
   return new Response((obj as R2ObjectBody).body, { status: 200, headers });
@@ -175,10 +176,10 @@ podcastsApp.on(["GET", "HEAD"], "/feed/:token/ep/:file", async (c) => {
   if (!(await feedOk(c.env, c.req.param("token")))) return NOT_FOUND();
   const key = `ep/${c.req.param("file")}`;
   if (!EP_KEY_RE.test(key)) return NOT_FOUND();
-  return serveObject(c.env, c.req.raw, key, "audio/mpeg");
+  return serveObject(c.env.PODCASTS, c.req.raw, key, "audio/mpeg");
 });
 
 podcastsApp.on(["GET", "HEAD"], "/feed/:token/cover.png", async (c) => {
   if (!(await feedOk(c.env, c.req.param("token")))) return NOT_FOUND();
-  return serveObject(c.env, c.req.raw, "cover.png", "image/png");
+  return serveObject(c.env.PODCASTS, c.req.raw, "cover.png", "image/png");
 });

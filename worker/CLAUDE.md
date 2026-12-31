@@ -219,12 +219,32 @@ folder's `service/README.md`); the Worker stores the results and serves the feed
 - Removing a show deletes its episodes from R2 and the feed. An upload that
   completes after its show was removed is aborted (410).
 
+## Family Tape (`/tape/*` — see `apps/tape/`)
+
+- **Files:** `src/tape.ts` (routes), `src/tapelogic.ts` (pure validation and token
+  check), `test/tape.test.mjs` (CI).
+- **Private, and the repo is public:** never commit tape content, not even in tests.
+- **Storage:** D1 `tape_versions` (immutable JSON documents, numbered from 1),
+  `tape_notes`, `tape_tickets`; audio in R2 `PHOTOS` at `tape/<name>.mp3` (names are
+  never reused, because published versions point at them). The tables are created
+  on first use (`ensureSchema`), so there is no schema file to apply.
+- **Credentials:** `/tape/api/*` needs a session whose email is in `ALLOWED_EMAILS`
+  **and** `CHAT_SENDERS`; the note's author comes from that, never the body.
+  `/tape/audio/:name?ticket=` takes a 24 h ticket (an `<audio>` element can't send
+  headers). `/tape/claude/*` takes Claude's bearer token; only its SHA-256 is stored
+  (`TAPE_CLAUDE_SHA256` in wrangler.toml). The token and the publishing script are in
+  the recording project on Matt's Mac (`site/tape.py`).
+- **Publishing** (`POST /tape/claude/versions`) refuses a stale `base`, and in one
+  transaction inserts the version and closes the notes it used. A note edited after
+  Claude read it stays open. Editing a used note reopens it.
+
 ## Environment Variables
 
 Set in `wrangler.toml`:
 - `GOOGLE_CLIENT_ID` — Google OAuth client ID
 - `ALLOWED_EMAILS` — comma-separated allowlist (the couple's two accounts)
 - `VAPID_PUBLIC_KEY` / `VAPID_SUBJECT` — Web Push VAPID config
+- `TAPE_CLAUDE_SHA256` — hash of Claude's Family Tape token (safe to publish)
 
 Secrets (NOT in wrangler.toml):
 - `VAPID_PRIVATE_KEY` — `wrangler secret put VAPID_PRIVATE_KEY` in production;

@@ -49,6 +49,9 @@ jobs:
       - name: Podcast feed / 5 GB cap tests
         run: node --experimental-strip-types test/podcasts.test.mjs
 
+      - name: Family Tape validation tests
+        run: node --experimental-strip-types test/tape.test.mjs
+
       - run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
