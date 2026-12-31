@@ -10,7 +10,7 @@ static const char *SPN[SP_COUNT] = { "glow.i8", "puff.ia8", "flash.ia8", "hole.i
 
 sprite_t *load_spr(const char *name) { char b[48]; sprintf(b, "rom:/%s.sprite", name); return sprite_load(b); }
 void gfx_init(void) {
-    display_init(RESOLUTION_320x240, DEPTH_16_BPP, FBS, GAMMA_NONE, FILTERS_RESAMPLE_ANTIALIAS_DEDITHER);
+    display_init(RESOLUTION_320x240, DEPTH_16_BPP, FBS, GAMMA_NONE, FILTERS_RESAMPLE);
     rdpq_init(); t3d_init((T3DInitParams){}); vp = t3d_viewport_create_buffered(FBS*2);
     mats = malloc_uncached(sizeof(T3DMat4FP)*NMAT*FBS); dyn = malloc_uncached(sizeof(T3DVertPacked)*NVERT/2*FBS);
     for (int i = 0; i < SP_CUSTOM; i++) spr[i] = load_spr(SPN[i]);
@@ -20,6 +20,8 @@ float gfx_aspect(void) { return sv.wide ? 16.f/9 : 4.f/3; }
 void gfx_begin(void) {
     static int cap = -1; int want = diag.run ? 60 : sv.cap ? 60 : 30; if (want != cap) { cap = want; display_set_fps_limit(want == 60 ? 0 : 30); }
     frame_no++; fi = frame_no % FBS; nmat = nvert = 0; stat_tris = stat_zdraw = 0;
+    // The video output's own antialiasing pass reads extra memory for every line, so it only runs when there are smoothed edges for it to use.
+    static int vaa = 0; int va = sv.aa || (diag.off & DG_AA); if (va != vaa) { vaa = va; vi_write_begin(); vi_set_aa_mode(va ? VI_AA_MODE_RESAMPLE_FETCH_ALWAYS : VI_AA_MODE_RESAMPLE); vi_set_divot(va); vi_set_dedither(va); vi_write_end(); }
     diag_wait(); surface_t *fb = display_get(); diag_begin(); rdpq_attach(fb, display_get_zbuf());
     t3d_frame_start(); rdpq_mode_antialias(AA_NONE); rdpq_clear(RGBA32(150, 100, 90, 255)); rdpq_clear_z(ZBUF_MAX); scissor_full();
 }

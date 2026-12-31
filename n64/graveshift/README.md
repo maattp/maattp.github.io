@@ -64,5 +64,7 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 
 **Drawing laws**, learned on a real console by Apex 64: every pixel in one RDP cycle, so no hardware mipmaps (`world.c` picks a
 texture size by distance) and no fog together with antialiasing or blending; fill mode only to clear the screen at the start of a frame.
+The map is cut into 6 x 5 m sections, split again by the way each surface faces, so sections out of view and walls seen from behind
+are never sent to the graphics chip.
 
 The text is set in Inter (SIL Open Font License). Names are fictional.

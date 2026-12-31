@@ -33,7 +33,9 @@ static void bind_record(int m) {
 }
 static void bind_level(int m, int k) { if (nlev[m]) rspq_block_run(lblk[m][k < nlev[m] ? k : nlev[m]-1]); }
 void world_bind(int m) { bind_level(m, 0); }
-static int chunk_level(const Chunk *q) { float e = 0; for (int i = 0; i < 3; i++) { float c = cam.pos.v[i]*VU, d = fmaxf(0, fmaxf(q->lo[i]-c, c-q->hi[i])); e += d*d; } e = sqrtf(e)/VU*cam.fov/52; return e > 18 ? 2 : e > 6 ? 1 : 0; }
+static float chunk_dist(const Chunk *q) { float e = 0; for (int i = 0; i < 3; i++) { float c = cam.pos.v[i]*VU, d = fmaxf(0, fmaxf(q->lo[i]-c, c-q->hi[i])); e += d*d; } return sqrtf(e)/VU*cam.fov/52; }
+// Moves past parts that show the camera only their backs: the RSP would transform every vertex just to throw them away.
+static void skip_hidden(const Chunk *q, uint8_t *at) { for (; *at < q->n; ++*at) { int p = q->first+*at, f = PARTF[p].face; if (f == 6) return; float c = cam.pos.v[f >> 1]*VU; if (f & 1 ? c < PARTF[p].at : c > PARTF[p].at) return; } }
 
 void world_load(void) {
     int sz; uint8_t *d = asset_load("rom:/station.map", &sz); uint32_t *h = (uint32_t *)d; nck = h[1]; npart = h[2]; nnode = h[3]; ck = (Chunk *)(d+h[4]); pt = (PartTab *)(d+h[5]); node = (Node *)(d+h[6]); uint8_t *blob = d+h[7];
@@ -180,15 +182,16 @@ void world_draw(void) {
     if (diag.off & DG_WORLD) return;
     mode_world(); t3d_matrix_push(mworld); bool shade_only = false;
     for (int i = 0; i < norder; i++) {
-        int c = order[i]; const Rect *v = &vr[c]; planes(v); if (cfirst[c] < 0) continue; bool any = false; static uint8_t seen[64]; int n = 0;
-        for (int k = 0; k < ccount[c]; k++) if (box_seen(ck[cfirst[c]+k].lo, ck[cfirst[c]+k].hi)) seen[n++] = cfirst[c]+k;
-        if (!n) continue; static uint8_t at[64], lv[64]; memset(at, 0, n); for (int k = 0; k < n; k++) lv[k] = chunk_level(&ck[seen[k]]);
+        int c = order[i]; const Rect *v = &vr[c]; planes(v); if (cfirst[c] < 0) continue; bool any = false; static uint8_t seen[64], at[64], lv[64]; static float ds[64]; int n = 0;
+        for (int k = 0; k < ccount[c] && n < 64; k++) { const Chunk *q = &ck[cfirst[c]+k]; if (!box_seen(q->lo, q->hi)) continue; float d = chunk_dist(q); int j = n++; for (; j > 0 && ds[j-1] > d; j--) { ds[j] = ds[j-1]; seen[j] = seen[j-1]; } ds[j] = d; seen[j] = cfirst[c]+k; }   // nearest first, so that it hides what is behind it
+        if (!n) continue; for (int k = 0; k < n; k++) { at[k] = 0; lv[k] = ds[k] > 18 ? 2 : ds[k] > 6 ? 1 : 0; skip_hidden(&ck[seen[k]], &at[k]); }
         for (;;) {       // every visible chunk lists its materials in order, so walk them together and bind each texture once
             int m = 999; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (at[k] < q->n && pt[q->first+at[k]].mat < m) m = pt[q->first+at[k]].mat; }
             if (m == 999) break; if (!any) { rdpq_set_scissor(v->x0, v->y0, v->x1, v->y1); any = true; }
             if (matspr[m]) { if (shade_only) { rdpq_sync_pipe(); rdpq_mode_combiner(CB_WORLD); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); shade_only = false; } }
             else if (!shade_only) { rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_end(); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); shade_only = true; }
-            for (int l = 0; l < NLV; l++) { bool bound = false; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (lv[k] == l && at[k] < q->n && pt[q->first+at[k]].mat == m) { if (!bound && matspr[m]) { rdpq_sync_pipe(); bind_level(m, l); bound = true; } int p = q->first+at[k]++; rspq_block_run(pblk[p]); stat_tris += ptris[p]; } } }
+            for (int l = 0; l < NLV; l++) { bool bound = false; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (lv[k] != l) continue;
+                while (at[k] < q->n && pt[q->first+at[k]].mat == m) { if (!bound && matspr[m]) { rdpq_sync_pipe(); bind_level(m, l); bound = true; } int p = q->first+at[k]++; rspq_block_run(pblk[p]); stat_tris += ptris[p]; skip_hidden(q, &at[k]); } } }
         }
     }
     t3d_matrix_pop(1); scissor_full();
