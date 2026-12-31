@@ -1,0 +1,70 @@
+# Hyperline 64
+
+A fast time-trial racer for the Nintendo 64, in the spirit of Trackmania: ten short tracks (25 to 36 seconds each),
+loops, jumps, wall rides, magnetic road, ice and boosts, an instant restart, and ghosts to chase.
+Built with libdragon (preview branch) and Tiny3D. **Goal: a locked 60 frames per second.**
+
+ROM: `hyperline.z64`. It needs a flash cart with 256 Kbit SRAM saves; It uses no more than 4 MB of memory by design, but has only been run with 8 MB.
+
+![Screenshots](docs/screens.jpg)
+
+## Playing
+
+| Button | Does |
+|---|---|
+| Stick or D-pad | steer |
+| A or R | gas |
+| B | brake |
+| Z | drift |
+| L | restart the run at once |
+| C-down | back to the last gate (the clock keeps running) |
+| C-up | change camera |
+| Start | pause |
+
+Medals: bronze, silver, gold, and author (beat the author's own time). Ghosts show the author's run and your best one.
+
+**Widescreen:** the game draws for a 16:9 TV by default. Set the TV to stretch the picture to full width ("wide", "full"
+or 16:9), not zoom. For a 4:3 TV change OPTIONS > SCREEN.
+
+## The benchmark
+
+Title screen > BENCHMARK. It drives all ten tracks by itself and then switches parts of the picture off one by one
+(about two and a half minutes), ending on one page to photograph. OPTIONS > BENCHMARK RESULTS shows it again.
+
+- **FPS / MISS**: MISS counts frames that came late. The aim is 0 on every row.
+- **CPU, GPU, MAX**: milliseconds per frame. There are 16.7 to spend. MAX is the slowest frame, AT M is where on the track.
+- **VIEW**: how much of the full view distance was used, in percent. When frames get close to the limit the game shortens the view
+  and simplifies distant road rather than drop a frame, so a low number means "held 60 by drawing less".
+- **Bottom half**: one part removed at a time, plus raw fill and triangle speed. The blue line is PARTS APART, which
+  makes the graphics chip finish each part before the next; that is slower in total, but shows what each part costs.
+
+Emulators do not time the graphics chip like the real one does. Numbers from a real console are the only ones that count.
+
+## Status
+
+The autopilot finishes all ten tracks in the PC simulation. Checked in the gopher64 emulator: racing in all four settings, menus, pause,
+restart, results, saved times, ghosts, the benchmark, and libdragon's display-list validator on six tracks. **Not yet run on a real N64**, so 60 fps there is unproven.
+
+## Building
+
+Needs `N64_INST` (libdragon preview) and `T3D_INST` (Tiny3D).
+
+```
+make                  # hyperline.z64
+make TEST=1           # hyperline_test.z64, for tools/shoot.sh (run after make, not at the same time)
+tools/sim.sh check    # track geometry: gaps, crossings, clearance
+tools/sim.sh laps     # the autopilot drives every track on the PC, same physics code
+tools/sim.sh opt 9000 # recompute racing lines and author times into src/lines.c
+```
+
+`src/gen.c` comes from `tools/gen.py` (textures, fonts, car); sounds and music from `tools/audiogen.py`. Nothing is downloaded.
+
+## Rules worth keeping
+
+- Bump `BUILD` in `src/game.h` with every ROM handed out; it is printed on the benchmark page.
+- After any change to `src/phys.c` or `src/track.c`: run `tools/sim.sh check`, `opt`, `laps`, and bump `PHYS_VER` (it clears times and ghosts,
+  which would otherwise be from a different game).
+- Physics always step at 60 Hz. A late frame runs extra steps, so a slow console never slows the clock.
+- One-cycle rendering only: no mipmaps, no two-cycle fog. Haze is baked into vertex colours or done in one blender pass.
+- Sky and ground are drawn without the Z-buffer. One full-screen layer costs about 1 ms, so overdraw is what to watch first.
+- The picture is 320x240 in both screen modes; 16:9 only changes the projection.
