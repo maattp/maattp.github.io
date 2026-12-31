@@ -1,0 +1,212 @@
+// The station: portal visibility, drawing, collision and the walking field the zombies follow.
+#include "game.h"
+typedef struct { uint16_t cell, first, n; int16_t lo[3], hi[3], pad; } Chunk;
+static Chunk *ck; static int nck, npart; static PartTab *pt; static rspq_block_t **pblk, *mblk[M_COUNT]; static uint16_t *ptris; T3DMat4FP *mworld;
+Node *node; int nnode; float door_open[NDOOR]; uint8_t door_bought[NDOOR]; sprite_t *matspr[M_COUNT];
+static const uint8_t NOMIP[] = MAT_NOMIP; static int cfirst[NCELL], ccount[NCELL];
+
+// ---- broad phase: 2 m squares listing the solids that touch them
+#define GX0 -8
+#define GZ0 -20
+#define GW 37
+#define GH 28
+static uint16_t gstart[GW*GH+1]; static uint8_t *glist;
+static inline int gidx(float x, float z) { int a = CLAMPF((int)((x-GX0)*.5f), 0, GW-1), b = CLAMPF((int)((z-GZ0)*.5f), 0, GH-1); return b*GW+a; }
+// ---- columns of the walking grid
+#define NX0 -14
+#define NZ0 -38
+#define NXW 142
+#define NZW 104
+static uint16_t nstart[NXW*NZW+1];
+
+static void bind_record(int m) {
+    if (!matspr[m]) return;
+    rspq_block_begin(); rdpq_mode_begin(); rdpq_sprite_upload(TILE0, matspr[m], &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE }); int l = sprite_get_lod_count(matspr[m]);
+    if (NOMIP[m] || l < 2) rdpq_mode_mipmap(MIPMAP_NONE, 0); else rdpq_mode_mipmap(MIPMAP_NEAREST, l-1); rdpq_mode_end(); mblk[m] = rspq_block_end();
+}
+void world_bind(int m) { if (mblk[m]) rspq_block_run(mblk[m]); }
+
+void world_load(void) {
+    int sz; uint8_t *d = asset_load("rom:/station.map", &sz); uint32_t *h = (uint32_t *)d; nck = h[1]; npart = h[2]; nnode = h[3]; ck = (Chunk *)(d+h[4]); pt = (PartTab *)(d+h[5]); node = (Node *)(d+h[6]); uint8_t *blob = d+h[7];
+    ptris = malloc(npart*2);
+    for (int p = 0; p < npart; p++) { Batch *b = (Batch *)(blob+pt[p].off); ptris[p] = 0; for (int i = 0; i < pt[p].n; i++) { t3d_indexbuffer_convert((int16_t *)(blob+b[i].idx), b[i].ni); ptris[p] += b[i].ni; } }
+    data_cache_hit_writeback_invalidate(d, sz); pblk = malloc(npart*sizeof(void *));
+    for (int p = 0; p < npart; p++) pblk[p] = part_record(blob, (Batch *)(blob+pt[p].off), pt[p].n, 0);
+    for (int c = 0; c < NCELL; c++) { cfirst[c] = -1; ccount[c] = 0; }
+    for (int i = 0; i < nck; i++) { int c = ck[i].cell; if (cfirst[c] < 0) cfirst[c] = i; ccount[c]++; }
+    for (int m = 0; m < M_SOLID; m++) { char n[32]; sprintf(n, "%s.ci4", MATNAME[m]); matspr[m] = load_spr(n); bind_record(m); }
+    mworld = malloc_uncached(sizeof(T3DMat4FP)); float R[9]; gfx_rot_y(R, 0); gfx_trs(mworld, R, V3(0, 0, 0), 1/VU);
+    int n = 0; assertf(NSOLID < 256, "solids");
+    for (int pass = 0; pass < 2; pass++) { n = 0; for (int g = 0; g < GW*GH; g++) { gstart[g] = n; float x = GX0+(g % GW)*2, z = GZ0+(g/GW)*2; for (int i = 0; i < NSOLID; i++) { const Solid *s = &SOLID[i]; if (s->x0 < x+2.7f && s->x1 > x-.7f && s->z0 < z+2.7f && s->z1 > z-.7f) { if (pass) glist[n] = i; n++; } } } gstart[GW*GH] = n; if (!pass) glist = malloc(n); }
+    int k = 0; for (int c = 0; c < NXW*NZW; c++) { while (k < nnode && (node[k].x>>4)-NX0 < c/NZW) k++; nstart[c] = k; int x = c/NZW, z = c % NZW, j = k; while (j < nnode && (node[j].x>>4)-NX0 == x && (node[j].z>>4)-NZ0 < z) j++; nstart[c] = k = j; }
+    nstart[NXW*NZW] = nnode; world_reset();
+}
+void world_reset(void) { memset(door_open, 0, sizeof door_open); memset(door_bought, 0, sizeof door_bought); }
+
+int cell_at(vec3 p) {
+    int best = C_HALL; float bd = 1e9f;
+    for (int i = 0; i < NCELL; i++) { const Cell *c = &CELL[i]; float d = fmaxf(fmaxf(fmaxf(c->x0-p.x, p.x-c->x1), fmaxf(c->z0-p.z, p.z-c->z1)), fmaxf(c->y0-.3f-p.y, p.y-c->y1)); if (d < bd) { bd = d; best = i; } }
+    return best;
+}
+
+// ------------------------------------------------------------------ collision
+static inline float ramp_y(const Ramp *r, float x, float z) { float t = r->xaxis ? (x-r->x0)/(r->x1-r->x0) : (z-r->z0)/(r->z1-r->z0); return r->y0+(r->y1-r->y0)*(r->up > 0 ? t : 1-t); }
+static inline bool solid_off(const Solid *s) { return s->door >= 0 && door_open[s->door] > .55f; }
+float floor_at(float x, float y, float z) {
+    float best = -20; int g = gidx(x, z);
+    for (int k = gstart[g]; k < gstart[g+1]; k++) { const Solid *s = &SOLID[glist[k]]; if (s->y1 <= y+.45f && s->y1 > best && x > s->x0 && x < s->x1 && z > s->z0 && z < s->z1 && s->door < 0) best = s->y1; }
+    for (int i = 0; i < NRAMP; i++) { const Ramp *r = &RAMP[i]; if (x > r->x0-.05f && x < r->x1+.05f && z > r->z0-.05f && z < r->z1+.05f) { float q = CLAMPF(ramp_y(r, x, z), r->y0, r->y1); if (q <= y+.45f && q > best) best = q; } }
+    return best;
+}
+bool move_circle(vec3 *p, float r, float h, float step, bool player) {
+    bool hit = false;
+    for (int it = 0; it < 2; it++) {
+        int g = gidx(p->x, p->z); bool any = false;
+        for (int k = gstart[g]; k < gstart[g+1]; k++) {
+            const Solid *s = &SOLID[glist[k]]; if (s->y1 <= p->y+step || s->y0 >= p->y+h || solid_off(s)) continue;
+            float cx = CLAMPF(p->x, s->x0, s->x1), cz = CLAMPF(p->z, s->z0, s->z1), dx = p->x-cx, dz = p->z-cz, d2 = dx*dx+dz*dz; if (d2 >= r*r) continue;
+            any = hit = true;
+            if (d2 > 1e-6f) { float d = sqrtf(d2), q = (r-d)/d; p->x += dx*q; p->z += dz*q; }
+            else { float a = p->x-s->x0, b = s->x1-p->x, c = p->z-s->z0, e = s->z1-p->z, m = fminf(fminf(a, b), fminf(c, e)); if (m == a) p->x = s->x0-r; else if (m == b) p->x = s->x1+r; else if (m == c) p->z = s->z0-r; else p->z = s->z1+r; }
+        }
+        // zombies' gaps in the walls are not a way out for the player
+        if (player) for (int i = 0; i < NWIN; i++) { const Window *w = &WIN[i]; float a = w->xaxis ? p->x : p->z, b = w->xaxis ? p->z : p->x, d = (a-w->p)*w->sign; if (fabsf(b-w->mid) < 1.1f && d > -(r+.2f) && d < 1 && p->y < 3) { float q = w->p-w->sign*(r+.2f); if (w->xaxis) p->x = q; else p->z = q; hit = true; } }
+        if (!any) break;
+    }
+    return hit;
+}
+float raycast(vec3 o, vec3 d, float maxt, vec3 *n) {
+    float ix = fabsf(d.x) < 1e-6f ? 1e6f : 1/d.x, iy = fabsf(d.y) < 1e-6f ? 1e6f : 1/d.y, iz = fabsf(d.z) < 1e-6f ? 1e6f : 1/d.z, best = maxt; int ax = -1;
+    for (int i = 0; i < NSOLID; i++) {
+        const Solid *s = &SOLID[i]; float a = (s->x0-o.x)*ix, b = (s->x1-o.x)*ix, t0, t1; if (a > b) { t0 = b; t1 = a; } else { t0 = a; t1 = b; } if (t1 < 0 || t0 > best) continue; int m = 0;
+        a = (s->z0-o.z)*iz; b = (s->z1-o.z)*iz; if (a > b) { float t = a; a = b; b = t; } if (a > t0) { t0 = a; m = 2; } if (b < t1) t1 = b; if (t0 > t1 || t0 > best) continue;
+        a = (s->y0-o.y)*iy; b = (s->y1-o.y)*iy; if (a > b) { float t = a; a = b; b = t; } if (a > t0) { t0 = a; m = 1; } if (b < t1) t1 = b; if (t0 > t1 || t0 < 0 || t0 >= best || solid_off(s)) continue;
+        best = t0; ax = m;
+    }
+    if (n) { *n = V3(0, 0, 0); if (ax >= 0) n->v[ax] = d.v[ax] > 0 ? -1 : 1; }
+    return best;
+}
+
+// ------------------------------------------------------------------ the walking field: steps to the player from everywhere, spread over several frames
+static uint16_t *fd[2], *fq; static int fcur, fh, ft; static bool frun;
+int node_at(vec3 p) {
+    int cx = (int)floorf(p.x*2)-NX0, cz = (int)floorf(p.z*2)-NZ0, best = -1; float bd = 1e9f;
+    for (int r = 0; r < 4 && best < 0; r++) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
+        if (r && abs(dx) != r && abs(dz) != r) continue; int x = cx+dx, z = cz+dz; if (x < 0 || z < 0 || x >= NXW || z >= NZW) continue; int c = x*NZW+z;
+        for (int k = nstart[c]; k < nstart[c+1]; k++) { float dy = node[k].y/32.f-p.y; if (dy > .9f || dy < -1.7f) continue; float d = sqf(node[k].x/32.f-p.x)+sqf(node[k].z/32.f-p.z)+dy*dy*2; if (d < bd) { bd = d; best = k; } }
+    }
+    return best;
+}
+vec3 node_light(vec3 p) { static vec3 last = {{.8f, .8f, .8f}}; int n = node_at(p); if (n >= 0) last = V3(node[n].r/255.f, node[n].g/255.f, node[n].b/255.f); return last; }
+static inline bool node_ok(int n) { return !node[n].door || door_open[node[n].door-1] > .55f; }
+void flow_update(vec3 goal, bool finish) {
+    if (!fq) { fd[0] = malloc(nnode*2); fd[1] = malloc(nnode*2); fq = malloc(nnode*2); memset(fd[0], 255, nnode*2); }
+    if (finish) frun = false;
+    do {
+        uint16_t *d = fd[!fcur];
+        if (!frun) { int s = node_at(goal); if (s < 0) return; memset(d, 255, nnode*2); d[s] = 0; fq[0] = s; fh = 0; ft = 1; frun = true; }
+        int budget = finish ? 1 << 30 : 900;
+        while (fh < ft && budget--) {
+            int n = fq[fh++], v = d[n]+1; const Node *q = &node[n];
+            for (int k = 0; k < 4; k++) { int m = q->nb[k]; if (m >= 0 && d[m] == 0xFFFF && node_ok(m)) { d[m] = v; fq[ft++] = m; } }
+            if (q->cell < FIRST_EXT) for (int w = 0; w < NWIN; w++) if (WIN[w].node_in == n) { int m = WIN[w].node_out; if (d[m] == 0xFFFF) { d[m] = v+4; fq[ft++] = m; } }
+        }
+        if (fh >= ft) { fcur = !fcur; frun = false; finish = false; }
+    } while (finish);
+}
+int flow_dist(int n) { return fd[fcur] ? fd[fcur][n] : 0xFFFF; }
+bool flow_dir(int n, vec3 from, vec3 *t) {
+    const uint16_t *d = fd[fcur]; if (d[n] == 0xFFFF) return false; int c = n;
+    for (int s = 0; s < 3; s++) {        // a few steps down the slope, cutting corners where the diagonal square is walkable
+        int best = c, bv = d[c]; for (int k = 0; k < 4; k++) { int m = node[c].nb[k]; if (m < 0) continue; if (d[m] < bv) { bv = d[m]; best = m; } int q = node[m].nb[k < 2 ? 2 : 0], q2 = node[m].nb[k < 2 ? 3 : 1]; if (q >= 0 && d[q] < bv) { bv = d[q]; best = q; } if (q2 >= 0 && d[q2] < bv) { bv = d[q2]; best = q2; } }
+        if (best == c) break; c = best;
+    }
+    *t = V3(node[c].x/32.f, node[c].y/32.f, node[c].z/32.f); return true;
+}
+
+// ------------------------------------------------------------------ visibility: flood through doorways, shrinking the screen rectangle each time
+static Rect vr[NCELL]; static uint8_t vis[NCELL]; static int order[NCELL], norder; static bool skyseen; static Rect skyr;
+
+static bool portal_rect(const Portal *p, const Rect *in, Rect *out) {
+    float a = p->xaxis ? cam.pos.x : cam.pos.z, b = p->xaxis ? cam.pos.z : cam.pos.x;
+    if (fabsf(a-p->p) < .75f && b > p->a0-.5f && b < p->a1+.5f && cam.pos.y > p->y0-.5f && cam.pos.y < p->y1+.5f) { *out = *in; return true; }
+    T3DVec4 c[4]; for (int i = 0; i < 4; i++) { float u = i == 1 || i == 2 ? p->a1 : p->a0, y = i < 2 ? p->y0 : p->y1; vec3 q = p->xaxis ? V3(p->p*RU, y*RU, u*RU) : V3(u*RU, y*RU, p->p*RU); t3d_mat4_mul_vec3(&c[i], &vp.matCamProj, &q); }
+    const float W = .08f*RU; Rect r = { 1e9f, 1e9f, -1e9f, -1e9f }; int n = 0;
+    for (int i = 0; i < 4; i++) {
+        const float *q = c[i].v, *s = c[(i+1) & 3].v; float x, y;
+#define ADD(X, Y) x = ((X)*.5f+.5f)*SCRW; y = (.5f-(Y)*.5f)*SCRH; r.x0 = fminf(r.x0, x); r.x1 = fmaxf(r.x1, x); r.y0 = fminf(r.y0, y); r.y1 = fmaxf(r.y1, y); n++
+        if (q[3] >= W) { ADD(q[0]/q[3], q[1]/q[3]); }
+        if ((q[3] >= W) != (s[3] >= W)) { float t = (W-q[3])/(s[3]-q[3]); ADD((q[0]+(s[0]-q[0])*t)/W, (q[1]+(s[1]-q[1])*t)/W); }
+    }
+    if (!n) return false;
+    out->x0 = fmaxf(in->x0, floorf(r.x0)-1); out->y0 = fmaxf(in->y0, floorf(r.y0)-1); out->x1 = fminf(in->x1, ceilf(r.x1)+1); out->y1 = fminf(in->y1, ceilf(r.y1)+1); return out->x0 < out->x1 && out->y0 < out->y1;
+}
+static void flood(int c, Rect r, int depth, uint32_t path) {
+    if (!vis[c]) { vis[c] = 1; vr[c] = r; order[norder++] = c; } else { Rect *v = &vr[c]; v->x0 = fminf(v->x0, r.x0); v->y0 = fminf(v->y0, r.y0); v->x1 = fmaxf(v->x1, r.x1); v->y1 = fmaxf(v->y1, r.y1); }
+    if (depth > 6) return;
+    for (int i = 0; i < NPORTAL; i++) {
+        const Portal *p = &PORTAL[i]; if (p->a != c && p->b != c) continue; int o = p->a == c ? p->b : p->a; if (path >> o & 1) continue; if (p->door >= 0 && door_open[p->door] <= .01f) continue;
+        Rect q; if (portal_rect(p, &r, &q)) flood(o, q, depth+1, path | 1u << o);
+    }
+}
+static float pl4[5][4];       // side planes of a cell's rectangle, and the near side
+static void planes(const Rect *r) {
+    float l = r->x0/SCRW*2-1, rr = r->x1/SCRW*2-1, t = 1-r->y0/SCRH*2, b = 1-r->y1/SCRH*2; const T3DMat4 *m = &vp.matCamProj;
+    for (int c = 0; c < 4; c++) { float x = m->m[c][0], y = m->m[c][1], w = m->m[c][3]; pl4[0][c] = x-l*w; pl4[1][c] = rr*w-x; pl4[2][c] = y-b*w; pl4[3][c] = t*w-y; pl4[4][c] = w; }
+}
+static bool box_seen(const int16_t *lo, const int16_t *hi) {
+    const float k = RU/VU; for (int i = 0; i < 5; i++) { const float *p = pl4[i]; if (((p[0] > 0 ? hi[0] : lo[0])*p[0]+(p[1] > 0 ? hi[1] : lo[1])*p[1]+(p[2] > 0 ? hi[2] : lo[2])*p[2])*k+p[3] < 0) return false; } return true;
+}
+bool world_visible(vec3 p, float r) {
+    int c = cell_at(vadd(p, V3(0, .6f, 0))); if (!vis[c]) return false; float x, y, w; vec3 d = vsub(p, cam.pos); if (vdot(d, d) < 4) return true; if (!gfx_project(p, &x, &y, &w)) return false;
+    float s = r/w*SCRH*vp.matProj.m[1][1]*.5f+2; const Rect *v = &vr[c]; return x+s > v->x0 && x-s < v->x1 && y+s > v->y0 && y-s < v->y1;
+}
+
+void world_see(void) {
+    memset(vis, 0, sizeof vis); norder = 0; int c0 = cell_at(cam.pos); Rect FULL = { 0, 0, SCRW, SCRH }; if (diag.off & DG_SMALL) FULL = (Rect){ SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4 }; flood(c0, FULL, 0, 1u << c0); skyseen = false; skyr = (Rect){ 1e9f, 1e9f, -1e9f, -1e9f };
+    for (int i = 0; i < norder; i++) if (CELL[order[i]].sky) { Rect *v = &vr[order[i]]; skyseen = true; skyr.x0 = fminf(skyr.x0, v->x0); skyr.y0 = fminf(skyr.y0, v->y0); skyr.x1 = fmaxf(skyr.x1, v->x1); skyr.y1 = fmaxf(skyr.y1, v->y1); }
+}
+void world_draw(void) {
+    if (diag.off & DG_WORLD) return;
+    mode_world(); t3d_matrix_push(mworld); bool shade_only = false;
+    for (int i = 0; i < norder; i++) {
+        int c = order[i]; const Rect *v = &vr[c]; planes(v); if (cfirst[c] < 0) continue; bool any = false; static uint8_t seen[64]; int n = 0;
+        for (int k = 0; k < ccount[c]; k++) if (box_seen(ck[cfirst[c]+k].lo, ck[cfirst[c]+k].hi)) seen[n++] = cfirst[c]+k;
+        if (!n) continue; static uint8_t at[64]; memset(at, 0, n);
+        for (;;) {       // every visible chunk lists its materials in order, so walk them together and bind each texture once
+            int m = 999; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (at[k] < q->n && pt[q->first+at[k]].mat < m) m = pt[q->first+at[k]].mat; }
+            if (m == 999) break; if (!any) { rdpq_set_scissor(v->x0, v->y0, v->x1, v->y1); any = true; }
+            if (matspr[m]) { if (shade_only) { rdpq_sync_pipe(); rdpq_mode_combiner(CB_WORLD); shade_only = false; } world_bind(m); }
+            else if (!shade_only) { rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_end(); shade_only = true; }
+            for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (at[k] < q->n && pt[q->first+at[k]].mat == m) { int p = q->first+at[k]++; rspq_block_run(pblk[p]); stat_tris += ptris[p]; } }
+        }
+    }
+    t3d_matrix_pop(1); scissor_full();
+}
+
+// ------------------------------------------------------------------ sunset: drawn last, so only the pixels nothing else covered are paid for
+#define SK 16
+static T3DVertPacked *skyv; static rspq_block_t *skyb, *skyb2;
+static void sky_build(void) {
+    static const struct { float e; uint8_t c[3]; } S[] = { {-.10f, {214, 138, 104}}, {.02f, {255, 186, 112}}, {.14f, {252, 158, 104}}, {.34f, {214, 124, 124}}, {.70f, {128, 104, 150}}, {1.45f, {76, 84, 142}} };
+    int nr = ARRAY_LEN(S); skyv = malloc_uncached(sizeof(T3DVertPacked)*((SK+1)*nr+4*(SK+1)*2)/2+64); float sa = atan2f(SUNDIR[0], SUNDIR[2]); const float D = 60;
+    for (int j = 0; j < nr; j++) for (int i = 0; i <= SK; i++) { float a = i*2*PI/SK, k = fmaxf(0, fm_cosf(a-sa)); k = k*k*(1-j/(float)nr); vec3 p = V3(sinf(a)*cosf(S[j].e)*D, sinf(S[j].e)*D, cosf(a)*cosf(S[j].e)*D); quad_vert(skyv, j*(SK+1)+i, p, 0, 0, color_to_packed32(RGBA32((int)CLAMPF(S[j].c[0]*(.80f+.34f*k), 0, 255), (int)CLAMPF(S[j].c[1]*(.80f+.36f*k), 0, 255), (int)CLAMPF(S[j].c[2]*(.92f+.05f*k), 0, 255), 255))); }
+    T3DVertPacked *w = skyv+((SK+1)*nr+1)/2+1;
+    for (int i = 0; i <= SK; i++) { float a = i*2*PI/SK; float x = sinf(a)*52, z = cosf(a)*52, k = fmaxf(0, fm_cosf(a-sa)); uint32_t c = color_to_packed32(RGBA32(116+(int)(70*k), 76+(int)(28*k), 92, 255)); quad_vert(w, i*2, V3(x, 9.5f, z), i*32, 0, c); quad_vert(w, i*2+1, V3(x, -2, z), i*32, 31, c);
+        uint32_t q = color_to_packed32(RGBA32(255, 196+(int)(40*k), 160+(int)(20*k), 210)); quad_vert(w+SK+1, i*2, V3(sinf(a)*42, 34, cosf(a)*42), i*32, 0, q); quad_vert(w+SK+1, i*2+1, V3(sinf(a)*54, 8, cosf(a)*54), i*32, 63, q); }
+    rspq_block_begin(); for (int j = 0; j < nr-1; j += 2) { int rows = j+2 < nr ? 3 : 2; t3d_vert_load((T3DVertPacked *)((uint8_t *)skyv+j*(SK+1)*16-(j*(SK+1) & 1)*16), 0, rows*(SK+1)+1); int o = j*(SK+1) & 1; for (int r = 0; r < rows-1; r++) for (int i = 0; i < SK; i++) { int a = o+r*(SK+1)+i, b = a+SK+1; t3d_tri_draw(a, a+1, b+1); t3d_tri_draw(a, b+1, b); } t3d_tri_sync(); } skyb = rspq_block_end();
+    rspq_block_begin(); t3d_vert_load(w+SK+1, 0, (SK+1)*2); for (int i = 0; i < SK; i++) { t3d_tri_draw(i*2, i*2+1, i*2+3); t3d_tri_draw(i*2, i*2+3, i*2+2); } t3d_tri_sync(); skyb2 = rspq_block_end();
+    rspq_block_begin(); t3d_vert_load(w, 0, (SK+1)*2); for (int i = 0; i < SK; i++) { t3d_tri_draw(i*2, i*2+1, i*2+3); t3d_tri_draw(i*2, i*2+3, i*2+2); } t3d_tri_sync(); mblk[M_ICON] = rspq_block_end();
+}
+void world_draw_sky(void) {
+    if (!skyv) sky_build(); if (!skyseen) return; T3DMat4FP *m = gfx_mat(); float R[9]; gfx_rot_y(R, 0); gfx_trs(m, R, V3(cam.pos.x, cam.pos.y*.6f, cam.pos.z), 1/VU);
+    rdpq_set_scissor(skyr.x0, skyr.y0, skyr.x1, skyr.y1); t3d_matrix_push(m); t3d_fog_set_enabled(false); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0);
+    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER_SHADE); rdpq_mode_blender(0); rdpq_mode_fog(0); rdpq_mode_zbuf(true, false); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(AA_NONE); rdpq_mode_alphacompare(0); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_tlut(TLUT_NONE); rdpq_mode_end();
+    t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_NO_LIGHT); rspq_block_run(skyb);
+    const rdpq_texparms_t wrap = { .s.repeats = REPEAT_INFINITE, .t.repeats = 1 };
+    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (TEX0,0,SHADE,0))); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_end(); rdpq_sprite_upload(TILE0, spr[SP_CLOUDS], &wrap); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_NO_LIGHT); rspq_block_run(skyb2);
+    t3d_matrix_pop(1);
+    vec3 sun = V3(cam.pos.x+SUNDIR[0]*50, cam.pos.y+SUNDIR[1]*50*.5f, cam.pos.z+SUNDIR[2]*50); bb_begin(SP_GLOW, BL_ADD); bb_draw(sun, 15, 15, 0, RGBA32(255, 170, 90, 200)); bb_draw(sun, 4.6f, 4.6f, 0, RGBA32(255, 246, 210, 255)); bb_draw(sun, 4.6f, 4.6f, 0, RGBA32(255, 236, 190, 255)); bb_end();
+    t3d_matrix_push(m); rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,TEX0))); rdpq_mode_blender(0); rdpq_mode_alphacompare(110); rdpq_mode_end(); rdpq_sprite_upload(TILE0, spr[SP_SKYLINE], &wrap); rspq_block_run(mblk[M_ICON]); t3d_matrix_pop(1);
+    scissor_full();
+}

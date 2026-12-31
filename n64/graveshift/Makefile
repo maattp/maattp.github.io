@@ -1,0 +1,69 @@
+# make            -> graveshift.z64
+# make TEST=1     -> graveshift_test.z64 (boots into the scene in rom:/test.cfg, see tools/shoot.sh)
+BUILD_DIR := build$(if $(TEST),_test,)
+ifndef T3D_INST
+$(error set T3D_INST to a built tiny3d checkout)
+endif
+include $(N64_INST)/include/n64.mk
+include $(T3D_INST)/t3d.mk
+N64_CFLAGS += -std=gnu2x -O2 -ffast-math -Wno-error -Wno-misleading-indentation -Ibuild/gen
+ifdef TEST
+N64_CFLAGS += -DTEST_SCENE
+N64_MKDFS_ROOT := build/fs_test
+endif
+ROM := graveshift$(if $(TEST),_test,)
+PY := python3
+GEN := build/gen
+FS := filesystem
+SRC := $(wildcard src/*.c)
+
+all: $(ROM).z64
+
+$(GEN)/map.ok: tools/mapgen.py tools/meshlib.py
+	@mkdir -p $(GEN)/m $(FS)
+	$(PY) tools/mapgen.py $(GEN)/m $(GEN)/map_gen.h
+	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/m/*.map $(GEN)/m/*.msh
+	@touch $@
+$(GEN)/gun.ok: tools/gungen.py tools/meshlib.py
+	@mkdir -p $(GEN)/g $(FS)
+	$(PY) tools/gungen.py $(GEN)/g $(GEN)/gun_gen.h
+	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/g/*.msh
+	cd $(GEN)/g && $(N64_MKSPRITE) -c 1 -o ../../../$(FS) *.png
+	@touch $@
+$(GEN)/zombie.ok: tools/zombiegen.py tools/meshlib.py
+	@mkdir -p $(GEN)/z $(FS)
+	$(PY) tools/zombiegen.py $(GEN)/z/zombie.zmb $(GEN)/zombie_gen.h
+	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/z/zombie.zmb
+	@touch $@
+MIPTEX := brick plaster tile floorhall floorcafe concrete planks panel corrug gravel grass steel ceil metal hedge
+$(GEN)/tex.ok: tools/texgen.py
+	@mkdir -p $(GEN)/tex $(FS)
+	$(PY) tools/texgen.py $(GEN)/tex
+	cp $(GEN)/tex/font_gen.h $(GEN)/
+	cd $(GEN)/tex && $(N64_MKSPRITE) -c 1 -o ../../../$(FS) *.png && $(N64_MKSPRITE) -c 1 -m BOX -o ../../../$(FS) $(MIPTEX:%=%.ci4.png)
+	@touch $@
+$(GEN)/audio.ok: tools/audiogen.py
+	@mkdir -p $(GEN)/wav $(FS)
+	$(PY) tools/audiogen.py $(GEN)/wav
+	$(N64_AUDIOCONV) --wav-compress 1 -o $(FS) $(GEN)/wav
+	@touch $@
+
+ASSETS := $(addprefix $(GEN)/,map.ok gun.ok zombie.ok tex.ok audio.ok)
+OBJS := $(SRC:src/%.c=$(BUILD_DIR)/src/%.o)
+$(OBJS): $(ASSETS) $(MAKEFILE_LIST)
+$(BUILD_DIR)/$(ROM).dfs: $(ASSETS)
+ifdef TEST
+$(BUILD_DIR)/$(ROM).dfs: build/fs_test/test.cfg
+build/fs_test/test.cfg: $(ASSETS)
+	rm -rf build/fs_test && cp -r $(FS) build/fs_test
+	$(PY) -c "print('TSTCFG:'+' '*120, end='\0')" > $@
+endif
+$(BUILD_DIR)/$(ROM).elf: $(OBJS)
+$(ROM).z64: N64_ROM_TITLE="Grave Shift"
+$(ROM).z64: N64_ROM_SAVETYPE=eeprom4k
+$(ROM).z64: $(BUILD_DIR)/$(ROM).dfs
+
+clean:
+	rm -rf build build_test $(FS) graveshift_test.z64
+-include $(wildcard $(BUILD_DIR)/src/*.d)
+.PHONY: all clean

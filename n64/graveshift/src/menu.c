@@ -1,0 +1,51 @@
+// Title, options, controls, records, pause and the end of the shift.
+#include "game.h"
+static const struct { vec3 p, q; float ya, yb, pi; } FLY[] = {
+    { {{33, 2.4f, 22.5f}}, {{25, 2.0f, 22.0f}}, -1.75f, -1.45f, -.03f }, { {{14, 5.6f, 11.2f}}, {{9, 5.6f, 11.4f}}, -2.6f, -2.2f, -.28f }, { {{36, 3.0f, 3.5f}}, {{40, 2.4f, 2.5f}}, 2.3f, 2.0f, -.08f },
+    { {{36.5f, 5.4f, 14}}, {{36.5f, 5.4f, 9}}, 1.35f, 1.15f, -.22f }, { {{18, 1.8f, 7}}, {{23, 1.8f, 6}}, 1.4f, 1.8f, -.04f }, { {{2.5f, 2.0f, 21.8f}}, {{8, 1.8f, 21.8f}}, 1.7f, 1.4f, .02f } };
+void flyby_camera(float t) {
+    const float L = 9; int i = (int)(t/L) % ARRAY_LEN(FLY); float k = fmodf(t, L)/L; cam.pos = vadd(vmul(FLY[i].p, 1-k), vmul(FLY[i].q, k)); cam.yaw = lerpf(FLY[i].ya, FLY[i].yb, k); cam.pitch = FLY[i].pi; cam.roll = 0; cam.fov = 52; pl.pos = V3(cam.pos.x, floor_at(cam.pos.x, cam.pos.y, cam.pos.z), cam.pos.z); pl.cell = cell_at(pl.pos);
+}
+static void demo_begin(void) { int r = gm.round; game_start(); gm.demo = true; gm.round = r > 3 ? r : 3; gm.power = true; for (int i = 0; i < NDOOR; i++) { door_open[i] = 1; door_bought[i] = 1; } for (int i = 0; i < NWIN; i++) gm.planks[i] = 1+rand() % 5; }
+static void demo_step(float dt) { static float t, sp; t += dt; flyby_camera(t); sp -= dt; if (sp <= 0 && zombie_alive() < 7) { sp = 1.6f; Zombie *z = zombie_spawn(ZK_WALKER, 100, 1+frand()*.4f); (void)z; } for (int i = 0; i < MAXZ; i++) if (zs[i].state != ZS_FREE && dist2d(zs[i].pos, pl.pos) < 2.2f) zs[i].state = ZS_FREE; game_update(dt); }
+
+static bool row(int i, int sel, float y, const char *l, const char *v) { color_t c = i == sel ? COL_YEL : COL_WHITE; if (v) { txt(F_SMALL, c, 0, 78, y, "%s", l); txt(F_SMALL, i == sel ? COL_CYAN : COL_GREY, 2, 246, y, "%s", v); } else txt(F_MED, c, 1, 160, y, "%s", l); return i == sel; }
+static bool options(void) {        // true: finished
+    static int s; hud_flush(); hud_2d(); fill(58, 18, 262, 224, RGBA32(12, 10, 16, 205)); txt(F_MED, COL_WHITE, 1, 160, 38, "OPTIONS"); char v[20]; static const char *OO[] = { "OFF", "ON" }, *AS[] = { "OFF", "ON", "STRONG" }, *DG[] = { "OFF", "FPS", "FULL" }; int n = 0, d = in.rt || in.a ? 1 : in.lf ? -1 : 0; float y = 55;
+    #define OPT(name, text, field, lo, hi) do { bool on = row(n, s, y, name, text); if (on && d) { int q = sv.field+d; if (in.a && q > (hi)) q = lo; sv.field = CLAMPF(q, lo, hi); snd_play(S_UI, .7f); } n++; y += 12.4f; } while (0)
+    sprintf(v, "%d", sv.sens); OPT("LOOK SPEED", v, sens, 1, 10); OPT("AIM HELP", AS[sv.assist], assist, 0, 2); OPT("INVERT LOOK", OO[sv.invert], invert, 0, 1); OPT("SWAP CONTROLLERS", OO[sv.swap], swap, 0, 1); OPT("AUTO SPRINT", OO[sv.autosprint], autosprint, 0, 1); OPT("RUMBLE", OO[sv.rumble], rumble, 0, 1);
+    OPT("PICTURE", sv.wide ? "16:9" : "4:3", wide, 0, 1); sprintf(v, "%d", sv.bright); OPT("BRIGHTNESS", v, bright, 0, 3); OPT("ANTIALIASING", OO[sv.aa], aa, 0, 1); OPT("FRAME LIMIT", sv.cap ? "60" : "30", cap, 0, 1); OPT("SHOW FPS", DG[sv.diag], diag, 0, 2); sprintf(v, "%d", sv.music); int om = sv.music; OPT("MUSIC", v, music, 0, 10); if (om != sv.music) { static int keep; keep = gm.demo ? MUS_MENU : gm.special && gm.inter_t <= 0 ? MUS_HUNT : MUS_AMB; snd_music(keep); } sprintf(v, "%d", sv.sfx); OPT("EFFECTS", v, sfx, 0, 10);
+    if (in.up) { s = (s+n-1) % n; snd_play(S_UI, .6f); } if (in.dn) { s = (s+1) % n; snd_play(S_UI, .6f); } if (in.b || in.start_p) { save_write(); snd_play(S_UIOK, .7f); return true; } return false;
+}
+static bool controls(void) {
+    static const char *R[][2] = { {"LEFT STICK", "MOVE"}, {"RIGHT STICK", "LOOK"}, {"LEFT Z", "AIM"}, {"RIGHT Z", "FIRE"}, {"A", "USE / RELOAD"}, {"B", "SWAP GUN"}, {"C UP", "JUMP"}, {"C DOWN", "CROUCH / SLIDE"}, {"C RIGHT OR R", "KNIFE"}, {"C LEFT OR L", "GRENADE"}, {"STICK FULL FORWARD", "SPRINT"} };
+    static const char *O[][2] = { {"STICK", "LOOK"}, {"C BUTTONS", "MOVE"}, {"Z", "FIRE"}, {"R", "AIM"}, {"A", "USE / RELOAD"}, {"B", "SWAP GUN"}, {"D UP", "JUMP"}, {"D DOWN", "CROUCH / SLIDE"}, {"L", "KNIFE"}, {"D LEFT", "GRENADE"} };
+    hud_flush(); hud_2d(); fill(48, 18, 272, 224, RGBA32(12, 10, 16, 205)); txt(F_MED, COL_WHITE, 1, 160, 38, two_pads ? "TWO CONTROLLERS" : "ONE CONTROLLER"); int n = two_pads ? ARRAY_LEN(R) : ARRAY_LEN(O); for (int i = 0; i < n; i++) { const char **r = two_pads ? R[i] : O[i]; txt(F_SMALL, COL_YEL, 0, 66, 56+i*13, "%s", r[0]); txt(F_SMALL, COL_WHITE, 2, 254, 56+i*13, "%s", r[1]); }
+    txt(F_SMALL, COL_GREY, 1, 160, 206, two_pads ? "BUTTONS WORK ON EITHER PAD" : "PLUG IN A SECOND PAD FOR TWO STICKS"); txt(F_SMALL, COL_GREY, 1, 160, 218, "B  BACK"); return in.b || in.start_p || in.a;
+}
+static bool records(void) { hud_flush(); hud_2d(); fill(58, 40, 262, 200, RGBA32(12, 10, 16, 205)); txt(F_MED, COL_WHITE, 1, 160, 62, "RECORDS"); static const char *L[] = { "BEST ROUND", "BEST POINTS", "KILLS", "HEADSHOTS", "SHIFTS WORKED" }; uint32_t v[] = { sv.best_round, sv.best_points, sv.kills, sv.heads, sv.games }; for (int i = 0; i < 5; i++) { txt(F_SMALL, COL_GREY, 0, 78, 86+i*17, "%s", L[i]); txt(F_SMALL, COL_YEL, 2, 242, 86+i*17, "%lu", v[i]); } txt(F_SMALL, COL_GREY, 1, 160, 188, "B  BACK"); return in.b || in.a || in.start_p; }
+static void logo(float y) { hud_2d(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_alphacompare(128); rdpq_mode_blender(0); rdpq_mode_filter(FILTER_POINT); rdpq_mode_end(); rdpq_sprite_blit(spr[SP_LOGO], 160-(sv.wide ? 96 : 128), y, &(rdpq_blitparms_t){ .scale_x = sv.wide ? 1 : 4/3.f }); }
+static bool pick(int *s, int n) { if (in.up) { *s = (*s+n-1) % n; snd_play(S_UI, .6f); } if (in.dn) { *s = (*s+1) % n; snd_play(S_UI, .6f); } if (in.a || in.start_p) { snd_play(S_UIOK, .8f); return true; } return false; }
+
+void menu_title(void) {
+    static int s; int page = 0; snd_music(MUS_MENU); demo_begin(); diag_reset(); frame_dt();
+    for (;;) {
+        gfx_begin(); float dt = frame_dt(); input_update(dt); prof_t = TICKS_READ(); demo_step(dt); PROF(PR_SIM); snd_update(); game_draw(); int go = -1;
+        if (page == 0) {
+            static const char *M[] = { "START SHIFT", "OPTIONS", "CONTROLS", "RECORDS", "BENCHMARK", "LAST RESULTS" }; int n = diag_have() ? 6 : 5; logo(22); for (int i = 0; i < n; i++) row(i, s, 112+i*18, M[i], NULL); txt(F_SMALL, two_pads ? COL_GREEN : COL_YEL, 0, SAFEX+2, 224, two_pads ? "TWO CONTROLLERS READY" : "ONE CONTROLLER"); txt(F_SMALL, COL_GREY, 2, SCRW-SAFEX-2, 224, "BUILD %d", BUILD); if (pick(&s, n)) go = s;
+        } else if (page == 1 ? options() : page == 2 ? controls() : records()) page = 0;
+        gfx_end(); snd_update(); if (go < 0) continue; if (go >= 1 && go <= 3) { page = go; continue; }
+        if (go == 0) { snd_stop_all(); game_run(); } if (go == 4) { snd_stop_all(); diag_bench(); diag_results(); } if (go == 5) diag_results(); snd_music(MUS_MENU); demo_begin(); diag_reset(); frame_dt();
+    }
+}
+int menu_pause(void) {
+    static int s, page; if (page) { if (page == 1 ? options() : controls()) page = 0; return 0; } hud_2d(); fill(96, 62, 224, 178, RGBA32(12, 10, 16, 205)); static const char *M[] = { "RESUME", "OPTIONS", "CONTROLS", "QUIT" }; hud_flush(); txt(F_MED, COL_CYAN, 1, 160, 84, "PAUSED"); for (int i = 0; i < 4; i++) row(i, s, 108+i*19, M[i], NULL); if (in.b) return 1; if (in.start_p && !in.a) { s = 0; return 1; }
+    if (pick(&s, 4)) { if (s == 0) return 1; if (s == 3) { s = 0; return 2; } page = s; } return 0;
+}
+void menu_over(void) {
+    int r = gm.round, k = pl.kills, h = pl.heads, p = pl.points; bool best = r > sv.best_round; if (best) sv.best_round = r; if (p > sv.best_points) sv.best_points = p; sv.kills += k; sv.heads += h; sv.games++; save_write(); snd_stop_all(); snd_music(MUS_OVER); snd_say(S_VOVER, 1); demo_begin(); gm.round = r; float t = 0;
+    for (;;) {
+        gfx_begin(); float dt = frame_dt(); t += dt; input_update(dt); demo_step(dt); snd_update(); game_draw(); hud_2d(); fill(52, 40, 268, 200, RGBA32(12, 10, 16, 190)); txt(F_MED, COL_RED, 1, 160, 64, "SHIFT OVER"); txt(F_MED, COL_WHITE, 1, 160, 90, "YOU LASTED %d ROUND%s", r, r == 1 ? "" : "S"); if (best) txt(F_SMALL, COL_YEL, 1, 160, 106, "NEW BEST"); txt(F_SMALL, COL_GREY, 0, 84, 128, "KILLS"); txt(F_SMALL, COL_WHITE, 2, 236, 128, "%d", k); txt(F_SMALL, COL_GREY, 0, 84, 143, "HEADSHOTS"); txt(F_SMALL, COL_WHITE, 2, 236, 143, "%d", h); txt(F_SMALL, COL_GREY, 0, 84, 158, "POINTS"); txt(F_SMALL, COL_WHITE, 2, 236, 158, "%d", p);
+        if (t > 1.2f) txt(F_SMALL, COL_YEL, 1, 160, 186, "A  CONTINUE"); gfx_end(); snd_update(); if (t > 1.2f && (in.a || in.start_p)) return;
+    }
+}
