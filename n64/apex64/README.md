@@ -17,10 +17,15 @@ C-left put the car back on the road, Start pause.
 
 ## Tested on
 
-**On a real N64** (NTSC, Expansion Pak, flash cart), limited by the graphics chip: Build 2 ran at 18 fps on Hartfield, 16 on
-the Alps, 15 on the Coast and 14 in the City. Build 3 was still around 15 in a race, and the graphics chip hung during the
-benchmark. **Build 4 has only been run in the gopher64 emulator** (with and without the Expansion Pak): 29-30 fps. The emulator
-charges nothing for drawing pixels and cannot hang this way, so neither its speed nor the fix is confirmed on a console.
+Benchmark on a real N64 (NTSC, Expansion Pak, flash cart), six cars, limited by the graphics chip:
+
+| fps | Hartfield | Alps | Coast | City |
+|---|---|---|---|---|
+| Build 2 | 18.4 | 15.7 | 15.1 | 13.6 |
+| Build 4 | 22.9 | 18.7 | 18.1 | 17.4 |
+
+Build 3 hung the graphics chip during the benchmark; Build 4 has completed it once. The gopher64 emulator shows 29-30 fps
+because it charges nothing for drawing pixels.
 
 **Widescreen:** Options > Screen: 16:9, with the television set to stretch the picture to full width.
 
