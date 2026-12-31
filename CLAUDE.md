@@ -332,6 +332,17 @@ room on the worker — no worker changes needed).
 **`apps/pwa/CAPABILITIES.md` records what the iPhone PWA can do, with measured
 numbers — read it before building a performance-sensitive game or app here.**
 
+## Grave Shift (N64 game)
+
+### Version Management
+
+**IMPORTANT:** Bump `BUILD` in `/n64/graveshift/src/game.h` with every released ROM, rebuild, and commit the ROM with the source.
+The version is part of the file name (`graveshift-vN.z64`): `git rm` the previous one and update the link in the PR.
+
+Round-based zombies FPS for real N64 hardware (libdragon + tiny3d), not a web app, so it isn't in the launcher. Needs the
+Expansion Pak. Read `n64/graveshift/README.md` first: it has the build, the test scenes and the drawing laws (one RDP cycle a
+pixel, no hardware mipmaps, no fill mode in mid-frame).
+
 ## Photos App
 
 ### Known Limitations

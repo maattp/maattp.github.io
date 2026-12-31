@@ -1,0 +1,67 @@
+# Grave Shift
+
+A first-person round-based zombies game for the Nintendo 64, set in a closed-down railway station at sunset.
+`graveshift-vN.z64` is the finished ROM. **It needs the Expansion Pak** and saves to EEPROM 4K.
+
+![Screenshots](docs/screens.jpg)
+
+- One map in six areas (waiting hall, platform, café, office, engine shed, yard) behind shutters you pay to open
+- 12 guns, each with an overcharged version; wall guns, the Lost Property mystery box, grenades, a knife
+- 5 perk machines, a power switch, the Overcharger, boarded windows to repair, 5 power-ups
+- A hound round at round 5 and every 6 after it, and the Stationmaster from round 8, every fourth round
+
+**Saves:** if the flash cart does not detect it, set the save type to EEPROM 4K. The version is in the ROM's file name, so a
+flash cart that names saves after the ROM starts a new save with each version.
+
+## Controls
+
+| | Two controllers | One controller |
+|---|---|---|
+| Move / look | left stick / right stick | C buttons / stick |
+| Aim / fire | **left Z / right Z** | R / Z |
+| Use, buy, reload | A | A |
+| Swap gun | B | B |
+| Jump / crouch, slide | C up / C down | D up / D down |
+| Knife / grenade | C right or R / C left or L | L / D left |
+| Sprint | push the left stick fully forward | walk forward |
+
+With two controllers the buttons work on either pad. Port 1 is the left hand; Options > Swap controllers reverses them.
+Look speed, aim help and inverted look are in Options too.
+
+## Frame rate and bug reports
+
+- **Options > Show FPS:** FPS shows the average over the last second. Full adds CPU, GPU and RDP milliseconds, where the CPU's
+  time went, triangles, the area and memory.
+- **Benchmark** on the title screen runs for about a minute and a half: four areas, a crowd of 20, then the platform again with
+  one thing switched off per run. The results page is meant to be photographed. MAX is the longest frame in ms. RDP and USE come from
+  hardware counters that emulators leave at 0.
+
+If the game stops with a text screen, photograph that too: it names the line at fault.
+
+## Building
+
+Needs libdragon (preview branch, built against 39d0d609), tiny3d (62e0695b), Python 3 with numpy, scipy and Pillow, and the Inter fonts
+in `/usr/share/fonts/opentype/inter`.
+
+    export N64_INST=/opt/libdragon T3D_INST=/path/to/tiny3d
+    make -j4              # graveshift-vN.z64, N being BUILD in src/game.h
+    make TEST=1           # graveshift_test.z64, boots into a scene chosen by tools/shoot.sh
+
+`tools/shoot.sh` takes screenshots in an emulator; its `sim` mode plays rounds without drawing, to check that every zombie finds
+its way to the player. The RDP validator (flag 4) prints so much that a busy scene trips libdragon's 200 ms RSP watchdog.
+
+There are no binary assets: `tools/` generates every model, texture, sound and tune.
+
+| | |
+|---|---|
+| `tools/mapgen.py` | the station: geometry, baked light, rooms and openings, collision, walking grid |
+| `tools/zombiegen.py` `gungen.py` `texgen.py` `audiogen.py` | zombies and their animation, guns, textures and fonts, sounds and music |
+| `src/world.c` | drawing the map room by room, collision, the way to the player |
+| `src/zombie.c` `weapon.c` `player.c` | enemies, guns, movement, controls and aim help |
+| `src/game.c` | rounds, doors, machines, power-ups |
+| `src/diag.c` | frame timing, readout, benchmark |
+
+**Drawing laws**, learned on a real console by Apex 64: every pixel in one RDP cycle, so no hardware mipmaps (`world.c` picks a
+texture size by distance) and no fog together with antialiasing or blending; fill mode only to clear the screen at the start of a frame.
+
+The text is set in Inter (SIL Open Font License). Names are fictional.

@@ -1,8 +1,8 @@
 // Title, options, controls, records, pause and the end of the shift.
 #include "game.h"
 static const struct { vec3 p, q; float ya, yb, pi; } FLY[] = {
-    { {{33, 2.4f, 22.5f}}, {{25, 2.0f, 22.0f}}, -1.75f, -1.45f, -.03f }, { {{14, 5.6f, 11.2f}}, {{9, 5.6f, 11.4f}}, -2.6f, -2.2f, -.28f }, { {{36, 3.0f, 3.5f}}, {{40, 2.4f, 2.5f}}, 2.3f, 2.0f, -.08f },
-    { {{36.5f, 5.4f, 14}}, {{36.5f, 5.4f, 9}}, 1.35f, 1.15f, -.22f }, { {{18, 1.8f, 7}}, {{23, 1.8f, 6}}, 1.4f, 1.8f, -.04f }, { {{2.5f, 2.0f, 21.8f}}, {{8, 1.8f, 21.8f}}, 1.7f, 1.4f, .02f } };
+    { {{31, 2.6f, 16.4f}}, {{23, 2.0f, 16.9f}}, -1.75f, -1.40f, -.04f }, { {{14, 5.6f, 11.2f}}, {{9, 5.6f, 11.4f}}, -2.6f, -2.2f, -.28f }, { {{36, 3.0f, 3.5f}}, {{40, 2.4f, 2.5f}}, 2.3f, 2.0f, -.08f },
+    { {{36.5f, 5.4f, 14}}, {{36.5f, 5.4f, 9}}, 1.35f, 1.15f, -.22f }, { {{18, 1.8f, 7}}, {{23, 1.8f, 6}}, 1.4f, 1.8f, -.04f }, { {{54, 2.6f, 21.5f}}, {{46, 2.2f, 21.8f}}, -2.1f, -1.7f, -.04f } };
 void flyby_camera(float t) {
     const float L = 9; int i = (int)(t/L) % ARRAY_LEN(FLY); float k = fmodf(t, L)/L; cam.pos = vadd(vmul(FLY[i].p, 1-k), vmul(FLY[i].q, k)); cam.yaw = lerpf(FLY[i].ya, FLY[i].yb, k); cam.pitch = FLY[i].pi; cam.roll = 0; cam.fov = 52; pl.pos = V3(cam.pos.x, floor_at(cam.pos.x, cam.pos.y, cam.pos.z), cam.pos.z); pl.cell = cell_at(pl.pos);
 }
@@ -32,7 +32,7 @@ void menu_title(void) {
     for (;;) {
         gfx_begin(); float dt = frame_dt(); input_update(dt); prof_t = TICKS_READ(); demo_step(dt); PROF(PR_SIM); snd_update(); game_draw(); int go = -1;
         if (page == 0) {
-            static const char *M[] = { "START SHIFT", "OPTIONS", "CONTROLS", "RECORDS", "BENCHMARK", "LAST RESULTS" }; int n = diag_have() ? 6 : 5; logo(22); for (int i = 0; i < n; i++) row(i, s, 112+i*18, M[i], NULL); txt(F_SMALL, two_pads ? COL_GREEN : COL_YEL, 0, SAFEX+2, 224, two_pads ? "TWO CONTROLLERS READY" : "ONE CONTROLLER"); txt(F_SMALL, COL_GREY, 2, SCRW-SAFEX-2, 224, "BUILD %d", BUILD); if (pick(&s, n)) go = s;
+            static const char *M[] = { "START SHIFT", "OPTIONS", "CONTROLS", "RECORDS", "BENCHMARK", "LAST RESULTS" }; int n = diag_have() ? 6 : 5; logo(22); for (int i = 0; i < n; i++) row(i, s, 112+i*18, M[i], NULL); txt(F_SMALL, two_pads ? COL_GREEN : COL_YEL, 0, SAFEX+2, 224, two_pads ? "TWO CONTROLLERS READY" : "ONE CONTROLLER"); txt(F_SMALL, COL_GREY, 2, SCRW-SAFEX-2, 224, "V%d", BUILD); if (pick(&s, n)) go = s;
         } else if (page == 1 ? options() : page == 2 ? controls() : records()) page = 0;
         gfx_end(); snd_update(); if (go < 0) continue; if (go >= 1 && go <= 3) { page = go; continue; }
         if (go == 0) { snd_stop_all(); game_run(); } if (go == 4) { snd_stop_all(); diag_bench(); diag_results(); } if (go == 5) diag_results(); snd_music(MUS_MENU); demo_begin(); diag_reset(); frame_dt();
@@ -45,7 +45,7 @@ int menu_pause(void) {
 void menu_over(void) {
     int r = gm.round, k = pl.kills, h = pl.heads, p = pl.points; bool best = r > sv.best_round; if (best) sv.best_round = r; if (p > sv.best_points) sv.best_points = p; sv.kills += k; sv.heads += h; sv.games++; save_write(); snd_stop_all(); snd_music(MUS_OVER); snd_say(S_VOVER, 1); demo_begin(); gm.round = r; float t = 0;
     for (;;) {
-        gfx_begin(); float dt = frame_dt(); t += dt; input_update(dt); demo_step(dt); snd_update(); game_draw(); hud_2d(); fill(52, 40, 268, 200, RGBA32(12, 10, 16, 190)); txt(F_MED, COL_RED, 1, 160, 64, "SHIFT OVER"); txt(F_MED, COL_WHITE, 1, 160, 90, "YOU LASTED %d ROUND%s", r, r == 1 ? "" : "S"); if (best) txt(F_SMALL, COL_YEL, 1, 160, 106, "NEW BEST"); txt(F_SMALL, COL_GREY, 0, 84, 128, "KILLS"); txt(F_SMALL, COL_WHITE, 2, 236, 128, "%d", k); txt(F_SMALL, COL_GREY, 0, 84, 143, "HEADSHOTS"); txt(F_SMALL, COL_WHITE, 2, 236, 143, "%d", h); txt(F_SMALL, COL_GREY, 0, 84, 158, "POINTS"); txt(F_SMALL, COL_WHITE, 2, 236, 158, "%d", p);
+        gfx_begin(); float dt = frame_dt(); t += dt; input_update(dt); demo_step(dt); snd_update(); game_draw(); hud_2d(); fill(sv.wide ? 52 : 30, 40, sv.wide ? 268 : 290, 200, RGBA32(12, 10, 16, 190)); txt(F_MED, COL_RED, 1, 160, 64, "SHIFT OVER"); txt(F_MED, COL_WHITE, 1, 160, 90, "YOU LASTED %d ROUND%s", r, r == 1 ? "" : "S"); if (best) txt(F_SMALL, COL_YEL, 1, 160, 106, "NEW BEST"); txt(F_SMALL, COL_GREY, 0, 84, 128, "KILLS"); txt(F_SMALL, COL_WHITE, 2, 236, 128, "%d", k); txt(F_SMALL, COL_GREY, 0, 84, 143, "HEADSHOTS"); txt(F_SMALL, COL_WHITE, 2, 236, 143, "%d", h); txt(F_SMALL, COL_GREY, 0, 84, 158, "POINTS"); txt(F_SMALL, COL_WHITE, 2, 236, 158, "%d", p);
         if (t > 1.2f) txt(F_SMALL, COL_YEL, 1, 160, 186, "A  CONTINUE"); gfx_end(); snd_update(); if (t > 1.2f && (in.a || in.start_p)) return;
     }
 }

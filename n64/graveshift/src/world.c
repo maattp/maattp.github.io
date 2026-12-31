@@ -19,12 +19,21 @@ static inline int gidx(float x, float z) { int a = CLAMPF((int)((x-GX0)*.5f), 0,
 #define NZW 104
 static uint16_t nstart[NXW*NZW+1];
 
+// Each block uploads one size of a texture. The RDP's own mipmapping would cost it two cycles a pixel, and Apex 64 saw dark
+// dashes from it on a real console, so the size is picked per part of the map by distance instead.
+#define NLV 3
+static rspq_block_t *lblk[M_COUNT][NLV]; static uint8_t nlev[M_COUNT];
 static void bind_record(int m) {
-    if (!matspr[m]) return;
-    rspq_block_begin(); rdpq_mode_begin(); rdpq_sprite_upload(TILE0, matspr[m], &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE }); int l = sprite_get_lod_count(matspr[m]);
-    if (NOMIP[m] || l < 2) rdpq_mode_mipmap(MIPMAP_NONE, 0); else rdpq_mode_mipmap(MIPMAP_NEAREST, l-1); rdpq_mode_end(); mblk[m] = rspq_block_end();
+    if (!matspr[m]) return; int l = NOMIP[m] ? 1 : sprite_get_lod_count(matspr[m]); nlev[m] = l < NLV ? l : NLV;
+    for (int k = 0; k < nlev[m]; k++) {
+        surface_t s = sprite_get_lod_pixels(matspr[m], k); rdpq_texparms_t tp = { .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE, .s.scale_log = k, .t.scale_log = k };
+        rspq_block_begin(); rdpq_mode_begin(); if (k == 0 && nlev[m] == 1 && sprite_get_lod_count(matspr[m]) < 2) rdpq_sprite_upload(TILE0, matspr[m], &tp); else { rdpq_tex_upload(TILE0, &s, &tp); rdpq_tex_upload_tlut(sprite_get_palette(matspr[m]), 0, 16); rdpq_mode_tlut(TLUT_RGBA16); }
+        rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_end(); lblk[m][k] = rspq_block_end();
+    }
 }
-void world_bind(int m) { if (mblk[m]) rspq_block_run(mblk[m]); }
+static void bind_level(int m, int k) { if (nlev[m]) rspq_block_run(lblk[m][k < nlev[m] ? k : nlev[m]-1]); }
+void world_bind(int m) { bind_level(m, 0); }
+static int chunk_level(const Chunk *q) { float e = 0; for (int i = 0; i < 3; i++) { float c = cam.pos.v[i]*VU, d = fmaxf(0, fmaxf(q->lo[i]-c, c-q->hi[i])); e += d*d; } e = sqrtf(e)/VU*cam.fov/52; return e > 18 ? 2 : e > 6 ? 1 : 0; }
 
 void world_load(void) {
     int sz; uint8_t *d = asset_load("rom:/station.map", &sz); uint32_t *h = (uint32_t *)d; nck = h[1]; npart = h[2]; nnode = h[3]; ck = (Chunk *)(d+h[4]); pt = (PartTab *)(d+h[5]); node = (Node *)(d+h[6]); uint8_t *blob = d+h[7];
@@ -115,11 +124,12 @@ void flow_update(vec3 goal, bool finish) {
     } while (finish);
 }
 int flow_dist(int n) { return fd[fcur] ? fd[fcur][n] : 0xFFFF; }
+static bool square_at(vec3 p) { int x = (int)floorf(p.x*2)-NX0, z = (int)floorf(p.z*2)-NZ0; if (x < 0 || z < 0 || x >= NXW || z >= NZW) return false; for (int k = nstart[x*NZW+z]; k < nstart[x*NZW+z+1]; k++) if (fabsf(node[k].y/32.f-p.y) < .7f && node_ok(k)) return true; return false; }
 bool flow_dir(int n, vec3 from, vec3 *t) {
     const uint16_t *d = fd[fcur]; if (d[n] == 0xFFFF) return false; int c = n;
-    for (int s = 0; s < 3; s++) {        // a few steps down the slope, cutting corners where the diagonal square is walkable
-        int best = c, bv = d[c]; for (int k = 0; k < 4; k++) { int m = node[c].nb[k]; if (m < 0) continue; if (d[m] < bv) { bv = d[m]; best = m; } int q = node[m].nb[k < 2 ? 2 : 0], q2 = node[m].nb[k < 2 ? 3 : 1]; if (q >= 0 && d[q] < bv) { bv = d[q]; best = q; } if (q2 >= 0 && d[q2] < bv) { bv = d[q2]; best = q2; } }
-        if (best == c) break; c = best;
+    for (int s = 0; s < 3; s++) {        // a few steps down the slope, as far as a straight line stays on walkable squares
+        int best = c, bv = d[c]; for (int k = 0; k < 4; k++) { int m = node[c].nb[k]; if (m >= 0 && d[m] < bv) { bv = d[m]; best = m; } }
+        if (best == c) break; if (s) { vec3 e = V3(node[best].x/32.f, node[best].y/32.f, node[best].z/32.f), v = vsub(e, from); float l = sqrtf(v.x*v.x+v.z*v.z); vec3 w = vmul(V3(-v.z, 0, v.x), .2f/fmaxf(l, .1f)); bool ok = true; for (float q = .25f; q < l && ok; q += .25f) { vec3 g = vmad(from, v, q/l); ok = square_at(vadd(g, w)) && square_at(vsub(g, w)); } if (!ok) break; } c = best;
     }
     *t = V3(node[c].x/32.f, node[c].y/32.f, node[c].z/32.f); return true;
 }
@@ -172,13 +182,13 @@ void world_draw(void) {
     for (int i = 0; i < norder; i++) {
         int c = order[i]; const Rect *v = &vr[c]; planes(v); if (cfirst[c] < 0) continue; bool any = false; static uint8_t seen[64]; int n = 0;
         for (int k = 0; k < ccount[c]; k++) if (box_seen(ck[cfirst[c]+k].lo, ck[cfirst[c]+k].hi)) seen[n++] = cfirst[c]+k;
-        if (!n) continue; static uint8_t at[64]; memset(at, 0, n);
+        if (!n) continue; static uint8_t at[64], lv[64]; memset(at, 0, n); for (int k = 0; k < n; k++) lv[k] = chunk_level(&ck[seen[k]]);
         for (;;) {       // every visible chunk lists its materials in order, so walk them together and bind each texture once
             int m = 999; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (at[k] < q->n && pt[q->first+at[k]].mat < m) m = pt[q->first+at[k]].mat; }
             if (m == 999) break; if (!any) { rdpq_set_scissor(v->x0, v->y0, v->x1, v->y1); any = true; }
-            if (matspr[m]) { if (shade_only) { rdpq_sync_pipe(); rdpq_mode_combiner(CB_WORLD); shade_only = false; } world_bind(m); }
+            if (matspr[m]) { if (shade_only) { rdpq_sync_pipe(); rdpq_mode_combiner(CB_WORLD); shade_only = false; } }
             else if (!shade_only) { rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_end(); shade_only = true; }
-            for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (at[k] < q->n && pt[q->first+at[k]].mat == m) { int p = q->first+at[k]++; rspq_block_run(pblk[p]); stat_tris += ptris[p]; } }
+            for (int l = 0; l < NLV; l++) { bool bound = false; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (lv[k] == l && at[k] < q->n && pt[q->first+at[k]].mat == m) { if (!bound && matspr[m]) { rdpq_sync_pipe(); bind_level(m, l); bound = true; } int p = q->first+at[k]++; rspq_block_run(pblk[p]); stat_tris += ptris[p]; } } }
         }
     }
     t3d_matrix_pop(1); scissor_full();

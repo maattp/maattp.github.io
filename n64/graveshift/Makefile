@@ -1,4 +1,4 @@
-# make            -> graveshift.z64
+# make            -> graveshift-vN.z64, N being BUILD in src/game.h
 # make TEST=1     -> graveshift_test.z64 (boots into the scene in rom:/test.cfg, see tools/shoot.sh)
 BUILD_DIR := build$(if $(TEST),_test,)
 ifndef T3D_INST
@@ -11,7 +11,8 @@ ifdef TEST
 N64_CFLAGS += -DTEST_SCENE
 N64_MKDFS_ROOT := build/fs_test
 endif
-ROM := graveshift$(if $(TEST),_test,)
+VER := $(shell sed -n 's/^\#define BUILD \([0-9]*\).*/\1/p' src/game.h)
+ROM := graveshift$(if $(TEST),_test,-v$(VER))
 PY := python3
 GEN := build/gen
 FS := filesystem
@@ -59,7 +60,7 @@ build/fs_test/test.cfg: $(ASSETS)
 	$(PY) -c "print('TSTCFG:'+' '*120, end='\0')" > $@
 endif
 $(BUILD_DIR)/$(ROM).elf: $(OBJS)
-$(ROM).z64: N64_ROM_TITLE="Grave Shift"
+$(ROM).z64: N64_ROM_TITLE="Grave Shift v$(VER)"
 $(ROM).z64: N64_ROM_SAVETYPE=eeprom4k
 $(ROM).z64: $(BUILD_DIR)/$(ROM).dfs
 

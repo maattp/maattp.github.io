@@ -36,7 +36,7 @@ Zombie *zombie_spawn(int kind, float hp, float speed) {
 
 static void think(Zombie *z) {
     z->think_t = .12f+frand()*.08f; z->light = node_light(z->pos); z->cell = cell_at(vadd(z->pos, V3(0, .4f, 0))); vec3 v = vsub(pl.pos, z->pos); float d = sqrtf(v.x*v.x+v.z*v.z); z->direct = false; int n = node_at(z->pos); if (n >= 0) z->node = n; bool ext = node[z->node].cell >= FIRST_EXT;
-    if (!ext && d < 5.5f && fabsf(v.y) < .7f) { vec3 e = V3(z->pos.x, z->pos.y+.55f, z->pos.z), u = V3(v.x/fmaxf(d, .01f), 0, v.z/fmaxf(d, .01f)), q; float s = .24f; if (raycast(vadd(e, V3(u.z*s, 0, -u.x*s)), u, d, &q) >= d-.35f && raycast(vadd(e, V3(-u.z*s, 0, u.x*s)), u, d, &q) >= d-.35f) { z->direct = true; z->target = pl.pos; return; } }
+    if (!ext && d < 5.5f && fabsf(v.y) < .7f) { vec3 e = V3(z->pos.x, z->pos.y+.42f, z->pos.z), u = V3(v.x/fmaxf(d, .01f), 0, v.z/fmaxf(d, .01f)), q; float s = .24f; if (raycast(vadd(e, V3(u.z*s, 0, -u.x*s)), u, d, &q) >= d-.35f && raycast(vadd(e, V3(-u.z*s, 0, u.x*s)), u, d, &q) >= d-.35f) { z->direct = true; z->target = pl.pos; return; } }
     if (ext) for (int w = 0; w < NWIN; w++) if (flow_dist(WIN[w].node_out) != 0xFFFF && flow_dist(z->node) != 0xFFFF) { vec3 o = V3(node[WIN[w].node_out].x/32.f, 0, node[WIN[w].node_out].z/32.f); if (dist2d(o, z->pos) < .75f && flow_dist(WIN[w].node_in) < flow_dist(WIN[w].node_out)) {
         if (gm.planks[w] <= 0) { bool busy = false; for (int i = 0; i < MAXZ; i++) if (&zs[i] != z && zs[i].state == ZS_CLIMB && zs[i].win == w && zs[i].t < .55f) busy = true; if (busy) return; }
         z->win = w; z->t = 0; z->state = gm.planks[w] > 0 ? ZS_TEAR : ZS_CLIMB; z->last = z->pos; setanim(z, z->state == ZS_TEAR ? ZA_ATTACKA : ZA_CLIMB); z->hitdone = false; return; } }
@@ -58,7 +58,7 @@ void zombie_update(float dt) {
             float hold = pl.down && d < 1.7f ? 0 : 1; if (l > .05f) { z->pos.x += (fm_sinf(z->yaw)*.45f+tx/l*.55f)*sp*dt*hold; z->pos.z += (fm_cosf(z->yaw)*.45f+tz/l*.55f)*sp*dt*hold; }
             // keep a body's width between them
             for (int k = 0; k < MAXZ; k++) if (k != i && zs[k].state != ZS_FREE && zs[k].state != ZS_DIE) { float dx = z->pos.x-zs[k].pos.x, dz = z->pos.z-zs[k].pos.z, q = dx*dx+dz*dz, m = .30f*(z->scale+zs[k].scale); if (q < m*m && fabsf(z->pos.y-zs[k].pos.y) < 1) { q = sqrtf(q)+.001f; float f = (m-q)*fminf(1, dt*7)/q; z->pos.x += dx*f; z->pos.z += dz*f; } }
-            if (d < .55f && fabsf(v.y) < 1) { float f = (.55f-d)/fmaxf(d, .01f); z->pos.x -= v.x*f; z->pos.z -= v.z*f; }
+            if (d < .78f && fabsf(v.y) < 1) { float f = (.78f-d)/fmaxf(d, .01f); z->pos.x -= v.x*f; z->pos.z -= v.z*f; }
             move_circle(&z->pos, .26f, 1.5f, .46f, false); float fl = floor_at(z->pos.x, z->pos.y+.1f, z->pos.z); if (fl > -5) z->pos.y = fl < z->pos.y-.5f ? fmaxf(fl, z->pos.y-6*dt) : approach(z->pos.y, fl, dt*14);
             z->stuck_t += dt; if (z->stuck_t > 3) { if (dist2d(z->pos, z->last) < .35f && d > 3 && z->node >= 0) { const Node *q = &node[z->node]; vec3 g = V3(q->x/32.f, q->y/32.f, q->z/32.f); if (dist2d(g, z->pos) < 1.2f) z->pos = g; } z->last = z->pos; z->stuck_t = 0; }
         } break;
@@ -115,7 +115,7 @@ void zombie_draw(void) {
     memset(seen, 0, sizeof seen); if (diag.off & DG_ZOMBIES) return; int near = 0, any = 0;
     for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE) continue; if (!world_visible(vadd(z->pos, V3(0, .9f*z->scale, 0)), 1.1f*z->scale)) continue; zdist[i] = vlen(vsub(z->pos, cam.pos)); seen[i] = 2; any++; }
     if (!any) return;
-    for (;;) { int b = -1; float bd = 9.5f; for (int i = 0; i < MAXZ; i++) if (seen[i] == 2 && zdist[i] < bd) { bd = zdist[i]; b = i; } if (b < 0 || near++ >= 7) break; seen[b] = 1; }       // the nearest few get the full model
+    for (;;) { int b = -1; float bd = 6.5f; for (int i = 0; i < MAXZ; i++) if (seen[i] == 2 && zdist[i] < bd) { bd = zdist[i]; b = i; } if (b < 0 || near++ >= 4) break; seen[b] = 1; }       // the nearest few get the full model
     mode_lit(V3(1, 1, 1), V3(0, 0, 0)); static T3DMat4FP *mt[MAXZ];
     for (int part = 0; part < 2; part++) for (int p = 0; p < 3; p++) {
         bool bound = false; for (int i = 0; i < MAXZ; i++) {

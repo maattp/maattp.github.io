@@ -285,7 +285,7 @@ def logo():
     s = 6; w, h = 192, 64; im = Image.new('L', (w*s, h*s), 0); d = ImageDraw.Draw(im)
     t = Image.new('L', (w*s*4//3, h*s), 0); dt = ImageDraw.Draw(t); dt.text((w*s*2//3, 19*s), 'GRAVE', font=ImageFont.truetype(BLACK, 40*s), fill=255, anchor='mm'); dt.text((w*s*2//3, 48*s), 'SHIFT', font=ImageFont.truetype(BLACK, 40*s), fill=255, anchor='mm')
     im = t.resize((w*s, h*s)); g = noise(w, h, 14, 170, 5, .6); g2 = noise(w, h, 40, 171, 2)
-    a = np.asarray(im.resize((w, h), Image.LANCZOS), float)/255; a = a*np.clip((g*.7+g2*.3-.33)*9, 0, 1); out = np.asarray(Image.fromarray(np.uint8(a*255)).filter(ImageFilter.MaxFilter(3)), float)/255
+    a = np.asarray(im.resize((w, h), Image.LANCZOS), float)/255; a = a*np.clip((g*.7+g2*.3-.24)*9, 0, 1); out = np.asarray(Image.fromarray(np.uint8(a*255)).filter(ImageFilter.MaxFilter(3)), float)/255
     y = np.linspace(0, 1, h)[:, None, None]; col = C(255, 226, 150)*(1-y)+C(226, 62, 34)*y
     save('logo.rgba16', np.dstack([col*a[..., None], np.where(out > .4, 255, 0)]), 'RGBA')
 logo()
@@ -300,7 +300,7 @@ def font(name, path, px, chars, pw, ph, out, squeeze=.75):
         a = np.asarray(im.resize((w, gh), Image.LANCZOS), float); o = np.pad(a, 1); o = np.maximum.reduce([o[1+dy:1+dy+gh, 1+dx:1+dx+w] for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
         if X+w > pw: X = 0; Y += gh
         if Y+gh > ph: page.append(cur); cur = np.zeros((ph, pw, 2)); X = Y = 0
-        cur[Y:Y+gh, X:X+w, 0] = a; cur[Y:Y+gh, X:X+w, 1] = np.where(o > 84, 255, 0); gl.append((ord(c), len(page), X, Y, w, round((adv+(.35 if px < 14 else .2))*16))); X += w
+        cur[Y:Y+gh, X:X+w, 0] = a; cur[Y:Y+gh, X:X+w, 1] = np.where(o > 84, 255, 0); gl.append((ord(c), len(page), X, Y, w, round((adv+(.9 if px < 14 else .6))*16))); X += w
     page.append(cur)
     for k, p in enumerate(page): ia(f'{name}{k}.ia4', p[..., 0], p[..., 1])
     out.append(f'static const Glyph {name}_g[] = {{' + ','.join('{%d,%d,%d,%d,%d,%d}' % g for g in gl)+'};\n'+f'#define {name.upper()}_PAGES {len(page)}\n#define {name.upper()}_H {gh}\n#define {name.upper()}_ASC {asc-1}\n')

@@ -47,12 +47,12 @@ static void line(vec3 a, vec3 b, float w, color_t c) { vec3 d = vsub(b, a), e = 
 void fx_draw(void) {
     if (diag.off & DG_FX) return; bool any = false;
     for (int i = 0; i < NBIT; i++) {
-        Bit *b = &bt[i]; if (b->t <= 0 || !world_visible(b->p, .3f)) continue; if (!any) { mode_lit(node_light(b->p), V3(0, 0, 0)); any = true; }
+        Bit *b = &bt[i]; if (b->t <= 0 || !world_visible(b->p, .3f)) continue; if (b->kind != 2) { vec3 e = vsub(b->p, cam.pos); if (vdot(e, e) < 1.7f) continue; } if (!any) { mode_lit(node_light(b->p), V3(0, 0, 0)); any = true; }
         rdpq_sync_pipe(); if (b->kind == CH_PLANK) { rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,TEX0))); world_bind(M_PLANKS); } else if (b->kind == CH_GIB) rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); else { rdpq_set_prim_color(RGBA32(255, 196, 90, 255)); rdpq_mode_combiner(RDPQ_COMBINER1((PRIM,0,SHADE,0), (0,0,0,1))); }
         T3DMat4FP *m = gfx_mat(); float R[9]; gfx_euler(R, b->a, b->b, 0); gfx_trs(m, R, b->p, (b->kind == CH_PLANK ? .55f : b->kind == CH_GIB ? 1.1f : .19f)/256); t3d_matrix_push(m); rspq_block_run((b->kind == CH_PLANK ? m_plank : m_gib)->blk[0]); t3d_matrix_pop(1);
     }
     marks(ms, SP_SPLAT); marks(mh, SP_HOLE);
-    any = false; for (int i = 0; i < NP; i++) { Part *q = &ps[i]; if (q->t <= 0 || q->add) continue; if (!any) { bb_begin(SP_PUFF, BL_ALPHA); any = true; } float k = 1-q->t/q->life, s = lerpf(q->s0, q->s1, k); bb_draw(q->p, s, s, i, fade(q->c, 1-k*k)); } if (any) bb_end();
+    any = false; for (int i = 0; i < NP; i++) { Part *q = &ps[i]; if (q->t <= 0 || q->add) continue; if (!any) { bb_begin(SP_PUFF, BL_ALPHA); any = true; } float k = 1-q->t/q->life, s = lerpf(q->s0, q->s1, k); { float e = vdot(vsub(q->p, cam.pos), cam.f); if (e < .5f) continue; if (e < 1.8f) s *= e/1.8f; } bb_draw(q->p, s, s, i, fade(q->c, 1-k*k)); } if (any) bb_end();
     any = false; for (int i = 0; i < NP; i++) { Part *q = &ps[i]; if (q->t <= 0 || !q->add) continue; if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } float k = 1-q->t/q->life, s = lerpf(q->s0, q->s1, k); bb_draw(q->p, s, s, 0, fade(q->c, 1-k*.6f)); }
     for (int i = 0; i < 3; i++) if (boom[i].t > 0) { if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } float k = boom[i].t/.30f, s = 2.6f-1.4f*k; bb_draw(vadd(boom[i].p, V3(0, .4f, 0)), s, s, 0, RGBA32(255, 170, 80, (int)(255*k))); bb_draw(vadd(boom[i].p, V3(0, .4f, 0)), s*.5f, s*.5f, 0, RGBA32(255, 240, 200, (int)(255*k))); } if (any) bb_end();
     any = false; for (int i = 0; i < NL; i++) { Line *l = &ln[i]; if (l->t <= 0) continue; if (!any) { bb_begin(SP_TRACER, BL_ADD); any = true; } float k = l->t/l->life; line(l->a, l->b, l->w*(l->arc ? .5f+k*.6f : 1), fade(l->c, l->arc ? k : 1)); if (l->arc) line(l->a, l->b, l->w*.3f, RGBA32(255, 255, 255, (int)(255*k))); } if (any) bb_end();

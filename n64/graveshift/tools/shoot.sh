@@ -1,7 +1,7 @@
 #!/bin/bash
 # tools/shoot.sh OUTPREFIX "mode x y z yaw pitch gun round zombies flags act" "t1 t2 ..." [display] [keyscript]
 #   mode   boot = normal start, still = no spawning, play = rounds run, drops = one of each power-up, bench = benchmark then its results
-#   flags  1 power and doors, 2 full readout, 4 RDP validator, 8 4:3, 16 overcharged, 32 fps, 64 all perks, 128 antialiasing
+#   flags  1 power and doors, 2 full readout, 4 RDP validator, 8 4:3, 16 overcharged, 32 fps, 64 all perks, 128 antialiasing, 256 bare windows, 512 log every draw of one frame
 #   act    1 aim, 2 fire, 3 both, 4 reload, 5 use, 6 knife, 7 grenade, 8 hounds, 9 boss, 10 walk about, 11 die, 12 aimbot
 # Patches the scene into a copy of graveshift_test.z64 (make TEST=1) and screenshots gopher64 under Xvfb after t1, t2... seconds.
 # keyscript is run with DISPLAY set, for xdotool. Set GOPHER64 to the emulator binary, EMUARGS for extra flags.
@@ -11,6 +11,7 @@ import sys
 d=bytearray(open('graveshift_test.z64','rb').read()); i=d.index(b'TSTCFG:')+7; s=sys.argv[2].encode()+b'\0'; d[i:i+len(s)]=s; open(sys.argv[1],'wb').write(d)
 P
 export MESA_SHADER_CACHE_DIR=${MESA_SHADER_CACHE_DIR:-/tmp/shoot-shaders} HOME=$(mktemp -d); Xvfb :$D -screen 0 640x480x24 >/dev/null 2>&1 & XP=$!
+[ -n "$EMUCFG" ] && mkdir -p "$HOME/.config/gopher64" && cp "$EMUCFG" "$HOME/.config/gopher64/config.json"      # e.g. a second controller
 sleep 1; export DISPLAY=:$D SDL_AUDIODRIVER=${SDL_AUDIODRIVER:-dummy} SDL_VIDEODRIVER=x11
 "${GOPHER64:-gopher64}" $EMUARGS "$O.z64" >"$O.log" 2>&1 & EP=$!
 [ -n "$5" ] && bash "$5" &

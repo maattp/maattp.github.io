@@ -5,7 +5,7 @@
 import math, struct, sys
 import numpy as np
 from meshlib import Part, Blob, pack_normal
-U = 64.0; GRID = 2.0; T = .4
+U = 64.0; GRID = 2.6; T = .4
 MATS = 'brick plaster tile floorhall floorcafe concrete planks panel corrug gravel grass steel ceil metal hedge train trainin crate window posters sign perk0 perk1 perk2 perk3 perk4 charger mystery shutter solid glowmat shaft icon'.split()
 M = {n: i for i, n in enumerate(MATS)}; NOMIP = {'train', 'trainin', 'window', 'posters', 'charger', 'shutter', 'sign', 'mystery', 'crate', 'perk0', 'perk1', 'perk2', 'perk3', 'perk4'}
 CELLS = [('HALL', 0, 0, 0, 16, 7, 14, 0), ('PLATFORM', 0, 0, 14.4, 34, 12, 25, 1), ('SHED', 34.4, 0, 6, 56, 8, 25, 0), ('YARD', 34.4, 0, -12, 56, 12, 5.6, 1), ('CAFE', 16.4, 0, 0, 34, 3.6, 14, 0), ('OFFICE', 16.4, 4, 0, 34, 7.4, 14, 0),
@@ -169,7 +169,7 @@ box(HALL, 2.6, 0, 12.4, 7.6, 1.1, 13.0, 'panel', (1.3, 1.1, .95), top='planks', 
 surf(HALL, 'sign', (6.3, 2.62, 12.48), (0, 0, -1), 2.4, .36, grid=None, fit=(1, 2, 63, 30))
 bench(HALL, 6.2, 3.6, 3.2, .55); bench(HALL, 6.2, 6.6, 3.2, .55); bench(HALL, 11.6, 6.6, 2.8, .55); crate(HALL, 13.9, 0, 8.7, 1.0); crate(HALL, 14.9, 0, 9.0, .8); crate(HALL, 14.1, 1.0, 8.9, .65)
 for k, p, n in ((1, (0, 1.6, 12.6), (1, 0, 0)), (0, (2.9, 1.6, 0), (0, 0, 1)), (2, (8.35, 5.0, 13.99), (0, 0, -1)), (0, (12.4, 5.0, 13.99), (0, 0, -1)), (3, (16, 1.7, 1.7), (-1, 0, 0))): poster(HALL, k, p, n, 1.1)
-for x in (3.2, 7.1, 13.6): surf(HALL, 'window', (x-1.1, 3.2, .02), (0, 0, 1), 2.2, 2.9, grid=None, fit=(0, 0, 64, 64), emis=True); glows.append((x, 4.6, .3, None))
+for x in (3.2, 7.1, 13.6): surf(HALL, 'window', (x-1.1, 3.2, .05), (0, 0, 1), 2.2, 2.9, grid=None, fit=(0, 0, 64, 64), emis=True); glows.append((x, 4.6, .3, None))
 for z in (4.0, 8.2): surf(HALL, 'window', (.02, 4.6, z+1.1), (1, 0, 0), 2.2, 2.0, grid=None, fit=(0, 0, 64, 64), emis=True)
 for x, z in ((4, 4.5), (11, 4.5), (4.2, 8.2), (12, 8.2)): lamp(x, 5.6, z, (1.0, .80, .52), 8); cyl(HALL, x, z, 5.6, 7, .02, 'solid', (.3, .25, .2), 3, False, False); cyl(HALL, x, z, 5.55, 5.8, .34, 'solid', (.35, .42, .36), 8, True, False, .08)
 for x in (4, 12.6): lamp(x, 3.5, 12.2, (.9, .72, .46), 5)
@@ -364,7 +364,7 @@ for ix in range(int(-7/NS), int(63/NS)+1):
         for y in sorted(ys):
             R = .27; hit = (SA[:, 0]-R < x) & (SA[:, 3]+R > x) & (SA[:, 2]-R < z) & (SA[:, 5]+R > z) & (SA[:, 1] < y+1.65) & (SA[:, 4] > y+.36)
             h2 = (SW[:, 0] < x) & (SW[:, 3] > x) & (SW[:, 2] < z) & (SW[:, 5] > z) & (SW[:, 1] < y+1.65) & (SW[:, 4] > y+.36); c = cell_at(x, y, z)
-            if hit.any() or h2.any() or c < 0 or any(y+.02 < q < y+.36 for q in ys): continue
+            if hit.any() or h2.any() or c < 0 or any(y+.02 < q < y+1.6 for q in ys): continue
             dn = 0
             for i, s in DS:
                 if s[0]-.3 < x < s[3]+.3 and s[2]-.3 < z < s[5]+.3 and s[1] < y+1 and s[4] > y+.3: dn = s[7]+1

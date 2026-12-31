@@ -30,7 +30,9 @@ void icon(int k, float x, float y, float s, color_t c) { sprite_mode(c, false); 
 // ------------------------------------------------------------------
 static struct { float t; int v; float dx; } pop[8]; static int npop; static float mark_t, ban_t; static int mark_k; static char ban[40]; static color_t ban_c; static float shown_pts;
 void hud_reset(void) { memset(pop, 0, sizeof pop); mark_t = ban_t = 0; shown_pts = 0; }
-void hud_popup(int v) { pop[npop & 7].t = .9f; pop[npop & 7].v = v; pop[npop++ & 7].dx = frand()*14; }
+void hud_popup(int v) {
+    if (npop) { int l = (npop-1) & 7; if (pop[l].t > .72f && (pop[l].v > 0) == (v > 0)) { pop[l].v += v; return; } }       // one number for hits that land together
+    pop[npop & 7].t = .9f; pop[npop & 7].v = v; pop[npop++ & 7].dx = frand()*14; }
 void hud_marker(int k) { mark_t = k == 3 ? .30f : .16f; mark_k = k; }
 void hud_banner(const char *s, color_t c) { snprintf(ban, sizeof ban, "%s", s); ban_c = c; ban_t = 2.8f; }
 void hud_update(float dt) { for (int i = 0; i < 8; i++) pop[i].t -= dt; mark_t -= dt; ban_t -= dt; shown_pts = approach(shown_pts, pl.points, dt*14); if (fabsf(shown_pts-pl.points) < 2) shown_pts = pl.points; }
@@ -42,8 +44,8 @@ static void scope(void) {
 }
 void hud_draw(void) {
     if (diag.off & DG_HUD) return; hud_2d(); const Slot *s = &wp.slot[wp.cur]; const GunSpec *g = &GUNS[s->gun]; float cx = SCRW/2, cy = SCRH/2, kx = xk()*.75f;
-    bool sc = gun_scope(s->gun) && wp.ads > .97f; if (sc) scope();
-    if (pl.vig > .03f && !(diag.off & DG_FX)) { sprite_mode(RGBA32(190, 20, 10, (int)(CLAMPF(pl.vig, 0, 1)*200)), true); rdpq_sprite_upload(TILE0, spr[SP_VIG], NULL); rdpq_texture_rectangle_scaled(TILE0, 0, 0, SCRW, SCRH, 0, 0, 32, 32); }
+    bool sc = gun_scope(s->gun) && wp.ads > .97f;     if (pl.vig > .03f && !(diag.off & DG_FX)) { sprite_mode(RGBA32(190, 20, 10, (int)(CLAMPF(pl.vig, 0, 1)*200)), true); rdpq_sprite_upload(TILE0, spr[SP_VIG], NULL); rdpq_texture_rectangle_scaled(TILE0, 0, 0, SCRW, SCRH, 0, 0, 32, 32); }
+    if (sc) scope();
     // sights
     if (!pl.down) {
         if (wp.ads < .5f && !pl.sprint) { float e = 4+(g->spread+wp.bloom*.03f)*(pl.crouch ? .75f : 1)*SCRH/2/tanf(cam.fov*PI/360)+wp.swayx*1.5f; color_t w = RGBA32(236, 240, 232, 255), b = RGBA32(20, 20, 20, 255); float a = e*kx; for (int p = 0; p < 2; p++) { color_t c = p ? w : b; int o = p ? 0 : 1; fill(cx-a-4-o, cy-o, cx-a+o, cy+1+o, c); fill(cx+a+1-o, cy-o, cx+a+5+o, cy+1+o, c); fill(cx-o, cy-e-5-o, cx+1+o, cy-e+o, c); fill(cx-o, cy+e+1-o, cx+1+o, cy+e+6+o, c); } }
@@ -52,7 +54,7 @@ void hud_draw(void) {
     if (mark_t > 0) { color_t c = mark_k == 3 ? RGBA32(255, 60, 40, 255) : mark_k == 2 ? RGBA32(255, 200, 70, 255) : RGBA32(255, 255, 255, 255); for (int i = 0; i < 5; i++) { float a = 5+i, x = a*kx*1.1f; fill(cx-x-1, cy-a, cx-x+1, cy-a+1, c); fill(cx+x, cy-a, cx+x+2, cy-a+1, c); fill(cx-x-1, cy+a, cx-x+1, cy+a+1, c); fill(cx+x, cy+a, cx+x+2, cy+a+1, c); } }
     if (pl.hit_t > 0) { rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(0); rdpq_mode_end(); rdpq_set_prim_color(RGBA32(240, 40, 24, 255)); float a = pl.hitdir, sn = -sinf(a), cs = -cosf(a), r0 = 46, r1 = 56; float v[3][2] = { {cx+(sn*r1)*kx, cy+cs*r1}, {cx+(sn*r0-cs*13)*kx, cy+cs*r0+sn*13}, {cx+(sn*r0+cs*13)*kx, cy+cs*r0-sn*13} }; rdpq_triangle(&TRIFMT_FILL, v[0], v[1], v[2]); }
     // left: round, points, perks
-    float bx = SAFEX+2, by = SCRH-SAFEY-3; txt(F_BIG, gm.intro_t > 0 && frame_no/6 % 2 ? COL_WHITE : RGBA32(224, 44, 28, 255), 0, bx, by, "%d", gm.round); float px = bx+(gm.round > 9 ? 40 : 23)*xk();
+    float bx = SAFEX+2, by = SCRH-SAFEY-3; txt(F_BIG, gm.intro_t > 0 && frame_no/6 % 2 ? COL_WHITE : RGBA32(224, 44, 28, 255), 0, bx, by, "%d", gm.round ? gm.round : 1); float px = bx+(gm.round > 9 ? 40 : 23)*xk();
     txt(F_MED, COL_YEL, 0, px, by, "%d", (int)shown_pts); for (int i = 0; i < 8; i++) if (pop[i].t > 0) { float k = 1-pop[i].t/.9f; txt(F_SMALL, pop[i].v > 0 ? RGBA32(255, 226, 120, 255) : RGBA32(255, 90, 70, 255), 0, px+44+k*22+pop[i].dx, by-6-k*22, "%+d", pop[i].v); }
     int n = 0; for (int i = 0; i < NPERKS; i++) if (pl.perks >> i & 1) { float x = bx+7+n++*17; fill(x-7, by-45, x+7, by-28, PKC[i]); fill(x-6, by-44, x+6, by-29, RGBA32(28, 24, 26, 255)); icon(i, x, by-36.5f, 14, RGBA32(255, 250, 236, 255)); }
     // right: gun
