@@ -86,7 +86,7 @@ static void lights(const uint8_t amb[4], const uint8_t sun[4], float k) {
     t3d_light_set_ambient(a); t3d_light_set_directional(0, s, &trk.sun); t3d_light_set_count(1);
 }
 
-void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const uint8_t amb[4], const uint8_t sun[4]) {
+void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const uint8_t amb[4], const uint8_t sun[4], bool fog, bool wheels) {
     CarModel *m = car_model(l->car); const CarGeo *g = &CAR_GEO[l->car];
     float R[9], G[9]; car_basis(p->yaw, p->pitch, p->roll, R); car_basis(p->yaw, p->ground_n[0], p->ground_n[1], G);
     T3DMat4FP *body = gfx_mat();
@@ -95,13 +95,15 @@ void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const u
     rdpq_sync_pipe();
     rdpq_mode_begin();
     rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,1)));
-    rdpq_mode_blender(0); rdpq_mode_fog(RDPQ_FOG_STANDARD); rdpq_mode_alphacompare(0); rdpq_mode_tlut(TLUT_RGBA16);
+    rdpq_mode_blender(0); rdpq_mode_fog(fog ? RDPQ_FOG_STANDARD : 0);          // no fog: one cycle a pixel instead of two
+    rdpq_mode_alphacompare(0); rdpq_mode_tlut(TLUT_RGBA16);
     rdpq_mode_zbuf(true, true); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(AA_ON);
     rdpq_mode_end();
-    t3d_fog_set_enabled(true);
+    t3d_fog_set_enabled(fog);
     const uint32_t fl = T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | (gfx_mirror ? T3D_FLAG_CULL_FRONT : T3D_FLAG_CULL_BACK);
     if (!l->body[lod]) look_record((CarLook *)l, lod);
     t3d_state_set_drawflags(fl); t3d_matrix_push(body); rspq_block_run(l->body[lod]); t3d_matrix_pop(1);
+    if (!wheels) return;
     // wheels sit on the road, not on the body
     float wv = fabsf(p->speed)/g->tyre; bool blur = wv > 26;
     surface_t ws = surface_make(m->skin[3]+(blur ? 16 : 0), FMT_CI4, 32, 32, 32);

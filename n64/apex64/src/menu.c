@@ -49,7 +49,7 @@ static void stage(float side, float dist) {
     cam.pos.x = cam.target.x = camx; gfx_camera(&cam); t3d_fog_set_enabled(false); t3d_fog_set_range(2000, 3000);
     memset(pose.ground_n, 0, 12); pose.pos = (vec3){{(1-in)*7, 0, 0}}; pose.yaw = a; pose.pitch = pose.roll = 0; pose.light = 1; pose.steer = .32f; pose.speed = 0; for (int i = 0; i < 4; i++) pose.spin[i] = -(1-in)*20;
     static const uint8_t am[4] = {124, 128, 140, 255}, su[4] = {215, 212, 206, 255}, am2[4] = {60, 62, 70, 255}, su2[4] = {80, 80, 80, 255};
-    car_env(4, a*20); gfx_mirror = true; car_draw(&look, &pose, 0, false, am2, su2); gfx_mirror = false;
+    car_env(4, a*20); gfx_mirror = true; car_draw(&look, &pose, 0, false, am2, su2, false, true); gfx_mirror = false;
     // translucent floor over the mirrored car
     float I[9] = {1,0,0, 0,1,0, 0,0,1}; T3DMat4FP *m = gfx_mat(); gfx_mat_trs(m, I, (vec3){{0,0,0}}, .5f); t3d_matrix_push(m); t3d_fog_set_enabled(false);
     rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER_SHADE); rdpq_mode_tlut(TLUT_NONE); rdpq_mode_fog(0); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_zbuf(false, false); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(AA_NONE); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); rdpq_mode_end();
@@ -57,11 +57,11 @@ static void stage(float side, float dist) {
     for (int i = 0; i < 24; i++) { float q = i*2*PI/24, sn = fm_sinf(q), cs = fm_cosf(q); quad_vert(v, 1+i, (vec3){{sn*2.9f, 0, cs*2.9f}}, 0, 0, 0x363844C0); quad_vert(v, 25+i, (vec3){{sn*7, 0, cs*7}}, 0, 0, 0x0C0C1200); }
     t3d_vert_load(v, 0, 50); for (int i = 0; i < 24; i++) { int j = (i+1) % 24; t3d_tri_draw(0, 1+i, 1+j); t3d_tri_draw(1+i, 25+i, 1+j); t3d_tri_draw(1+j, 25+i, 25+j); } t3d_tri_sync();
     rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (TEX0,0,SHADE,0))); rdpq_mode_end(); rdpq_sprite_upload(TILE0, spr_shadow, NULL); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_NO_LIGHT | T3D_FLAG_TEXTURED); car_shadow(&look, &pose, 190);
-    t3d_matrix_pop(1); car_draw(&look, &pose, 0, true, am, su); t3d_fog_set_enabled(true); snd_update(); hud_2d();
+    t3d_matrix_pop(1); car_draw(&look, &pose, 0, true, am, su, false, true); t3d_fog_set_enabled(true); snd_update(); hud_2d();
 }
 
 static void head(const char *t, const char *sub) { slant(-20, 16, 178, 38, 16, RGBA32(222, 28, 30, 245)); slant(166, 16, 172, 38, 16, RGBA32(250, 250, 252, 230)); txt(F_MED, ST_WHITE, 0, 18, 32, "%s", t); if (sub) txt(F_SMALL, ST_WHITE, 0, 20, 52, "%s", sub); }
-static void foot(const char *s) { fill(0, 220, 320, 240, RGBA32(0, 0, 0, 120)); txt(F_SMALL, ST_GREY, 1, 160, 231, "%s", s); }
+static void foot(const char *s) { fill(0, 215, 320, 240, RGBA32(0, 0, 0, 120)); txt(F_SMALL, ST_GREY, 1, 160, 226, "%s", s); }
 static int rowh = 21;
 static void item(int i, int sel, int y0, const char *s, const char *r) {
     int y = y0+i*rowh; bool on = i == sel; float w = on ? 6*fm_sinf(T*5)*.2f+6 : 0; slant(-20, y, 136+w, y+18, 9, on ? RGBA32(250, 250, 252, 235) : RGBA32(12, 12, 18, 170)); if (on) slant(-20, y, 10, y+18, 9, RGBA32(222, 28, 30, 255));
@@ -122,10 +122,10 @@ static void diagnostics(void) {
 
 static void options(void) {
     int s = 0; for (;;) {
-        poll(); if (dy) s = (s+dy+9) % 9; uint8_t *f[] = {&sv.opt_auto, &sv.opt_abs, &sv.opt_tcs, &sv.opt_assist, &sv.opt_mph}; int d = dx ? dx : pr.a ? 1 : 0;
-        if (d) { if (s < 5) *f[s] ^= 1; else if (s == 5) { sv.opt_music = CLAMPF(sv.opt_music+d, 0, 10); snd_music(0); } else if (s == 6) sv.opt_sfx = CLAMPF(sv.opt_sfx+d, 0, 10); else if (s == 7) { if (pr.a) { diagnostics(); continue; } } else if (pr.a) { save_write(); return; } }
+        poll(); if (dy) s = (s+dy+10) % 10; uint8_t *f[] = {&sv.opt_wide, &sv.opt_auto, &sv.opt_abs, &sv.opt_tcs, &sv.opt_assist, &sv.opt_mph}; int d = dx ? dx : pr.a ? 1 : 0;
+        if (d) { if (s < 6) *f[s] ^= 1; else if (s == 6) { sv.opt_music = CLAMPF(sv.opt_music+d, 0, 10); snd_music(0); } else if (s == 7) sv.opt_sfx = CLAMPF(sv.opt_sfx+d, 0, 10); else if (s == 8) { if (pr.a) { diagnostics(); continue; } } else if (pr.a) { save_write(); return; } }
         if (pr.b) { save_write(); return; } stage(-1.75f, 10); head("OPTIONS", NULL); char m[8], x[8]; sprintf(m, "%d", sv.opt_music); sprintf(x, "%d", sv.opt_sfx);
-        const char *n[] = {"GEARBOX", "ABS", "TRACTION", "STEER AID", "SPEED", "MUSIC", "EFFECTS", "DIAGNOSTICS", "DONE"}, *v[] = {sv.opt_auto ? "AUTO" : "MANUAL", sv.opt_abs ? "ON" : "OFF", sv.opt_tcs ? "ON" : "OFF", sv.opt_assist ? "ON" : "OFF", sv.opt_mph ? "MPH" : "KM/H", m, x, NULL, NULL}; rowh = 19; for (int i = 0; i < 9; i++) item(i, s, 44, n[i], v[i]); rowh = 21; foot("A gas  B brake  Z handbrake  L/R shift  C view/reset"); gfx_end();
+        const char *n[] = {"SCREEN", "GEARBOX", "ABS", "TRACTION", "STEER AID", "SPEED", "MUSIC", "EFFECTS", "DIAGNOSTICS", "DONE"}, *v[] = {sv.opt_wide ? "16:9" : "4:3", sv.opt_auto ? "AUTO" : "MANUAL", sv.opt_abs ? "ON" : "OFF", sv.opt_tcs ? "ON" : "OFF", sv.opt_assist ? "ON" : "OFF", sv.opt_mph ? "MPH" : "KM/H", m, x, NULL, NULL}; rowh = 17; for (int i = 0; i < 10; i++) item(i, s, 42, n[i], v[i]); rowh = 21; foot("A gas  B brake  Z handbrake  L/R shift  C view/reset"); gfx_end();
     }
 }
 
@@ -183,7 +183,7 @@ void menu_run(void) {
                 else if (s == 2) career(); else options(); idle = 0; continue;
             }
             show(car, CARS[car].paint[paint]); stage(-1.35f, 8.8f); static const char *n[] = {"SINGLE RACE", "TIME TRIAL", "CAREER", "OPTIONS"}, *h[] = {"Any car, any course, five rivals.", "Just you and the clock.", "Buy, tune and win your way to the Grand Final.", "Driving aids, units and sound."};
-            rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_sprite_blit(logo, 14, 14, &(rdpq_blitparms_t){ .scale_x = .72f, .scale_y = .72f }); for (int i = 0; i < 4; i++) item(i, s, 94, n[i], NULL); foot(h[s]); gfx_end();
+            rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_sprite_blit(logo, 14, 14, &(rdpq_blitparms_t){ .scale_x = .72f*HX, .scale_y = .72f }); for (int i = 0; i < 4; i++) item(i, s, 94, n[i], NULL); foot(h[s]); gfx_end();
         }
     }
 }

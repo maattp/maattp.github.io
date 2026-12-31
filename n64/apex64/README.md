@@ -17,9 +17,12 @@ C-left put the car back on the road, Start pause.
 
 ## Tested on
 
-gopher64 only (with and without the Expansion Pak). **It has not been run on a real console.** In emulated time a six-car
-start averages 26-29 fps depending on the circuit, with single frames up to 53 ms; a lone car holds 30. The emulator charges
-nothing for drawing pixels (the benchmark's quarter-size picture is no faster), so a console will be slower than that.
+**Build 2 on a real N64** (NTSC, Expansion Pak, flash cart): 18 fps on Hartfield, 16 on the Alps, 15 on the Coast, 14 in the
+City, limited by the graphics chip. **Build 3 has only been run in the gopher64 emulator** (with and without the Expansion Pak):
+30 fps on Hartfield and 28-29 on the others, against 26-29 for Build 2 there. The emulator charges nothing for drawing pixels,
+so a console will be slower.
+
+**Widescreen:** Options > Screen: 16:9, with the television set to stretch the picture to full width.
 
 ## Frame rate and bug reports
 

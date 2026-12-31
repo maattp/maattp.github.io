@@ -28,22 +28,23 @@ static inline float frandf(void) { return (float)(rand() & 0x7fff)/32767.0f; }
 
 // ------------------------------------------------------------------ gfx.c
 enum { M_ROAD, M_CURB, M_GRASS, M_DIRT, M_WALL, M_RAIL, M_ROCK, M_WATER, M_CROWD, M_BLDG0, M_BLDG1, M_SOLID, M_CHECKER, M_CHEVRON,
-       M_AD0, M_AD1, M_AD2, M_AD3, M_AD4, M_AD5, M_GARAGE, M_LINE, M_TREE, M_GLOW, M_COUNT };
+       M_AD0, M_AD1, M_AD2, M_AD3, M_AD4, M_AD5, M_GARAGE, M_LINE, M_TREE, M_GLOW, M_START, M_COUNT };
 
 typedef struct { uint32_t vert, idx; uint8_t nv, last; uint16_t ni; uint32_t pad; } Batch;
 typedef struct { uint16_t mat, n; uint32_t off; } PartTab;
 
 typedef struct {
-    vec3 pos, target; float fov, roll;
+    vec3 pos, target; float fov, roll, near;          // near plane in metres: as far out as the view allows, the depth buffer needs it
 } Camera;
 
 extern T3DViewport vp;
 extern Camera cam;
 extern int frame_no, frame_idx;
-extern int stat_tris; extern bool gfx_mirror;
+extern int stat_tris; extern bool gfx_mirror; extern float HX;     // HX: horizontal squeeze of sprites and text, .75 on a 16:9 screen
 extern sprite_t *spr_smoke, *spr_glow, *spr_shadow, *spr_flare, *spr_ghost, *spr_beam;
 
 void gfx_init(void);
+void gfx_wait(void);                        // waits for a free frame buffer; call before reading the controller
 void gfx_begin(void);                       // attach, new frame
 void gfx_camera(const Camera *c);           // sets up vp with fog range of the theme
 void gfx_end(void);
@@ -67,7 +68,7 @@ void bb_end(void);
 #define TF_GRAVELL 8
 #define TF_GRAVELR 16
 typedef struct { float x, y, z; int16_t rx, rz, bank; uint8_t w, light; uint16_t wl, wr; int16_t o, k; uint16_t flags; } Sample;
-typedef struct { float x, y, z, r; uint16_t n0, n1; uint32_t o0, o1, pad; } Chunk;
+typedef struct { float x, y, z, r; uint16_t n[3], pad; uint32_t o[3], pad2[3]; } Chunk;       // three levels of detail; 48 bytes, so the vertices after it stay aligned for DMA
 typedef struct { float x, y, z; uint16_t at, pad; } TvCam;
 typedef struct { char magic[4]; uint16_t ns, nc; float ds, len; uint32_t smp, cams, ncams, pad; float sun[3], pad2[3]; } TrackHdr;
 
@@ -102,7 +103,7 @@ typedef struct { float y, slope, bank, fx, fz, rx, rz, w, wl, wr, light; int fla
 void track_surf(const TPos *p, Surf *o);
 float track_height(const Surf *s, float d);
 void track_point(float s, float d, float dy, vec3 *out, float *heading);
-void track_minimap(int x, int y, int size);
+void track_minimap(int x, int y);
 
 // ------------------------------------------------------------------ car.c
 #include "cars_gen.h"
@@ -134,7 +135,7 @@ typedef struct {
     float speed, rpm, light, throttle, skid; bool brake, reverse; float ground_n[3];
 } CarPose;
 void car_basis(float yaw, float pitch, float roll, float R[9]);
-void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const uint8_t amb[4], const uint8_t sun[4]);
+void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const uint8_t amb[4], const uint8_t sun[4], bool fog, bool wheels);
 void car_shadow(const CarLook *l, const CarPose *p, int alpha);
 void car_lights(const CarLook *l, const CarPose *p, bool night, bool replay);
 void car_env(int theme, float scroll);                // selects the reflection map
@@ -149,10 +150,11 @@ typedef struct {
     float ax, ay, steer, w[4], ang[4], slip[4], sat[4];
     float rpm, clutch_t, shift_t, turbo; int gear;
     float pitch, roll, pv, rv, y, heave;
-    bool autobox, abs, tcs, assist; float throttle, brake;
+    bool autobox, abs, tcs, assist; float throttle, brake, pthr, pbrk;     // p...: pedal positions
     TPos tp; Surf sf; float skid, rough; int offroad; float hit; float draft;
     CarPose pose;
 } Phys;
+#define STEER_OVER .175f                              // full stick, radians beyond the angle the corner needs
 void phys_init(Phys *p, int car, Tune t, float s, float d);
 void phys_step(Phys *p, const Ctrl *c, float DT);
 void phys_pose(Phys *p);
@@ -215,7 +217,7 @@ typedef struct {
     uint8_t owned, cur, opt_auto, opt_abs, opt_tcs, opt_assist, opt_music, opt_sfx, opt_mph, opt_cam;
     uint8_t paint[NCARS]; Tune tune[NCARS];
     uint8_t cup[8];                                   // best finishing place per event
-    uint8_t opt_diag, spare;                          // were padding, always 0 in older saves
+    uint8_t opt_diag, opt_wide;                         // were padding, always 0 in older saves
     int best[NTRACKS]; uint8_t bestcar[NTRACKS];
     uint16_t wins, races; uint32_t check;
 } Save;
@@ -227,7 +229,7 @@ void save_write(void);
 void menu_run(void);
 
 // ------------------------------------------------------------------ diag.c
-#define BUILD 2                                       // shown in the readout: bump with every ROM that is released
+#define BUILD 3                                       // shown in the readout: bump with every ROM that is released
 enum { DG_REFLECT = 1, DG_FX = 2, DG_AA = 4, DG_FILL = 8, DG_SPLIT = 16 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
 typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ effects switched off
 extern Diag diag; extern uint32_t prof_t, prof_acc[16]; extern float prof_us[16];
@@ -243,6 +245,7 @@ bool diag_have(void);
 void diag_results(void);
 const char *diag_system(void);
 #define AA_ON (diag.off & DG_AA ? AA_NONE : AA_STANDARD)
+#define AA_LAND (diag.off & DG_AA ? AA_NONE : AA_REDUCED)      // smooths outlines only and does not read the picture back
 #ifdef TEST_SCENE
 extern int test_osd;
 #else

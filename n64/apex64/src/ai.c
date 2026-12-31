@@ -28,7 +28,7 @@ void ai_drive(Racer *r, Ctrl *c, float dt) {
     if (race_ms < 3500 && r->lap < 0) r->off = p->tp.d-line_at(p->tp.s);          // hold the grid lane off the line
     float d = CLAMPF(line_at(s)+r->off, -lim, lim); vec3 t; track_point(s, d, 0, &t, NULL);
     float a = wrapa(fm_atan2f(t.x-p->x, t.z-p->z)-p->yaw), L = p->g->wb;
-    float st = fm_atan2f(2*L*fm_sinf(a), la), geo = V > 4 ? L*p->grip*10.3f/(V*V) : 1, mx = fminf(.60f, geo+.105f);
+    float st = fm_atan2f(2*L*fm_sinf(a), la), geo = V > 4 ? L*p->grip*10.3f/(V*V) : 1, mx = fminf(.60f, geo+STEER_OVER);
     c->steer = CLAMPF(st*1.18f/mx, -1, 1);
     float vt = 1e9f; for (int k = 0; k <= 3; k++) { int q = (p->tp.i+k*2) % trk.ns; vt = fminf(vt, r->prof[q]*.01f+k*.6f); }
     if (p->offroad) vt = fminf(vt, 24); vt = fminf(vt, slow); if (fabsf(r->off) > .8f) vt *= .985f;

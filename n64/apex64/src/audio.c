@@ -9,7 +9,7 @@ static const char *sfn[SFX_COUNT] = { "move", "ok", "back", "beep", "go", "hit",
 static void open_loop(wav64_t *w, const char *n) { char b[40]; sprintf(b, "rom:/%s.wav64", n); wav64_open(w, b); wav64_set_loop(w, true); }
 
 void snd_init(void) {
-    audio_init(24000, AUDIO_INIT_LATENCY_MS(110)); mixer_init(CH_N);
+    audio_init(22050, AUDIO_INIT_LATENCY_MS(110)); mixer_init(CH_N);
     for (int i = 0; i < SFX_COUNT; i++) { char b[40]; sprintf(b, "rom:/%s.wav64", sfn[i]); wav64_open(&sfx[i], b); }
     open_loop(&skid, "skid"); open_loop(&wind, "wind"); open_loop(&rough, "rough");
     for (int c = CH_ON; c <= CH_SKID; c++) mixer_ch_set_limits(c, 16, c < CH_SKID ? 62000 : 32000, 0);
@@ -26,30 +26,35 @@ void snd_music(int id) {
     mixer_ch_set_vol(CH_MUS, sv.opt_music/10.f, sv.opt_music/10.f);
 }
 
+// Loops that cannot be heard are stopped: a silent channel costs as much as a loud one.
+static bool live[CH_N];
+static void loop(int c, wav64_t *w, float l, float r, float f) {
+    if (l < .012f && r < .012f) { if (live[c]) { mixer_ch_stop(c); live[c] = false; } return; }
+    if (!live[c]) { wav64_play(w, c); live[c] = true; }
+    mixer_ch_set_vol(c, l, r); if (f > 0) mixer_ch_set_freq(c, f);
+}
+
 void snd_engine_start(int e, int r) {
     snd_engine_stop(); char b[24];
     sprintf(b, "eng%d_on", e); open_loop(&on, b); sprintf(b, "eng%d_off", e); open_loop(&off, b); sprintf(b, "eng%d_on", r); open_loop(&riv, b);
-    for (int c = CH_ON; c <= CH_ROUGH; c++) mixer_ch_set_vol(c, 0, 0);
-    wav64_play(&on, CH_ON); wav64_play(&off, CH_OFF); wav64_play(&riv, CH_RIV); wav64_play(&skid, CH_SKID); wav64_play(&wind, CH_WIND); wav64_play(&rough, CH_ROUGH);
-    for (int c = CH_ON; c <= CH_ROUGH; c++) mixer_ch_set_vol(c, 0, 0);
     eng = true;
 }
 void snd_engine_stop(void) {
     if (!eng) return;
-    for (int c = CH_ON; c <= CH_ROUGH; c++) mixer_ch_stop(c);
+    for (int c = CH_ON; c <= CH_ROUGH; c++) { mixer_ch_stop(c); live[c] = false; }
     wav64_close(&on); wav64_close(&off); wav64_close(&riv); eng = false;
 }
 void snd_engine(float rpm, float thr, float vol, float red) {
     if (!eng) return;
     static float t; t += (thr-t)*.35f; float k = sv.opt_sfx/10.f*vol, f = CLAMPF(22050*rpm/REF_RPM, 3800, 60000), n = rpm/red;
     float a = t*(.42f+.34f*n)*k, b = (1-t)*(.30f+.16f*n)*k;
-    mixer_ch_set_freq(CH_ON, f); mixer_ch_set_freq(CH_OFF, f); mixer_ch_set_vol(CH_ON, a, a); mixer_ch_set_vol(CH_OFF, b, b);
+    loop(CH_ON, &on, a, a, f); loop(CH_OFF, &off, b, b, f);
 }
 void snd_rival(float rpm, float thr, float vol, float pan) {
     if (!eng) return; float k = sv.opt_sfx/10.f*vol*(.5f+.5f*thr);
-    mixer_ch_set_freq(CH_RIV, CLAMPF(22050*rpm/REF_RPM, 3800, 60000)); mixer_ch_set_vol(CH_RIV, k*(1-pan), k*(1+pan) > 1 ? 1 : k*(1+pan));
+    loop(CH_RIV, &riv, k*(1-pan), fminf(1, k*(1+pan)), CLAMPF(22050*rpm/REF_RPM, 3800, 60000));
 }
 void snd_loops(float s, float w, float r) {
     if (!eng) return; float k = sv.opt_sfx/10.f; static float ss; ss += (s-ss)*.4f;
-    mixer_ch_set_vol(CH_SKID, ss*.5f*k, ss*.5f*k); mixer_ch_set_freq(CH_SKID, 22050*(.9f+.2f*ss)); mixer_ch_set_vol(CH_WIND, w*.4f*k, w*.4f*k); mixer_ch_set_vol(CH_ROUGH, r*.5f*k, r*.5f*k);
+    loop(CH_SKID, &skid, ss*.5f*k, ss*.5f*k, 22050*(.9f+.2f*ss)); loop(CH_WIND, &wind, w*.4f*k, w*.4f*k, 0); loop(CH_ROUGH, &rough, r*.5f*k, r*.5f*k, 0);
 }

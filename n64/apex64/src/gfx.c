@@ -3,7 +3,7 @@
 
 T3DViewport vp;
 Camera cam;
-int frame_no, frame_idx, stat_tris; bool gfx_mirror;
+int frame_no, frame_idx, stat_tris; bool gfx_mirror; float HX = 1;
 sprite_t *spr_smoke, *spr_glow, *spr_shadow, *spr_flare, *spr_ghost, *spr_beam;
 
 #define NMAT 128
@@ -27,10 +27,14 @@ void gfx_init(void) {
     spr_flare = load_spr("flare.ia8"); spr_ghost = load_spr("ghost.ia8"); spr_beam = load_spr("beam.i4");
 }
 
+static surface_t *fb;
+void gfx_wait(void) { if (!fb) { diag_wait(); fb = display_get(); diag_begin(); } }
+
 void gfx_begin(void) {
+    gfx_wait(); HX = sv.opt_wide ? .75f : 1;
     frame_no++; frame_idx = frame_no % FBS;
     nmat = nvert = 0; stat_tris = 0;
-    diag_wait(); surface_t *fb = display_get(); diag_begin(); rdpq_attach(fb, display_get_zbuf());
+    rdpq_attach(fb, display_get_zbuf()); fb = NULL;
     t3d_frame_start();
 }
 
@@ -51,7 +55,7 @@ void gfx_camera(const Camera *c) {
         vec3 r; t3d_vec3_cross(&r, &f, &up); t3d_vec3_norm(&r);
         for (int i = 0; i < 3; i++) up.v[i] = up.v[i]*fm_cosf(c->roll)+r.v[i]*fm_sinf(c->roll);
     }
-    t3d_viewport_set_projection(&vp, T3D_DEG_TO_RAD(c->fov), .45f*WU, 900.0f*WU);
+    t3d_viewport_set_perspective(&vp, T3D_DEG_TO_RAD(c->fov), (float)SCRW/SCRH/HX, (c->near ? c->near : 1)*WU, 900.0f*WU);
     t3d_viewport_look_at(&vp, &e, &t, &up);
     t3d_viewport_attach(&vp);
 }

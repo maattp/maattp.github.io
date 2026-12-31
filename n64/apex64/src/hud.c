@@ -1,7 +1,7 @@
 // Text, panels and the race instruments.
 #include "game.h"
 #include <stdarg.h>
-static sprite_t *tach[3];
+static sprite_t *tach[6];                              // the last three are for 16:9
 
 static void style(rdpq_font_t *f) {
     static const color_t c[] = { {250,250,252,255}, {150,154,168,255}, {240,52,44,255}, {255,206,48,255}, {24,24,30,255}, {96,226,120,255}, {110,206,255,255} };
@@ -9,15 +9,16 @@ static void style(rdpq_font_t *f) {
 }
 
 void hud_init(void) {
-    static const char *fn[] = { "small", "big", "med", "num" };
-    for (int i = 0; i < 4; i++) { char b[32]; sprintf(b, "rom:/%s.font64", fn[i]); rdpq_font_t *f = rdpq_font_load(b); style(f); rdpq_text_register_font(i+1, f); }
-    tach[0] = load_spr("tach8.rgba32"); tach[1] = load_spr("tach9.rgba32"); tach[2] = load_spr("tach10.rgba32");
+    static const char *fn[] = { "small", "big", "med", "num", "wsmall", "wbig", "wmed", "wnum" };
+    for (int i = 0; i < 8; i++) { char b[32]; sprintf(b, "rom:/%s.font64", fn[i]); rdpq_font_t *f = rdpq_font_load(b); style(f); rdpq_text_register_font(i+1, f); }
+    tach[0] = load_spr("tach8.rgba32"); tach[1] = load_spr("tach9.rgba32"); tach[2] = load_spr("tach10.rgba32"); tach[3] = load_spr("wtach8.rgba32"); tach[4] = load_spr("wtach9.rgba32"); tach[5] = load_spr("wtach10.rgba32");
 }
 
 // align: 0 left, 1 centre, 2 right of x
 // Layouts are cached, so a label that has not changed since last frame costs nothing to lay out.
 void txt(int font, int st, int align, float x, float y, const char *fmt, ...) {
     typedef struct { rdpq_paragraph_t *p; uint32_t key; int used; char s[56]; } Slot; static Slot C[112];
+    if (HX < 1) font += 4;                                 // the narrow cut
     char b[160]; va_list a; va_start(a, fmt); int n = vsnprintf(b, sizeof b, fmt, a); va_end(a); if (n <= 0) return;
     if (n > 159) n = 159;
     uint32_t h = 2166136261u; for (int i = 0; i < n; i++) h = (h^(uint8_t)b[i])*16777619u; h = (h^(font | st<<4 | align<<8))*16777619u;
@@ -49,36 +50,37 @@ void fmt_time(char *b, int ms) {
 void hud_race(const Racer *me, int laps, int mode, int best, float msg_t, const char *msg) {
     const Phys *p = &me->p; const CarSpec *s = p->sp; char b[32];
     hud_2d();
-    // instruments
-    int X = 216, Y = 146; float mx = s->tach == 0 ? 8 : s->tach == 1 ? 9 : 10;
+    // instruments, anchored to the right edge; HX squeezes them for a 16:9 screen. 12 px all round are left to the television
+    float X = 306-80*HX, Y = 138, mx = s->tach == 0 ? 8 : s->tach == 1 ? 9 : 10;
+    #define AT(d) (X+(d)*HX)
     rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
-    rdpq_sprite_blit(tach[s->tach], X, Y, NULL);
+    rdpq_sprite_blit(tach[s->tach+(HX < 1 ? 3 : 0)], X, Y, NULL);
     float a = (135+CLAMPF(p->rpm/1000/mx, 0, 1.02f)*250)*PI/180, sa, ca; fm_sincosf(a, &sa, &ca);
-    float cx = X+40, cy = Y+40; flat(RGBA32(255, 60, 40, 255));
-    float t0[2] = {cx+ca*33, cy+sa*33}, t1[2] = {cx-sa*2.2f-ca*6, cy+ca*2.2f-sa*6}, t2[2] = {cx+sa*2.2f-ca*6, cy-ca*2.2f-sa*6}; rdpq_triangle(&TRIFMT_FILL, t0, t1, t2);
-    fill(cx-3, cy-3, cx+4, cy+4, RGBA32(30, 30, 36, 255));
+    float cx = AT(40), cy = Y+40; flat(RGBA32(255, 60, 40, 255));
+    float t0[2] = {cx+ca*33*HX, cy+sa*33}, t1[2] = {cx+(-sa*2.2f-ca*6)*HX, cy+ca*2.2f-sa*6}, t2[2] = {cx+(sa*2.2f-ca*6)*HX, cy-ca*2.2f-sa*6}; rdpq_triangle(&TRIFMT_FILL, t0, t1, t2);
     int v = fabsf(p->u)*(sv.opt_mph ? 2.23694f : 3.6f)+.5f;
-    txt(F_NUM, ST_WHITE, 2, X+68, Y+73, "%d", v);
-    txt(F_SMALL, ST_GREY, 0, X+69, Y+73, "%s", sv.opt_mph ? "mph" : "km/h");
+    txt(F_NUM, ST_WHITE, 2, AT(58), Y+75, "%d", v);
+    txt(F_SMALL, ST_GREY, 0, AT(59), Y+75, "%s", sv.opt_mph ? "mph" : "km/h");
     bool rl = p->rpm > s->redline*.93f;
     if (p->gear < 0) txt(F_NUM, ST_YEL, 1, cx+1, cy+20, "R"); else txt(F_NUM, rl ? ST_RED : ST_YEL, 1, cx+1, cy+20, "%d", p->gear);
     // pedals
-    fill(X-8, Y+22, X-4, Y+72, RGBA32(0, 0, 0, 130)); fill(X-8, Y+72-(int)(p->throttle*50), X-4, Y+72, RGBA32(80, 220, 110, 230));
-    fill(X-14, Y+22, X-10, Y+72, RGBA32(0, 0, 0, 130)); fill(X-14, Y+72-(int)(p->brake*50), X-10, Y+72, RGBA32(235, 50, 40, 230));
-    if (p->turbo > .02f) { fill(X-14, Y+76, X+10, Y+79, RGBA32(0, 0, 0, 130)); fill(X-14, Y+76, X-14+(int)(p->turbo*24), Y+79, RGBA32(110, 206, 255, 230)); }
+    flat(RGBA32(0, 0, 0, 130)); rdpq_fill_rectangle(AT(-8), Y+22, AT(-4), Y+72); rdpq_fill_rectangle(AT(-14), Y+22, AT(-10), Y+72); if (p->turbo > .02f) rdpq_fill_rectangle(AT(-14), Y+76, AT(10), Y+79);
+    rdpq_set_prim_color(RGBA32(80, 220, 110, 230)); rdpq_fill_rectangle(AT(-8), Y+72-(int)(p->throttle*50), AT(-4), Y+72);
+    rdpq_set_prim_color(RGBA32(235, 50, 40, 230)); rdpq_fill_rectangle(AT(-14), Y+72-(int)(p->brake*50), AT(-10), Y+72);
+    if (p->turbo > .02f) { rdpq_set_prim_color(RGBA32(110, 206, 255, 230)); rdpq_fill_rectangle(AT(-14), Y+76, AT(-14+(int)(p->turbo*24)), Y+79); }
     // position and lap
     if (mode != MODE_TRIAL) {
         static const char *suf[] = {"", "st", "nd", "rd", "th", "th", "th"};
-        txt(F_BIG, me->place == 1 ? ST_YEL : ST_WHITE, 0, 16, 40, "%d", me->place); txt(F_MED, me->place == 1 ? ST_YEL : ST_WHITE, 0, me->place == 1 ? 31 : 37, 28, "%s", suf[me->place]);
-        txt(F_SMALL, ST_GREY, 0, me->place == 1 ? 32 : 38, 40, "/ %d", nrc);
+        float q = 16+(me->place == 1 ? 15 : 21)*HX; txt(F_BIG, me->place == 1 ? ST_YEL : ST_WHITE, 0, 16, 40, "%d", me->place); txt(F_MED, me->place == 1 ? ST_YEL : ST_WHITE, 0, q, 28, "%s", suf[me->place]);
+        txt(F_SMALL, ST_GREY, 0, q+1, 40, "/ %d", nrc);
     }
     int lap = me->lap < 0 ? 1 : me->lap+1 > laps && mode != MODE_TRIAL ? laps : me->lap+1;
     txt(F_SMALL, ST_GREY, 2, 304, 24, "LAP");
-    if (mode == MODE_TRIAL) txt(F_MED, ST_WHITE, 2, 282, 25, "%d", lap); else txt(F_MED, ST_WHITE, 2, 282, 25, "%d/%d", lap, laps);
-    int cur = me->lap < 0 ? 0 : (me->done ? me->finish_ms : race_ms)-me->lap_start;
+    if (mode == MODE_TRIAL) txt(F_MED, ST_WHITE, 2, 304-22*HX, 25, "%d", lap); else txt(F_MED, ST_WHITE, 2, 304-22*HX, 25, "%d/%d", lap, laps);
+    static int cur; if (frame_no % 3 == 0 || me->done) cur = me->lap < 0 ? 0 : (me->done ? me->finish_ms : race_ms)-me->lap_start;     // a new layout every frame costs more than it tells
     fmt_time(b, cur > 0 ? cur : 1); txt(F_SMALL, ST_WHITE, 2, 304, 38, "%s", b);
     fmt_time(b, me->last); txt(F_SMALL, ST_GREY, 2, 304, 50, "LAST %s", b);
     fmt_time(b, best); txt(F_SMALL, ST_YEL, 2, 304, 62, "BEST %s", b);
-    track_minimap(46, 186, 68); PROF(4);
+    track_minimap(48, 180);
     if (msg_t > 0 && msg) txt(F_BIG, ST_WHITE, 1, 160, 92, "%s", msg);
 }

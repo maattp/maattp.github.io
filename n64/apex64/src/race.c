@@ -35,16 +35,16 @@ static void chase_cam(const CarPose *o, int mode, bool back, float dt, float wid
     if (mode == 2) {                                              // bumper view
         float s = back ? -1 : 1, z = back ? g->wb*.5f+.2f : g->wb*.5f+g->fo-.10f;
         for (int i = 0; i < 3; i++) { cam.pos.v[i] = o->pos.v[i]+R[6+i]*z*s+R[3+i]*(g->heady+.22f); cam.target.v[i] = cam.pos.v[i]+R[6+i]*s*10-(i == 1 ? .25f : 0); }
-        cam.fov = 54+wide*8; cam.roll = -o->roll*.6f; return;
+        cam.fov = 54+wide*8; cam.roll = -o->roll*.6f; cam.near = .45f; return;
     }
-    float k = back ? 1 : fminf(1, dt*7.5f); cam_yaw += wrapa(y-cam_yaw)*k; if (back) cam_yaw = y;
-    float d = (mode == 1 ? 7.2f : 5.35f)+g->len*.10f, h = mode == 1 ? 2.35f : 1.62f, sy, cy; fm_sincosf(cam_yaw, &sy, &cy);
+    float k = back ? 1 : 1-expf(-dt*9); cam_yaw += wrapa(y-cam_yaw)*k; cam.near = 1.2f; if (back) cam_yaw = y;
+    float d = (mode == 1 ? 7.2f : 5.35f)+g->len*.10f, h = mode == 1 ? 2.2f : 1.28f, sy, cy; fm_sincosf(cam_yaw, &sy, &cy);
     d += wide*.45f; float n = shake*(frandf()-.5f)*.06f;
     float gp = fm_sinf(o->ground_n[0])*(back ? -1 : 1); cam_h += (gp-cam_h)*fminf(1, dt*5);
     cam.pos = (vec3){{o->pos.x-sy*d, o->pos.y+h-cam_h*d*.75f+n, o->pos.z-cy*d}}; cam.target = (vec3){{o->pos.x+sy*3, o->pos.y+(mode == 1 ? 1.0f : .92f)+cam_h*3, o->pos.z+cy*3}}; cam.fov = 50+wide*9;
 }
 static void tv_cam(const CarPose *o, float s, bool cut) {
-    int n = trk.h->ncams, best = tv_i; float bd = 1e9f;
+    cam.near = .8f; int n = trk.h->ncams, best = tv_i; float bd = 1e9f;
     for (int i = 0; i < n; i++) { float ds = (trk.cams[i].at+7)*trk.ds-s; while (ds < -trk.len/2) ds += trk.len; while (ds > trk.len/2) ds -= trk.len; if (ds < -14) ds = 1e6f-ds; if (ds < bd) { bd = ds; best = i; } }
     static vec3 aim; vec3 at = {{o->pos.x, o->pos.y+.6f, o->pos.z}}; bool nw = best != tv_i || cut; tv_i = best;
     if (best % 4 == 3) {                                          // every fourth shot rides with the car
@@ -83,7 +83,7 @@ static void draw_world(bool me_visible) {
     for (int i = 0; i < nrc; i++) if (vis[i] && ds[i] < 160) { if (i == 0 && ds[0] < 13) rdpq_mode_zbuf(false, false); else if (i == 1) rdpq_mode_zbuf(true, false);   // nothing can hide the shadow of the car being followed
         car_shadow(&rc[i].look, &rc[i].p.pose, night ? 150 : 185); }
     t3d_matrix_pop(1); t3d_fog_set_enabled(true); PROF(8);
-    for (int k = 0; k < nrc; k++) { int i = ord[k]; if (!vis[i]) continue; int lod = i ? ds[i] < 5.5f ? 0 : ds[i] < 17 ? 1 : 2 : ds[i] < 11 ? 0 : ds[i] < 30 ? 1 : 2; car_env(t->theme, -rc[i].p.tp.s*2.2f-rc[i].p.pose.yaw*10); car_draw(&rc[i].look, &rc[i].p.pose, lod, ds[i] < 17, am, su); }
+    for (int k = 0; k < nrc; k++) { int i = ord[k]; if (!vis[i]) continue; int lod = i ? ds[i] < 5.5f ? 0 : ds[i] < 17 ? 1 : 2 : ds[i] < 11 ? 0 : ds[i] < 30 ? 1 : 2; car_env(t->theme, -rc[i].p.tp.s*2.2f-rc[i].p.pose.yaw*10); car_draw(&rc[i].look, &rc[i].p.pose, lod, i == 0 && ds[i] < 17, am, su, ds[i] > t->fog0, ds[i] < 48); }
     PROF(9); t3d_fog_set_enabled(false); t3d_matrix_push(m); fx_draw(); PROF(10);
     bb_begin(spr_glow, false); for (int i = 0; i < nrc; i++) if (vis[i] && ds[i] < 190) car_lights(&rc[i].look, &rc[i].p.pose, night || rc[i].p.pose.light < .9f, false); bb_end();
     t3d_matrix_pop(1);
@@ -138,7 +138,8 @@ restart:
     if (attract || diag.run) for (int i = 0; i < nrc; i++) { Phys *p = &rc[i].p; for (int k = 0; k < 4; k++) p->w[k] = 25/p->g->tyre; p->vx = 25*p->sf.fx; p->vz = 25*p->sf.fz; p->gear = 2; }
     bool marked = false; diag.race = true; diag_reset();
     while (!done) {
-        uint32_t t1 = TICKS_READ(); float dt = CLAMPF(TICKS_DISTANCE(t0, t1)/(float)TICKS_PER_SECOND, .016f, .080f); t0 = t1;
+        gfx_wait();                                               // first, so the controls are read as late as possible
+        uint32_t t1 = TICKS_READ(); float dt = CLAMPF(TICKS_DISTANCE(t0, t1)/(float)TICKS_PER_SECOND, .016f, .100f); t0 = t1;
         joypad_poll(); joypad_inputs_t in = joypad_get_inputs(JOYPAD_PORT_1); joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1);
         Racer *me = &rc[0]; Phys *mp = &me->p;
         if (attract && (pr.a || pr.start || pr.b)) { snd_sfx(SFX_OK, .8f); res.quit = true; done = true; }
@@ -205,7 +206,7 @@ restart:
         CarPose *o = &mp->pose; float sp = CLAMPF((fabsf(mp->u)-20)/45, 0, 1); bool visible = true;
         if (phase == 0) {                                            // grid flyaround
             float a = o->yaw+2.6f+pt*.32f, r = 6.4f-pt*.25f, h = .55f+pt*.16f; if (pt > 3.2f) { a = o->yaw+.55f-(pt-3.2f)*.22f; r = 4.6f; h = .42f+(pt-3.2f)*.1f; }
-            float sy, cy; fm_sincosf(a, &sy, &cy); cam.pos = (vec3){{o->pos.x+sy*r, o->pos.y+h, o->pos.z+cy*r}}; cam.target = (vec3){{o->pos.x, o->pos.y+.55f, o->pos.z}}; cam.fov = 44; cam.roll = 0;
+            float sy, cy; fm_sincosf(a, &sy, &cy); cam.pos = (vec3){{o->pos.x+sy*r, o->pos.y+h, o->pos.z+cy*r}}; cam.target = (vec3){{o->pos.x, o->pos.y+.55f, o->pos.z}}; cam.fov = 44; cam.roll = 0; cam.near = .8f;
         } else if (phase == 3 || attract || fin_t > .9f) { tv_cam(o, mp->tp.s, tv_i < 0); }
         else { bool back = in.btn.c_down; chase_cam(o, look, back, dt, sp); visible = look != 2 || back; }
 #ifdef TEST_SCENE
@@ -220,7 +221,7 @@ restart:
         gfx_begin(); PROF(2); rdpq_clear_z(ZBUF_MAX); draw_world(visible); PROF(3); snd_update(); PROF(1); if (diag.off & DG_FILL) rdpq_set_scissor(0, 0, SCRW, SCRH); hud_2d(); track_flare();
         if (phase == 0) {
             slant(-20, 178, 214, 214, 22, RGBA32(10, 10, 16, 190)); slant(-20, 214, 236, 217, 2, RGBA32(222, 28, 30, 255)); txt(F_MED, ST_WHITE, 0, 18, 194, "%s", S->title ? S->title : trk.inf->name); txt(F_SMALL, ST_GREY, 0, 18, 207, "%s  %.2f km  %d %s", S->title ? trk.inf->name : trk.inf->place, trk.inf->len_km, trial ? 0 : S->laps, trial ? "TIME TRIAL" : "LAPS"); }
-        else if (attract) { if (((int)(clock*1.6f)) & 1) txt(F_MED, ST_WHITE, 1, 160, 216, "PRESS START"); static sprite_t *logo; if (!logo) logo = load_spr("logo.rgba32"); rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); float k = fminf(1, clock*2.5f); rdpq_sprite_blit(logo, 48-(1-k)*300, 22, NULL); txt(F_SMALL, ST_WHITE, 1, 160, 108, "THE 64-BIT DRIVING SIMULATOR"); }
+        else if (attract) { if (((int)(clock*1.6f)) & 1) txt(F_MED, ST_WHITE, 1, 160, 216, "PRESS START"); static sprite_t *logo; if (!logo) logo = load_spr("logo.rgba32"); rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); float k = fminf(1, clock*2.5f); rdpq_sprite_blit(logo, 160-112*HX-(1-k)*300, 22, &(rdpq_blitparms_t){ .scale_x = HX }); txt(F_SMALL, ST_WHITE, 1, 160, 108, "THE 64-BIT DRIVING SIMULATOR"); }
         else if (phase == 3) {
             if (!replay) {
                 slant(24, 30, 276, 54, 14, RGBA32(222, 28, 30, 235)); txt(F_MED, ST_WHITE, 0, 44, 48, "RESULTS"); txt(F_SMALL, ST_WHITE, 2, 278, 47, "%s", trk.inf->name); fill(24, 56, 290, 56+nrc*20+6, RGBA32(8, 8, 14, 190)); char b[24];

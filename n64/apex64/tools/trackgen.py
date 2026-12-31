@@ -12,7 +12,7 @@ U = 32.0            # vertex units per metre
 STEP = 4.0
 CH = 12             # samples per chunk
 (ROAD, CURB, GRASS, DIRT, WALL, RAIL, ROCK, WATER, CROWD, BLDG0, BLDG1, SOLID, CHECKER, CHEVRON,
- AD0, AD1, AD2, AD3, AD4, AD5, GARAGE, LINE, TREE, GLOW) = range(24)
+ AD0, AD1, AD2, AD3, AD4, AD5, GARAGE, LINE, TREE, GLOW, START) = range(25)
 F_CURBL, F_CURBR, F_TUNNEL, F_GRAVELL, F_GRAVELR = 1, 2, 4, 8, 16
 
 TRACKS = [
@@ -246,7 +246,7 @@ class Track:
         allp = {}
         for ci in range(n//CH):
             i0 = ci*CH; lods = []
-            for lod in (0, 1):
+            for lod in (0, 1, 2):                          # up close, from ~55 m, from ~170 m
                 P = {}
                 def part(m): return P.setdefault(m, Part(m))
                 def quad(m, pts, uvs, cols, face=None, two=False):
@@ -257,8 +257,8 @@ class Track:
                     if face is not None and np.dot(N, face) < 0: ids = ids[::-1]
                     part(m).quad(*ids)
                     if two: part(m).quad(*ids[::-1])
-                curvy = np.abs(s.k[(i0+np.arange(CH)) % n]).max() > 1/110
-                st = (1 if curvy else 2) if lod == 0 else (3 if curvy else 6)
+                kmax = np.abs(s.k[(i0+np.arange(CH)) % n]).max(); curvy = kmax > 1/110; tightc = kmax > 1/45
+                st = ((1 if tightc else 2 if kmax > 1/300 else 3), 3 if curvy else 6, 6 if curvy else 12)[lod]
                 seq = list(range(i0, i0+CH, st))
                 up = np.array([0, 1, 0])
                 fl = lambda i, f: bool(s.flags[i % n] & f)
@@ -283,15 +283,15 @@ class Track:
                         cu = fl(i, (F_CURBL, F_CURBR)[sd]); cw = 1.05
                         gr = fl(i, (F_GRAVELL, F_GRAVELR)[sd])
                         nW = np.array([-sg*s.R[i % n][0], 0, -sg*s.R[i % n][1]])
-                        if cu and lod == 0:
+                        if cu and lod < 2:
                             pp = [pt(i, sg*w0, .0), pt(i, sg*(w0+cw), .05), pt(k, sg*(w1+cw), .05), pt(k, sg*w1, .0)]
                             quad(CURB, pp, [(1, V(i)*.75), (31, V(i)*.75), (31, V(k)*.75), (1, V(k)*.75)], [shade((255,)*3, up, p, i) for p in pp], up)
                         # verge
-                        e = [(0. if not (cu and lod == 0) else cw-.03), None]
+                        e = [(0. if not (cu and lod < 2) else cw-.03), None]
                         inner = lambda t: s.w[t % n]+e[0]
                         mid = lambda t: s.w[t % n]+min(2.6, (s.wall_[sd][t % n]-s.w[t % n])*.5) if not (night or s.theme == 'coast') else s.wall_[sd][t % n]
-                        strips = [(inner, mid, 0)] if lod or night or s.theme == 'coast' else [(inner, mid, 0), (mid, lambda t: s.wall_[sd][t % n], 1)]
-                        if lod: strips = [(inner, lambda t: s.wall_[sd][t % n], 1)]
+                        strips = [(inner, mid, 0)] if night or s.theme == 'coast' else [(inner, mid, 0), (mid, lambda t: s.wall_[sd][t % n], 1)]
+                        if lod and not (gr and lod == 1): strips = [(inner, lambda t: s.wall_[sd][t % n], 1)]
                         for fa, fb, z in strips:
                             m = GRASS; bc = T['g0']
                             if night or tunnel(i): m, bc = WALL, (150, 150, 160)
@@ -314,7 +314,7 @@ class Track:
                                      [shade((206, 196, 180), nW, p, t, q) for p, t, q in zip(pp, (i, k, k, i), kk)], nW)
                         elif T['rail'] == 'rail':
                             pp = [bs[0], bs[1], tp[1], tp[0]]
-                            quad(RAIL, pp, [(V(i)*1.5, 31.5), (V(k)*1.5, 31.5), (V(k)*1.5, 0), (V(i)*1.5, 0)], [shade((240,)*3, nW*.6+up*.4, p, i, 1.0) for p in pp], nW, two=lod == 0)
+                            quad(RAIL, pp, [(V(i)*1.5, 31.5), (V(k)*1.5, 31.5), (V(k)*1.5, 0), (V(i)*1.5, 0)], [shade((240,)*3, nW*.6+up*.4, p, i, 1.0) for p in pp], nW)
                         else:
                             pp = [bs[0], bs[1], tp[1], tp[0]]
                             c0 = (236, 224, 206) if s.theme == 'coast' else ((214, 60, 50) if (i//6) % 2 and tight > 1/110 else (206, 206, 214))
@@ -323,8 +323,8 @@ class Track:
                             pp = [tp[0], tp[1], tp[1]+o, tp[0]+o]
                             quad(WALL, pp, [(V(i), 2), (V(k), 2), (V(k), 6), (V(i), 6)], [shade(c0, up, p, i, 1.05) for p in pp], up)
                 # --- terrain
-                st2 = 3 if (lod == 0 and curvy) else (6 if lod == 0 else 12 if not curvy else 6)
-                rc = list(range(len(rings0))) if lod == 0 else ([1, 3, 4] if not night else [1, 2])
+                st2 = (3 if tightc else 6, 6 if curvy else 12, 6 if curvy else 12)[lod]
+                rc = (list(range(len(rings0)))[1 if not night else 0:], [1, 3, 4] if not night else [1, 2], [3, 4] if not night else [2])[lod]
                 for sd, sg in enumerate((-1, 1)):
                     for i in range(i0, i0+CH, st2):
                         k = i+st2; prevc = None
@@ -359,10 +359,11 @@ class Track:
                         for i in range(i0, i0+CH, st2):
                             k = i+st2; r0 = s.ring[sd][i % n, c]; r1 = s.ring[sd][k % n, c]
                             if r0-s.wall_[sd][i % n] < 16 or r1-s.wall_[sd][k % n] < 16: continue
-                            hh = lambda t: 13+7*s.nz(t % n*3.1, sd*90, 11)
+                            solid = lambda t: s.ring[sd][t % n, 3]-s.wall_[sd][t % n] >= 16
+                            hh = lambda t: (13+7*s.nz(t % n*3.1, sd*90, 11))*(1 if solid(t-12) and solid(t+12) else .3)      # runs out low, not in a cliff
                             a, b = ring_pt(i, sd, c), ring_pt(k, sd, c)
-                            a[1] -= 1; b[1] -= 1
-                            pp = [a, b, b+[0, hh(k), 0], a+[0, hh(i), 0]]
+                            a[1] -= 2; b[1] -= 2
+                            pp = [a, b, b+[0, hh(k)+1, 0], a+[0, hh(i)+1, 0]]
                             nW = np.array([-sg*s.R[i % n][0], 0, -sg*s.R[i % n][1]])
                             cc = shade((255,)*3, nW*.8+up*.35, a, i, .92)
                             quad(LINE, pp, [(V(i)*.95, 63), (V(k)*.95, 63), (V(k)*.95, .5), (V(i)*.95, .5)], [cc*.72, cc*.72, cc, cc], nW)
@@ -398,7 +399,7 @@ class Track:
             for P in lods:
                 tab = [blob.part(P[m]) for m in sorted(P)]
                 t = b''.join(struct.pack('>HHI', *x) for x in tab); ent.append((len(tab), blob.add(t, 8)))
-            chunks.append((*c, r, ent[0][0], ent[1][0], ent[0][1], ent[1][1]))
+            chunks.append((*c, r, *(e[0] for e in ent), *(e[1] for e in ent)))
         return chunks
 
     # -------------------------------------------------------------- props
@@ -430,12 +431,12 @@ class Track:
         if ci == 0:
             i = 0; w = s.w[0]
             pp = [pt(0, -w, .02), pt(0, w, .02), pt(0, w, .02)+fw(0)*1.4, pt(0, -w, .02)+fw(0)*1.4]
-            quad(CHECKER, pp, [(0, 0), (128, 0), (128, 16), (0, 16)], [shade((W,)*3, up, p, 0) for p in pp], up)
+            quad(START, pp, [(0, 0), (128, 0), (128, 16), (0, 16)], [shade((W,)*3, up, p, 0) for p in pp], up)
             L, R_ = -s.wall_[0][0]-.6, s.wall_[1][0]+.6
             for d in (L, R_): box(SOLID, s.at(0, d), rt(0), fw(0), .6, .6, s.y[0]-1, s.y[0]+7.4, col=(190, 194, 204), i=0, top=False)
             q = (R_-L)/4
             for j, m in enumerate((AD4, CHECKER, CHECKER, AD0)): board(m, 0, L+q*j, L+q*(j+1), 5.4, 7.4, (0, 0, 64, 32) if m != CHECKER else (0, 0, 64, 16), glow=night, off=-.35)
-            box(SOLID, (s.at(0, L)+s.at(0, R_))/2, rt(0), fw(0), R_-L, .5, s.y[0]+5.3, s.y[0]+7.5, col=(60, 62, 70), i=0)
+            box(SOLID, (s.at(0, L)+s.at(0, R_))/2, rt(0), fw(0), R_-L, .5, s.y[0]+5.3, s.y[0]+7.5, col=(60, 62, 70), i=0, faces='rbl')
         start = min(ci, n//CH-ci)
         straight = np.abs(s.k[(i0+np.arange(CH)) % n]).max() < 1/300
         for sd, sg in enumerate((-1, 1)):
@@ -459,12 +460,12 @@ class Track:
                         quad((AD2, AD1, AD5)[ci % 3], pp, [(0 if sg < 0 else u, 32), (u if sg < 0 else 0, 32), (u if sg < 0 else 0, 0), (0 if sg < 0 else u, 0)], [shade((W,)*3, -sg*rt(i), pp[0], i)]*4, -sg*rt(i))
                         rf = [g(i, o0+2, hh+5.2), g(k, o1+2, hh+5.2), g(k, o1+dp+1, hh+4.2), g(i, o0+dp+1, hh+4.2)]
                         quad(SOLID, rf, [(0, 0)]*4, [shade((226, 230, 236), up, rf[0], i)]*4, up)
-                        quad(SOLID, [p-up*.25 for p in rf], [(0, 0)]*4, [shade((120, 124, 134), up, rf[0], i, .6)]*4, -up)
+                        if lod < 2: quad(SOLID, [p-up*.25 for p in rf], [(0, 0)]*4, [shade((120, 124, 134), up, rf[0], i, .6)]*4, -up)
                         ed = [rf[0]-up*.7, rf[1]-up*.7, rf[1], rf[0]]
                         quad(SOLID, ed, [(0, 0)]*4, [shade((206, 40, 40), -sg*rt(i)+up*.4, rf[0], i)]*4, -sg*rt(i))
                         bk = [g(i, o0+dp, -1), g(k, o1+dp, -1), g(k, o1+dp, hh+4.2), g(i, o0+dp, hh+4.2)]
                         quad(SOLID, bk, [(0, 0)]*4, [shade((150, 154, 166), up, bk[0], i, .7)]*4, -sg*rt(i))
-                        for t in (i, k):
+                        for t in (i, k) if lod < 2 else ():
                             e_ = [g(t, o0, 0), g(t, o0+dp, 0), g(t, o0+dp, hh+1.4), g(t, o0, 1.4)]
                             quad(SOLID, e_, [(0, 0)]*4, [shade((168, 172, 182), up, e_[0], i, .75)]*4, fw(t), two=True)
                 elif sd == 0 and ci in (0, 1, n//CH-1):                      # pit building
@@ -484,6 +485,7 @@ class Track:
                     cc = shade((W,)*3, nn*.7+up*.5, c, i)
                     quad(CHEVRON, [q0, q1, q1+up*1.5, q0+up*1.5], [(u0, 32), (u1, 32), (u1, 0), (u0, 0)], [cc]*4, nn)
             # advertising
+            r = np.random.default_rng((ci, sd, 98))
             if not busy and not tun(i0+4) and ci % 2 == sd and room > 5 and (straight or r.random() < .5):
                 i = i0+4; m = AD0+(ci*5+sd) % 6
                 h0 = 1.4 if s.theme != 'city' else 5
@@ -492,8 +494,9 @@ class Track:
                     for q in (-2.6, 2.6): board(SOLID, i, cx+q-.12, cx+q+.12, -1.5, h0, k=.4, off=.05)
             # trees
             if s.theme != 'city' and not tun(i0) and not tun(i0+CH-1):
-                cnt = {'park': 7, 'alp': 11, 'coast': 5}[s.theme]
+                cnt = {'park': 6, 'alp': 8, 'coast': 5}[s.theme]
                 for q in range(cnt):
+                    r = np.random.default_rng((ci, sd, q))                      # its own dice: the same tree at every level of detail
                     t = i0+int(r.integers(CH)); u = r.random(); sz = .8+.5*r.random(); fl = r.random() < .5
                     if s.theme == 'coast':
                         if q >= 3: continue
@@ -503,7 +506,6 @@ class Track:
                         d = wd(t)+4.5+u*max(0, min(34, far-wd(t)-9)); hh = (8.5 if s.theme == 'park' else 13)*sz; ww = hh*(1 if s.theme == 'park' else .62)
                     if busy and d < wd(t)+20: continue
                     if d > s.ring[sd][t % n, 4]-1 or room < 6: continue
-                    if lod and q % 2 and s.theme != 'coast': continue
                     p = s.at(t, sg*d)
                     ds_ = s.ring[sd][t % n]; c_ = int(np.searchsorted(ds_, d))
                     a, ya = (wd(t), s.ground(t, sg*wd(t))) if c_ == 0 else (ds_[c_-1], th(t, sd, c_-1)); b, yb = ds_[min(4, c_)], th(t, sd, min(4, c_))
@@ -512,11 +514,11 @@ class Track:
                     c = np.array([p[0], y, p[1]]); F, R_ = fw(t), rt(t)
                     cs = shade((W,)*3, up*.7-F*.2, c, t, .82+.3*r.random())
                     ax = R_*.93+F*.36*sg
-                    axes = [ax] if lod or s.theme == 'coast' and 0 else [ax, F*.93-R_*.3]
-                    for v in axes:
+                    for v in (ax,):
                         e = v*ww/2
-                        quad(TREE, [c-e, c+e, c+e+up*hh, c-e+up*hh], [(64*fl, 63), (64-64*fl, 63), (64-64*fl, .5), (64*fl, .5)], [cs*.8, cs*.8, cs, cs], -F, two=True)
+                        quad(TREE, [c-e, c+e, c+e+up*hh, c-e+up*hh], [(64*fl, 63), (64-64*fl, 63), (64-64*fl, .5), (64*fl, .5)], [cs*.8, cs*.8, cs, cs], -F)
             # buildings
+            r = np.random.default_rng((ci, sd, 99))
             if s.theme in ('city', 'coast') and not tun(i0) and not tun(i0+CH-1) and not busy:
                 slots = (i0+2, i0+6, i0+10) if s.theme == 'coast' else (i0+3, i0+9)
                 for i in slots:
@@ -531,16 +533,17 @@ class Track:
                     if s.theme == 'coast': g0 = min(th(i, sd, 1), th(i, sd, 2))
                     hh = (8+int(r.integers(3))*3.2) if s.theme == 'coast' else (14+44*r.random()**1.6)
                     m = BLDG0+int(r.integers(2)); cw = (W,)*3 if s.theme == 'city' else [(255, 250, 240), (255, 236, 220), (250, 226, 200)][r.integers(3)]
-                    fs = 'f'+('l' if sd == 1 else 'r')+('b' if lod == 0 else '')
+                    fs = 'f'+('l' if sd == 1 else 'r')+('b' if lod < 2 else '')
                     box(m, c, rt(i), fw(i), dep, w_, g0-4, g0+hh, (4.6, 5) if s.theme == 'coast' else (3.2, 3.2), cw, (178, 92, 62) if s.theme == 'coast' else (30, 30, 44), i, glow=night, faces=fs)
-                    if s.theme == 'coast' and lod == 0:                       # hipped tile roof
+                    if s.theme == 'coast':                                    # hipped tile roof
                         C = np.array([c[0], 0, c[1]]); R_, F = rt(i), fw(i); a, b = dep/2+.5, w_/2+.5
                         cor = [C-R_*a-F*b, C+R_*a-F*b, C+R_*a+F*b, C-R_*a+F*b]; tp = C+up*(g0+hh+2.4)
                         for q, nn in enumerate((-F, R_, F, -R_)):
+                            if lod == 2 and q != 0 and q != (3 if sd == 1 else 1): continue
                             A, B = cor[q]+up*(g0+hh), cor[(q+1) % 4]+up*(g0+hh)
                             cc = shade((206, 104, 70), nn*.6+up*.7, A, i); quad(SOLID, [A, B, tp, tp+up*.01+nn*.01], [(0, 0)]*4, [cc]*4, nn+up)
                     if night and r.random() < .6:                            # neon
-                        a_ = c-s.R[i % n]*sg*(dep/2+.25); y1 = g0+min(hh-3, 9+6*r.random()); F = fw(i); A = np.array([a_[0], 0, a_[1]])
+                        a_ = c-s.R[i % n]*sg*(dep/2+.7); y1 = g0+min(hh-3, 9+6*r.random()); F = fw(i); A = np.array([a_[0], 0, a_[1]])
                         cc = np.array(((255, 60, 150), (60, 220, 255), (255, 190, 60), (140, 110, 255))[r.integers(4)])
                         nn = -sg*rt(i)
                         if r.random() < .5:
@@ -552,20 +555,23 @@ class Track:
             if i in lamps and i:
                 sd, d = lamps[i]; sg = (-1, 1)[sd]; R_, F = rt(i), fw(i); b = pt(i, d); h = 7.6
                 pc = shade((130, 134, 144), up, b, i, .8)
-                quad(SOLID, [b-R_*.09, b+R_*.09, b+R_*.07+up*h, b-R_*.07+up*h], [(0, 0)]*4, [pc]*4, -F, two=True)
                 a = b+up*h; e = a-sg*R_*2.6+up*.35
-                quad(SOLID, [a, e, e+up*.14, a+up*.14], [(0, 0)]*4, [pc]*4, -F, two=True)
+                if lod < 2:
+                    quad(SOLID, [b-R_*.09, b+R_*.09, b+R_*.07+up*h, b-R_*.07+up*h], [(0, 0)]*4, [pc]*4, -F, two=lod == 0)
+                    quad(SOLID, [a, e, e+up*.14, a+up*.14], [(0, 0)]*4, [pc]*4, -F, two=lod == 0)
                 if night:
                     cc = np.array(((255, 206, 130), (190, 220, 255))[(i//96) % 2])
-                    quad(SOLID, [e-R_*.5-F*.2-up*.02, e+R_*.5-F*.2-up*.02, e+R_*.5+F*.2-up*.02, e-R_*.5+F*.2-up*.02], [(0, 0)]*4, [cc]*4, -up)
+                    if lod == 0: quad(SOLID, [e-R_*.5-F*.2-up*.02, e+R_*.5-F*.2-up*.02, e+R_*.5+F*.2-up*.02, e-R_*.5+F*.2-up*.02], [(0, 0)]*4, [cc]*4, -up)
                     g = 1.9; quad(GLOW, [e-R_*g-up*g, e+R_*g-up*g, e+R_*g+up*g, e-R_*g+up*g], [(0, 32), (32, 32), (32, 0), (0, 0)], [cc*.9]*4, -F)
         # overhead sign bridge once per long straight
         if straight and 3 < ci < n//CH-3 and ci % 9 == 5 and not tun(i0) and s.theme != 'coast':
             i = i0+6; L, R_ = -s.wall_[0][i % n]-.5, s.wall_[1][i % n]+.5
             for d in (L, R_): box(SOLID, s.at(i, d), rt(i), fw(i), .8, .8, s.y[i % n]-1.5, s.y[i % n]+6, col=(150, 154, 164), i=i, top=False)
-            box(SOLID, (s.at(i, L)+s.at(i, R_))/2, rt(i), fw(i), R_-L, 2.2, s.y[i % n]+5.6, s.y[i % n]+8.2, col=(224, 226, 232), i=i)
+            box(SOLID, (s.at(i, L)+s.at(i, R_))/2, rt(i), fw(i), R_-L, 2.2, s.y[i % n]+5.6, s.y[i % n]+8.2, col=(224, 226, 232), i=i, faces='rbl')
+            for d0, d1 in ((L, -7.5), (7.5, R_)):
+                if d1 > d0: board(SOLID, i, d0, d1, 5.6, 8.2, k=.9, off=-1.1)
             q = 5.0
-            for j, m in enumerate((AD1+(ci % 3), AD4, AD0+(ci % 2))): board(m, i, -7.5+q*j+.1, -7.5+q*(j+1)-.1, 5.8, 8.1, off=-1.25, glow=night)
+            for j, m in enumerate((AD1+(ci % 3), AD4, AD0+(ci % 2))): board(m, i, -7.5+q*j+.1, -7.5+q*(j+1)-.1, 5.6, 8.2, off=-1.1, glow=night)
 
     def samples(s):
         o = b''
@@ -603,11 +609,11 @@ def main(out, only=None):
         s = Track(d, 100+t); blob = Blob()
         ch = s.build(blob)
         smp = blob.add(s.samples(), 16); cam = s.cameras(); co = blob.add(b''.join(cam), 8)
-        head = 64+len(ch)*32
+        head = 64+len(ch)*48
         b = struct.pack('>4sHHff4I', b'ATRK', s.n, len(ch), s.ds, s.len, smp+head, co+head, len(cam), 0)
         b += struct.pack('>6f', *s.sunv, 0, 0, 0)
         b = b.ljust(64, b'\0')
-        for x, y, z, r, n0, n1, o0, o1 in ch: b += struct.pack('>4fHHIII', x, y, z, r, n0, n1, o0+head, o1+head, 0)
+        for x, y, z, r, n0, n1, n2, o0, o1, o2 in ch: b += struct.pack('>4f4H6I', x, y, z, r, n0, n1, n2, 0, o0+head, o1+head, o2+head, 0, 0, 0)
         assert len(b) == head
         open(f'{out}/{s.id}.trk', 'wb').write(b+bytes(blob.data))
         rmin = 1/np.abs(s.k).max()

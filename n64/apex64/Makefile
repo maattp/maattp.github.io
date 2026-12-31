@@ -43,6 +43,7 @@ $(GEN)/audio.ok: tools/audiogen.py
 	@mkdir -p $(GEN)/wav $(FS)
 	$(PY) tools/audiogen.py $(GEN)/wav
 	$(N64_AUDIOCONV) --wav-compress 1 -o $(FS) $(GEN)/wav
+	for f in $(GEN)/wav/eng*.wav $(GEN)/wav/skid.wav $(GEN)/wav/wind.wav $(GEN)/wav/rough.wav; do $(N64_AUDIOCONV) --wav-compress 0 -o $(FS) $$f || exit 1; done      # loops that play all race long: nothing to decode
 	@touch $@
 $(GEN)/font.ok: Makefile
 	@mkdir -p $(GEN)/font $(FS)
@@ -51,6 +52,7 @@ $(GEN)/font.ok: Makefile
 	$(N64_MKFONT) -s 14 --outline 1 -o $(FS) $(GEN)/font/med.otf
 	$(N64_MKFONT) -s 28 --outline 1.4 -o $(FS) $(GEN)/font/big.otf
 	$(N64_MKFONT) -s 18 --outline 1 -o $(FS) $(GEN)/font/num.otf
+	mkdir -p $(GEN)/fontw; for q in small:10:1 med:14:1 big:28:1.4 num:18:1; do set -- $$(echo $$q | tr : ' '); cp $(GEN)/font/$$1.otf $(GEN)/fontw/w$$1.otf; $(N64_MKFONT) --display 320x240,16:9 -s $$2 --outline $$3 -o $(FS) $(GEN)/fontw/w$$1.otf || exit 1; done
 	@touch $@
 
 ASSETS := $(addprefix $(GEN)/,cars.ok tracks.ok tex.ok audio.ok font.ok)

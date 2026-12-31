@@ -40,7 +40,7 @@ void diag_begin(void) {
 
 static float draw_ms(const Stat *s) { return s->sec[3]+s->sec[6]+s->sec[7]+s->sec[8]+s->sec[9]+s->sec[10]; }
 void diag_end(void) {
-    if (diag.run) { hud_2d(); fill(0, 222, 320, 240, RGBA32(0, 0, 0, 200)); txt(F_SMALL, ST_CYAN, 1, 160, 234, "BENCHMARK %d / %d   %s     B  STOP", diag.run, diag.total, diag.label); }
+    if (diag.run) { hud_2d(); fill(0, 215, 320, 240, RGBA32(0, 0, 0, 200)); txt(F_SMALL, ST_CYAN, 1, 160, 226, "BENCHMARK %d / %d   %s     B  STOP", diag.run, diag.total, diag.label); }
     else if (sv.opt_diag && now.n) {
         const Stat *s = &now; hud_2d(); float fps = 1000/fmaxf(1, s->ms); int st = fps > 28.5f ? ST_GREEN : fps > 22 ? ST_YEL : ST_RED;
         if (sv.opt_diag == 1) { fill(118, 8, 202, 22, RGBA32(0, 0, 0, 150)); txt(F_SMALL, st, 1, 160, 19, "%.1f FPS  %.0f MS", fps, s->worst); }
@@ -97,7 +97,7 @@ void diag_results(void) {
         for (int k = 0; k < 7; k++) txt(F_SMALL, k ? ST_WHITE : f > 28.5f ? ST_GREEN : f > 22 ? ST_YEL : ST_RED, 2, cx[k], y, k == 1 ? "%.0f" : k == 2 ? "%.0f%%" : "%.1f", v[k]);
     }
     const float *c = res[NRUN-1].sec; if (res[NRUN-1].n) {
-        txt(F_SMALL, ST_GREY, 0, 14, 199, "sim %.1f   sound %.1f   sky %.1f   track %.1f   shadows %.1f", c[0], c[1], c[6], c[7], c[8]);
-        txt(F_SMALL, ST_GREY, 0, 14, 211, "cars %.1f   smoke %.1f   lamps %.1f   hud %.1f   end %.1f", c[9], c[10], c[3], c[4], c[5]); }
-    txt(F_SMALL, ST_YEL, 1, 160, 231, "Photograph this page.  Times in ms.  B  BACK"); snd_update(); gfx_end();
+        txt(F_SMALL, ST_GREY, 0, 14, 196, "sim %.1f   sound %.1f   sky %.1f   track %.1f   shadows %.1f", c[0], c[1], c[6], c[7], c[8]);
+        txt(F_SMALL, ST_GREY, 0, 14, 207, "cars %.1f   smoke %.1f   lamps %.1f   hud %.1f   end %.1f", c[9], c[10], c[3], c[4], c[5]); }
+    txt(F_SMALL, ST_YEL, 1, 160, 223, "Photograph this page.  Times in ms.  B  BACK"); snd_update(); gfx_end();
 }

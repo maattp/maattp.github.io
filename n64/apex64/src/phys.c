@@ -52,11 +52,11 @@ static void wall(Phys *p) {
     }
 }
 
-// tyre curve sin(1.42 atan(1.96 s)) / s, tabulated: s in steps of 1/16
+// tyre curve sin(1.3 atan(2.64 s)) / s, tabulated: s in steps of 1/16. A broad peak that gives way slowly, so the limit can be felt.
 static float tyre_tab[130];
 static inline float tyre_curve(float s) {
-    if (!tyre_tab[0]) for (int i = 0; i < 130; i++) { float q = i ? i/16.f : .002f; tyre_tab[i] = sinf(1.42f*atanf(1.96f*q))/q; }
-    if (s >= 8) return .86f/s;
+    if (!tyre_tab[0]) for (int i = 0; i < 130; i++) { float q = i ? i/16.f : .002f; tyre_tab[i] = sinf(1.3f*atanf(2.64f*q))/q; }
+    if (s >= 8) return .91f/s;
     s *= 16; int i = s; return lerpf(tyre_tab[i], tyre_tab[i+1], s-i);
 }
 
@@ -67,14 +67,16 @@ void phys_step(Phys *p, const Ctrl *c, float DT) {
     float V = sqrtf(u*u+v*v);
     float a = g->wb*(1-sp->weightf), b = g->wb*sp->weightf, h = sp->cgh, tr = g->wid-g->tw-.06f;
 
-    // steering: the wheels never turn much past the grip peak, and lean into a slide
+    // Steering winds on progressively and slower with speed. Full stick goes past the grip peak, where more
+    // lock only adds scrub and squeal: the way round is a slower entry, not more stick.
     float lock = .60f, amax = p->grip*GRAV*1.05f, geo = V > 4 ? g->wb*amax/(V*V) : 1;
-    float lim = fminf(lock, geo+.105f), want = c->steer*lim;
-    if (p->assist && u > 8) { float beta = fm_atan2f(v, u); want += CLAMPF(beta*.75f+(-p->r*.0f), -.35f, .35f)*(fabsf(beta) > .05f ? 1 : fabsf(beta)*20); }
+    float lim = fminf(lock, geo+STEER_OVER), want = c->steer*lim;
+    if (p->assist && u > 8) { float beta = fm_atan2f(v, u); want += CLAMPF(beta*.5f, -.30f, .30f)*(fabsf(beta) > .05f ? 1 : fabsf(beta)*20); }
     want = CLAMPF(want, -lock, lock);
-    float rate = (3.6f-fminf(V, 60)*.030f)*DT; p->steer += CLAMPF(want-p->steer, -rate, rate);
+    float rate = (2.3f-fminf(V, 60)*.026f)*DT; if (want*p->steer < 0 || fabsf(want) < fabsf(p->steer)) rate *= 1.7f; p->steer += CLAMPF(want-p->steer, -rate, rate);
 
-    float thr = c->throttle, brk = c->brake;
+    p->pthr += CLAMPF(c->throttle-p->pthr, -DT*9, DT*6); p->pbrk += CLAMPF(c->brake-p->pbrk, -DT*10, DT*5.5f);   // feet are not switches
+    float thr = p->pthr, brk = p->pbrk;
     bool rev = p->gear < 0;
     if (p->autobox) {                                             // brake at a standstill selects reverse
         if (!rev && brk > .3f && u < .6f && thr < .1f) { p->gear = -1; rev = true; p->clutch_t = .15f; }
@@ -106,8 +108,8 @@ void phys_step(Phys *p, const Ctrl *c, float DT) {
     float et = 0; float tc = thr;
     float drvslip = 0; for (int i = d0; i < d0+nd; i++) drvslip = fmaxf(drvslip, p->slip[i]*(rev ? -1 : 1));
     if (p->tcs) {
-        if (drvslip > .10f) tc *= CLAMPF(1-(drvslip-.10f)*7, .12f, 1);
-        if (sp->drive != DRV_FF && V > 6) { float sr = fmaxf(p->sat[2], p->sat[3]); if (sr > .95f) tc *= CLAMPF(1-(sr-.95f)*1.6f, .10f, 1); }     // the rear is running out of grip
+        if (drvslip > .12f) tc *= CLAMPF(1-(drvslip-.12f)*6, .12f, 1);
+        if (sp->drive != DRV_FF && V > 6) { float sr = fmaxf(p->sat[2], p->sat[3]); if (sr > 1.05f) tc *= CLAMPF(1-(sr-1.05f)*1.5f, .10f, 1); }     // the rear is running out of grip
     }
     if (p->shift_t <= 0) {
         float r = fmaxf(p->rpm, axle);
@@ -145,16 +147,16 @@ void phys_step(Phys *p, const Ctrl *c, float DT) {
         float den = fmaxf(fabsf(wx), 3.0f), sr = (p->w[i]*g->tyre-wx)/den, sa = -wy/den;
         p->slip[i] = sr; p->ang[i] = sa;
         float f0z = W*.25f; mu *= 1-.07f*CLAMPF(fz/f0z-1, -1, 3);
-        float kx = sr*(1/.095f), ky = sa*(1/.125f), s = sqrtf(kx*kx+ky*ky)+1e-5f;
+        float kx = sr*(1/.115f), ky = sa*(1/.152f), s = sqrtf(kx*kx+ky*ky)+1e-5f;
         float F = mu*fz*tyre_curve(s), fx = F*kx, fy = F*ky;
-        p->sat[i] = s; skid = fmaxf(skid, (s-1.05f)*fz/f0z);
+        p->sat[i] = s; skid = fmaxf(skid, (s-.72f)*.8f*fz/f0z);
         // wheel spin, integrated implicitly because the tyre is far stiffer than the time step
         bool drv = i >= d0 && i < d0+nd; float I = 1.1f+(drv ? Ie : 0), T = 0;
         if (drv) { float sh = sp->drive == DRV_4WD ? (i < 2 ? .21f : .29f) : .5f; T = axt*sh; dtq = CLAMPF((wd-p->w[i])*(sp->drive == DRV_FF ? 26 : 60), -420, 420); T += dtq; }
-        float K = mu*fz*2.6f/.095f*g->tyre/den; if (s > 1) K /= s*1.6f;
+        float K = mu*fz*3.2f/.115f*g->tyre/den; if (s > 1) K /= s*1.6f;
         float w = p->w[i], bt = Tb*(i < 2 ? .31f : .19f);
         if (c->handbrake && i > 1) bt += p->mass*GRAV*g->tyre*.45f;
-        if (p->abs && !(c->handbrake && i > 1) && sr < -.085f && u > 4) bt *= CLAMPF(1-(-sr-.085f)*14, .1f, 1);
+        if (p->abs && !(c->handbrake && i > 1) && sr < -.10f && u > 4) bt *= CLAMPF(1-(-sr-.10f)*12, .1f, 1);
         w += (T-fx*g->tyre)*DT/(I+DT*g->tyre*K);
         float bd = bt*DT/(I+DT*g->tyre*K); w = fabsf(w) < bd ? 0 : w-(w > 0 ? bd : -bd);
         p->w[i] = w;
@@ -171,8 +173,8 @@ void phys_step(Phys *p, const Ctrl *c, float DT) {
     p->ax += (Fx*im-p->ax)*12*DT; p->ay += (Fy*im-p->ay)*12*DT;
     p->vx += (Fx*sy+Fy*cy+gx)*im*DT; p->vz += (Fx*cy-Fy*sy+gz)*im*DT;
     if (p->assist && V > 8 && !c->handbrake) {                    // stability control: gentle, and never adds grip
-        float beta = fm_atan2f(v, fabsf(u)), over = fabsf(beta)-.09f, rl = 1.12f*p->grip*GRAV/V;
-        if (over > 0) Mz += (beta > 0 ? 1 : -1)*fminf(over, .5f)*p->inertia*26;
+        float beta = fm_atan2f(v, fabsf(u)), over = fabsf(beta)-.13f, rl = 1.12f*p->grip*GRAV/V;
+        if (over > 0) Mz += (beta > 0 ? 1 : -1)*fminf(over, .5f)*p->inertia*20;
         if (fabsf(p->r) > rl) Mz -= (p->r-(p->r > 0 ? rl : -rl))*p->inertia*7;
     }
     p->r += Mz/p->inertia*DT; if (V < 3) p->r *= 1-DT*6;
@@ -181,8 +183,8 @@ void phys_step(Phys *p, const Ctrl *c, float DT) {
     track_locate(&p->tp, p->x, p->z, false); track_surf(&p->tp, &p->sf);
     wall(p);
     // sprung body
-    float stiff = 1+p->tune.susp*.35f, k = 150*stiff, dmp = 15*sqrtf(stiff);
-    float tp = p->ax*.0045f/stiff, tr_ = p->ay*.0062f/stiff;       // squat/dive and lean, radians per m/s2
+    float stiff = 1+p->tune.susp*.35f, k = 120*stiff, dmp = 10.5f*sqrtf(stiff);
+    float tp = p->ax*.0056f/stiff, tr_ = p->ay*.0074f/stiff;       // squat/dive and lean, radians per m/s2
     if (p->rough > 0 && V > 3) { float n = fminf(V, 30)*.0011f*p->rough; tp += (frandf()-.5f)*n*4; tr_ += (frandf()-.5f)*n*5; }
     p->pv += ((tp-p->pitch)*k-p->pv*dmp)*DT; p->pitch += p->pv*DT;
     p->rv += ((tr_-p->roll)*k-p->rv*dmp)*DT; p->roll += p->rv*DT;

@@ -134,12 +134,12 @@ def blob_tree(w, h, blobs, trunk, dark, mid, light, seed, thresh=.5):
     return c, al
 
 
-def pine(w, h, cx, base, top, half, seed, dark=(12, 34, 26), light=(74, 112, 62)):
+def pine(w, h, cx, base, top, half, seed, dark=(12, 34, 26), light=(74, 112, 62), tip=1.7):          # tip: half width at the top; needles thinner than this break up into dots far away
     y, x = np.mgrid[0:h, 0:w]
     r = np.random.default_rng(seed)
     t = (y-top)/(base-top)
     lay = (t*7) % 1
-    edge = half*np.clip(t, 0, 1)*(.52+.48*lay)+.6
+    edge = half*np.clip(t, 0, 1)*(.52+.48*lay)+tip
     jit = r.random((h, w))*2.4-1.0
     a = (t > 0) & (t < 1) & (np.abs(x-cx) < edge+jit*np.clip(t*2, 0, 1))
     s = np.clip(.62-(x-cx)/np.maximum(edge, 1)*.33-(1-lay)*.42+(r.random((h, w))-.5)*.35, 0, 1)
@@ -177,10 +177,10 @@ def row(fn, w=64, h=64):
     return c, a
 
 
-lay = [pine(64, 64, 32, 63, t, h_, s, dk, lt)+(dx,) for t, h_, s, dx, dk, lt in
+lay = [pine(64, 64, 32, 63, t, h_, s, dk, lt, 3.2)+(dx,) for t, h_, s, dx, dk, lt in
        [(6, 13, 21, 0, (10, 26, 26), (40, 70, 56)), (2, 14, 22, 22, (10, 26, 26), (42, 74, 58)), (9, 13, 23, 43, (10, 26, 26), (38, 66, 54)),
         (18, 14, 24, 11, (12, 34, 26), (62, 98, 58)), (14, 14, 25, 33, (12, 34, 26), (70, 106, 60)), (20, 14, 26, 54, (12, 34, 26), (60, 96, 56))]]
-c, a = row(lay); a[46:] = 255; m = c.sum(2) == 0; c[m & (a > 0)] = (12, 30, 24); ci4('line1', c, a)
+c, a = row(lay); a[34:] = 255; m = c.sum(2) == 0; c[m & (a > 0)] = (12, 30, 24); ci4('line1', c, a)
 bl = []
 for q in range(11):
     X = q*6+2; Y = 20+8*math.sin(q*2.3)
@@ -422,6 +422,7 @@ def dial(name, red_from, mx):
     im.resize((W, W), Image.BOX).save(f'{OUT}/{name}.rgba16.png') if 0 else None
     q = np.asarray(im.resize((W, W), Image.BOX), float)
     Image.fromarray(np.uint8(q), 'RGBA').save(f'{OUT}/{name}.rgba32.png')
+    Image.fromarray(np.uint8(np.asarray(im.resize((W*3//4, W), Image.BOX), float)), 'RGBA').save(f'{OUT}/w{name}.rgba32.png')      # squeezed for 16:9
 
 
 dial('tach8', 7, 8); dial('tach9', 8, 9); dial('tach10', 9, 10)
