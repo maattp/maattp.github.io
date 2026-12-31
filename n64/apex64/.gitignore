@@ -2,3 +2,4 @@ build/
 build_test/
 filesystem/
 apex64_test.z64
+__pycache__/
