@@ -96,7 +96,7 @@ void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const u
     rdpq_mode_begin();
     rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,1)));
     rdpq_mode_blender(0); rdpq_mode_fog(RDPQ_FOG_STANDARD); rdpq_mode_alphacompare(0); rdpq_mode_tlut(TLUT_RGBA16);
-    rdpq_mode_zbuf(true, true); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(AA_STANDARD);
+    rdpq_mode_zbuf(true, true); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(AA_ON);
     rdpq_mode_end();
     t3d_fog_set_enabled(true);
     const uint32_t fl = T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | (gfx_mirror ? T3D_FLAG_CULL_FRONT : T3D_FLAG_CULL_BACK);
@@ -118,7 +118,7 @@ void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const u
         T3DMat4FP *wm = gfx_mat(); gfx_mat_trs(wm, W, q, WU/256);
         t3d_matrix_push(wm); rspq_block_run(l->wheel[lod]); t3d_matrix_pop(1);
     }
-    if (reflect) {
+    if (reflect && !(diag.off & DG_REFLECT)) {
         // sky and horizon sliding over the paint: spherical mapping, strength in vertex alpha
         const TrackInfo *t = trk.inf; float k = .35f+.65f*p->light;
         color_t hi = env_theme == 4 ? RGBA32(255,255,255,255) : t->envhi, lo = env_theme == 4 ? RGBA32(30,34,44,255) : t->envlo;

@@ -62,8 +62,9 @@ static void stage(float side, float dist) {
 
 static void head(const char *t, const char *sub) { slant(-20, 16, 178, 38, 16, RGBA32(222, 28, 30, 245)); slant(166, 16, 172, 38, 16, RGBA32(250, 250, 252, 230)); txt(F_MED, ST_WHITE, 0, 18, 32, "%s", t); if (sub) txt(F_SMALL, ST_WHITE, 0, 20, 52, "%s", sub); }
 static void foot(const char *s) { fill(0, 220, 320, 240, RGBA32(0, 0, 0, 120)); txt(F_SMALL, ST_GREY, 1, 160, 231, "%s", s); }
+static int rowh = 21;
 static void item(int i, int sel, int y0, const char *s, const char *r) {
-    int y = y0+i*21; bool on = i == sel; float w = on ? 6*fm_sinf(T*5)*.2f+6 : 0; slant(-20, y, 136+w, y+18, 9, on ? RGBA32(250, 250, 252, 235) : RGBA32(12, 12, 18, 170)); if (on) slant(-20, y, 10, y+18, 9, RGBA32(222, 28, 30, 255));
+    int y = y0+i*rowh; bool on = i == sel; float w = on ? 6*fm_sinf(T*5)*.2f+6 : 0; slant(-20, y, 136+w, y+18, 9, on ? RGBA32(250, 250, 252, 235) : RGBA32(12, 12, 18, 170)); if (on) slant(-20, y, 10, y+18, 9, RGBA32(222, 28, 30, 255));
     txt(F_MED, on ? ST_DARK : ST_WHITE, 0, 24+w, y+14, "%s", s); if (r) txt(F_SMALL, on ? ST_DARK : ST_GREY, 2, 134+w, y+13, "%s", r);
 }
 static void credits(void) { txt(F_MED, ST_YEL, 2, 304, 32, "Cr %lu", sv.credits); }
@@ -107,12 +108,24 @@ static void go(RaceSetup *s, RaceResult *r) { snd_music(-1); rspq_wait(); car_mo
 
 static void notice(const char *a, const char *b) { snd_sfx(SFX_CASH, .9f); for (;;) { poll(); if (pr.a || pr.b || pr.start) return; stage(0, 8.4f); slant(30, 84, 270, 146, 20, RGBA32(10, 10, 16, 220)); slant(30, 146, 270, 149, 1, RGBA32(222, 28, 30, 255)); txt(F_BIG, ST_YEL, 1, 160, 114, "%s", a); txt(F_SMALL, ST_WHITE, 1, 160, 134, "%s", b); foot("A  CONTINUE"); gfx_end(); } }
 
+static void diagnostics(void) {
+    int s = 0; for (;;) {
+        bool h = diag_have(); int n = h ? 4 : 3; poll(); if (dy) s = (s+dy+n) % n; if (pr.b || (pr.a && s == n-1)) return;
+        if (s == 0 && (dx || pr.a)) sv.opt_diag = (sv.opt_diag+(dx ? dx : 1)+3) % 3;
+        bool page = h && s == 2 && pr.a; if (s == 1 && pr.a) { int c = show_car; uint32_t p = show_paint; snd_music(-1); rspq_wait(); car_models_free(); show_car = -1; diag_bench(); snd_music(0); show(c, p); page = diag_have(); s = page ? 2 : 1; }
+        if (page) { do { poll(); diag_results(); } while (!pr.b && !pr.a && !pr.start); continue; }
+        static const char *ov[] = {"OFF", "FPS", "FULL"}; const char *nm[] = {"READOUT", "BENCHMARK", h ? "LAST RESULT" : "BACK", "BACK"};
+        stage(-1.75f, 10); head("DIAGNOSTICS", NULL); for (int i = 0; i < n; i++) item(i, s, 62, nm[i], i ? NULL : ov[sv.opt_diag]);
+        txt(F_SMALL, ST_GREY, 0, 20, 190, "%s", diag_system()); foot(s == 0 ? "Frame rate shown while you drive" : s == 1 ? "Drives itself for about two minutes" : "A  SELECT      B  BACK"); gfx_end();
+    }
+}
+
 static void options(void) {
     int s = 0; for (;;) {
-        poll(); if (dy) s = (s+dy+8) % 8; uint8_t *f[] = {&sv.opt_auto, &sv.opt_abs, &sv.opt_tcs, &sv.opt_assist, &sv.opt_mph}; int d = dx ? dx : pr.a ? 1 : 0;
-        if (d) { if (s < 5) *f[s] ^= 1; else if (s == 5) { sv.opt_music = CLAMPF(sv.opt_music+d, 0, 10); snd_music(0); } else if (s == 6) sv.opt_sfx = CLAMPF(sv.opt_sfx+d, 0, 10); else if (pr.a) { save_write(); return; } }
+        poll(); if (dy) s = (s+dy+9) % 9; uint8_t *f[] = {&sv.opt_auto, &sv.opt_abs, &sv.opt_tcs, &sv.opt_assist, &sv.opt_mph}; int d = dx ? dx : pr.a ? 1 : 0;
+        if (d) { if (s < 5) *f[s] ^= 1; else if (s == 5) { sv.opt_music = CLAMPF(sv.opt_music+d, 0, 10); snd_music(0); } else if (s == 6) sv.opt_sfx = CLAMPF(sv.opt_sfx+d, 0, 10); else if (s == 7) { if (pr.a) { diagnostics(); continue; } } else if (pr.a) { save_write(); return; } }
         if (pr.b) { save_write(); return; } stage(-1.75f, 10); head("OPTIONS", NULL); char m[8], x[8]; sprintf(m, "%d", sv.opt_music); sprintf(x, "%d", sv.opt_sfx);
-        const char *n[] = {"GEARBOX", "ABS", "TRACTION", "STEER AID", "SPEED", "MUSIC", "EFFECTS", "DONE"}, *v[] = {sv.opt_auto ? "AUTO" : "MANUAL", sv.opt_abs ? "ON" : "OFF", sv.opt_tcs ? "ON" : "OFF", sv.opt_assist ? "ON" : "OFF", sv.opt_mph ? "MPH" : "KM/H", m, x, NULL}; for (int i = 0; i < 8; i++) item(i, s, 46, n[i], v[i]); foot("A gas  B brake  Z handbrake  L/R shift  C view/reset"); gfx_end();
+        const char *n[] = {"GEARBOX", "ABS", "TRACTION", "STEER AID", "SPEED", "MUSIC", "EFFECTS", "DIAGNOSTICS", "DONE"}, *v[] = {sv.opt_auto ? "AUTO" : "MANUAL", sv.opt_abs ? "ON" : "OFF", sv.opt_tcs ? "ON" : "OFF", sv.opt_assist ? "ON" : "OFF", sv.opt_mph ? "MPH" : "KM/H", m, x, NULL, NULL}; rowh = 19; for (int i = 0; i < 9; i++) item(i, s, 44, n[i], v[i]); rowh = 21; foot("A gas  B brake  Z handbrake  L/R shift  C view/reset"); gfx_end();
     }
 }
 

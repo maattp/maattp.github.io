@@ -57,7 +57,7 @@ static void tv_cam(const CarPose *o, float s, bool cut) {
 // ------------------------------------------------------------------ drawing
 static void draw_world(bool me_visible) {
     const TrackInfo *t = trk.inf; bool night = t->theme == 3; uint8_t am[4], su[4]; for (int i = 0; i < 3; i++) { am[i] = t->amb[i]*255; su[i] = fminf(255, t->sun[i]*255); } am[3] = su[3] = 255;
-    gfx_camera(&cam); track_draw_sky(); PROF(6); track_draw(); PROF(7);
+    gfx_camera(&cam); if (diag.off & DG_FILL) rdpq_set_scissor(80, 60, 240, 180); track_draw_sky(); PROF(6); track_draw(); PROF(7);
     // shadows, headlight pools and skids share the track's coordinates
     float I[9] = {1,0,0, 0,1,0, 0,0,1}; T3DMat4FP *m = gfx_mat(); gfx_mat_trs(m, I, (vec3){{0,0,0}}, .5f);
     float ds[MAXRACE]; int ord[MAXRACE]; bool vis[MAXRACE];
@@ -120,10 +120,10 @@ RaceResult race_run(const RaceSetup *S) {
     RaceResult res = {0}; bool attract = S->mode == MODE_ATTRACT, trial = S->mode == MODE_TRIAL;
 restart:
     hud_2d(); rspq_wait();
-    memset(&res, 0, sizeof res); srand(TICKS_READ()); track_load(S->track); fx_reset(); nrc = S->ncars; race_ms = 0; tv_i = -1; shake = 0;
+    memset(&res, 0, sizeof res); srand(diag.run ? 1 : TICKS_READ()); track_load(S->track); fx_reset(); nrc = S->ncars; race_ms = 0; tv_i = -1; shake = 0;
     for (int i = 0; i < nrc; i++) {
         Racer *r = &rc[i]; CarLook lk = r->look; uint16_t *pf = r->prof; memset(r, 0, sizeof *r); r->look = lk; if (pf) free(pf);
-        r->car = i ? S->rivals[i-1] : S->car; r->paint = i ? CARS[r->car].paint[(i*5+S->track) % 6] : S->paint; r->ai = i > 0 || attract || test_auto; r->name = DRIVERS[i];
+        r->car = i ? S->rivals[i-1] : S->car; r->paint = i ? CARS[r->car].paint[(i*5+S->track) % 6] : S->paint; r->ai = i > 0 || attract || test_auto || diag.run; r->name = DRIVERS[i];
         Tune t = {0}; if (!i) t = S->tune; else if (S->skill > .93f) t = (Tune){1, 1, 0, 1};
         int slot = i ? i-1 : nrc-1; if (attract) slot = i; float gs = trial ? -90 : -12-slot*8.5f; if (test_at >= 0) gs += test_at; phys_init(&r->p, r->car, t, gs, trial ? line_at(gs) : slot & 1 ? 2.3f : -2.3f);
         r->lap = test_phase == 2 ? S->laps-1 : -1; r->prog = r->p.tp.s+r->lap*trk.len; car_look_init(&r->look, r->car, r->paint); car_model(r->car);
@@ -133,15 +133,17 @@ restart:
     if (!rec) { size_t want = 16*MAXRACE*(int)RECHZ*(is_memory_expanded() ? 420 : 170); rec = malloc(want); while (!rec && want > 65536) { want /= 2; rec = malloc(want); } caprec = rec ? want/16 : 0; }
     int cap = caprec; nrec = 0; rect = 0; rec_fin = 0; caprec = cap/nrc;
     snd_engine_start(CARS[rc[0].car].engine, CARS[rc[nrc > 1 ? 1 : 0].car].engine); snd_music(attract ? 1+S->track % 2 : 1+(S->track & 1));
-    int phase = attract || test_phase ? 2 : 0, look = sv.opt_cam, menu = 0, best = S->mode == MODE_TRIAL ? sv.best[S->track] : 0; float pt = 0, msgt = 0, fin_t = 0, fade = 1, clock = 0, rt = 0; const char *msg = NULL; bool paused = false, done = false; int beep = 0;
+    int phase = attract || test_phase || diag.run ? 2 : 0, look = diag.run ? 0 : sv.opt_cam, menu = 0, best = S->mode == MODE_TRIAL ? sv.best[S->track] : 0; float pt = 0, msgt = 0, fin_t = 0, fade = 1, clock = 0, rt = 0; const char *msg = NULL; bool paused = false, done = false; int beep = 0;
     cam_yaw = rc[0].p.yaw; cam_h = 0; uint32_t t0 = TICKS_READ(); float stick = 0; bool again = false; int replay = 0; for (int i = 0; i < nrc; i++) order[i] = i;
-    if (attract) for (int i = 0; i < nrc; i++) { Phys *p = &rc[i].p; for (int k = 0; k < 4; k++) p->w[k] = 25/p->g->tyre; p->vx = 25*p->sf.fx; p->vz = 25*p->sf.fz; p->gear = 2; }
+    if (attract || diag.run) for (int i = 0; i < nrc; i++) { Phys *p = &rc[i].p; for (int k = 0; k < 4; k++) p->w[k] = 25/p->g->tyre; p->vx = 25*p->sf.fx; p->vz = 25*p->sf.fz; p->gear = 2; }
+    bool marked = false; diag.race = true; diag_reset();
     while (!done) {
         uint32_t t1 = TICKS_READ(); float dt = CLAMPF(TICKS_DISTANCE(t0, t1)/(float)TICKS_PER_SECOND, .016f, .080f); t0 = t1;
         joypad_poll(); joypad_inputs_t in = joypad_get_inputs(JOYPAD_PORT_1); joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1);
         Racer *me = &rc[0]; Phys *mp = &me->p;
         if (attract && (pr.a || pr.start || pr.b)) { snd_sfx(SFX_OK, .8f); res.quit = true; done = true; }
         if (attract && clock > 75) done = true;
+        if (diag.run) { if (pr.b || pr.start) { res.quit = done = true; pr.start = 0; } if (!marked && clock > 1.5f) { marked = true; diag_mark(); } if (clock > 11) { diag_store(); break; } }
         if (pr.start && !attract && phase >= 1 && phase <= 2) { paused = !paused; menu = 0; snd_sfx(paused ? SFX_OK : SFX_BACK, .8f); }
         if (paused) {
             int n = 3, dy = (in.btn.d_down || in.stick_y < -40)-(in.btn.d_up || in.stick_y > 40); static int ld; if (dy && dy != ld) { menu = (menu+dy+n) % n; snd_sfx(SFX_MOVE, .7f); } ld = dy;
@@ -215,7 +217,7 @@ restart:
         if (nrc > 1) { float x, y, w; vec3 q = rc[nr].p.pose.pos; float pan = gfx_project(q, &x, &y, &w) ? CLAMPF((x-160)/200, -.7f, .7f) : 0; snd_rival(rc[nr].p.rpm, rc[nr].p.pose.throttle, quiet*CLAMPF(1-nd/60, 0, 1)*.6f, pan); }
         snd_loops(paused || phase == 0 ? 0 : quiet*CLAMPF(o->skid*1.2f, 0, 1), quiet*sp, paused ? 0 : quiet*mp->rough*CLAMPF(fabsf(mp->u)/20, 0, 1)); snd_update(); PROF(1);
         // picture
-        gfx_begin(); PROF(2); rdpq_clear_z(ZBUF_MAX); draw_world(visible); PROF(3); snd_update(); PROF(1); hud_2d(); track_flare();
+        gfx_begin(); PROF(2); rdpq_clear_z(ZBUF_MAX); draw_world(visible); PROF(3); snd_update(); PROF(1); if (diag.off & DG_FILL) rdpq_set_scissor(0, 0, SCRW, SCRH); hud_2d(); track_flare();
         if (phase == 0) {
             slant(-20, 178, 214, 214, 22, RGBA32(10, 10, 16, 190)); slant(-20, 214, 236, 217, 2, RGBA32(222, 28, 30, 255)); txt(F_MED, ST_WHITE, 0, 18, 194, "%s", S->title ? S->title : trk.inf->name); txt(F_SMALL, ST_GREY, 0, 18, 207, "%s  %.2f km  %d %s", S->title ? trk.inf->name : trk.inf->place, trk.inf->len_km, trial ? 0 : S->laps, trial ? "TIME TRIAL" : "LAPS"); }
         else if (attract) { if (((int)(clock*1.6f)) & 1) txt(F_MED, ST_WHITE, 1, 160, 216, "PRESS START"); static sprite_t *logo; if (!logo) logo = load_spr("logo.rgba32"); rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); float k = fminf(1, clock*2.5f); rdpq_sprite_blit(logo, 48-(1-k)*300, 22, NULL); txt(F_SMALL, ST_WHITE, 1, 160, 108, "THE 64-BIT DRIVING SIMULATOR"); }
@@ -238,7 +240,7 @@ restart:
 #endif
         PROF(4); gfx_end(); snd_update(); PROF(5);
     }
-    caprec = cap; joypad_set_rumble_active(JOYPAD_PORT_1, false); snd_engine_stop(); track_free();
+    diag.race = false; caprec = cap; joypad_set_rumble_active(JOYPAD_PORT_1, false); snd_engine_stop(); track_free();
     if (again) goto restart;
     free(rec); rec = NULL; for (int i = 0; i < MAXRACE; i++) { if (rc[i].prof) { free(rc[i].prof); rc[i].prof = NULL; } }
     if (!S->pool) car_models_free();

@@ -215,6 +215,7 @@ typedef struct {
     uint8_t owned, cur, opt_auto, opt_abs, opt_tcs, opt_assist, opt_music, opt_sfx, opt_mph, opt_cam;
     uint8_t paint[NCARS]; Tune tune[NCARS];
     uint8_t cup[8];                                   // best finishing place per event
+    uint8_t opt_diag, spare;                          // were padding, always 0 in older saves
     int best[NTRACKS]; uint8_t bestcar[NTRACKS];
     uint16_t wins, races; uint32_t check;
 } Save;
@@ -225,13 +226,28 @@ void save_write(void);
 // ------------------------------------------------------------------ menu.c
 void menu_run(void);
 
-// timing readout of test builds
+// ------------------------------------------------------------------ diag.c
+#define BUILD 2                                       // shown in the readout: bump with every ROM that is released
+enum { DG_REFLECT = 1, DG_FX = 2, DG_AA = 4, DG_FILL = 8, DG_SPLIT = 16 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
+typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ effects switched off
+extern Diag diag; extern uint32_t prof_t, prof_acc[16]; extern float prof_us[16];
+void diag_reset(void);
+void diag_wait(void);
+void diag_begin(void);
+void diag_end(void);
+void diag_show(void);
+void diag_mark(void);
+void diag_store(void);
+bool diag_bench(void);
+bool diag_have(void);
+void diag_results(void);
+const char *diag_system(void);
+#define AA_ON (diag.off & DG_AA ? AA_NONE : AA_STANDARD)
 #ifdef TEST_SCENE
-extern float prof_us[16]; extern uint32_t prof_t;
-#define PROF_START() (prof_t = TICKS_READ())
 extern int test_osd;
-#define PROF(i) do { if (test_osd & 2) rspq_wait(); uint32_t n_ = TICKS_READ(); prof_us[i] += (TICKS_DISTANCE(prof_t, n_)/(TICKS_PER_SECOND/1e6f)-prof_us[i])*.1f; prof_t = n_; } while (0)
 #else
-#define PROF_START()
-#define PROF(i)
+enum { test_osd = 0 };
 #endif
+#define PROF_SYNC() do { if (test_osd & 2 || diag.off & DG_SPLIT) rspq_wait(); } while (0)
+#define PROF_START() (prof_t = TICKS_READ())
+#define PROF(i) do { PROF_SYNC(); uint32_t n_ = TICKS_READ(); prof_acc[i] += TICKS_DISTANCE(prof_t, n_); prof_t = n_; } while (0)

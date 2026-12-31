@@ -37,6 +37,7 @@ void fx_skid(int car, int w, vec3 p, vec3 side, float a) {
 
 // expects the track matrix (scale .5) on the stack
 void fx_draw(void) {
+    if (diag.off & DG_FX) return;
     if (scount) {
         rdpq_sync_pipe(); rdpq_mode_begin();
         rdpq_mode_combiner(RDPQ_COMBINER_SHADE); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_fog(0); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_tlut(TLUT_NONE);

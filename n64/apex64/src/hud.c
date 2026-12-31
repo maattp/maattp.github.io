@@ -17,7 +17,7 @@ void hud_init(void) {
 // align: 0 left, 1 centre, 2 right of x
 // Layouts are cached, so a label that has not changed since last frame costs nothing to lay out.
 void txt(int font, int st, int align, float x, float y, const char *fmt, ...) {
-    typedef struct { rdpq_paragraph_t *p; uint32_t key; int used; char s[56]; } Slot; static Slot C[64];
+    typedef struct { rdpq_paragraph_t *p; uint32_t key; int used; char s[56]; } Slot; static Slot C[112];
     char b[160]; va_list a; va_start(a, fmt); int n = vsnprintf(b, sizeof b, fmt, a); va_end(a); if (n <= 0) return;
     if (n > 159) n = 159;
     uint32_t h = 2166136261u; for (int i = 0; i < n; i++) h = (h^(uint8_t)b[i])*16777619u; h = (h^(font | st<<4 | align<<8))*16777619u;
@@ -79,6 +79,6 @@ void hud_race(const Racer *me, int laps, int mode, int best, float msg_t, const 
     fmt_time(b, cur > 0 ? cur : 1); txt(F_SMALL, ST_WHITE, 2, 304, 38, "%s", b);
     fmt_time(b, me->last); txt(F_SMALL, ST_GREY, 2, 304, 50, "LAST %s", b);
     fmt_time(b, best); txt(F_SMALL, ST_YEL, 2, 304, 62, "BEST %s", b);
-    PROF(2); track_minimap(46, 186, 68); PROF(4);
+    track_minimap(46, 186, 68); PROF(4);
     if (msg_t > 0 && msg) txt(F_BIG, ST_WHITE, 1, 160, 92, "%s", msg);
 }

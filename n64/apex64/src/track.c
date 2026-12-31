@@ -203,7 +203,7 @@ static void set_mat(int m) {
         rdpq_mode_zbuf(true, kind != 3); rdpq_mode_zmode(kind == 4 ? ZMODE_DECAL : ZMODE_STANDARD);
         rdpq_mode_blender(kind == 3 ? RDPQ_BLENDER_MULTIPLY : 0);
         rdpq_mode_fog(kind == 3 ? 0 : RDPQ_FOG_STANDARD);
-        rdpq_mode_antialias(kind == 3 ? AA_NONE : AA_STANDARD);
+        rdpq_mode_antialias(kind == 3 ? AA_NONE : AA_ON);
         if (kind == 1) rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1)));
         else if (kind == 2 || kind == 3) rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,TEX0)));
         else rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,1)));
@@ -232,7 +232,7 @@ void track_draw(void) {
     }
     rdpq_mode_begin();
     rdpq_set_mode_standard(); rdpq_mode_persp(true); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_dithering(DITHER_SQUARE_SQUARE);
-    rdpq_mode_antialias(AA_STANDARD); rdpq_mode_zbuf(true, true);
+    rdpq_mode_antialias(AA_ON); rdpq_mode_zbuf(true, true);
     rdpq_mode_end();
     rdpq_set_fog_color(t->fog);
     t3d_fog_set_range(t->fog0*WU, t->fog1*WU); t3d_fog_set_enabled(true);

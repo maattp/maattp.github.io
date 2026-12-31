@@ -30,11 +30,11 @@ void gfx_init(void) {
 void gfx_begin(void) {
     frame_no++; frame_idx = frame_no % FBS;
     nmat = nvert = 0; stat_tris = 0;
-    rdpq_attach(display_get(), display_get_zbuf());
+    diag_wait(); surface_t *fb = display_get(); diag_begin(); rdpq_attach(fb, display_get_zbuf());
     t3d_frame_start();
 }
 
-void gfx_end(void) { rdpq_detach_show(); }
+void gfx_end(void) { diag_end(); diag_show(); }
 
 T3DMat4FP *gfx_mat(void) { assertf(nmat < NMAT, "matrices"); return &mats[frame_idx*NMAT+nmat++]; }
 

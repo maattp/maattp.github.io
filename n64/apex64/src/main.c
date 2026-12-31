@@ -2,7 +2,7 @@
 #include <malloc.h>
 #ifdef TEST_SCENE
 // Test build: a scene description patched into the ROM (rom:/test.cfg) by tools/shoot.sh picks what to boot into.
-float prof_us[16]; uint32_t prof_t; int test_auto, test_at = -1, test_osd, test_nohud, test_phase;
+int test_auto, test_at = -1, test_osd, test_nohud, test_phase;
 void test_overlay(void) {
     static uint32_t l; uint32_t n = TICKS_READ(); static float f; f += (TICKS_DISTANCE(l, n)/(float)TICKS_PER_SECOND-f)*.1f; l = n; static float k, mx; mx = fmaxf(mx, f);
     if (frame_no % 30 == 0) k = f;
@@ -13,7 +13,8 @@ void test_overlay(void) {
 static void test_run(void) {
     char *b = asset_load("rom:/test.cfg", NULL); int mode, track, car, laps, n; float skill; char *q = strchr(b, ':')+1;
     sscanf(q, "%d %d %d %d %d %f %d %d %d %d %d", &mode, &track, &car, &laps, &n, &skill, &test_auto, &test_at, &test_osd, &test_nohud, &test_phase);
-    debugf("TEST %s\n", q); if (mode < 0) return;
+    debugf("TEST %s\n", q); if (test_osd & 4) rdpq_debug_start(); if (test_osd & 8) sv.opt_diag = 2; if (mode < 0) return;
+    if (mode == 5) { diag_bench(); for (;;) diag_results(); }
     RaceSetup s = { .mode = mode, .track = track, .laps = laps, .car = car, .ncars = n, .paint = CARS[car].paint[0], .skill = skill }; for (int i = 0; i < 5; i++) s.rivals[i] = (car+1+i) % NCARS; for (;;) race_run(&s);
 }
 #endif

@@ -3,6 +3,7 @@
 Save sv;
 #define MAGIC 0x41503634
 static_assert(sizeof(Save) <= 504, "save too big");
+static_assert(offsetof(Save, best) == 68, "layout must keep older saves valid");
 static const eepfs_entry_t files[] = { { "/apex.sav", sizeof(Save) } };
 static bool ok;
 static uint32_t sum(const Save *s) { uint32_t h = 2166136261u; const uint8_t *p = (const uint8_t *)s; for (size_t i = 0; i < offsetof(Save, check); i++) h = (h^p[i])*16777619u; return h; }

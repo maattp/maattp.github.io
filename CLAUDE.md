@@ -328,7 +328,8 @@ laws: geometry is RSP-bound, so static draws are recorded as rspq blocks; mesh o
 are relative to the blob after the header; mixer channels assert above the limit set in
 `snd_init`. After changing physics, AI or tracks run `tools/sim.sh laps` and
 `tools/sim.sh feel` (no slides, offs or hits on the solo laps), then look at the
-game with `tools/shoot.sh`. See its `README.md`.
+game with `tools/shoot.sh`. **Bump `BUILD` in `src/game.h` with every released ROM**:
+it is on the diagnostics screens, so a photo says which ROM it came from. See its `README.md`.
 
 ## Photos App
 
