@@ -186,8 +186,8 @@ void world_draw(void) {
         for (;;) {       // every visible chunk lists its materials in order, so walk them together and bind each texture once
             int m = 999; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (at[k] < q->n && pt[q->first+at[k]].mat < m) m = pt[q->first+at[k]].mat; }
             if (m == 999) break; if (!any) { rdpq_set_scissor(v->x0, v->y0, v->x1, v->y1); any = true; }
-            if (matspr[m]) { if (shade_only) { rdpq_sync_pipe(); rdpq_mode_combiner(CB_WORLD); shade_only = false; } }
-            else if (!shade_only) { rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_end(); shade_only = true; }
+            if (matspr[m]) { if (shade_only) { rdpq_sync_pipe(); rdpq_mode_combiner(CB_WORLD); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); shade_only = false; } }
+            else if (!shade_only) { rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_end(); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); shade_only = true; }
             for (int l = 0; l < NLV; l++) { bool bound = false; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (lv[k] == l && at[k] < q->n && pt[q->first+at[k]].mat == m) { if (!bound && matspr[m]) { rdpq_sync_pipe(); bind_level(m, l); bound = true; } int p = q->first+at[k]++; rspq_block_run(pblk[p]); stat_tris += ptris[p]; } } }
         }
     }

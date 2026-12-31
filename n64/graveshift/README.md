@@ -48,7 +48,8 @@ in `/usr/share/fonts/opentype/inter`.
     make TEST=1           # graveshift_test.z64, boots into a scene chosen by tools/shoot.sh
 
 `tools/shoot.sh` takes screenshots in an emulator; its `sim` mode plays rounds without drawing, to check that every zombie finds
-its way to the player. The RDP validator (flag 4) prints so much that a busy scene trips libdragon's 200 ms RSP watchdog.
+its way to the player. Flag 4 runs the RDP validator; keep it free of warnings, because printing many of them trips libdragon's 200 ms
+RSP watchdog and looks like a crash.
 
 There are no binary assets: `tools/` generates every model, texture, sound and tune.
 

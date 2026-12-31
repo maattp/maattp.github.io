@@ -81,7 +81,7 @@ void nades_update(float dt) {
         if (boom) { n->on = false; explode(vadd(n->p, V3(0, .1f, 0)), n->shell ? 3.6f : 4.6f, n->dmg); }
     }
 }
-void nades_draw(void) { bool any = false; for (int i = 0; i < 8; i++) if (nd[i].on) { if (!any) { mode_lit(node_light(nd[i].p), V3(0, 0, 0)); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); any = true; } T3DMat4FP *m = gfx_mat(); float R[9]; gfx_euler(R, nd[i].spin, nd[i].spin*.7f, 0); gfx_trs(m, R, nd[i].p, (nd[i].shell ? .7f : 1.f)/256); t3d_matrix_push(m); rspq_block_run(m_grenade->blk[0]); t3d_matrix_pop(1); } }
+void nades_draw(void) { bool any = false; for (int i = 0; i < 8; i++) if (nd[i].on) { if (!any) { mode_lit(node_light(nd[i].p), V3(0, 0, 0)); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK); any = true; } T3DMat4FP *m = gfx_mat(); float R[9]; gfx_euler(R, nd[i].spin, nd[i].spin*.7f, 0); gfx_trs(m, R, nd[i].p, (nd[i].shell ? .7f : 1.f)/256); t3d_matrix_push(m); rspq_block_run(m_grenade->blk[0]); t3d_matrix_pop(1); } }
 
 void weapon_update(float dt) {
     Slot *s = cur(); const GunSpec *g = &GUNS[s->gun]; float rl = pl.perks >> PK_HANDS & 1 ? .5f : 1; wp.t += dt; wp.cool -= dt; wp.flash -= dt; float before = wp.t-dt;

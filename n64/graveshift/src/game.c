@@ -80,7 +80,7 @@ void game_update(float dt) {
 
 // ------------------------------------------------------------------ drawing
 static bool pmode; static int pmat;
-static void prop(Mesh *m, const float R[9], vec3 p, float s) { T3DMat4FP *t = gfx_mat(); gfx_trs(t, R, p, s); t3d_matrix_push(t); for (int i = 0; i < m->n; i++) { int k = m->tab[i].mat; if (k != pmat) { rdpq_sync_pipe(); if (matspr[k]) { rdpq_mode_combiner(CB_WORLD); world_bind(k); } else rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); pmat = k; } rspq_block_run(m->blk[i]); } t3d_matrix_pop(1); }
+static void prop(Mesh *m, const float R[9], vec3 p, float s) { T3DMat4FP *t = gfx_mat(); gfx_trs(t, R, p, s); t3d_matrix_push(t); for (int i = 0; i < m->n; i++) { int k = m->tab[i].mat; if (k != pmat) { rdpq_sync_pipe(); if (matspr[k]) { rdpq_mode_combiner(CB_WORLD); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK); world_bind(k); } else { rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK); } pmat = k; } rspq_block_run(m->blk[i]); } t3d_matrix_pop(1); }
 static void pbegin(vec3 p) { if (!pmode) { mode_lit(V3(1, 1, 1), V3(0, 0, 0)); pmode = true; pmat = -1; } lit_set(node_light(p)); }
 static void props(void) {
     pmode = false; float R[9];

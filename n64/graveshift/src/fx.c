@@ -48,7 +48,7 @@ void fx_draw(void) {
     if (diag.off & DG_FX) return; bool any = false;
     for (int i = 0; i < NBIT; i++) {
         Bit *b = &bt[i]; if (b->t <= 0 || !world_visible(b->p, .3f)) continue; if (b->kind != 2) { vec3 e = vsub(b->p, cam.pos); if (vdot(e, e) < 1.7f) continue; } if (!any) { mode_lit(node_light(b->p), V3(0, 0, 0)); any = true; }
-        rdpq_sync_pipe(); if (b->kind == CH_PLANK) { rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,TEX0))); world_bind(M_PLANKS); } else if (b->kind == CH_GIB) rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); else { rdpq_set_prim_color(RGBA32(255, 196, 90, 255)); rdpq_mode_combiner(RDPQ_COMBINER1((PRIM,0,SHADE,0), (0,0,0,1))); }
+        rdpq_sync_pipe(); if (b->kind == CH_PLANK) t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK); else t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK); if (b->kind == CH_PLANK) { rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,TEX0))); world_bind(M_PLANKS); } else if (b->kind == CH_GIB) rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); else { rdpq_set_prim_color(RGBA32(255, 196, 90, 255)); rdpq_mode_combiner(RDPQ_COMBINER1((PRIM,0,SHADE,0), (0,0,0,1))); }
         T3DMat4FP *m = gfx_mat(); float R[9]; gfx_euler(R, b->a, b->b, 0); gfx_trs(m, R, b->p, (b->kind == CH_PLANK ? .55f : b->kind == CH_GIB ? 1.1f : .19f)/256); t3d_matrix_push(m); rspq_block_run((b->kind == CH_PLANK ? m_plank : m_gib)->blk[0]); t3d_matrix_pop(1);
     }
     marks(ms, SP_SPLAT); marks(mh, SP_HOLE);

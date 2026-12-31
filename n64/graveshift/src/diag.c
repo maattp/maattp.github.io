@@ -73,7 +73,7 @@ void diag_results(void) {
             const Stat *s = &res[i]; float y = 52+i*10.5f+(i > 4 ? 2 : 0); txt(F_SMALL, COL_WHITE, 0, SAFEX+2, y, "%s", RUN[i].name); if (!s->n) { txt(F_SMALL, COL_GREY, 2, cx[0], y, "-"); continue; } float f = 1000/s->ms, v[] = {f, s->worst, s->cpu, s->gpu, s->pipe, s->busy};
             for (int k = 0; k < 6; k++) txt(F_SMALL, k ? COL_WHITE : f > 28.5f ? COL_GREEN : f > 20 ? COL_YEL : COL_RED, 2, cx[k], y, k == 1 ? "%.0f" : "%.1f", v[k]);
         }
-        const float *c = res[NRUN-1].sec; if (res[NRUN-1].n) txt(F_SMALL, COL_GREY, 0, SAFEX+2, 210, "SI%.1f SN%.1f GU%.1f Z%.1f MA%.1f SK%.1f FX%.1f HU%.1f", c[PR_SIM], c[PR_SND], c[PR_GUN], c[PR_ZOMBIE], c[PR_WORLD], c[PR_SKY], c[PR_FX], c[PR_HUD]);
+        const float *c = res[NRUN-1].sec; if (res[NRUN-1].n) { txt(F_SMALL, COL_GREY, 0, SAFEX+2, 201, "SIM %.1f  SOUND %.1f  GUN %.1f  DEAD %.1f", c[PR_SIM], c[PR_SND], c[PR_GUN], c[PR_ZOMBIE]); txt(F_SMALL, COL_GREY, 0, SAFEX+2, 211, "MAP %.1f  SKY %.1f  FX %.1f  HUD %.1f", c[PR_WORLD], c[PR_SKY], c[PR_FX], c[PR_HUD]); }
         txt(F_SMALL, COL_YEL, 1, 160, 223, "PHOTOGRAPH THIS PAGE   B BACK"); snd_update(); gfx_end(); if (in.b || in.start_p) return;
     }
 }
