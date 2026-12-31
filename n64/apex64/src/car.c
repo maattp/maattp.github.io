@@ -95,9 +95,9 @@ void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const u
     rdpq_sync_pipe();
     rdpq_mode_begin();
     rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,1)));
-    rdpq_mode_blender(0); rdpq_mode_fog(fog ? RDPQ_FOG_STANDARD : 0);          // no fog: one cycle a pixel instead of two
+    rdpq_mode_fog(0); rdpq_mode_blender(fog ? RDPQ_BLENDER((IN_RGB, SHADE_ALPHA, FOG_RGB, INV_MUX_ALPHA)) : 0);          // plain blend: rdpq's own fog takes a second cycle
     rdpq_mode_alphacompare(0); rdpq_mode_tlut(TLUT_RGBA16);
-    rdpq_mode_zbuf(true, true); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(AA_ON);
+    rdpq_mode_zbuf(true, true); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(fog ? AA_NONE : AA_ON);
     rdpq_mode_end();
     t3d_fog_set_enabled(fog);
     const uint32_t fl = T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | (gfx_mirror ? T3D_FLAG_CULL_FRONT : T3D_FLAG_CULL_BACK);

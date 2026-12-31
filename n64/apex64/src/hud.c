@@ -51,7 +51,7 @@ void hud_race(const Racer *me, int laps, int mode, int best, float msg_t, const 
     const Phys *p = &me->p; const CarSpec *s = p->sp; char b[32];
     hud_2d();
     // instruments, anchored to the right edge; HX squeezes them for a 16:9 screen. 12 px all round are left to the television
-    float X = 306-80*HX, Y = 138, mx = s->tach == 0 ? 8 : s->tach == 1 ? 9 : 10;
+    float X = 302-80*HX, Y = 138, mx = s->tach == 0 ? 8 : s->tach == 1 ? 9 : 10;
     #define AT(d) (X+(d)*HX)
     rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
     rdpq_sprite_blit(tach[s->tach+(HX < 1 ? 3 : 0)], X, Y, NULL);

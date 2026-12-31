@@ -36,7 +36,8 @@ static uint32_t mixc(color_t a, color_t b, float t) {
 // The sky is a dome of 16 sectors around the camera, in metres*32 model units scaled by half (like the track).
 #define DR 400.0f
 #define OCT 8                                             // the dome is drawn in eighths, only those in view
-static rspq_block_t *panblk[32], *matblk[2][M_COUNT], *domeblk[OCT], *cldblk[OCT];
+static int levels[M_COUNT];                          // smaller sizes that come with each texture
+static rspq_block_t *panblk[32], *matblk[8][M_COUNT], *domeblk[OCT], *cldblk[OCT];
 static void drop(rspq_block_t **b) { if (*b) { rspq_block_free(*b); *b = NULL; } }
 static vec3 sph(float az, float el, float r) { return (vec3){{fm_sinf(az)*fm_cosf(el)*r, fm_sinf(el)*r, fm_cosf(az)*fm_cosf(el)*r}}; }
 #define NEL 7
@@ -107,7 +108,7 @@ void track_load(int id) {
         for (int l = 0; l < 3; l++) gfx_fix_parts(mesh, (PartTab *)((uint8_t *)blob+trk.c[i].o[l]), trk.c[i].n[l]);
     }
     data_cache_hit_writeback_invalidate(blob, sz);
-    for (int m = 0; m < M_COUNT; m++) { const char *f = mat_file(m, t); tex[m] = f ? load_spr(f) : NULL; }
+    for (int m = 0; m < M_COUNT; m++) { const char *f = mat_file(m, t); tex[m] = f ? load_spr(f) : NULL; levels[m] = 0; while (f && levels[m] < 3 && sprite_get_lod_pixels(tex[m], levels[m]+1).buffer) levels[m]++; }
     spr_cloud = load_spr(t->theme == 3 ? "stars.i4" : "clouds.i4");
     sprintf(b, "rom:/pan%d.pan", t->theme); pan = asset_load(b, &sz); data_cache_hit_writeback_invalidate(pan, sz);
     build_sky(t); build_map();
@@ -116,7 +117,7 @@ void track_load(int id) {
 }
 
 void track_free(void) {
-    rspq_wait(); for (int i = 0; i < OCT; i++) { drop(&domeblk[i]); drop(&cldblk[i]); } for (int i = 0; i < 32; i++) drop(&panblk[i]); for (int i = 0; i < M_COUNT; i++) { drop(&matblk[0][i]); drop(&matblk[1][i]); }
+    rspq_wait(); for (int i = 0; i < OCT; i++) { drop(&domeblk[i]); drop(&cldblk[i]); } for (int i = 0; i < 32; i++) drop(&panblk[i]); for (int i = 0; i < M_COUNT; i++) for (int g = 0; g < 8; g++) drop(&matblk[g][i]);
     for (int m = 0; m < M_COUNT; m++) if (tex[m]) { sprite_free(tex[m]); tex[m] = NULL; }
     sprite_free(spr_cloud); free(blob); free(pan);
     free_uncached(dome); free_uncached(panv); free_uncached(cloudv); free_uncached(seav); free_uncached(mworld); free_uncached(mfar); free_uncached(mapimg);
@@ -129,9 +130,9 @@ void track_draw_sky(void) {
     t3d_fog_set_enabled(false);
     float fx = cam.target.x-cam.pos.x, fz = cam.target.z-cam.pos.z, l = sqrtf(fx*fx+fz*fz)+1e-4f; fx /= l; fz /= l;
     float half = atanf(tanf(cam.fov*(PI/360))*SCRW/SCRH/HX);
-    // everything under the horizon, in fill mode: most of it is about to be covered by the track
+    // everything under the horizon, in one flat rectangle: most of it is about to be covered by the track
     vec3 hz = {{cam.pos.x+fx*300, cam.pos.y, cam.pos.z+fz*300}}; float hzx, hzy, hzw; int y0 = gfx_project(hz, &hzx, &hzy, &hzw) ? CLAMPF(hzy-14, 0, SCRH) : 0;
-    if (y0 < SCRH) { rdpq_set_mode_fill(t->ground); rdpq_fill_rectangle(0, y0, SCRW, SCRH); }
+    if (y0 < SCRH) { rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_set_prim_color(t->ground); rdpq_fill_rectangle(0, y0, SCRW, SCRH); }
     t3d_matrix_push(m);
     rdpq_sync_pipe();
     rdpq_mode_begin();
@@ -172,7 +173,7 @@ void track_draw_sky(void) {
     // panorama
     rdpq_sync_pipe();
     rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(0); rdpq_mode_alphacompare(110); rdpq_mode_tlut(TLUT_RGBA16); rdpq_mode_end();
-    t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_NO_LIGHT | T3D_FLAG_TEXTURED);
+    t3d_state_set_drawflags(T3D_FLAG_NO_LIGHT | T3D_FLAG_TEXTURED);
     float lim = fm_cosf(fminf(1.4f, half+.13f));
     for (int i = 0; i < 32; i++) {
         float a = -(i+.5f)*2*PI/32;
@@ -190,7 +191,8 @@ void track_draw_sky(void) {
         T3DMat4FP *s = gfx_mat(); gfx_mat_trs(s, I, (vec3){{cam.pos.x, 0, cam.pos.z}}, .5f);
         t3d_matrix_push(s); rdpq_sync_pipe();
         rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,SHADE), (0,0,0,1))); rdpq_mode_alphacompare(0); rdpq_mode_tlut(TLUT_NONE); rdpq_mode_end();
-        rdpq_sprite_upload(TILE0, tex[M_WATER], &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE });
+        int wl = levels[M_WATER] ? 1 : 0; surface_t ws = wl ? sprite_get_lod_pixels(tex[M_WATER], 1) : sprite_get_pixels(tex[M_WATER]);
+        rdpq_tex_upload(TILE0, &ws, &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE, .s.scale_log = wl, .t.scale_log = wl });
         t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_NO_LIGHT | T3D_FLAG_TEXTURED);
         t3d_state_set_vertex_fx(T3D_VERTEX_FX_UV_OFFSET, (int)(cam.pos.x*.9f*32) & 2047, ((int)(cam.pos.z*.9f*32)+frame_no*12) & 2047);
         for (int e = 0; e < 3; e++) {
@@ -205,40 +207,45 @@ void track_draw_sky(void) {
 
 static bool is_cut(int m) { return m == M_RAIL || m == M_LINE || m == M_TREE; }
 
-// Without fog a pixel costs one cycle instead of two, so everything nearer than the fog is drawn without.
-static void set_mat(int m, bool fog) {
-    rspq_block_t **mb = &matblk[fog][m]; if (*mb) { rspq_block_run(*mb); return; }
+// Everything here must stay in one-cycle mode: two cycles halve the console's fill rate, and an emulator does not show it.
+// So no hardware mipmaps (they always take two): each chunk uses the texture size its distance calls for. And fog is a plain
+// blend with the fog colour, which reads no memory, instead of rdpq's extra fog pass.
+static int mat_key(int m, int lvl, bool fog) {
+    if (m == M_BLDG0 || m == M_BLDG1) lvl--;                      // keep the windows
+    return CLAMPF(lvl, 0, levels[m])+(fog && m != M_GLOW && m != M_START ? 4 : 0);
+}
+static void set_mat(int m, int key) {
+    rspq_block_t **mb = &matblk[key][m]; if (*mb) { rspq_block_run(*mb); return; }
+    bool fog = key & 4; int lvl = key & 3;
     rspq_block_begin();
     rdpq_sync_pipe();
     int kind = m == M_SOLID ? 1 : is_cut(m) ? 2 : m == M_GLOW ? 3 : m == M_START ? 4 : 0;
-    {
-        rdpq_mode_begin();
-        rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_tlut(TLUT_NONE);
-        rdpq_mode_alphacompare(kind == 2 ? 120 : 0);
-        rdpq_mode_zbuf(kind != 4, kind < 3); rdpq_mode_zmode(ZMODE_STANDARD);                 // the start line is painted straight on the road
-        rdpq_mode_blender(kind == 3 ? RDPQ_BLENDER_MULTIPLY : 0);
-        rdpq_mode_fog(fog ? RDPQ_FOG_STANDARD : 0);
-        rdpq_mode_antialias(kind == 3 ? AA_NONE : AA_LAND);
-        if (kind == 1) rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1)));
-        else if (kind == 2 || kind == 3) rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,TEX0)));
-        else rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,1)));
-        rdpq_mode_end();
-    }
+    rdpq_mode_begin();
+    rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_tlut(tex[m] && sprite_get_format(tex[m]) == FMT_CI4 ? TLUT_RGBA16 : TLUT_NONE);
+    rdpq_mode_alphacompare(kind == 2 ? 120 : 0);
+    rdpq_mode_zbuf(kind != 4, kind < 3); rdpq_mode_zmode(ZMODE_STANDARD);                 // the start line is painted straight on the road
+    rdpq_mode_fog(0); rdpq_mode_blender(kind == 3 ? RDPQ_BLENDER_MULTIPLY : fog ? RDPQ_BLENDER((IN_RGB, SHADE_ALPHA, FOG_RGB, INV_MUX_ALPHA)) : 0);
+    rdpq_mode_antialias(kind == 3 || fog ? AA_NONE : AA_LAND);
+    if (kind == 1) rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1)));
+    else if (kind == 2 || kind == 3) rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,TEX0)));
+    else rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,1)));
+    rdpq_mode_end();
     if (tex[m]) {
-        rdpq_texparms_t p = { .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE };
+        rdpq_texparms_t p = { .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE, .s.scale_log = lvl, .t.scale_log = lvl };
         if (m == M_LINE || m == M_RAIL) p.t.repeats = 1;
         if (m == M_TREE || m == M_GLOW) p.s.repeats = p.t.repeats = 1;
-        rdpq_sprite_upload(TILE0, tex[m], &p);
-        if (kind == 2 || kind == 3) rdpq_mode_mipmap(MIPMAP_NONE, 0);
+        surface_t s = lvl ? sprite_get_lod_pixels(tex[m], lvl) : sprite_get_pixels(tex[m]);
+        rdpq_tex_upload(TILE0, &s, &p);
+        if (sprite_get_format(tex[m]) == FMT_CI4) rdpq_tex_upload_tlut(sprite_get_palette(tex[m]), 0, 16);
     }
-    t3d_state_set_drawflags((tex[m] ? T3D_FLAG_TEXTURED : 0) | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_NO_LIGHT | (m == M_TREE ? 0 : T3D_FLAG_CULL_BACK));
+    t3d_state_set_drawflags((tex[m] ? T3D_FLAG_TEXTURED : 0) | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_NO_LIGHT | (m == M_TREE || m == M_LINE ? 0 : T3D_FLAG_CULL_BACK));
     t3d_fog_set_enabled(fog);
     *mb = rspq_block_end(); rspq_block_run(*mb);
 }
 
 void track_draw(void) {
     const TrackInfo *t = trk.inf;
-    static struct { int c, lod; bool fog; float d, rise; } vis[96]; int nv = 0;
+    static struct { int c, lod, lvl; bool fog; float d, rise; } vis[96]; int nv = 0;
     for (int i = 0; i < trk.h->nc; i++) {
         Chunk *c = &trk.c[i]; vec3 p = {{c->x*WU, c->y*WU, c->z*WU}};
         float dr = sqrtf(sqf(c->x-cam.pos.x)+sqf(c->z-cam.pos.z)), d = dr*fminf(1, cam.fov/50);     // a zoomed TV camera sees detail farther off; widening with speed must not move the limits
@@ -247,7 +254,7 @@ void track_draw(void) {
         if (nv == 96) break;
         int k = nv++; while (k > 0 && vis[k-1].d > d) { vis[k] = vis[k-1]; k--; }     // near to far, so hidden pixels are cheap
         vis[k].c = i; int l = d > 160 ? 2 : d > 62; if (lodnow[i] < 3 && l != lodnow[i] && fabsf(d-(l+lodnow[i] > 1 ? 160 : 62)) < 6) l = lodnow[i];
-        lodnow[i] = l; vis[k].lod = l; vis[k].rise = rise; vis[k].d = d; vis[k].fog = dr+c->r*.8f > t->fog0;
+        lodnow[i] = l; vis[k].lod = l; vis[k].lvl = d < 34 ? 0 : d < 72 ? 1 : d < 165 ? 2 : 3; vis[k].rise = rise; vis[k].d = d; vis[k].fog = dr+c->r*.8f > t->fog0;
     }
     rdpq_mode_begin();
     rdpq_set_mode_standard(); rdpq_mode_persp(true); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_dithering(DITHER_SQUARE_SQUARE);
@@ -260,20 +267,19 @@ void track_draw(void) {
     int8_t up[NFAR]; int nu = 0; for (int i = 0; i < nv; i++) if (vis[i].rise < 1 && nu < NFAR) up[nu++] = i; else vis[i].rise = 1;
     for (int i = 0; i < nv; i++) { Chunk *c = &trk.c[vis[i].c]; int l = vis[i].lod; pt[i] = (PartTab *)((uint8_t *)blob+c->o[l]); end[i] = pt[i]+c->n[l]; if (end[i][-1].mat == M_START) line = --end[i]; }
     for (int m = 0; m < M_START; m++) {
-        for (int fog = 0; fog < 2; fog++) {
-            bool set = false;
-            for (int i = 0; i < nv; i++) if (vis[i].rise == 1 && vis[i].fog == fog && pt[i] < end[i] && pt[i]->mat == m) {
-                if (!set) { set_mat(m, fog && m != M_GLOW); set = true; }
+        for (int g = 0, last = -1; g < 8; g++)
+            for (int i = 0; i < nv; i++) if (vis[i].rise == 1 && pt[i] < end[i] && pt[i]->mat == m) {
+                int key = mat_key(m, vis[i].lvl, vis[i].fog); if (key != g) continue;
+                if (key != last) set_mat(m, last = key);
                 gfx_draw_part(mesh, pt[i]); pt[i]++;
             }
-        }
-        if (m == M_ROAD && line) { set_mat(M_START, false); gfx_draw_part(mesh, line); }
+        if (m == M_ROAD && line) { set_mat(M_START, 0); gfx_draw_part(mesh, line); }
     }
     ffar = (ffar+1) % FBS;
     for (int j = 0, last = -1; j < nu; j++) {
         int i = up[j];        float k = vis[i].rise, y = trk.s[vis[i].c*trk.ns/trk.h->nc].y, R[9] = {1,0,0, 0,k,0, 0,0,1}; T3DMat4FP *m = &mfar[ffar*NFAR+j];
         gfx_mat_trs(m, R, (vec3){{0, y*(1-k), 0}}, .5f); t3d_matrix_set(m, true);
-        for (; pt[i] < end[i]; pt[i]++) { int m = pt[i]->mat; if (m != last) set_mat(m, m != M_GLOW); last = m; gfx_draw_part(mesh, pt[i]); }
+        for (; pt[i] < end[i]; pt[i]++) { int m = pt[i]->mat; if (m != last) set_mat(m, mat_key(m, 3, true)); last = m; gfx_draw_part(mesh, pt[i]); }
     }
     t3d_fog_set_enabled(true);
     t3d_matrix_pop(1);
@@ -309,10 +315,12 @@ void track_minimap(int x, int y) {
     #define PX(v) (x-(v)*mapk*HX)
     #define PY(v) (y-(v)*mapk)
     float sx = PX(trk.s[0].x), sy = PY(trk.s[0].z);
-    rdpq_set_mode_fill(RGBA32(220, 30, 30, 255)); rdpq_fill_rectangle(sx-3, sy, sx+4, sy+1);
+    rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    #define BOX(c, x0, y0, x1, y1) (rdpq_set_prim_color(c), rdpq_fill_rectangle((int)(x0), (int)(y0), (int)(x1), (int)(y1)))
+    BOX(RGBA32(220, 30, 30, 255), sx-3, sy, sx+4, sy+1);
     for (int i = nrc-1; i >= 0; i--) {
-        float px = PX(rc[i].p.x), py = PY(rc[i].p.z); int z = i ? 1 : 2, zx = HX < 1 ? 1 : z;
-        rdpq_set_fill_color(RGBA32(0, 0, 0, 255)); rdpq_fill_rectangle(px-zx-1, py-z-1, px+zx+2, py+z+2);
-        rdpq_set_fill_color(i ? RGBA32(70, 170, 255, 255) : RGBA32(255, 210, 40, 255)); rdpq_fill_rectangle(px-zx, py-z, px+zx+1, py+z+1);
+        int px = PX(rc[i].p.x), py = PY(rc[i].p.z), z = i ? 1 : 2, zx = HX < 1 ? 1 : z;
+        BOX(RGBA32(0, 0, 0, 255), px-zx-1, py-z-1, px+zx+2, py+z+2);
+        BOX(i ? RGBA32(70, 170, 255, 255) : RGBA32(255, 210, 40, 255), px-zx, py-z, px+zx+1, py+z+1);
     }
 }

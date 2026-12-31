@@ -359,13 +359,13 @@ class Track:
                         for i in range(i0, i0+CH, st2):
                             k = i+st2; r0 = s.ring[sd][i % n, c]; r1 = s.ring[sd][k % n, c]
                             if r0-s.wall_[sd][i % n] < 16 or r1-s.wall_[sd][k % n] < 16: continue
-                            solid = lambda t: s.ring[sd][t % n, 3]-s.wall_[sd][t % n] >= 16
-                            hh = lambda t: (13+7*s.nz(t % n*3.1, sd*90, 11))*(1 if solid(t-12) and solid(t+12) else .3)      # runs out low, not in a cliff
+                            edge = lambda t: np.clip((s.ring[sd][t % n, 3]-s.wall_[sd][t % n]-16)/34, .04, 1)      # sinks into the ground where the forest narrows to a point inside a bend
+                            hh = lambda t: (13+7*s.nz(t % n*3.1, sd*90, 11))*edge(t)
                             a, b = ring_pt(i, sd, c), ring_pt(k, sd, c)
                             a[1] -= 2; b[1] -= 2
                             pp = [a, b, b+[0, hh(k)+1, 0], a+[0, hh(i)+1, 0]]
                             nW = np.array([-sg*s.R[i % n][0], 0, -sg*s.R[i % n][1]])
-                            cc = shade((255,)*3, nW*.8+up*.35, a, i, .92)
+                            cc = shade((255,)*3, nW*.4+up*.72, a, i, .92)
                             quad(LINE, pp, [(V(i)*.95, 63), (V(k)*.95, 63), (V(k)*.95, .5), (V(i)*.95, .5)], [cc*.72, cc*.72, cc, cc], nW)
                 # --- tunnel roof and portals
                 for i in seq:
@@ -582,12 +582,12 @@ class Track:
         return o
 
     def cameras(s):
-        """Trackside TV cameras: outside the barrier, alternating low and high."""
+        """Trackside TV cameras: right on the barrier, so that no sign or post stands between them and the road."""
         cams = []; i = 6; r = np.random.default_rng(3); q = 0
         while i < s.n-8:
             k = s.k[(i+np.arange(0, 14)) % s.n].mean(); sd = 1 if k > .001 else 0 if k < -.001 else q % 2
             j = (i+7) % s.n; tun = bool(s.flags[j] & F_TUNNEL)
-            d = (-1, 1)[sd]*(s.wall_[sd][j]+(.9 if not tun else -.7)); h = (2.4, 6.5, 1.3, 4.0)[q % 4] if not tun else 3.6
+            d = (-1, 1)[sd]*(s.wall_[sd][j]+(.1 if not tun else -.7)); h = (2.4, 6.5, 1.3, 4.0)[q % 4] if not tun else 3.6
             p = s.at(j, d); y = s.ground(j, d)+h
             cams.append(struct.pack('>3fHH', p[0], y, p[1], i, 0)); q += 1; i += int(22+r.integers(12))
         return cams

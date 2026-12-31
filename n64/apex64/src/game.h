@@ -229,7 +229,7 @@ void save_write(void);
 void menu_run(void);
 
 // ------------------------------------------------------------------ diag.c
-#define BUILD 3                                       // shown in the readout: bump with every ROM that is released
+#define BUILD 4                                       // shown in the readout: bump with every ROM that is released
 enum { DG_REFLECT = 1, DG_FX = 2, DG_AA = 4, DG_FILL = 8, DG_SPLIT = 16 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
 typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ effects switched off
 extern Diag diag; extern uint32_t prof_t, prof_acc[16]; extern float prof_us[16];
