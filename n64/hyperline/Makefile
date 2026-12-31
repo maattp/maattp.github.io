@@ -1,4 +1,4 @@
-# make         -> hyperline.z64
+# make         -> hyperline-vN.z64, N being BUILD in src/game.h
 # make TEST=1  -> hyperline_test.z64, boots into the scene tools/shoot.sh asks for
 ifndef T3D_INST
 $(error set T3D_INST to a built tiny3d checkout)
@@ -7,7 +7,8 @@ BUILD_DIR := build$(if $(TEST),_test,)
 include $(N64_INST)/include/n64.mk
 include $(T3D_INST)/t3d.mk
 N64_CFLAGS += -std=gnu2x -O2 -ffast-math -Wno-error -Wno-misleading-indentation
-ROM := hyperline$(if $(TEST),_test,)
+VER := $(shell sed -n 's/^.define BUILD \([0-9]*\).*/\1/p' src/game.h)
+ROM := hyperline$(if $(TEST),_test,-v$(VER))
 FS := build/fs$(if $(TEST),_test,)
 N64_MKDFS_ROOT := $(FS)
 ifdef TEST

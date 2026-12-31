@@ -4,7 +4,7 @@ A fast time-trial racer for the Nintendo 64, in the spirit of Trackmania: ten sh
 loops, jumps, wall rides, magnetic road, ice and boosts, an instant restart, and ghosts to chase.
 Built with libdragon (preview branch) and Tiny3D. **Goal: a locked 60 frames per second.**
 
-ROM: `hyperline.z64`. It needs a flash cart with 256 Kbit SRAM saves; **Target: an NTSC console with 8 MB (Expansion Pak).** 4 MB and PAL are not supported or tested.
+ROM: `hyperline-vN.z64`, N being the build number (build 1 is plain `hyperline.z64`). It needs a flash cart with 256 Kbit SRAM saves. **Target: an NTSC console with 8 MB (Expansion Pak).** 4 MB and PAL are not supported or tested.
 
 ![Screenshots](docs/screens.jpg)
 
@@ -50,7 +50,7 @@ restart, results, saved times, ghosts, the benchmark, and libdragon's display-li
 Needs `N64_INST` (libdragon preview) and `T3D_INST` (Tiny3D).
 
 ```
-make                  # hyperline.z64
+make                  # hyperline-vN.z64
 make TEST=1           # hyperline_test.z64, for tools/shoot.sh (run after make, not at the same time)
 tools/sim.sh check    # track geometry: gaps, crossings, clearance
 tools/sim.sh laps     # the autopilot drives every track on the PC, same physics code
@@ -61,7 +61,8 @@ tools/sim.sh opt 9000 # recompute racing lines and author times into src/lines.c
 
 ## Rules worth keeping
 
-- Bump `BUILD` in `src/game.h` with every ROM handed out; it is printed on the benchmark page.
+- Bump `BUILD` in `src/game.h` with every ROM handed out; it names the file and is printed on the benchmark page. Commit the new ROM,
+  `git rm` the old one, and update the link in the PR.
 - After any change to `src/phys.c` or `src/track.c`: run `tools/sim.sh check`, `opt`, `laps`, and bump `PHYS_VER` (it clears times and ghosts,
   which would otherwise be from a different game).
 - Physics always step at 60 Hz. A late frame runs extra steps, so a slow console never slows the clock.

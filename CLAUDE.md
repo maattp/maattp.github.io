@@ -337,7 +337,8 @@ numbers — read it before building a performance-sensitive game or app here.**
 ### Version Management
 
 **IMPORTANT:** Increment `BUILD` in `/n64/hyperline/src/game.h` with every ROM
-handed over, and commit the rebuilt `hyperline.z64` with it.
+handed over, and commit the rebuilt ROM with it. `make` names it
+`hyperline-vN.z64` after `BUILD`; remove the previous one.
 
 A Trackmania-style time-trial racer for a real Nintendo 64 (libdragon + Tiny3D),
 **locked 60 fps, 16:9 TV, NTSC with 8 MB only** (don't spend effort on 4 MB or
