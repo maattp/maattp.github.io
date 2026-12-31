@@ -71,7 +71,8 @@ void hud_race(const Racer *me, int laps, int mode, int best, float msg_t, const 
     // position and lap
     if (mode != MODE_TRIAL) {
         static const char *suf[] = {"", "st", "nd", "rd", "th", "th", "th"};
-        float q = 16+(me->place == 1 ? 15 : 21)*HX; txt(F_BIG, me->place == 1 ? ST_YEL : ST_WHITE, 0, 16, 40, "%d", me->place); txt(F_MED, me->place == 1 ? ST_YEL : ST_WHITE, 0, q, 28, "%s", suf[me->place]);
+        int pl = me->place ? me->place : nrc;                     // on the grid nobody has a place yet: you start last
+        float q = 16+(pl == 1 ? 15 : 21)*HX; txt(F_BIG, pl == 1 ? ST_YEL : ST_WHITE, 0, 16, 40, "%d", pl); txt(F_MED, pl == 1 ? ST_YEL : ST_WHITE, 0, q, 28, "%s", suf[pl]);
         txt(F_SMALL, ST_GREY, 0, q+1, 40, "/ %d", nrc);
     }
     int lap = me->lap < 0 ? 1 : me->lap+1 > laps && mode != MODE_TRIAL ? laps : me->lap+1;

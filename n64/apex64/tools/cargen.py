@@ -176,8 +176,7 @@ def build(car, lod, blob):
     for i in range(ns-1):
         for j in range(Q.shape[1]-1):
             a, b, c, d = Q[i, j], Q[i, j+1], Q[i+1, j+1], Q[i+1, j]
-            n = np.cross(c-a, b-d)
-            if np.dot(n, (a+b+c+d)/4 - [0, .5, (a[2]+c[2])/2]) < 0: n = -n
+            n = np.cross(c-a, b-d)                      # points outward all round: the grid runs front to back and bottom to top
             for ii, jj in ((i, j), (i, j+1), (i+1, j+1), (i+1, j)):
                 NQ[ii, jj] += n
     capn = [np.array([0, .12, 1.]), np.array([0, .12, -1.])]
@@ -217,7 +216,6 @@ def build(car, lod, blob):
             a, b, c, d = P[i, j], P[i, j+1], P[i+1, j+1], P[i+1, j]
             n = np.cross(c-a, b-d); n = n/(np.linalg.norm(n)+1e-9)
             ctr = (a+b+c+d)/4
-            if np.dot(n, ctr - [0, .5, ctr[2]]) < 0: n = -n
             mid = car.z0 - ctr[2]
             if abs(n[2]) > .72 and (mid < .5 or mid > car.L-.5): mat = ENDS
             elif n[1] > .62: mat = TOP
@@ -278,6 +276,7 @@ def build(car, lod, blob):
         if car.id != 'apexlm':
             box(mx, mx+.17, my, my+.105, mz+.05, mz-.05)
     # wings
+    parts[TOP].late = len(parts[TOP].tris)
     sp = car.spoiler
     if sp:
         zt = car.z(car.L)
@@ -312,7 +311,63 @@ def build(car, lod, blob):
         solid([(0,y0+.065,car.z(s0)),(.24,y0+.06,car.z(s0)),(.26,y1+.012,car.z(s1)),(0,y1+.018,car.z(s1))], 1, 0, (0,1,0), .5)
         solid([(0,y0-.01,car.z(s0)),(.24,y0-.015,car.z(s0)),(.24,y0+.06,car.z(s0)),(0,y0+.065,car.z(s0))], .6, 1, (0,0,1))
         solid([(.24,y0-.015,car.z(s0)),(.24,y0+.06,car.z(s0)),(.26,y1+.012,car.z(s1)),(.26,y1,car.z(s1))], .8, 0, (1,0,0), .3)
-    return [blob.part(p) for p in parts.values() if p.tris]
+    return [g for p in parts.values() if p.tris for g in facing(p, blob)]
+
+
+# Which way round the car can each triangle be seen from? The camera's place in the car's own frame is put in one of 32
+# directions and 4 distances; a group of triangles that all face away from there is not sent to the graphics chip at all.
+RINGS = ((2.2, 3, 4), (4, 5.2, 7), (7, 10, 14), (14, 40, 250))
+RISE = (0, .12, .28, .45, .65)
+
+
+# Each quarter turn has 8 steps, finest (1.4 degrees) dead ahead and dead behind, where the driving camera sits.
+def eyes():
+    out = []
+    for ring in RINGS:
+        for k in range(32):
+            sx, sz, i = -1 if k & 8 else 1, -1 if k & 16 else 1, k & 7; f0, f1 = (90*(q/8)**2 for q in (i, i+1))
+            fs = [math.radians(f) for f in (f0-.5, (f0+f1)/2, min(90.5, f1+.5))]
+            out.append([(sx*math.sin(f)*d, max(.15, d*e), sz*math.cos(f)*d) for d in ring for e in RISE for f in fs])
+    return np.array(out)                                # 128 x samples x 3
+
+
+EYES = eyes()
+
+
+def facing(p, blob):
+    """Splits a part by facing -> [(mat, batches, offset, masks[4], shiny)]"""
+    V = np.array([v[:3] for v in p.verts], float)/U; al = np.array([v[8] for v in p.verts])
+    T = np.array(p.tris); a, b, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+    n = np.cross(b-a, c-a); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-9
+    vis = np.zeros((128, len(T)), bool)
+    for k in range(128): vis[k] = (np.einsum('ij,kj->ik', EYES[k], n)-(n*a).sum(1) > -.01).any(0)
+    shiny = al[T].max(1) > 0
+    # merge triangles seen from the same places, as long as sending a few too many costs less than one more group
+    w = np.array([(2., 3, 2, 1)[k//32]*(5 if k & 16 and k & 7 < 4 else 1) for k in range(128)]); w /= w.sum()
+    G = {}
+    late = getattr(p, 'late', len(T))                   # wings go after the body behind them, or their smoothed edges get lost
+    for t in range(len(T)): G.setdefault(((t >= late, bool(shiny[t])), vis[:, t].tobytes()), []).append(t)
+    G = [[sh, np.frombuffer(m, bool), ts] for (sh, m), ts in sorted(G.items())]
+    cost = lambda m, k: float(w @ m)*(k+6)
+    while True:
+        best = (1e-9, None)
+        for i in range(len(G)):
+            for j in range(i):
+                if G[i][0] != G[j][0]: continue
+                gain = cost(G[i][1], len(G[i][2]))+cost(G[j][1], len(G[j][2]))-cost(G[i][1] | G[j][1], len(G[i][2])+len(G[j][2]))
+                if gain > best[0]: best = (gain, (i, j))
+        if best[1] is None: break
+        i, j = best[1]; G[j] = [G[j][0], G[j][1] | G[i][1], G[j][2]+G[i][2]]; del G[i]
+    out = []
+    for sh, _, ts in sorted(G, key=lambda g: (g[0][0], np.median(g[2]))):
+        q = Part(p.mat); m = {}; ts = sorted(ts)
+        for t in ts:
+            for i in p.tris[t]:
+                if i not in m: m[i] = len(q.verts); q.verts.append(p.verts[i])
+            q.tris.append(tuple(m[i] for i in p.tris[t]))
+        v = vis[:, ts].any(1)
+        out.append((*blob.part(q), [sum(1 << k for k in range(32) if v[r_*32+k]) for r_ in range(4)], any(sh)))        # wings join the reflection pass, though they reflect nothing: without it their edges come out ragged
+    return out
 
 
 def build_wheel(car, lod, blob):
@@ -339,7 +394,7 @@ def build_wheel(car, lod, blob):
         out = np.array([1, 0, 0]) if all(v[0] > 0 for v in q) else ctr*[0, 1, 1]
         fixed.append(t if np.dot(nr, out) > 0 else t[::-1])
     p.tris = fixed
-    return blob.part(p)
+    return (*blob.part(p), [0xFFFFFFFF]*4, False)
 
 
 # ---------------------------------------------------------------- skins
@@ -697,10 +752,11 @@ def main(out, hdr):
         sk = [skin_side(car), skin_top(car), skin_ends(car), skin_wheel(car)]
         off = [blob.add(ci4(k), 16) for k in sk]
         # header: magic, nparts, 4 skin offsets, then the part table
-        head = 8 + 16 + 8*len(tab)
+        head = 8 + 16 + 28*len(tab)                      # part table, then who sees what
         head = (head+15) & ~15
         b = struct.pack('>4sI4I', b'ACAR', len(tab), *[o+head for o in off])
-        for m, n, o in tab: b += struct.pack('>HHI', m, n, o)
+        for m, n, o, _, _ in tab: b += struct.pack('>HHI', m, n, o)
+        for *_, v, sh in tab: b += struct.pack('>5I', *v, sh)
         b = b.ljust(head, b'\0')
         open(f'{out}/{car.id}.car', 'wb').write(b + struct.pack('>I', head)[:0] + bytes(blob.data))
         n0, n1 = interp(car.top, 0), interp(car.top, car.L)

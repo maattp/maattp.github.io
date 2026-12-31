@@ -17,7 +17,8 @@ CarModel *car_model(int id) {
     uint32_t *h = (uint32_t *)m->data; m->nparts = h[1];
     for (int i = 0; i < 4; i++) m->skin[i] = m->data+h[2+i];
     m->parts = (PartTab *)&h[6];
-    m->mesh = m->data+((24+8*m->nparts+15) & ~15);
+    m->vis = (PartVis *)(m->parts+m->nparts);
+    m->mesh = m->data+((24+28*m->nparts+15) & ~15);
     gfx_fix_parts(m->mesh, m->parts, m->nparts);
     data_cache_hit_writeback_invalidate(m->data, sz);
     return m;
@@ -32,11 +33,7 @@ static uint16_t c16(float r, float g, float b) {
     return color_to_packed16(RGBA32((int)CLAMPF(r, 0, 255), (int)CLAMPF(g, 0, 255), (int)CLAMPF(b, 0, 255), 255));
 }
 
-static void look_drop(CarLook *l) {
-    for (int i = 0; i < 3; i++) { rspq_block_t **b[3] = {&l->body[i], &l->shell[i], &l->wheel[i]}; for (int k = 0; k < 3; k++) if (*b[k]) { rspq_block_free(*b[k]); *b[k] = NULL; } }
-}
-
-static void look_record(CarLook *l, int lod);
+static void look_drop(CarLook *l) { for (int k = 0; k < 3; k++) if (l->skin[k]) { rspq_block_free(l->skin[k]); l->skin[k] = NULL; } }
 
 // the RSP must be idle and the old model still loaded or already forgotten
 void car_look_init(CarLook *l, int car, uint32_t paint) {
@@ -64,22 +61,15 @@ void car_basis(float yaw, float pitch, float roll, float R[9]) {
     for (int i = 0; i < 3; i++) { R[i] = l[i]*cr+u[i]*sr; R[3+i] = u[i]*cr-l[i]*sr; R[6+i] = f[i]; }
 }
 
-static PartTab *find(CarModel *m, int key) { for (int i = 0; i < m->nparts; i++) if (m->parts[i].mat == key) return &m->parts[i]; return NULL; }
-
-static void look_record(CarLook *l, int lod) {
-    CarModel *m = car_model(l->car); static const int sw[3] = {128, 128, 64}, sh[3] = {32, 32, 64};
-    rspq_block_begin();
-    for (int k = 0; k < 3; k++) {
-        PartTab *t = find(m, lod*8+k); if (!t) continue;
-        surface_t s = surface_make_linear(m->skin[k], FMT_CI4, sw[k], sh[k]);
+static void skin_run(CarLook *l, CarModel *m, int k) {
+    static const int sw[3] = {128, 128, 64}, sh[3] = {32, 32, 64};
+    if (!l->skin[k]) {
+        surface_t s = surface_make_linear(m->skin[k], FMT_CI4, sw[k], sh[k]); rspq_block_begin();
         rdpq_sync_pipe(); rdpq_tex_upload(TILE0, &s, NULL); if (k == 0) rdpq_tex_upload_tlut(l->pal, 0, 16);
-        gfx_draw_part(m->mesh, t);
+        l->skin[k] = rspq_block_end();
     }
-    l->body[lod] = rspq_block_end();
-    rspq_block_begin(); for (int q = 0; q < 3; q++) { PartTab *z = find(m, lod*8+q); if (z) gfx_draw_part(m->mesh, z); } l->shell[lod] = rspq_block_end();
-    rspq_block_begin(); gfx_draw_part(m->mesh, find(m, lod*8+3)); l->wheel[lod] = rspq_block_end();
+    rspq_block_run(l->skin[k]);
 }
-
 static void lights(const uint8_t amb[4], const uint8_t sun[4], float k) {
     uint8_t a[4], s[4]; for (int i = 0; i < 3; i++) { a[i] = CLAMPF(amb[i]*(.35f+.65f*k), 0, 255); s[i] = CLAMPF(sun[i]*k, 0, 255); }
     a[3] = 255; s[3] = 0;
@@ -101,8 +91,19 @@ void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const u
     rdpq_mode_end();
     t3d_fog_set_enabled(fog);
     const uint32_t fl = T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | (gfx_mirror ? T3D_FLAG_CULL_FRONT : T3D_FLAG_CULL_BACK);
-    if (!l->body[lod]) look_record((CarLook *)l, lod);
-    t3d_state_set_drawflags(fl); t3d_matrix_push(body); rspq_block_run(l->body[lod]); t3d_matrix_pop(1);
+    // where the camera is in the car's own frame decides which parts can be seen at all (tools/cargen.py, facing)
+    vec3 e; t3d_vec3_diff(&e, &gfx_eye, &bp); float ex = e.x*R[0]+e.y*R[1]+e.z*R[2], ey = e.x*R[3]+e.y*R[4]+e.z*R[5], ez = e.x*R[6]+e.y*R[7]+e.z*R[8], eh = sqrtf(ex*ex+ez*ez);
+    int ring = gfx_mirror || eh < 2.2f || ey < .15f || ey > eh*.65f ? -1 : eh < 4 ? 0 : eh < 7 ? 1 : eh < 14 ? 2 : 3; uint32_t dir = 1u<<((ex < 0 ? 8 : 0)+(ez < 0 ? 16 : 0)+(int)fminf(7, 8*sqrtf(fm_atan2f(fabsf(ex), fabsf(ez))*(2/PI))));
+    t3d_state_set_drawflags(fl); t3d_matrix_push(body);
+    int wheel = 0;
+    for (int i = 0, skin = -1; i < m->nparts; i++) {
+        int key = m->parts[i].mat; if (key>>3 != lod) continue;
+        if ((key & 7) == 3) { wheel = i; continue; }
+        if (ring >= 0 && !(m->vis[i].from[ring] & dir)) continue;
+        if ((key & 7) != skin) skin_run((CarLook *)l, m, skin = key & 7);
+        gfx_draw_part(m->mesh, &m->parts[i]);
+    }
+    t3d_matrix_pop(1);
     if (!wheels) return;
     // wheels sit on the road, not on the body
     float wv = fabsf(p->speed)/g->tyre; bool blur = wv > 26;
@@ -111,6 +112,9 @@ void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const u
     t3d_state_set_drawflags(fl);
     for (int w = 0; w < 4; w++) {
         float sx = w & 1 ? -1 : 1, wz = w < 2 ? g->wb*.5f : -g->wb*.5f;             // 0 FL, 1 FR, 2 RL, 3 RR
+        if (ring >= 0 && sx*ex < g->wid*.5f) {              // shows its inner side: only the tread of the nearer axle can peek out, and only from in front or behind
+            if (lod == 2 || wz*ez < 0 || fabsf(ex) > fabsf(ez)) continue;
+        }
         float hw = (g->wid*.5f-g->tw*.5f-.035f)*sx, st = w < 2 ? p->steer : 0;
         float ss, cs, sa, ca; fm_sincosf(st, &ss, &cs); fm_sincosf(p->spin[w], &sa, &ca);
         float ax[3], fw[3], W[9];
@@ -118,7 +122,7 @@ void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const u
         for (int i = 0; i < 3; i++) { W[i] = ax[i]*sx; W[3+i] = G[3+i]*ca+fw[i]*sa; W[6+i] = (fw[i]*ca-G[3+i]*sa)*sx; }
         vec3 q = p->pos; for (int i = 0; i < 3; i++) q.v[i] += G[i]*hw+G[3+i]*(g->tyre+p->drop[w])+G[6+i]*wz;
         T3DMat4FP *wm = gfx_mat(); gfx_mat_trs(wm, W, q, WU/256);
-        t3d_matrix_push(wm); rspq_block_run(l->wheel[lod]); t3d_matrix_pop(1);
+        t3d_matrix_push(wm); gfx_draw_part(m->mesh, &m->parts[wheel]); t3d_matrix_pop(1);
     }
     if (reflect && !(diag.off & DG_REFLECT)) {
         // sky and horizon sliding over the paint: spherical mapping, strength in vertex alpha
@@ -136,7 +140,7 @@ void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const u
         t3d_state_set_drawflags(fl);
         t3d_state_set_vertex_fx(T3D_VERTEX_FX_SPHERICAL_UV, 32, 32);
         t3d_matrix_push(body);
-        rspq_block_run(l->shell[lod]);
+        for (int i = 0; i < m->nparts; i++) if (m->parts[i].mat>>3 == lod && m->vis[i].shiny && (ring < 0 || m->vis[i].from[ring] & dir)) gfx_draw_part(m->mesh, &m->parts[i]);
         t3d_matrix_pop(1);
         t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0);
         t3d_fog_set_enabled(true);

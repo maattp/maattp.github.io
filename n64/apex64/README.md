@@ -27,6 +27,8 @@ Benchmark on a real N64 (NTSC, Expansion Pak, flash cart), six cars, limited by 
 Build 3 hung the graphics chip during the benchmark; Build 4 has completed it once. The gopher64 emulator shows 29-30 fps
 because it charges nothing for drawing pixels.
 
+**Memory:** made for 8 MB (Expansion Pak). Build 5 still ran without one in the emulator, but later builds need not.
+
 **Widescreen:** Options > Screen: 16:9, with the television set to stretch the picture to full width.
 
 ## Frame rate and bug reports
@@ -50,6 +52,14 @@ An emulator shows none of these going wrong.
   own fog. So each chunk of track uses the texture size its distance calls for (`mat_key`), and fog is a plain blend with the fog colour.
 - **No fill mode during a frame.** Flat rectangles are drawn in the standard mode. Build 3 used fill mode for the ground
   and the map markers, and is the build that hung.
+- **Load each texture once per frame.** A change of texture or mode costs the RSP about 60 us, as much as 30 triangles. `track_draw`
+  deals all pieces into lists per texture; sections rising out of the haze join them with a matrix of their own. Drawn one by
+  one, as up to Build 4, they cost up to 4 ms more.
+- **Pieces are not free either**: splitting the track finer, to skip what is off screen, cost as much as it saved.
+- **Cars are sent in groups that can be seen** from the camera's direction and distance (`facing` in `tools/cargen.py`).
+- **No lens narrower than 22 degrees.** The zoom multiplies coordinates, and large pieces of road overflow 16 bits and vanish.
+- To compare two versions, use `osd` 2: the clock then advances by the same step every frame, so both draw identical pictures,
+  and the log gets a `MEAN` line with microseconds per part (order: `PROF` numbers).
 - To check, run a test scene with `osd` 4 (libdragon's RDP validator) and log a frame with `rdpq_debug_log`.
 
 ## Building

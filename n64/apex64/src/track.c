@@ -263,23 +263,34 @@ void track_draw(void) {
     rdpq_set_fog_color(t->fog);
     t3d_fog_set_range(t->fog0*WU, t->fog1*WU);
     t3d_matrix_push(mworld);
-    static PartTab *pt[96]; PartTab *end[96], *line = NULL;
-    int8_t up[NFAR]; int nu = 0; for (int i = 0; i < nv; i++) if (vis[i].rise < 1 && nu < NFAR) up[nu++] = i; else vis[i].rise = 1;
-    for (int i = 0; i < nv; i++) { Chunk *c = &trk.c[vis[i].c]; int l = vis[i].lod; pt[i] = (PartTab *)((uint8_t *)blob+c->o[l]); end[i] = pt[i]+c->n[l]; if (end[i][-1].mat == M_START) line = --end[i]; }
-    for (int m = 0; m < M_START; m++) {
-        for (int g = 0, last = -1; g < 8; g++)
-            for (int i = 0; i < nv; i++) if (vis[i].rise == 1 && pt[i] < end[i] && pt[i]->mat == m) {
-                int key = mat_key(m, vis[i].lvl, vis[i].fog); if (key != g) continue;
-                if (key != last) set_mat(m, last = key);
-                gfx_draw_part(mesh, pt[i]); pt[i]++;
+    // Deal every piece into a list per material and texture size, so that each texture is loaded once however many sections use it.
+    // Sections still rising out of the haze need a matrix of their own: they go to the end of the lists, a matrix being far cheaper than a texture.
+    static struct { PartTab *p; int16_t next, m; } item[1000]; static int16_t head[M_START*8], tail[M_START*8]; int ni = 0, nu = 0; PartTab *line = NULL; T3DMat4FP *mup[NFAR];
+    memset(head, -1, sizeof head); ffar = (ffar+1) % FBS;
+    for (int up = 0; up < 2; up++)
+        for (int i = 0; i < nv; i++) {
+            if ((vis[i].rise < 1) != up) continue;
+            int mi = -1;
+            if (up && nu < NFAR) {
+                float k = vis[i].rise, y = trk.s[vis[i].c*trk.ns/trk.h->nc].y, R[9] = {1,0,0, 0,k,0, 0,0,1}; mi = nu++; mup[mi] = &mfar[ffar*NFAR+mi];
+                gfx_mat_trs(mup[mi], R, (vec3){{0, y*(1-k), 0}}, .5f);
             }
-        if (m == M_ROAD && line) { set_mat(M_START, 0); gfx_draw_part(mesh, line); }
-    }
-    ffar = (ffar+1) % FBS;
-    for (int j = 0, last = -1; j < nu; j++) {
-        int i = up[j];        float k = vis[i].rise, y = trk.s[vis[i].c*trk.ns/trk.h->nc].y, R[9] = {1,0,0, 0,k,0, 0,0,1}; T3DMat4FP *m = &mfar[ffar*NFAR+j];
-        gfx_mat_trs(m, R, (vec3){{0, y*(1-k), 0}}, .5f); t3d_matrix_set(m, true);
-        for (; pt[i] < end[i]; pt[i]++) { int m = pt[i]->mat; if (m != last) set_mat(m, mat_key(m, 3, true)); last = m; gfx_draw_part(mesh, pt[i]); }
+            Chunk *c = &trk.c[vis[i].c]; int l = vis[i].lod; PartTab *p = (PartTab *)((uint8_t *)blob+c->o[l]), *e = p+c->n[l];
+            for (; p < e && ni < 1000; p++) {
+                if (p->mat == M_START) { if (!up) line = p; continue; }
+                int b = p->mat*8+mat_key(p->mat, vis[i].lvl, vis[i].fog); item[ni].p = p; item[ni].next = -1; item[ni].m = mi;
+                if (head[b] < 0) head[b] = ni; else item[tail[b]].next = ni;
+                tail[b] = ni++;
+            }
+        }
+    for (int b = 0, now = -1; b < M_START*8; b++) {
+        if (b == M_ROAD*8+8 && line) { if (now >= 0) t3d_matrix_set(mworld, true); now = -1; set_mat(M_START, 0); gfx_draw_part(mesh, line); }
+        if (head[b] < 0) continue;
+        set_mat(b>>3, b & 7);
+        for (int k = head[b]; k >= 0; k = item[k].next) {
+            if (item[k].m != now) { now = item[k].m; t3d_matrix_set(now < 0 ? mworld : mup[now], true); }
+            gfx_draw_part(mesh, item[k].p);
+        }
     }
     t3d_fog_set_enabled(true);
     t3d_matrix_pop(1);

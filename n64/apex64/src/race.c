@@ -51,7 +51,7 @@ static void tv_cam(const CarPose *o, float s, bool cut) {
         float sy, cy; fm_sincosf(o->yaw+2.55f, &sy, &cy); cam.pos = (vec3){{o->pos.x+sy*4.4f, o->pos.y+.75f, o->pos.z+cy*4.4f}}; cam.target = at; cam.target.y -= .1f; cam.fov = 46; cam.roll = 0; aim = at; return;
     }
     TvCam *c = &trk.cams[best]; cam.pos = (vec3){{c->x, c->y, c->z}}; if (nw) aim = at; else t3d_vec3_lerp(&aim, &aim, &at, .45f);
-    cam.target = aim; float d = t3d_vec3_distance(&cam.pos, &at); cam.fov = CLAMPF(520/(d+1), 11, 58); cam.roll = 0;
+    cam.target = aim; float d = t3d_vec3_distance(&cam.pos, &at); cam.fov = CLAMPF(520/(d+1), 22, 58); cam.roll = 0;       // no narrower: the zoom multiplies coordinates, and big road pieces overflow the RSP's 16 bits and vanish
 }
 
 // ------------------------------------------------------------------ drawing
@@ -120,7 +120,7 @@ RaceResult race_run(const RaceSetup *S) {
     RaceResult res = {0}; bool attract = S->mode == MODE_ATTRACT, trial = S->mode == MODE_TRIAL;
 restart:
     hud_2d(); rspq_wait();
-    memset(&res, 0, sizeof res); srand(diag.run ? 1 : TICKS_READ()); track_load(S->track); fx_reset(); nrc = S->ncars; race_ms = 0; tv_i = -1; shake = 0;
+    memset(&res, 0, sizeof res); srand(diag.run || test_osd & 2 ? 1 : TICKS_READ()); track_load(S->track); fx_reset(); nrc = S->ncars; race_ms = 0; tv_i = -1; shake = 0;
     for (int i = 0; i < nrc; i++) {
         Racer *r = &rc[i]; CarLook lk = r->look; uint16_t *pf = r->prof; memset(r, 0, sizeof *r); r->look = lk; if (pf) free(pf);
         r->car = i ? S->rivals[i-1] : S->car; r->paint = i ? CARS[r->car].paint[(i*5+S->track) % 6] : S->paint; r->ai = i > 0 || attract || test_auto || diag.run; r->name = DRIVERS[i];
@@ -140,6 +140,9 @@ restart:
     while (!done) {
         gfx_wait();                                               // first, so the controls are read as late as possible
         uint32_t t1 = TICKS_READ(); float dt = CLAMPF(TICKS_DISTANCE(t0, t1)/(float)TICKS_PER_SECOND, .016f, .100f); t0 = t1;
+#ifdef TEST_SCENE
+        if (test_osd & 2) dt = 1/15.f;                        // timing runs draw the same frames however fast they go
+#endif
         joypad_poll(); joypad_inputs_t in = joypad_get_inputs(JOYPAD_PORT_1); joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1);
         Racer *me = &rc[0]; Phys *mp = &me->p;
         if (attract && (pr.a || pr.start || pr.b)) { snd_sfx(SFX_OK, .8f); res.quit = true; done = true; }

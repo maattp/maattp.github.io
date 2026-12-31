@@ -47,7 +47,9 @@ T3DVertPacked *gfx_verts(int n) {
     T3DVertPacked *v = &dyn[(frame_idx*NVERT+nvert)/2]; nvert += n; return v;
 }
 
+vec3 gfx_eye;
 void gfx_camera(const Camera *c) {
+    gfx_eye = c->pos;
     vec3 e = {{c->pos.x*WU, c->pos.y*WU, c->pos.z*WU}}, t = {{c->target.x*WU, c->target.y*WU, c->target.z*WU}};
     vec3 up = {{0, 1, 0}};
     if (c->roll != 0) {

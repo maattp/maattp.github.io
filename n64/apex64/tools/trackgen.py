@@ -4,7 +4,7 @@
 The lap is resampled every ~4 m. `d` is the signed distance to the right of the
 centre line. Twelve samples make one chunk, stored at two levels of detail.
 """
-import math, struct, sys
+import math, os, struct, sys
 import numpy as np
 from meshlib import Part, Blob
 
@@ -242,7 +242,7 @@ class Track:
             c = np.array(c, float)
             return c*e*k if a is None else c*(am+sc*max(0, float(np.dot(N, sun)))+e)*k
         vn = lambda p: .86+.28*s.nz(p[0]+500, p[2]+900, 23, 3)
-        chunks = []
+        chunks = []; s.tris = []                              # everything solid up close, for placing the cameras
         allp = {}
         for ci in range(n//CH):
             i0 = ci*CH; lods = []
@@ -393,6 +393,8 @@ class Track:
                                 quad(WALL, [g(x0, y0), g(x1, y0), g(x1, y1), g(x0, y1)], [(0, 60), (abs(x1-x0)*12, 60), (abs(x1-x0)*12, 60-(y1-y0)*12), (0, 60-(y1-y0)*12)], cc, F)
                 s.scenery(ci, i0, lod, quad, pt, shade, lamps, ring_pt, th)
                 lods.append(P)
+            for m, q in lods[0].items():
+                if m not in (LINE, GLOW, START): s.tris.append(np.array([v[:3] for v in q.verts], float)[np.array(q.tris)]/U)
             pts = np.array([v[:3] for P in lods for q in P.values() for v in q.verts])/U
             lo, hi = pts.min(0), pts.max(0); c = (lo+hi)/2; r = np.linalg.norm(pts-c, axis=1).max()
             ent = []
@@ -582,14 +584,28 @@ class Track:
         return o
 
     def cameras(s):
-        """Trackside TV cameras: right on the barrier, so that no sign or post stands between them and the road."""
+        """Trackside TV cameras: on the barrier, with ground below them and as clear a view of the road as there is."""
+        T = np.concatenate(s.tris); A, E1, E2 = T[:, 0], T[:, 1]-T[:, 0], T[:, 2]-T[:, 0]; N = np.cross(E1, E2)
+        def hits(o, d):
+            """Which triangles the way from o to o+d meets, seen from the front, and how far along."""
+            h = np.cross(d, E2); de = (E1*h).sum(1); de = np.where(abs(de) < 1e-9, 1e-9, de); q = o-A
+            u = (q*h).sum(1)/de; k = np.cross(q, E1); v = (k @ d)/de; f = (E2*k).sum(1)/de
+            return f[(u >= 0) & (v >= 0) & (u+v <= 1) & (f > 0) & (f < 1)], ((N @ d) < 0)[(u >= 0) & (v >= 0) & (u+v <= 1) & (f > 0) & (f < 1)]
         cams = []; i = 6; r = np.random.default_rng(3); q = 0
         while i < s.n-8:
             k = s.k[(i+np.arange(0, 14)) % s.n].mean(); sd = 1 if k > .001 else 0 if k < -.001 else q % 2
-            j = (i+7) % s.n; tun = bool(s.flags[j] & F_TUNNEL)
-            d = (-1, 1)[sd]*(s.wall_[sd][j]+(.1 if not tun else -.7)); h = (2.4, 6.5, 1.3, 4.0)[q % 4] if not tun else 3.6
-            p = s.at(j, d); y = s.ground(j, d)+h
-            cams.append(struct.pack('>3fHH', p[0], y, p[1], i, 0)); q += 1; i += int(22+r.integers(12))
+            j = (i+7) % s.n; tun = bool(s.flags[j] & F_TUNNEL); h = (2.4, 6.5, 1.3, 4.0)[q % 4] if not tun else 3.6; best = None
+            for bad, z, off, hh in [(0, sd, .1, h), (.1, 1-sd, .1, h), (.12, sd, -.7, h), (.14, 1-sd, -.7, h), (.16, sd, .1, 4.), (.18, 1-sd, .1, 4.), (.2, sd, -.7, 2.4), (.22, 1-sd, -.7, 2.4), (.24, sd, .1, 6.5), (.26, 1-sd, .1, 6.5)]:
+                if tun: off, hh = -.7, h
+                d = (-1, 1)[z]*(s.wall_[z][j]+off); p = s.at(j, d); o = np.array([p[0], s.ground(j, d)+hh, p[1]])
+                f, up = hits(o, np.array([0, -30., 0]))
+                if not len(f) or not up[f.argmin()]: bad += 1                    # no ground, or ground seen from below
+                for g in range(-20, 5, 2):                                       # the stretch this camera covers
+                    e = s.at(j+g, 0); w = np.array([e[0], s.ground(j+g, 0)+.9, e[1]])-o; f, _ = hits(o, w); bad += (len(f) > 0)/13
+                if best is None or bad < best[0]: best = (bad, o)
+                if bad < .1 or tun: break
+            o = best[1]; cams.append(struct.pack('>3fHH', *o, i, 0)); q += 1; i += int(22+r.integers(12))
+            if os.environ.get('CAMS'): print(s.name if hasattr(s, 'name') else '', len(cams)-1, 'at', i, 'cost %.2f' % best[0])
         return cams
 
 

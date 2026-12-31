@@ -7,7 +7,9 @@ void test_overlay(void) {
     static uint32_t l; uint32_t n = TICKS_READ(); static float f; f += (TICKS_DISTANCE(l, n)/(float)TICKS_PER_SECOND-f)*.1f; l = n; static float k, mx; mx = fmaxf(mx, f);
     if (frame_no % 30 == 0) k = f;
     if (test_osd & 1) txt(F_SMALL, ST_CYAN, 0, 90, 236, "%.1f ms t%d s%.0f d%.1f %.0f r%.2f g%d", k*1000, stat_tris, rc[0].p.tp.s, rc[0].p.tp.d, rc[0].p.u*3.6f, rc[0].p.r, rc[0].p.gear);
-    if (frame_no % 60 == 0) { heap_stats_t h; sys_get_heap_stats(&h); debugf("T %d ms=%.1f tri=%d s=%.0f d=%.1f u=%.0f lap=%d off=%d heap=%d/%d | sim %.0f snd %.0f wait %.0f world %.0f hud %.0f end %.0f sky %.0f track %.0f | shadow %.0f cars %.0f fx %.0f us\n", race_ms, k*1000, stat_tris, rc[0].p.tp.s, rc[0].p.tp.d, rc[0].p.u*3.6f, rc[0].lap, rc[0].p.offroad, h.used/1024, h.total/1024, prof_us[0], prof_us[1], prof_us[2], prof_us[3], prof_us[4], prof_us[5], prof_us[6], prof_us[7], prof_us[8], prof_us[9], prof_us[10]); }
+    if (frame_no % (test_osd & 2 ? 25 : 60) == 0) { heap_stats_t h; sys_get_heap_stats(&h); debugf("T %d ms=%.1f tri=%d s=%.0f d=%.1f u=%.0f lap=%d off=%d heap=%d/%d | sim %.0f snd %.0f wait %.0f world %.0f hud %.0f end %.0f sky %.0f track %.0f | shadow %.0f cars %.0f fx %.0f us\n", race_ms, k*1000, stat_tris, rc[0].p.tp.s, rc[0].p.tp.d, rc[0].p.u*3.6f, rc[0].lap, rc[0].p.offroad, h.used/1024, h.total/1024, prof_us[0], prof_us[1], prof_us[2], prof_us[3], prof_us[4], prof_us[5], prof_us[6], prof_us[7], prof_us[8], prof_us[9], prof_us[10]); }
+    static uint32_t p0[16]; static int tr; tr += stat_tris; if (frame_no == 20) { memcpy(p0, prof_acc, sizeof p0); tr = 0; }
+    if (frame_no == 120) { debugf("MEAN s %.0f tri %d", rc[0].p.tp.s, tr/100); for (int i = 0; i < 16; i++) debugf(" %.0f", TICKS_TO_US((uint64_t)(prof_acc[i]-p0[i]))/100.f); debugf("\n"); }
     static int last[MAXRACE]; for (int i = 0; i < nrc; i++) if (rc[i].last != last[i]) { last[i] = rc[i].last; debugf("LAP car%d(%s) lap%d %d.%03d place %d\n", i, CARS[rc[i].car].id, rc[i].lap, last[i]/1000, last[i] % 1000, rc[i].place); }
 }
 static void test_run(void) {

@@ -46,7 +46,7 @@ extern sprite_t *spr_smoke, *spr_glow, *spr_shadow, *spr_flare, *spr_ghost, *spr
 void gfx_init(void);
 void gfx_wait(void);                        // waits for a free frame buffer; call before reading the controller
 void gfx_begin(void);                       // attach, new frame
-void gfx_camera(const Camera *c);           // sets up vp with fog range of the theme
+void gfx_camera(const Camera *c); extern vec3 gfx_eye;           // sets up vp with fog range of the theme
 void gfx_end(void);
 T3DMat4FP *gfx_mat(void);                   // per-frame matrix
 T3DVertPacked *gfx_verts(int n);            // per-frame vertices (n even)
@@ -68,6 +68,7 @@ void bb_end(void);
 #define TF_GRAVELL 8
 #define TF_GRAVELR 16
 typedef struct { float x, y, z; int16_t rx, rz, bank; uint8_t w, light; uint16_t wl, wr; int16_t o, k; uint16_t flags; } Sample;
+
 typedef struct { float x, y, z, r; uint16_t n[3], pad; uint32_t o[3], pad2[3]; } Chunk;       // three levels of detail; 48 bytes, so the vertices after it stay aligned for DMA
 typedef struct { float x, y, z; uint16_t at, pad; } TvCam;
 typedef struct { char magic[4]; uint16_t ns, nc; float ds, len; uint32_t smp, cams, ncams, pad; float sun[3], pad2[3]; } TrackHdr;
@@ -120,9 +121,10 @@ extern const CarSpec CARS[NCARS];
 
 typedef struct { uint8_t engine, tyre, weight, susp; } Tune;
 
-typedef struct { uint8_t *data, *mesh; PartTab *parts; int nparts; uint8_t *skin[4]; } CarModel;
+typedef struct { uint32_t from[4], shiny; } PartVis;                 // camera directions (32 bits) per distance that can see the part
+typedef struct { uint8_t *data, *mesh; PartTab *parts; PartVis *vis; int nparts; uint8_t *skin[4]; } CarModel;
 typedef struct {
-    int car; uint16_t *pal, *palw; rspq_block_t *body[3], *wheel[3], *shell[3];      // recorded per detail level
+    int car; uint16_t *pal, *palw; rspq_block_t *skin[3];
 } CarLook;
 CarModel *car_model(int id);
 void car_models_free(void);
@@ -229,7 +231,7 @@ void save_write(void);
 void menu_run(void);
 
 // ------------------------------------------------------------------ diag.c
-#define BUILD 4                                       // shown in the readout: bump with every ROM that is released
+#define BUILD 5                                       // shown in the readout: bump with every ROM that is released
 enum { DG_REFLECT = 1, DG_FX = 2, DG_AA = 4, DG_FILL = 8, DG_SPLIT = 16 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
 typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ effects switched off
 extern Diag diag; extern uint32_t prof_t, prof_acc[16]; extern float prof_us[16];
