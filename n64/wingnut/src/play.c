@@ -18,8 +18,7 @@ void cam_step(int v, const Kart *k, bool back) {
         V3 w = i ? lerp3(eye, k->p, .5f) : eye; Pos g = k->g; pos_find(&g, w); bool tw = k->g.fl & F_MAG; float need = i ? tw ? 1.9f : 1.2f : tw ? 2.9f : 1.9f; if (g.road && !(g.fl & F_GAP) && g.h > -6 && g.h < need) eye = mad(eye, g.n, (need-g.h)*(i ? 2 : 1)); }
     c->fix = lerp3(c->fix, sub(eye, e0), !AR && k->g.fl & F_MAG ? .6f : .25f); eye = add(e0, c->fix);
     views[v].cam.pos = eye; views[v].cam.at = mad(mad(c->p, o, 4), c->up, 1.05f);
-    float am = shake[v]*.25f, road = k->gnd && !AR ? clampf((fast-.8f)/.2f, 0, 1)*.03f : 0; shake[v] *= .84f; if (shake[v] < .01f) shake[v] = 0; if (am < road) am = road;        // the road itself is felt only near the top of Flat out
-    if (am > .002f) { float a = frame_no*2.4f; views[v].cam.pos = add(views[v].cam.pos, v3(sinf(a)*am, cosf(a*1.3f)*am, 0)); }
+    if (shake[v] > .01f) { float a = frame_no*2.4f, am = shake[v]*.25f; views[v].cam.pos = add(views[v].cam.pos, v3(sinf(a)*am, cosf(a*1.3f)*am, 0)); shake[v] *= .84f; }          // hits and blasts only: a shake for speed looked terrible
 }
 void read_input(int port, Input *in) {
     joypad_inputs_t j = joypad_get_inputs(port); float x = clampf(j.stick_x/66.f, -1, 1), y = clampf(j.stick_y/66.f, -1, 1); x = fabsf(x) < .1f ? 0 : (fabsf(x)-.1f)/.9f*(x < 0 ? -1 : 1); if (j.btn.d_left) x = -1; if (j.btn.d_right) x = 1; if (j.btn.d_up) y = 1; if (j.btn.d_down) y = -1;

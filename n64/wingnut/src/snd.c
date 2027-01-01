@@ -5,10 +5,13 @@ static wav64_t eng, skid, wind, mus, fx[S_N]; static int cur = -1, nfx; static b
 static const char *FN[S_N] = {"move", "ok", "back", "beep", "go", "nut", "box", "got", "boost", "turbo", "jump", "land", "bump", "hit", "boom", "throw", "lap", "win", "lose", "storm", "horn", "pop", "glide", "fall", "warn", "star"};
 static void open_(wav64_t *w, const char *n, bool loop) { char b[40]; sprintf(b, "rom:/%s.wav64", n); wav64_open(w, b); if (loop) wav64_set_loop(w, true); }
 void snd_init(void) {
-    audio_init(22050, AUDIO_INIT_LATENCY_MS(80)); mixer_init(CH_N); for (int i = 0; i < S_N; i++) open_(&fx[i], FN[i], false); open_(&eng, "engine", true); open_(&skid, "skid", true); open_(&wind, "wind", true);
+    audio_init(22050, AUDIO_INIT_LATENCY_MS(120)); mixer_init(CH_N); for (int i = 0; i < S_N; i++) open_(&fx[i], FN[i], false); open_(&eng, "engine", true); open_(&skid, "skid", true); open_(&wind, "wind", true);
     for (int i = 0; i < NV; i++) mixer_ch_set_limits(CH_ENG+i, 16, 48000, 0); mixer_ch_set_limits(CH_SKID, 16, 32000, 0); mixer_ch_set_limits(CH_WIND, 16, 32000, 0); mixer_ch_set_limits(CH_MUS, 16, 32000, 0); mixer_set_vol(.85f);       // the last lap plays the tune faster than recorded: going over a limit stops the console
 }
-void snd_update(void) { mixer_try_play(); }
+// A buffer lasts 23 ms and a picture 33. With too few buffers the sound ran dry in every frame, which no counter shows: slow, buzzing music (up to build 5).
+// So there are five, and loading a track calls this as well. snd_dry counts how often it ran dry: 149 of 150 frames before, 0 after, in ares. gopher64 cannot show it.
+int snd_dry;
+void snd_update(void) { static bool on; if (on && !(*(volatile uint32_t *)0xA450000C & (1u<<30))) snd_dry++; on = true; mixer_try_play(); }
 void snd_play(int id, float v) { if (off & OFF_SOUND || !sv.sfx) return; static float lv[3]; int c = 0; for (int i = 0; i < 3; i++) { int q = (nfx+i) % 3; if (!mixer_ch_playing(CH_FX+q)) { c = q; break; } if (lv[q] < lv[c]) c = q; } nfx++; lv[c] = v; wav64_play(&fx[id], CH_FX+c); v *= sv.sfx/10.f; mixer_ch_set_vol(CH_FX+c, v, v); }
 void snd_music(int id, bool fast) {
     if (id != cur) { if (cur >= 0) { mixer_ch_stop(CH_MUS); wav64_close(&mus); } cur = id; live[CH_MUS] = false; if (id >= 0) { char b[16]; sprintf(b, "music%d", id); open_(&mus, b, true); } }

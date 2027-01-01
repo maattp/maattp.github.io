@@ -95,16 +95,21 @@ Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/
   It is the only test that reaches the last lap of a race, the results and the podium; it found a crash nothing else did.
 - The world steps at 60 Hz, twice a frame. A late frame runs more steps, so a slow console never slows the clock.
 - Triangles are what the graphics time goes on, not pixels. Build 3 sent about 3100 a frame to show 700. So the CPU, which idles half the time, now leaves out what cannot show: road and scenery are kept in `Piece`s that know the planes of their triangles (`world.c`), and karts have a list of triangles for each of 8 ways of looking at them, made by `tools/gen.py` with `tools/vis.c`. Neither may change a pixel. `tools/cost.sh` counts triangles by what they belong to and can write a picture.
-- Speed has to be felt, not only driven: in `cam_step` the view widens and drops with the kart's real speed (so Flat out looks faster than Cruise) and shakes a little near the top; `chunk_posts` puts posts and lamps at the edge of the road every 6 m (1 and 2 players, near only, 10 to 13% of the triangles with one player); `fx.c` draws streaks at the edge of the picture in a boost; `snd.c` adds wind.
+- Speed has to be felt, not only driven: in `cam_step` the view widens and drops with the kart's real speed (so Flat out looks faster than Cruise); `chunk_posts` puts posts and lamps at the edge of the road every 6 m (1 and 2 players, near only, 10 to 13% of the triangles with one player); `fx.c` draws streaks at the edge of the picture in a boost; `snd.c` adds wind.
 - The governor in `diag.c` holds the whole frame under about 30 ms. Going a little over costs nothing by itself: with three pictures a frame may take twice as long now and then before one is missed (build 2 had peaks of 42 ms and no miss).
 - Karts have four levels of detail, road and scenery two or three, all chosen per view, and the distances shrink with more players.
 - One-cycle rendering only: no mipmaps, no two-cycle fog. Haze is the blender and the shade alpha.
 - A full-screen layer costs 1.0 ms without the depth buffer and 3.35 ms with it on a real console; an emulator shows no difference. Sky and ground are drawn without.
 - Modes, textures and the sky are recorded once as blocks; pieces and karts are sent directly, since what is sent changes with the camera.
+- The sound needs at least 33 ms ready at every picture, so keep the five buffers (`snd_init`, `snd_update`). Up to build 5 there were three, the music had a gap in every frame, and only a real console let anybody hear it.
+- `tools/cost.sh TRACK 0 1` looks for scenery, walls and cliffs standing in a road. Only the ramps of jumps ("sign", 2 m from the middle) may be listed. Run it after touching a track or `world.c`.
 - A sound channel must not play faster than its limit in `snd_init`, or the console stops.
 - Battle courses are text in `data.c`: heights, ramps and things, and decks above the ground. `arena_h` needs to know how high the one asking is, since a tile with a deck has two floors.
 - Keep text and gauges 20 pixels from the sides and 15 from top and bottom: TVs crop.
 
-## Benchmark on a real N64 (build 2, NTSC, 8 MB)
+## Benchmark on a real N64 (NTSC, 8 MB)
 
+**Build 5:** 30 fps, no missed frame in all 14 rows. View detail, build 2 in brackets: Sunflower 64% (47), Coconut 66 (43), Copper 34 (9), Neon 21 (9), Frostbite 66 (6), Mossy 39 (5), Magma 40 (4), Cloudtop 70 (3), 2 players 15 (2), 3 players 12 (1), 4 players 4 (1), 4P Neon 1 (1), battle 97 (68), 4P battle 2 (1). GPU 27 to 29 ms with one player, 29 with 2 and 3, 31 to 32 with 4; RDP 20 to 22, 22 to 23, 26 to 29. Full view on Sunflower takes 28.1 ms.
+
+**Build 2:** 
 30 fps and no missed frame in all 14 rows. GPU ms, average / worst, and view detail: one player 23.7-27.6 / 38.7, 3-47%; 2 players 29.9 / 34.9, 2%; 3 players 27.8 / 33.6, 1%; 4 players 30.4 / 38.0, 1%; 4P Neon 32.1 / 38.9, 1%; battle 22.6 / 40.9, 68%; 4P battle 32.3 / 42.4, 1%. There is next to nothing spare with 4 players (a frame has 33.3 ms), and most rows get there on the lowest detail. 1000 triangles cost 10.1 ms, four full-screen layers 7.5, with Z 16.9.
