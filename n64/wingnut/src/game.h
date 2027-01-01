@@ -5,7 +5,7 @@
 #include <t3d/t3dmath.h>
 #include "core.h"
 #include "gen.h"
-#define BUILD 10
+#define BUILD 11
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -96,7 +96,7 @@ void save_load(void); void save_store(void);
 
 // ---- snd.c
 enum { S_MOVE, S_OK, S_BACK, S_BEEP, S_GO, S_NUT, S_BOX, S_GOT, S_BOOST, S_TURBO, S_JUMP, S_LAND, S_BUMP, S_HIT, S_BOOM, S_THROW, S_LAP, S_WIN, S_LOSE, S_STORM, S_HORN, S_POP, S_GLIDE, S_FALL, S_WARN, S_STAR, S_N };
-void snd_init(void); void snd_update(void); void snd_play(int id, float vol); void snd_music(int id, bool fast); void snd_kart(int v, const Kart *k); void snd_quiet(void); void snd_event(const Kart *k, float vol);
+void snd_init(void); void snd_update(void); void snd_play(int id, float vol); int snd_tune(void); void snd_music(int id, bool fast); void snd_kart(int v, const Kart *k); void snd_quiet(void); void snd_event(const Kart *k, float vol);
 
 // ---- diag.c
 enum { SEC_SIM, SEC_SND, SEC_SKY, SEC_TRACK, SEC_KARTS, SEC_ITEMS, SEC_FX, SEC_HUD, SEC_N };

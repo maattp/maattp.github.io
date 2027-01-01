@@ -212,19 +212,20 @@ def font(name, px, chars, ol, pw=64, face='BlackItalic', sq=.78):
     S = 4; f = ImageFont.truetype(F % face, px*S); asc = int(px*1.0)+ol; h = int(px*1.24)+ol*2 if any(c in chars for c in 'Q,') and len(chars) > 20 else int(px*.98)+ol*2; top = int(px*.18)
     page, X, Y, G = [Image.new('LA', (pw, 4096//pw), 0)], 0, 0, {}
     dw = max(f.getlength(c) for c in '0123456789')/S*sq          # all digits as wide as the widest, each in the middle of its place: a running clock must not shake
-    for c in chars:
+    for k in chars:
+        c = 'c' if k == '^' else k          # the fonts have capitals only; ^ is the small c of 150cc
         w = f.getlength(c)/S*sq; dx = (dw-w)/2 if c.isdigit() else 0; w += dx*2; bw = int(math.ceil(w+px*.16))+ol*2; W = bw*S; im = Image.new('L', (int(W/sq)+8, h*S), 0); d = ImageDraw.Draw(im); d.text((ol*S/sq+px*S*.04+dx*S/sq, (ol-top)*S), c, 255, font=f)
         im = im.resize((W, h*S), Image.LANCZOS).crop((0, 0, W, h*S)); o = im.filter(ImageFilter.MaxFilter(2*ol*S-1)) if ol else im
         im = np.asarray(im.resize((bw, h), Image.BOX), float); o = np.asarray(o.resize((bw, h), Image.BOX), float)
         if X+bw > pw: X = 0; Y += h
         if Y+h > 4096//pw: page.append(Image.new('LA', (pw, 4096//pw), 0)); X = Y = 0
-        i = np.where(o > 0, np.clip(im/np.maximum(o, 1)*255, 0, 255), 0); page[-1].paste(Image.fromarray(np.dstack([i, o]).astype('uint8'), 'LA'), (X, Y)); G[c] = (len(page)-1, X, Y, bw, max(1, round(w))); X += bw
+        i = np.where(o > 0, np.clip(im/np.maximum(o, 1)*255, 0, 255), 0); page[-1].paste(Image.fromarray(np.dstack([i, o]).astype('uint8'), 'LA'), (X, Y)); G[k] = (len(page)-1, X, Y, bw, max(1, round(w))); X += bw
     raw = b''.join(bytes((np.round(np.asarray(p)[:, :, 0]/17.).astype(int)*16+np.round(np.asarray(p)[:, :, 1]/17.).astype(int)).astype('uint8').tobytes()) for p in page); arr(f'fp_{name}', raw)
     arr(f'fg_{name}', [v for k in range(32, 96) for v in G.get(chr(k), (255, 0, 0, 0, round(px*.26)))]); H.append(f'enum {{ {name}_H = {h}, {name}_PAGES = {len(page)}, {name}_OL = {ol}, {name}_W = {pw} }};')
 
 
 AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:/%+-!?()\'&<>'
-font('small', 10, AZ, 1, face='Bold', sq=.84); font('med', 15, AZ, 1); font('num', 20, '0123456789:.-/', 1); font('big', 34, 'WINGUT64GO!FISH0123456789STNDRLAPCEVY', 2)
+font('small', 10, AZ, 1, face='Bold', sq=.84); font('med', 15, AZ+'^', 1); font('num', 20, '0123456789:.-/', 1); font('big', 34, 'WINGUT64GO!FISH0123456789STNDRLAPCEVY', 2)
 
 # ---------------------------------------------------------------- models. +z forward, +y up, +x left; metres. Faces wind anticlockwise from outside; each has a colour class
 PAINT, ACC, BLACK, GREY, LIGHT, WHITE, SKIN, BELLY, MARK, SEAT, SUIT, GLASS, LAMP, TAIL, RIM, GLOW = range(16)

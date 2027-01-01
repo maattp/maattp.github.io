@@ -8,7 +8,7 @@ void cam_step(int v, const Kart *k, bool back) {
     float q = k->drift ? .11f : k->resp > 0 ? .3f : k->spin > 0 || k->tumble > 0 ? .02f : .2f; c->dir = norm(lerp3(c->dir, k->f, q)); c->up = norm(lerp3(c->up, k->up, k->glide ? .05f : !AR && k->g.fl & F_MAG ? .34f : .16f)); V3 d = norm(mad(c->dir, c->up, -dot(c->dir, c->up)));
     if (k->resp > 1.5f) { c->p = lerp3(c->p, k->p, .02f); } else { V3 e = sub(k->p, c->p); float up = dot(e, c->up); c->p = add(mad(c->p, c->up, up*(k->gnd ? .6f : .45f)), mad(e, c->up, -up)); if (k->resp > 0 || dot(e, e) > 900) c->p = k->p; }
     float bo = k->rocket > 0 ? 1.4f : k->star > 0 ? .5f : k->boost > 0 ? 1 : 0; c->fov += (bo-c->fov)*.14f; float want = (k->glide ? 6.4f : 5.3f)+c->fov*.5f; c->dist += (want-c->dist)*.1f;
-    // the faster, the wider and the lower: about .3 at the top speed of Cruise, .65 in Quick, 1 in Flat out
+    // the faster, the wider and the lower: about .3 at the top speed of 50cc, .65 in 100cc, 1 in 150cc
     float fast = k->resp > 0 ? 0 : clampf((dot(k->v, k->f)-17)/11.5f, 0, 1.25f)*(AR ? .5f : 1); c->spd += (fast-c->spd)*.07f; rush[v] = back || k->resp > 0 ? 0 : c->fov; fast = c->spd;
     float base = tb ? 39.5f+4.5f*fast : side ? 65+6*fast : nviews > 1 ? 55+5*fast : 54+9.5f*fast; float h = (tb ? 1.95f : 2.4f)-(tb ? .25f : .5f)*fast, ang = 0, di = c->dist*(tb ? .95f : 1); if (back) ang = PI;
     if (R.count > 185 && nviews == 1 && !bench) { float t = smooth((R.count-185)/70.f); ang = t*2.6f; di += t*3; h += t*1.2f; } if (k->done || (k->out && R.over)) { c->orb += .012f; ang = c->orb; } else c->orb = 0;

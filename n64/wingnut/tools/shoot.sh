@@ -3,7 +3,7 @@
 #   mode 0 the game from the title, 1 the demonstration (bots only), 2 the benchmark (track: seconds per step, skip..to: which steps),
 #        3 straight into a race or battle with skip 60ths of a second driven first, 4 a whole cup (track: which cup),
 #        5 like 3 but on the short cut, skip metres from its start or, negative, its end
-#   osd  1 libdragon's validator, 2 the full readout, 4 no race HUD in mode 1, 8 full detail always, 256 least detail always, 1024 Cruise, 2048 Flat out, 16 autopilot for the players,
+#   osd  1 libdragon's validator, 2 the full readout, 4 no race HUD in mode 1, 8 full detail always, 256 least detail always, 1024 50cc, 2048 150cc, 16 autopilot for the players,
 #        32 time each part apart, 64 4:3, 128 two players side by side, 512 cups of one-lap races
 # Screenshots of gopher64 under Xvfb, t1, t2... seconds after it starts; needs make TEST=1. The keyscript runs with DISPLAY set, for
 # xdotool (A Shift_L, B Control_L, Start Return, stick arrows). GOPHER64 is the emulator binary. Never read frame rates off an emulator.

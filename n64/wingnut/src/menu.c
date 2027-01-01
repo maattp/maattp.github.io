@@ -2,7 +2,7 @@
 #include "game.h"
 const color_t PC[NV] = { RGBA32(255, 90, 90, 255), RGBA32(90, 170, 255, 255), RGBA32(255, 216, 60, 255), RGBA32(110, 235, 120, 255) };
 const int CUP_PTS[NKART] = {15, 12, 10, 8, 6, 4, 2, 1};
-static const uint8_t *const FC[NDRV] = FACES; static const char *const CLS[3] = {"CRUISE", "QUICK", "FLAT OUT"}, *const CUPN[2] = {"SPROCKET CUP", "TURBINE CUP"}, *const MEDAL[4] = {"", "BRONZE", "SILVER", "GOLD"};
+static const uint8_t *const FC[NDRV] = FACES; static const char *const CLS[3] = {"50^^", "100^^", "150^^"}          /* ^: a small c */, *const CUPN[2] = {"SPROCKET CUP", "TURBINE CUP"}, *const MEDAL[4] = {"", "BRONZE", "SILVER", "GOLD"};
 static joypad_buttons_t pr[NV]; static int mx[NV], my[NV]; static bool any_a, any_b;
 static void keys(void) {
     joypad_poll(); any_a = any_b = false; for (int v = 0; v < NV; v++) { pr[v] = joypad_get_buttons_pressed(v); int x = joypad_get_axis_pressed(v, JOYPAD_AXIS_STICK_X), y = joypad_get_axis_pressed(v, JOYPAD_AXIS_STICK_Y); mx[v] = (pr[v].d_right || x > 0)-(pr[v].d_left || x < 0); my[v] = (pr[v].d_down || y < 0)-(pr[v].d_up || y > 0); any_a |= pr[v].a || pr[v].start; any_b |= pr[v].b; if (mx[v] || my[v]) snd_play(S_MOVE, .5f); }
@@ -14,6 +14,7 @@ static void backdrop(void) { hud_mode(); for (int i = 0; i < 12; i++) fill(0, i*
 // ---- title, over drivers racing each other
 enum { T_GP, T_VS, T_BATTLE, T_TIME, T_OPT, T_BENCH, T_N }; static int sel, demo_at;
 static bool title(void) {
+    if (snd_tune()) snd_music(0, false);          // with the first picture, never before the track has loaded: music over a black screen seems broken
     static const char *const o[T_N] = {"GRAND PRIX", "VS RACE", "BATTLE", "TIME TRIAL", "OPTIONS", "BENCHMARK"}; keys(); sel = (sel+my[0]+T_N) % T_N; if (sel < T_TIME && mx[0]) sv.players = (sv.players-1+mx[0]+NV) % NV+1; if (sv.players < 1 || sv.players > NV) sv.players = 1;
     txt(F_BIG, 1, 160, 20, YEL, "WINGNUT 64"); box(92, 66, 228, 212); for (int i = 0; i < T_N; i++) txt(F_MED, 1, 160, 71+i*19, i == sel ? YEL : WHITE, "%s", o[i]);
     int w = sv.players; if (sel < T_TIME) { for (int i = 0; i < NV; i++) fill(124+i*19, 189, 139+i*19, 205, i < w ? PC[i] : RGBA32(70, 70, 100, 255)); for (int i = 0; i < NV; i++) txt(F_SMALL, 1, 132+i*19, 190, i < w ? RGBA32(20, 20, 40, 255) : GREY, "%d", i+1); txt(F_SMALL, 0, 110, 190, WHITE, "-"); txt(F_SMALL, 2, 210, 190, WHITE, "+"); }
@@ -59,7 +60,7 @@ static bool place(int mode, int n, bool gp) {       // false: go back
         if (gp) { for (int c = 0; c < 2; c++) { int y = 46+c*72, m = sv.cups[sv.cls][c]; txt(F_MED, 0, 26, y, c == where ? YEL : WHITE, "%s", CUPN[c]); if (m) { static const uint8_t *const CU[3] = {ic_cup0, ic_cup1, ic_cup2}; icon(CU[3-m], 164, y+9, .6f); } for (int i = 0; i < 4; i++) txt(F_SMALL, 0, 34, y+19+i*12, c == where ? (c*4+i == prev ? CYAN : WHITE) : GREY, "%s", TRACKS[c*4+i].name); } }
         else for (int i = 0; i < cnt; i++) txt(mode == M_BATTLE ? F_MED : F_SMALL, 0, 26, 47+i*(mode == M_BATTLE ? 24 : 17), i == where ? YEL : WHITE, "%s", mode == M_BATTLE ? ARENAS[i].name : TRACKS[i].name);
         hud_map(mini_px, 244-(sv.wide ? 42 : 54), 44, 108, false); if (mode != M_BATTLE && !gp) { txt(F_SMALL, 0, 192, 158, GREY, "BEST"); txt(F_SMALL, 2, 296, 158, WHITE, "%s", fmt_time(b, sv.best[where]/100.f)); txt(F_SMALL, 0, 192, 171, GREY, "LAP"); txt(F_SMALL, 2, 296, 171, WHITE, "%s", fmt_time(b, sv.lap[where]/100.f)); } else if (gp) txt(F_SMALL, 1, 244, 166, WHITE, "%s", TRACKS[prev].name);
-        txt(F_SMALL, 0, MX, 197, WHITE, "SPEED"); txt(F_MED, 0, MX+42, 193, CYAN, "< %s >", CLS[sv.cls % 3]); if (mode != M_TRIAL && !gp) { txt(F_SMALL, 2, 300, 197, WHITE, "C: RIVALS  %d", bots); int d = 0; for (int v = 0; v < n; v++) d += pr[v].c_right-pr[v].c_left; if (d) { bots = clampf(bots+d, n < 2 ? 1 : 0, NKART-n); snd_play(S_MOVE, .5f); } }
+        txt(F_SMALL, 0, MX, 197, WHITE, "CLASS"); txt(F_MED, 0, MX+42, 193, CYAN, "< %s >", CLS[sv.cls % 3]); if (mode != M_TRIAL && !gp) { txt(F_SMALL, 2, 300, 197, WHITE, "C: RIVALS  %d", bots); int d = 0; for (int v = 0; v < n; v++) d += pr[v].c_right-pr[v].c_left; if (d) { bots = clampf(bots+d, n < 2 ? 1 : 0, NKART-n); snd_play(S_MOVE, .5f); } }
         txt(F_SMALL, 2, 300, 212, YEL, "A  START"); gfx_end(); int dy = 0, dx = 0; for (int v = 0; v < n; v++) { dy += my[v]; dx += mx[v]; } where = (where+dy+cnt*4) % cnt; sv.cls = (sv.cls+dx+12) % 3; if (any_b) return false; if (any_a) { save_store(); return true; }
     }
 }
@@ -97,7 +98,7 @@ static void options(void) {
 }
 void menu_run(void) {
     for (;;) {
-        snd_music(0, false); demo(demo_at++ % NTRK, 1e6f, 1, 1, title); int n = sel == T_TIME ? 1 : sv.players;
+        if (snd_tune()) snd_music(-1, false); demo(demo_at++ % NTRK, 1e6f, 1, 1, title); int n = sel == T_TIME ? 1 : sv.players;
         if (sel == T_OPT) { options(); demo_at--; continue; }
         if (sel == T_BENCH) { bench_run(); gfx_resync(); diag_hide = true; for (;;) { gfx_begin(); keys(); snd_update(); hud_mode(); bench_page(); gfx_end(); if (any_a || any_b) break; } diag_hide = false; continue; }
         int mode = sel == T_BATTLE ? M_BATTLE : sel == T_TIME ? M_TRIAL : M_RACE; bool gp = sel == T_GP;

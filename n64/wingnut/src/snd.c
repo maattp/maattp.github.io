@@ -13,6 +13,7 @@ void snd_init(void) {
 int snd_dry;
 void snd_update(void) { static bool on; if (on && !(*(volatile uint32_t *)0xA450000C & (1u<<30))) snd_dry++; on = true; mixer_try_play(); }
 void snd_play(int id, float v) { if (off & OFF_SOUND || !sv.sfx) return; static float lv[3]; int c = 0; for (int i = 0; i < 3; i++) { int q = (nfx+i) % 3; if (!mixer_ch_playing(CH_FX+q)) { c = q; break; } if (lv[q] < lv[c]) c = q; } nfx++; lv[c] = v; wav64_play(&fx[id], CH_FX+c); v *= sv.sfx/10.f; mixer_ch_set_vol(CH_FX+c, v, v); }
+int snd_tune(void) { return cur; }
 void snd_music(int id, bool fast) {
     if (id != cur) { if (cur >= 0) { mixer_ch_stop(CH_MUS); wav64_close(&mus); } cur = id; live[CH_MUS] = false; if (id >= 0) { char b[16]; sprintf(b, "music%d", id); open_(&mus, b, true); } }
     if (cur < 0) return; bool on = sv.music && !(off & OFF_SOUND); if (!on && live[CH_MUS]) { mixer_ch_stop(CH_MUS); live[CH_MUS] = false; } else if (on && !live[CH_MUS]) { wav64_play(&mus, CH_MUS); live[CH_MUS] = true; }
@@ -24,7 +25,7 @@ void snd_kart(int v, const Kart *k) {
     float u = fabsf(dot(k->v, k->f))/26, r = .34f+u*.62f; if (R.count > 0) r = .34f+fminf(k->rev, 1.6f)*.4f; if (k->boost > 0) r += .15f; if (!k->gnd) r += .08f; if (k->resp > 0 || k->out) r = .3f; if (k->glide) r *= .8f;
     rpm_[v] += (r-rpm_[v])*.25f; float want = (k->in.gas ? .34f : .2f)/(nviews > 2 ? 2 : nviews > 1 ? 1.4f : 1); vol_[v] += (want-vol_[v])*.2f; loop(CH_ENG+v, &eng, vol_[v], clampf(rpm_[v]*(1+.04f*v), .25f, 1.6f)*28000);
     sk[v] = k->drift && k->gnd ? .2f+.03f*k->lvl : k->scrape*.25f; if (v == nviews-1) { float m = 0; for (int i = 0; i < nviews; i++) m = fmaxf(m, sk[i]); loop(CH_SKID, &skid, m, 20000); }
-    float w = k->resp > 0 || k->done ? 0 : clampf((len(k->v)-16)/15, 0, 1.2f); w = w*w*.5f+(k->glide ? .15f : 0); wd[v] += (w-wd[v])*.12f; if (v == nviews-1) { float m = 0; for (int i = 0; i < nviews; i++) m = fmaxf(m, wd[i]); loop(CH_WIND, &wind, m, 15000+16000*m); }        // next to nothing in Cruise, plain in Flat out
+    float w = k->resp > 0 || k->done ? 0 : clampf((len(k->v)-16)/15, 0, 1.2f); w = w*w*.5f+(k->glide ? .15f : 0); wd[v] += (w-wd[v])*.12f; if (v == nviews-1) { float m = 0; for (int i = 0; i < nviews; i++) m = fmaxf(m, wd[i]); loop(CH_WIND, &wind, m, 15000+16000*m); }        // next to nothing in 50cc, plain in 150cc
 }
 void snd_event(const Kart *k, float v) {
     static const struct { uint32_t e; uint8_t s; float v; } M[] = { {EV_HIT, S_HIT, .9f}, {EV_LAP, S_LAP, .7f}, {EV_STORM, S_STORM, .9f}, {EV_HORN, S_HORN, .9f}, {EV_ROCKET, S_TURBO, .9f}, {EV_STAR, S_STAR, .7f}, {EV_KING, S_WARN, .8f}, {EV_FALL, S_FALL, .8f}, {EV_GLIDE, S_GLIDE, .7f}, {EV_MT, S_TURBO, .7f}, {EV_TRICK, S_JUMP, .7f}, {EV_BOOST, S_BOOST, .6f}, {EV_THROW, S_THROW, .7f}, {EV_BLOCK | EV_POP | EV_OUT, S_POP, .8f}, {EV_BOX, S_BOX, .7f}, {EV_GOT, S_GOT, .6f}, {EV_NUT, S_NUT, .45f}, {EV_SPLAT, S_FALL, .5f}, {EV_LAND, S_LAND, .6f}, {EV_WALL | EV_BUMP, S_BUMP, .6f}, {EV_HOP, S_JUMP, .25f} };
