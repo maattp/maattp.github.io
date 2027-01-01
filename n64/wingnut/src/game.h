@@ -5,7 +5,7 @@
 #include <t3d/t3dmath.h>
 #include "core.h"
 #include "gen.h"
-#define BUILD 8
+#define BUILD 9
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -51,7 +51,7 @@ char *fmt_time(char *b, float s);
 // ---- world.c
 typedef struct { uint8_t sky[3], mid[3], fog[3], hill[3], hill2[3], tint[3], amb[3], sun[3]; float sund[3]; uint32_t sunc; float flow, far; } Theme;
 extern const Theme THEMES[8]; extern const Theme *th; extern int theme_id;
-void world_load_track(int id); void world_load_arena(int id);
+void world_load_track(int id, int nv); void world_load_arena(int id);
 void world_draw(void);
 void ci4_tex(const uint8_t *px, int w, int h, const uint16_t *pal, int log, bool mirror); void i4_tex(const uint8_t *px);
 void mode_tex(bool z, bool decal); void mode_shade(bool z); void mode_blend(bool z, bool tex); void mode_mesh(void);       // opaque textured, opaque plain, see-through
@@ -75,7 +75,7 @@ void fx_kart(const Kart *k); void fx_events(const Kart *k);
 
 // ---- play.c
 enum { P1, P2 };
-typedef struct { int mode, track, laps, cls, nhum, n; Entry e[NKART]; bool cup; int leg; const int *pts; } Setup;        // drivers first, then the players
+typedef struct { int mode, track, laps, cls, nhum, n, views; Entry e[NKART]; bool cup; int leg; const int *pts; } Setup;        // drivers first, then the players
 enum { END_QUIT, END_NEXT, END_AGAIN }; extern bool test_auto;
 int play(const Setup *s);               // one race or battle, from the grid to the results
 void demo(int track, float secs, int steps_mul, int nv, bool (*each)(void));        // the drivers race each other: menus, benchmark

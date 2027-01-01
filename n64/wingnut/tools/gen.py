@@ -115,6 +115,11 @@ for q in range(32):
     for p in range(32): d = (q+abs(p-15.5)*.9) % 16; b[q, p] = (255, 224, 60) if d < 6 else (255, 130, 20) if d < 8 else (150, 40, 20)
 ci4('tx_boost', b, 1)
 ck = np.where((((x//8)+(y//8)) % 2 == 0)[..., None], (250, 250, 250), (20, 20, 26)).astype(float); ci4('tx_check', ck, 1)
+# ramps of the arenas: nothing else there is white and blue. Row 0 is uphill
+b = np.zeros((32, 32, 3))
+for q in range(32):
+    for p in range(32): d = (q-abs(p-15.5)*1.15) % 32; b[q, p] = (20, 96, 250) if 3 <= d < 17 and 4 <= p < 28 else (255, 250, 236) if 2 <= p < 30 else (20, 60, 170)
+ci4('tx_ramp', b, 1)
 # the floor of the arenas
 fl = []
 for a, c, ln in (((150, 160, 176), (176, 186, 200), (255, 210, 60)), ((150, 196, 230), (196, 226, 246), (255, 255, 255)), ((60, 56, 88), (80, 76, 112), (255, 60, 180))):

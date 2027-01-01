@@ -65,6 +65,9 @@ battles, then switches parts of the picture off one by one, about three and a ha
 The benchmark moves the karts the same distance every frame and, from build 4 on, always starts from the same throw of the dice, so that builds can be compared. (Before that, whether other karts were in front of the camera was luck, and that alone moved a row by milliseconds.)
 GPU is counted from the start of the frame, so it includes the time the graphics chip waits for the game to move on, about 8 ms in the benchmark and less in play; RDP is its real work. FULL VIEW is the first track at full detail with the governor off. Emulators do not time the graphics chip like the real one does: only numbers from a real console count.
 
+Build 7 on the console, the first with tall land along the road: 30 fps and MISS 0 everywhere except 4 players on Neon Nights, 28.7 fps and MISS 7 (GPU 34.9, RDP 34.6). VIEW fell from 21-70% in build 5 to 13-49% with one player, and ROAD rose from 11.4 to 16.0 ms though hardly more triangles were sent.
+Our guess, to be settled by build 9's numbers: triangles that reach past the camera or far outside the picture have to be cut up by the chip. `tools/cost.sh` counts them ("cut"; "vain" are those that then show nothing), and before build 9 it did not, so it missed this. Build 9 fits the ground to the picture instead of drawing a grid around the camera, and lowers the land for 2 to 4 players: 39-53 cut per frame with 4 players, against 58-76 in build 6.
+
 ## Building
 
 Needs `N64_INST` (libdragon preview, commit 39d0d609, with `tools/libdragon.patch`) and `T3D_INST` (Tiny3D, commit 62e0695b, with `tools/tiny3d.patch`).
@@ -106,6 +109,7 @@ Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/
 - A trick is one flat turn (`pose_kart`), and always runs to its end.
 - `tools/cost.sh TRACK 0 1` looks for scenery, walls and cliffs standing in a road. Only the ramps of jumps ("sign", 2 m from the middle) may be listed. Run it after touching a track or `world.c`.
 - A sound channel must not play faster than its limit in `snd_init`, or the console stops.
+- Ramps in the battle courses have their own texture (`tx_ramp`, blue arrows that point uphill). Nothing else there is blue on white; keep it so, or they vanish into the floor again.
 - Battle courses are text in `data.c`: heights, ramps and things, and decks above the ground. `arena_h` needs to know how high the one asking is, since a tile with a deck has two floors.
 - Keep text and gauges 20 pixels from the sides and 15 from top and bottom: TVs crop.
 

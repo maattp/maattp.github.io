@@ -42,7 +42,7 @@ static void steps(int n, const Input *in, bool heard) {
     }
 }
 static void load(const Setup *s) {
-    snd_quiet(); hum0 = s->n-s->nhum; if (s->mode == M_BATTLE) world_load_arena(s->track); else world_load_track(s->track); race_init(s->mode, s->track, s->laps, s->cls, s->e, s->n, bench ? 77 : TICKS_READ()); for (int i = 0; i < s->n; i++) racer_look(i, s->e[i].drv, s->e[i].body);
+    snd_quiet(); hum0 = s->n-s->nhum; if (s->mode == M_BATTLE) world_load_arena(s->track); else world_load_track(s->track, s->views ? s->views : s->nhum); race_init(s->mode, s->track, s->laps, s->cls, s->e, s->n, bench ? 77 : TICKS_READ()); for (int i = 0; i < s->n; i++) racer_look(i, s->e[i].drv, s->e[i].body);
     cams_reset(); fx_reset(); hud_reset(); diag_reset();
 }
 static void box(int x0, int y0, int x1, int y1) { fill(x0, y0, x1, y1, RGBA32(14, 12, 36, 205)); fill(x0, y0, x1, y0+2, RGBA32(255, 196, 60, 255)); }
@@ -82,7 +82,7 @@ int play(const Setup *s) {
     rumble_step(true); snd_quiet(); snd_play(S_OK, .5f); return out;
 }
 void demo(int track, float secs, int mulk, int nv, bool (*each)(void)) {
-    Setup s = { .mode = track >= 100 ? M_BATTLE : M_RACE, .track = track % 100, .laps = 99, .cls = 1, .nhum = 0, .n = nv > 2 ? 6 : NKART }; for (int i = 0; i < NKART; i++) s.e[i] = (Entry){ (i*3+1) % NDRV, (i*5+2) % NBODY, false };
+    Setup s = { .mode = track >= 100 ? M_BATTLE : M_RACE, .track = track % 100, .laps = 99, .cls = 1, .nhum = 0, .n = nv > 2 ? 6 : NKART, .views = nv }; for (int i = 0; i < NKART; i++) s.e[i] = (Entry){ (i*3+1) % NDRV, (i*5+2) % NBODY, false };
     load(&s); hum0 = 0; gfx_split(nv); R.count = 1; gfx_resync(); int who = 3, t = 0, w0 = 0; bool go = true;
     for (; go && t < secs*30; t++) {
         int st = gfx_begin(); if (bench) st = 2; steps(st*mulk, NULL, false); hud_step(); fx_step(); for (int i = 0; i < nk; i++) fx_kart(&K[i]);
