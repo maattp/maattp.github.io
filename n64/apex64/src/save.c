@@ -10,7 +10,7 @@ static uint32_t sum(const Save *s) { uint32_t h = 2166136261u; const uint8_t *p 
 
 static void defaults(void) {
     memset(&sv, 0, sizeof sv); sv.magic = MAGIC; sv.credits = 10000; sv.owned = 0; sv.cur = 0;
-    sv.opt_auto = sv.opt_abs = sv.opt_tcs = sv.opt_assist = 1; sv.opt_music = 6; sv.opt_sfx = 9;
+    sv.opt_auto = sv.opt_abs = sv.opt_tcs = sv.opt_assist = sv.opt_wide = 1; sv.opt_music = 6; sv.opt_sfx = 9;
 }
 void save_load(void) {
     ok = eeprom_present() != EEPROM_NONE && eepfs_init(files, 1) == EEPFS_ESUCCESS;

@@ -11,7 +11,9 @@ rng = np.random.default_rng(1999)
 
 
 def write(name, x, sr=SR, peak=.89):
-    x = np.asarray(x, float); m = np.abs(x).max() or 1; x = x/m*peak
+    x = np.asarray(x, float)
+    if peak: x = x/(np.abs(x).max() or 1)*peak              # None: the level is already set
+    x = np.clip(x, -1, 1)
     if x.ndim == 1: x = x[:, None]
     with wave.open(f'{OUT}/{name}.wav', 'wb') as w:
         w.setnchannels(x.shape[1]); w.setsampwidth(2); w.setframerate(sr); w.writeframes((x*32767).astype('<i2').tobytes())
@@ -27,37 +29,38 @@ hp = lambda c, o=2: lambda f: 1/np.sqrt(1+(c/np.maximum(f, 1e-3))**(2*o))
 pk = lambda c, w, g: lambda f: 1+g*np.exp(-((f-c)/w)**2)
 
 
-# ------------------------------------------------------------------ engines, sampled at 4000 rpm
-def engine(i, cyl, firing, on_f, off_f, growl, whine, drive):
-    """firing: crank angles (0..720) of each cylinder with its exhaust weight."""
-    cyc = 28; n1 = SR*120/4000; n = int(round(n1*cyc)); r = np.random.default_rng(40+i)
-    for tag in ('on', 'off'):
-        x = np.zeros(n)
+# ------------------------------------------------------------------ engines
+# One recording sped up with the revs turns shrill: its resonances climb with it and what passes 11 kHz folds back as a whistle.
+# So each engine is made at three speeds with the same pipe, and audio.c crossfades between them.
+BANDS = (1800, 3200, 5400)
+
+
+def engine(i, firing, pipe, rasp, drive, cut):
+    """firing: crank angles (0..720) of each cylinder with its exhaust weight. pipe: (Hz, width, gain) of the exhaust, cut: where it goes dull."""
+    for b, rpm in enumerate(BANDS + (3400,)):
+        off = b == 3; r = np.random.default_rng(40+i); n1 = SR*120/rpm; cyc = int(round(1.6*SR/n1/2))*2; n = int(round(n1*cyc)); x = np.zeros(n)
+        L = int(SR*.030); d = np.arange(L)/SR; burn = np.exp(-d/(.0035 if off else .0052))*np.sin(2*np.pi*95*d+.5)       # a thump of fixed length, whatever the revs
         for c in range(cyc):
             for a, g in firing:
-                p = (c+a/720)*n/cyc; amp = g*(1+(r.random()-.5)*(.16 if tag == 'on' else .5))
-                L = int(n1/len(firing)*2.6); t = np.arange(L); d = t/(n1/len(firing))
-                pulse = np.exp(-d*(3.2 if tag == 'on' else 5))*np.sin(2*np.pi*d*(1.0+.25*np.exp(-d*3)))*amp
-                k = (int(p)+t) % n; np.add.at(x, k, pulse)
-        nz = r.standard_normal(n); nz = filt(nz, lambda f: lp(3800)(f)*hp(500)(f)); env = filt(np.abs(x), lp(900)); nz *= env
-        x = x/np.abs(x).max()+nz/np.abs(nz).max()*(growl if tag == 'on' else growl*.45)
-        if whine: x += whine*np.sin(2*np.pi*np.round(cyc*2*7.0)*np.arange(n)/n)*.5+whine*.4*np.sin(2*np.pi*(cyc*2*11)*np.arange(n)/n)
-        f = on_f if tag == 'on' else off_f
-        x = filt(x, lambda q: sum(g*np.exp(-((q-c)/w)**2) for c, w, g in f)+.10*lp(5000)(q))
-        x = np.tanh(x/np.abs(x).std()*(drive if tag == 'on' else drive*.5)*.5); x = filt(x, lambda q: hp(45)(q)*lp(7000)(q))
-        write(f'eng{i}_{tag}', x)
+                amp = g*(1+(r.random()-.5)*(.5 if off else .22)); k = int((c+a/720)*n/cyc+r.normal()*n1*.0016)
+                np.add.at(x, (k+np.arange(L)) % n, burn*amp)
+        env = filt(np.abs(x), lp(300)); nz = filt(r.standard_normal(n), lambda f: hp(140)(f)*lp(1100, 1)(f))*env
+        x = x/x.std()+nz/nz.std()*rasp*(.6 if off else 1)
+        x = filt(x, lambda q: (.45+sum(g*np.exp(-((q-c)/w)**2) for c, w, g in pipe))*hp(38)(q)*lp(cut*(.7 if off else 1), 1)(q))
+        x = np.tanh(x/x.std()*drive*(.5 if off else 1)); x = filt(x, lambda q: hp(38)(q)*lp(cut*(1.3 if off else 1.9), 2)(q))
+        x = np.tanh(x/x.std()*.55); write(f'eng{i}_{"off" if off else b}', x/x.std()*.30, peak=None)
 
 
 ev = lambda n, w=None: [(720/n*k, 1 if w is None else w[k % len(w)]) for k in range(n)]
-engine(0, 4, ev(4, [1, .88, .95, .84]), [(260, 160, 1), (700, 300, .9), (1700, 700, .55)], [(220, 140, 1), (600, 260, .5)], .35, 0, 1.4)
-engine(1, 4, ev(4, [1, .7, .92, .66]), [(180, 120, 1.2), (480, 220, .9), (1200, 600, .5)], [(170, 110, 1), (420, 220, .5)], .5, .05, 1.8)
-engine(2, 8, [(a, w) for a, w in zip((0, 90, 180, 270, 360, 450, 540, 630), (1, .55, .9, 1, .5, .95, .6, .85))], [(120, 90, 1.5), (330, 160, 1), (900, 500, .4)], [(110, 80, 1.3), (280, 140, .7)], .6, 0, 2.2)
-engine(3, 6, ev(6, [1, .8, .93, .85, .97, .78]), [(300, 150, 1), (640, 260, 1), (1500, 600, .55)], [(240, 140, 1), (560, 240, .5)], .35, .06, 1.6)
-engine(4, 8, ev(8, [1, .9, .97, .88]), [(400, 180, .8), (1000, 380, 1.1), (2300, 800, .8)], [(330, 170, 1), (850, 320, .6)], .3, .03, 1.7)
+engine(0, ev(4, [1, .62, .86, .55]), [(130, 70, 1.1), (290, 120, 1.3), (620, 240, 1.1)], .5, .9, 1400)
+engine(1, ev(4, [1, .48, .88, .42]), [(105, 60, 1.3), (230, 110, 1.4), (520, 220, 1.1)], .6, 1.1, 1250)
+engine(2, [(a, w) for a, w in zip((0, 90, 180, 270, 360, 450, 540, 630), (1, .40, .9, 1, .35, .95, .45, .8))], [(75, 45, 1.6), (160, 80, 1.5), (380, 190, 1.1)], .65, 1.4, 1100)
+engine(3, ev(6, [1, .6, .85, .7, .95, .5]), [(115, 60, 1.2), (260, 120, 1.4), (560, 240, 1.1)], .55, 1.1, 1300)
+engine(4, [(a, w) for a, w in zip((0, 90, 180, 270, 360, 450, 540, 630), (1, .55, .85, .6, .95, .5, .9, .6))], [(125, 65, 1.2), (300, 130, 1.3), (700, 280, 1.0)], .5, 1.2, 1400)
 
 # ------------------------------------------------------------------ loops and effects
 n = SR; t = np.arange(n)/SR; nz = rng.standard_normal(n)
-sq = filt(nz, lambda f: np.exp(-((f-1050)/110)**2)+.7*np.exp(-((f-1420)/90)**2)+.25*np.exp(-((f-2350)/300)**2)+.05*lp(3000)(f))
+sq = filt(nz, lambda f: np.exp(-((f-620)/130)**2)+.55*np.exp(-((f-880)/120)**2)+.10*np.exp(-((f-1500)/300)**2)+.10*lp(1800)(f))
 write('skid', sq*(1+.35*np.sin(2*np.pi*23*t)+.2*np.sin(2*np.pi*41*t)))
 write('wind', filt(rng.standard_normal(n*2), lambda f: lp(420, 1)(f)*hp(90)(f)))
 b = np.zeros(n//2)

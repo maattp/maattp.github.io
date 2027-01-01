@@ -1,10 +1,14 @@
 // Engine, tyres, wind, effects and streamed music.
 #include "game.h"
-enum { CH_MUS = 0, CH_ON = 2, CH_OFF, CH_RIV, CH_SKID, CH_WIND, CH_ROUGH, CH_SFX, CH_SFX2, CH_N };
-static wav64_t on, off, riv, skid, wind, rough, mus, sfx[SFX_COUNT];
+enum { CH_MUS = 0, CH_ON = 2, CH_ON2, CH_ON3, CH_OFF, CH_RIV, CH_SKID, CH_WIND, CH_ROUGH, CH_SFX, CH_SFX2, CH_N };
+static wav64_t on[3], off, riv, skid, wind, rough, mus, sfx[SFX_COUNT];
 static bool eng, music; static int nsfx, cur_mus = -1;
 static const char *sfn[SFX_COUNT] = { "move", "ok", "back", "beep", "go", "hit", "shift", "blow", "cash" };
-#define REF_RPM 4000.0f
+// Each engine is recorded at three speeds (BANDS in tools/audiogen.py) and never played far from them: sped up further it turns shrill.
+// The pitch climbs a little slower than the revs, for the same reason.
+static const float BAND[3] = { 1800, 3200, 5400 };
+#define OFF_RPM 3400.0f
+static float pitch(float rpm) { return 3000*powf(fmaxf(rpm, 500)/3000, .8f); }
 
 static void open_loop(wav64_t *w, const char *n) { char b[40]; sprintf(b, "rom:/%s.wav64", n); wav64_open(w, b); wav64_set_loop(w, true); }
 
@@ -36,23 +40,26 @@ static void loop(int c, wav64_t *w, float l, float r, float f) {
 
 void snd_engine_start(int e, int r) {
     snd_engine_stop(); char b[24];
-    sprintf(b, "eng%d_on", e); open_loop(&on, b); sprintf(b, "eng%d_off", e); open_loop(&off, b); sprintf(b, "eng%d_on", r); open_loop(&riv, b);
+    for (int i = 0; i < 3; i++) { sprintf(b, "eng%d_%d", e, i); open_loop(&on[i], b); }
+    sprintf(b, "eng%d_off", e); open_loop(&off, b); sprintf(b, "eng%d_1", r); open_loop(&riv, b);
     eng = true;
 }
 void snd_engine_stop(void) {
     if (!eng) return;
     for (int c = CH_ON; c <= CH_ROUGH; c++) { mixer_ch_stop(c); live[c] = false; }
-    wav64_close(&on); wav64_close(&off); wav64_close(&riv); eng = false;
+    for (int i = 0; i < 3; i++) wav64_close(&on[i]); wav64_close(&off); wav64_close(&riv); eng = false;
 }
 void snd_engine(float rpm, float thr, float vol, float red) {
     if (!eng) return;
-    static float t; t += (thr-t)*.35f; float k = sv.opt_sfx/10.f*vol, f = CLAMPF(22050*rpm/REF_RPM, 3800, 60000), n = rpm/red;
-    float a = t*(.42f+.34f*n)*k, b = (1-t)*(.30f+.16f*n)*k;
-    loop(CH_ON, &on, a, a, f); loop(CH_OFF, &off, b, b, f);
+    static float t; t += (thr-t)*.35f; float k = sv.opt_sfx/10.f*vol, p = pitch(rpm), n = rpm/red;
+    float a = t*(.62f+.5f*n)*k, b = (1-t)*(.42f+.25f*n)*k;
+    float u = CLAMPF((p-2270)/270, 0, 1), v = CLAMPF((p-3930)/460, 0, 1), g[3] = { sqrtf(1-u), sqrtf(u*(1-v)), sqrtf(v) };      // mostly one band, two around a change
+    for (int i = 0; i < 3; i++) { float w = fminf(1, a*g[i]); loop(CH_ON+i, &on[i], w, w, 22050*p/BAND[i]); }
+    loop(CH_OFF, &off, b, b, 22050*p/OFF_RPM);
 }
 void snd_rival(float rpm, float thr, float vol, float pan) {
     if (!eng) return; float k = sv.opt_sfx/10.f*vol*(.5f+.5f*thr);
-    loop(CH_RIV, &riv, k*(1-pan), fminf(1, k*(1+pan)), CLAMPF(22050*rpm/REF_RPM, 3800, 60000));
+    loop(CH_RIV, &riv, k*(1-pan), fminf(1, k*(1+pan)), 22050*pitch(rpm)/BAND[1]);
 }
 void snd_loops(float s, float w, float r) {
     if (!eng) return; float k = sv.opt_sfx/10.f; static float ss; ss += (s-ss)*.4f;

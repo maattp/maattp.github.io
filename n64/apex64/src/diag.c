@@ -65,7 +65,7 @@ void diag_show(void) { rdpq_detach_cb(frame_done, (void *)rdpq_get_attached()); 
 // Four circuits as shipped, then the first one again with one thing switched off at a time: the row that gains most is what is slow.
 static const struct { const char *name; int track, off, cars; } RUN[] = {
     {"HARTFIELD", 0, 0, 6}, {"ALPS", 1, 0, 6}, {"COAST", 2, 0, 6}, {"CITY", 3, 0, 6},
-    {"NO REFLECTIONS", 0, DG_REFLECT, 6}, {"NO SMOKE, SKIDS", 0, DG_FX, 6}, {"NO ANTIALIAS", 0, DG_AA, 6}, {"QUARTER PICTURE", 0, DG_FILL, 6}, {"ONE CAR", 0, 0, 1}, {"PARTS TIMED APART", 0, DG_SPLIT, 6},
+    {"NO SKY", 0, DG_SKY, 6}, {"ONE Z BUFFER", 0, DG_ZWAIT, 6}, {"NO INSTRUMENTS", 0, DG_HUD, 6}, {"QUARTER PICTURE", 0, DG_FILL, 6}, {"ONE CAR", 0, 0, 1}, {"PARTS TIMED APART", 0, DG_SPLIT, 6},
 };
 #define NRUN ARRAY_LEN(RUN)
 static Stat res[NRUN]; static bool have;

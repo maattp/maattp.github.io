@@ -1,7 +1,7 @@
 # Apex 64
 
-A Gran Turismo-style racing game for the Nintendo 64. `apex64.z64` is the finished ROM: run it in an accurate
-emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; no Expansion Pak needed.
+A Gran Turismo-style racing game for the Nintendo 64. `apex64-v6.z64` is the finished ROM (the number is the build): run it in an accurate
+emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak.
 
 ![Screenshots](docs/screens.jpg)
 
@@ -23,13 +23,14 @@ Benchmark on a real N64 (NTSC, Expansion Pak, flash cart), six cars, limited by 
 |---|---|---|---|---|
 | Build 2 | 18.4 | 15.7 | 15.1 | 13.6 |
 | Build 4 | 22.9 | 18.7 | 18.1 | 17.4 |
+| Build 5 | 23.0 | 19.8 | 19.1 | 18.3 |
 
 Build 3 hung the graphics chip during the benchmark; Build 4 has completed it once. The gopher64 emulator shows 29-30 fps
 because it charges nothing for drawing pixels.
 
-**Memory:** made for 8 MB (Expansion Pak). Build 5 still ran without one in the emulator, but later builds need not.
+**Memory:** the upper 4 MB holds three pictures and two depth buffers, each picture in a megabyte of its own, and the replay (`gfx.c`).
 
-**Widescreen:** Options > Screen: 16:9, with the television set to stretch the picture to full width.
+**Widescreen:** 16:9 is the default, with the television set to stretch the picture to full width. Options > Screen has 4:3.
 
 ## Frame rate and bug reports
 
@@ -38,8 +39,8 @@ Options > Diagnostics. The readout setting is saved and works in every screen.
 - **Readout: FPS** shows the average over the last second and its longest frame. **Full** adds:
   CPU and GPU ms per frame (GPU is the whole graphics chip, RSP and RDP), RDP ms drawing / RDP ms occupied, where the CPU's
   time went, triangles, memory, and the place on the circuit. DRAW and HUD include time spent waiting for the graphics chip.
-- **Benchmark** drives itself for about two minutes: each circuit, then Hartfield again with one thing switched off per run,
-  then once with every part timed apart. The results page is meant to be photographed. SLOW is the share of frames over 40 ms.
+- **Benchmark** drives itself for about two minutes: each circuit, then Hartfield again with one thing changed per run
+  (ONE Z BUFFER is how Build 5 cleared it), then once with every part timed apart. The results page is meant to be photographed. SLOW is the share of frames over 40 ms.
   RDP and BUSY come from hardware counters that emulators usually leave at 0.
 
 If the game stops with a text screen (assertion, exception, RSP crash), photograph that too: it names the line at fault.
@@ -52,6 +53,9 @@ An emulator shows none of these going wrong.
   own fog. So each chunk of track uses the texture size its distance calls for (`mat_key`), and fog is a plain blend with the fog colour.
 - **No fill mode during a frame.** Flat rectangles are drawn in the standard mode. Build 3 used fill mode for the ground
   and the map markers, and is the build that hung.
+- **Nothing may wait.** CPU, RSP and RDP are meant to work side by side, up to a frame apart. `rdpq_clear_z` makes the RSP wait for
+  the RDP to finish the previous frame, so `gfx_clear_z` alternates two depth buffers instead. `rspq_wait` belongs in loading code only.
+  The stock queues are short (2 KB of commands, 64 KB of triangles, about 370 of them), which couples the three again; the patches below enlarge them.
 - **Load each texture once per frame.** A change of texture or mode costs the RSP about 60 us, as much as 30 triangles. `track_draw`
   deals all pieces into lists per texture; sections rising out of the haze join them with a matrix of their own. Drawn one by
   one, as up to Build 4, they cost up to 4 ms more.
@@ -65,10 +69,11 @@ An emulator shows none of these going wrong.
 ## Building
 
 Needs libdragon (preview branch, built against 39d0d609), tiny3d (62e0695b), Python 3 with numpy and Pillow, and the Inter
-fonts in `/usr/share/fonts/opentype/inter`.
+fonts in `/usr/share/fonts/opentype/inter`. Apply `tools/libdragon.patch` and `tools/tiny3d.patch` (longer queues) and build both again:
+the two must agree on the size, so never apply just one.
 
     export N64_INST=/opt/libdragon T3D_INST=/path/to/tiny3d
-    make -j4              # apex64.z64
+    make -j4              # apex64-vN.z64, N being BUILD in src/game.h
     make TEST=1           # apex64_test.z64, boots into a scene chosen by tools/shoot.sh
     tools/sim.sh laps     # physics and AI on the PC: every car round every track in under a second
 

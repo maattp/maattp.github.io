@@ -15,9 +15,10 @@ sprite_t *load_spr(const char *name) {
     char b[64]; sprintf(b, "rom:/%s.sprite", name); return sprite_load(b);
 }
 
+static void high_init(void), move_pictures(void);
 void gfx_init(void) {
     display_init(RESOLUTION_320x240, DEPTH_16_BPP, FBS, GAMMA_NONE, FILTERS_RESAMPLE_ANTIALIAS_DEDITHER);
-    display_set_fps_limit(30);
+    high_init(); move_pictures(); display_set_fps_limit(30);
     rdpq_init();
     t3d_init((T3DInitParams){});
     vp = t3d_viewport_create_buffered(FBS*2);
@@ -27,14 +28,47 @@ void gfx_init(void) {
     spr_flare = load_spr("flare.ia8"); spr_ghost = load_spr("ghost.ia8"); spr_beam = load_spr("beam.i4");
 }
 
+// ------------------------------------------------- the upper 4 MB
+// Each megabyte of N64 memory keeps one row open at a time, and two users in the same megabyte keep closing each other's. So the
+// three pictures get a megabyte each, the depth buffers the last one, and everything else stays in the lower four.
+#define HIGH 0x80400000
+#define FB_BYTES (SCRW*SCRH*2)
+static surface_t zb[2], *slot[FBS]; static void *low[FBS];
+static void high_init(void) {
+    extern void *sbrk_top(int); char *p = sbrk_top(0x3F0000); assertf(p == (char *)HIGH, "upper memory at %p", p);
+    data_cache_hit_invalidate(p, 0x3F0000);
+    memset(UncachedAddr(p), 0, 0x3F0000);
+    for (int i = 0; i < 2; i++) zb[i] = surface_make_linear(UncachedAddr(HIGH+0x300000+i*0x28000), FMT_RGBA16, SCRW, SCRH);
+}
+void *gfx_spare(size_t *n) { *n = 0x100000-0x28000; return (void *)(HIGH+0x28000); }       // beside the first picture, for what is rarely touched
+
 static surface_t *fb;
+// The display only hands out its pictures in turn, so show a few blank ones, moving each as it comes round; the second time the old memory is free.
+static void move_pictures(void) {
+    for (int k = 0; k < FBS*2+2; k++) {
+        surface_t *f = display_get(); int i = 0; while (i < FBS-1 && slot[i] && slot[i] != f) i++;
+        if (!slot[i]) { slot[i] = f; low[i] = f->buffer; f->buffer = UncachedAddr(HIGH+i*0x100000); }
+        else if (low[i]) { free_uncached(low[i]); low[i] = NULL; }
+        display_show(f);
+    }
+    for (int i = 0; i < FBS; i++) assertf(slot[i] && !low[i], "picture %d", i);
+}
 void gfx_wait(void) { if (!fb) { diag_wait(); fb = display_get(); diag_begin(); } }
+
+// Clears by RSP, like rdpq_clear_z, which first waits for the RDP to finish the whole previous frame. With two depth buffers there
+// is nothing to wait for: of three pictures one is free and one is on screen, so the frame before last is finished.
+static surface_t *zbuf(void) { return &zb[diag.off & DG_ZWAIT ? 0 : frame_no & 1]; }
+void gfx_clear_z(void) {
+    static uint8_t tmp[1280] __attribute__((aligned(16))); static_assert(FB_BYTES % 4096 == 2048 && FB_BYTES % 2048 == 0);
+    if (diag.off & DG_ZWAIT) { rdpq_clear_z(ZBUF_MAX); return; }
+    rspq_write(RDPQ_OVL_ID, RDPQ_CMD_CLEAR_ZBUFFER, PhysicalAddr(zbuf()->buffer), (FB_BYTES/2048-1)<<12 | 2047, PhysicalAddr(tmp), ZBUF_MAX);
+}
 
 void gfx_begin(void) {
     gfx_wait(); HX = sv.opt_wide ? .75f : 1;
     frame_no++; frame_idx = frame_no % FBS;
     nmat = nvert = 0; stat_tris = 0;
-    rdpq_attach(fb, display_get_zbuf()); fb = NULL;
+    rdpq_attach(fb, zbuf()); fb = NULL;
     t3d_frame_start();
 }
 

@@ -1,4 +1,4 @@
-# make            -> apex64.z64
+# make            -> apex64-vN.z64, N being BUILD in src/game.h
 # make TEST=1     -> apex64_test.z64 (boots into the scene in rom:/test.cfg, see tools/shoot.sh)
 BUILD_DIR := build$(if $(TEST),_test,)
 ifndef T3D_INST
@@ -11,7 +11,8 @@ ifdef TEST
 N64_CFLAGS += -DTEST_SCENE
 N64_MKDFS_ROOT := build/fs_test
 endif
-ROM := apex64$(if $(TEST),_test,)
+BUILD_NO := $(shell sed -n 's/^.define BUILD \([0-9]*\).*/\1/p' src/game.h)
+ROM := apex64$(if $(TEST),_test,-v$(BUILD_NO))
 PY := python3
 FONT := /usr/share/fonts/opentype/inter
 GEN := build/gen
@@ -41,8 +42,9 @@ $(GEN)/tex.ok: tools/texgen.py
 	@touch $@
 $(GEN)/audio.ok: tools/audiogen.py
 	@mkdir -p $(GEN)/wav $(FS)
+	rm -f $(GEN)/wav/*.wav $(FS)/*.wav64
 	$(PY) tools/audiogen.py $(GEN)/wav
-	$(N64_AUDIOCONV) --wav-compress 1 -o $(FS) $(GEN)/wav
+	$(N64_AUDIOCONV) --wav-compress vadpcm,huffman=false -o $(FS) $(GEN)/wav   # Huffman would save a fifth of the ROM and cost the CPU every frame
 	for f in $(GEN)/wav/eng*.wav $(GEN)/wav/skid.wav $(GEN)/wav/wind.wav $(GEN)/wav/rough.wav; do $(N64_AUDIOCONV) --wav-compress 0 -o $(FS) $$f || exit 1; done      # loops that play all race long: nothing to decode
 	@touch $@
 $(GEN)/font.ok: Makefile
@@ -68,6 +70,7 @@ endif
 $(BUILD_DIR)/$(ROM).elf: $(OBJS)
 $(ROM).z64: N64_ROM_TITLE="Apex 64"
 $(ROM).z64: N64_ROM_SAVETYPE=eeprom4k
+$(ROM).z64: N64_ROM_EXPANSIONPAK=required
 $(ROM).z64: $(BUILD_DIR)/$(ROM).dfs
 
 clean:

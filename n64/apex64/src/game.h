@@ -44,7 +44,7 @@ extern int stat_tris; extern bool gfx_mirror; extern float HX;     // HX: horizo
 extern sprite_t *spr_smoke, *spr_glow, *spr_shadow, *spr_flare, *spr_ghost, *spr_beam;
 
 void gfx_init(void);
-void gfx_wait(void);                        // waits for a free frame buffer; call before reading the controller
+void gfx_wait(void); void gfx_clear_z(void); void *gfx_spare(size_t *bytes);                        // waits for a free frame buffer; call before reading the controller
 void gfx_begin(void);                       // attach, new frame
 void gfx_camera(const Camera *c); extern vec3 gfx_eye;           // sets up vp with fog range of the theme
 void gfx_end(void);
@@ -231,9 +231,9 @@ void save_write(void);
 void menu_run(void);
 
 // ------------------------------------------------------------------ diag.c
-#define BUILD 5                                       // shown in the readout: bump with every ROM that is released
-enum { DG_REFLECT = 1, DG_FX = 2, DG_AA = 4, DG_FILL = 8, DG_SPLIT = 16 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
-typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ effects switched off
+#define BUILD 6                                       // shown in the readout: bump with every ROM that is released
+enum { DG_SKY = 1, DG_ZWAIT = 2, DG_HUD = 4, DG_FILL = 8, DG_SPLIT = 16 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
+typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ things switched off or back to how Build 5 did them
 extern Diag diag; extern uint32_t prof_t, prof_acc[16]; extern float prof_us[16];
 void diag_reset(void);
 void diag_wait(void);
@@ -246,8 +246,8 @@ bool diag_bench(void);
 bool diag_have(void);
 void diag_results(void);
 const char *diag_system(void);
-#define AA_ON (diag.off & DG_AA ? AA_NONE : AA_STANDARD)
-#define AA_LAND (diag.off & DG_AA ? AA_NONE : AA_REDUCED)      // smooths outlines only and does not read the picture back
+#define AA_ON AA_STANDARD
+#define AA_LAND AA_REDUCED      // smooths outlines only and does not read the picture back
 #ifdef TEST_SCENE
 extern int test_osd;
 #else

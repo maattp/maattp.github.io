@@ -42,7 +42,7 @@ static void stage(float side, float dist) {
         rdpq_triangle(&TRIFMT_SHADE, a, b, c); rdpq_triangle(&TRIFMT_SHADE, b, c, d);
     }
     for (int i = 0; i < 5; i++) { float x = 330-i*88-fm_fmodf(T*7, 88); slant(x, 14+i*3, x+58, 18+i*3, 10, RGBA32(200, 214, 240, 20)); }
-    rdpq_clear_z(ZBUF_MAX);
+    gfx_clear_z();
     rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_persp(true); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); rdpq_mode_antialias(AA_STANDARD); rdpq_mode_zbuf(true, true); rdpq_mode_end();
     const CarGeo *g = &CAR_GEO[show_car]; float a = T*.42f+.6f, in = fminf(1, swap_t*2.4f); in = 1-(1-in)*(1-in)*(1-in);
     float d = dist*(.62f+g->len*.085f); cam.fov = 34; cam.roll = 0; cam.pos = (vec3){{0, 1.75f, -d}}; cam.target = (vec3){{0, .62f, 0}};
