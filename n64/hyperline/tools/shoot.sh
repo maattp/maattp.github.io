@@ -2,7 +2,7 @@
 # tools/shoot.sh OUTPREFIX "mode track skip osd"   (skip: 60ths of a second the autopilot drives first) "t1 t2 ..." [display] [keyscript]
 #   mode 0 the game from the title, 1 the autopilot on a track, 2 the benchmark, 3 straight into a race,
 #        4 compare drawing with and without depth, 5 stand still, 6 all autopilot laps, 7 a cup by autopilot, 8 a 2 player round (osd 128: side by side)
-#   osd  1 libdragon's validator, 2 timings on screen, 4 title-screen view without the race HUD , 8 full view distance, 16 autopilot in a race, 32 time each part apart (add them up)
+#   osd  1 libdragon's validator, 2 timings on screen, 4 title-screen view without the race HUD , 8 full view distance, 16 autopilot in a race, 256 the short view a console ends up with, 32 time each part apart (add them up)
 # Screenshots of gopher64 under Xvfb, t1, t2... seconds after it starts; needs make TEST=1. The keyscript runs with DISPLAY set, for
 # xdotool (A Shift_L, B Control_L, Start Return, stick arrows). GOPHER64 is the emulator binary. Never read frame rates off an emulator.
 cd "$(dirname "$0")/.."; O=$1; D=${4:-90}

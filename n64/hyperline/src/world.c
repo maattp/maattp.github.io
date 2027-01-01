@@ -16,7 +16,7 @@ static uint16_t pal_road[16] __attribute__((aligned(16))), pal_gnd[16] __attribu
 #define ROWS 8
 #define MAXC 128
 typedef struct { V3 c, pc; float r, pr_, bent; int a, b, p0, np; int16_t nt[4]; rspq_block_t *lod[4], *spec; } Chunk;
-typedef struct { V3 c, out[3]; float r, edge[3]; int16_t smp; int8_t kind, nq; uint8_t own; rspq_block_t *b; } Prop;     // kind 0 beside the road, 1 on it, 2 under it, 3 sliding across it
+typedef struct { V3 c, out[3]; float r, edge[3]; int16_t smp; int8_t kind, nq; uint8_t own; rspq_block_t *b; bool ground, gate; } Prop;     // kind 0 beside the road, 1 on it, 2 under it, 3 sliding across it
 #define MAXP 900
 static Prop pr[MAXP]; static int npr;
 static Chunk ch[MAXC]; static int nch;
@@ -103,7 +103,7 @@ static void prop(Chunk *c, int kind, V3 out, float edge) {      // what was draw
     if (!qn || npr == MAXP) { qn = 0; return; }
     Prop *p = &pr[npr++]; V3 lo = v3(1e9f, 1e9f, 1e9f), hi = v3(-1e9f, -1e9f, -1e9f);
     for (int i = 0; i < qn*4; i++) { const int16_t *q = i & 1 ? qbuf[i>>1].posB : qbuf[i>>1].posA; V3 a = v3(q[0]/WU, q[1]/WU, q[2]/WU); lo = v3(fminf(lo.x, a.x), fminf(lo.y, a.y), fminf(lo.z, a.z)); hi = v3(fmaxf(hi.x, a.x), fmaxf(hi.y, a.y), fmaxf(hi.z, a.z)); }
-    p->c = lerp3(lo, hi, .5f); p->r = len(sub(hi, lo))*.5f; p->kind = kind; p->out[0] = out; p->edge[0] = edge; p->nq = qn; T3DVertPacked *v = get(qn*64); memcpy(v, qbuf, qn*64);
+    p->c = lerp3(lo, hi, .5f); p->r = len(sub(hi, lo))*.5f; p->kind = kind; p->out[0] = out; p->edge[0] = edge; p->nq = qn; p->gate = false; p->ground = lo.y < .5f; T3DVertPacked *v = get(qn*64); memcpy(v, qbuf, qn*64);
     rspq_block_begin(); for (int i = 0; i < qn; i += 17) { int n = qn-i > 17 ? 17 : qn-i; t3d_vert_load(v+i*2, 0, n*4); t3d_quad_draw_unindexed(0, n); } t3d_tri_sync(); p->b = rspq_block_end(); qn = 0; c->np++;
 }
 static V3 away;                 // scenery leaves out the side that faces away from the road
@@ -147,8 +147,8 @@ static void build_scene(Chunk *c, int id) {
         const Smp *s = &T.s[i]; int kind = i == T.fin ? 2 : i == T.start ? 1 : i > 0 && s->fl & F_CP ? 3 : 0; if (!kind) continue;
         uint32_t a = kind == 3 ? rgba(40, 190, 255, 255) : kind == 2 ? rgba(255, 50, 50, 255) : rgba(60, 220, 90, 255), w = rgba(250, 250, 250, 255); V3 up = s->n, fw = mul(s->t, .5f);
         for (int e = -1; e <= 1; e += 2) block(mad(mad(s->p, s->r, e*(s->hw+1)), up, -1), mul(s->r, .5f), mul(up, 8.6f), fw, w, a, 0);
-        prop(c, 2, none, 0);
-        block(mad(s->p, up, 6.6f), mul(s->r, s->hw+1.6f), mul(up, 1.7f), mul(fw, 1.3f), a, a, w); prop(c, 1, none, 0);
+        prop(c, 2, none, 0); pr[npr-1].gate = true;
+        block(mad(s->p, up, 6.6f), mul(s->r, s->hw+1.6f), mul(up, 1.7f), mul(fw, 1.3f), a, a, w); prop(c, 1, none, 0); pr[npr-1].gate = true;
     }
     for (int i = c->a; i < c->b; i++) if (T.s[i].ob) {                      // blocks on the road
         const Smp *s = &T.s[i]; float lo, hi; bool mv = s->ob == 3; ob_span(s, 0, &lo, &hi); uint32_t a = mv ? rgba(0, 150, 230, 255) : rgba(255, 60, 30, 255), b = mv ? rgba(120, 255, 255, 255) : rgba(255, 190, 40, 255), w = rgba(250, 250, 250, 255);
@@ -278,7 +278,7 @@ static void record_modes(void) {
         rdpq_tex_upload(TILE0, &s, &(rdpq_texparms_t){ .s = {.repeats = REPEAT_INFINITE, .mirror = true, .scale_log = m}, .t = {.repeats = REPEAT_INFINITE, .scale_log = m} }); road_tex[m] = rspq_block_end();
     }
 }
-typedef struct { float d; int16_t type, i; } Item;       // type 0 road, 1 object, 2 ghost
+typedef struct { float d; int16_t type, i; int8_t k; } Item;       // k: an object that is still growing, in sixteenths of its size       // type 0 road, 1 object, 2 ghost
 // Is a ball in the picture? Cheaper than asking about six planes: d is from the camera.
 static V3 vf, vr, vu; static float tx, ty, kx, ky;
 static inline bool seen(V3 d, float r) { float z = dot(d, vf); return z > -r && fabsf(dot(d, vr)) < z*tx+r*kx && fabsf(dot(d, vu)) < z*ty+r*ky; }
@@ -307,7 +307,7 @@ void world_draw(void) {
     sec(SEC_GROUND);
     // everything in sight, farthest first. The chip starts on sky and ground meanwhile
     rspq_flush(); vf = f; vr = norm(cross(f, cam.up)); vu = cross(vr, f); ty = tanf(cam.fov*(PI/360)); tx = ty*asp; kx = sqrtf(1+tx*tx); ky = sqrtf(1+ty*ty);
-    static Item it[MAXC+MAXP+2]; int n = 0; float pfar = far*(.35f+.27f*detail);
+    static Item it[MAXC+MAXP+2]; int n = 0; float pfar = far*(.5f+.15f*detail);
     static float key[MAXC]; for (int i = 0; i < nch; i++) { V3 d = sub(ch[i].c, cam.pos); key[i] = sqrtf(dot(d, d)); }
     for (int i = 0; i < ncross; i++) {              // of two crossing pieces the one on the camera's side comes later
         int u = cross_[i].up, l = cross_[i].lo; if (key[u] > far+60) continue; bool over = dot(cross_[i].n, cross_[i].n) > .5f ? dot(cross_[i].n, cam.pos) > cross_[i].d : dot(sub(cam.pos, ch[u].c), T.s[(ch[u].a+ch[u].b)/2].n) > 0;
@@ -316,25 +316,28 @@ void world_draw(void) {
     for (int i = 0; i < nch; i++) {
         float q = key[i]; if (q > far+ch[i].r+60) continue;
         if (q < far+ch[i].r && seen(sub(ch[i].c, cam.pos), ch[i].r)) it[n++] = (Item){ q, 0, i };
-        if (off & OFF_SCENE || q-ch[i].r > pfar || !ch[i].np || !seen(sub(ch[i].pc, cam.pos), ch[i].pr_)) continue;
+        if (off & OFF_SCENE || !ch[i].np) continue;
+        V3 pd = sub(ch[i].pc, cam.pos); float pl = far+ch[i].pr_; if (dot(pd, pd) > pl*pl || !seen(pd, ch[i].pr_)) continue;
         for (int k = ch[i].p0; k < ch[i].p0+ch[i].np; k++) {
             Prop *p = &pr[k]; V3 d = sub(p->c, cam.pos); if (p->kind == 3) d = mad(d, T.s[p->smp].r, ob_slide(&T.s[p->smp], world_step)); if (!seen(d, p->r)) continue;
-            float e = sqrtf(dot(d, d)); if (e > p->r*(35+45*detail)*ls) continue;      // too small to matter
+            float e = sqrtf(dot(d, d)), lim = p->gate ? far*.95f : fminf(p->r*(46+58*detail)*ls, fminf(far*.9f, p->kind == 2 ? far*(.35f+.27f*detail) : pfar*clampf(p->r/9, 1, 1.25f))); if (e > lim) continue;      // too small to matter
+            int grow = p->gate || p->kind ? 16 : 1+(int)((lim-e)/lim*56); if (grow > 16) grow = 16;       // nothing appears at full size: it grows over the next quarter of the way
             if (p->kind & 1) e = fminf(e, q-.02f); else if (p->kind == 2) e = q+.02f; else {
                 if (dot(cam.pos, p->out[0]) >= p->edge[0]) e = fminf(e, key[p->own]-.01f); else e = fmaxf(e, key[p->own]+.01f);
                 if (p->edge[1] && p->own && dot(cam.pos, p->out[1]) < p->edge[1]) e = fmaxf(e, key[p->own-1]+.01f);
                 if (p->edge[2] && p->own < nch-1 && dot(cam.pos, p->out[2]) < p->edge[2]) e = fmaxf(e, key[p->own+1]+.01f);
             }        // its own piece of road: whichever is on the camera's side of the edge goes on top
-            it[n++] = (Item){ e, 1, k };
+            it[n++] = (Item){ e, 1, k, grow };
         }
     }
     for (int i = 0; i < ngq; i++) it[n++] = (Item){ len(sub(gq[i].p.p, cam.pos))-14, 2, i };
     for (int g = n > 40 ? 13 : 1; g; g = g == 13 ? 4 : g == 4 ? 1 : 0) for (int i = g; i < n; i++) { Item a = it[i]; int k = i; while (k >= g && it[k-g].d < a.d) { it[k] = it[k-g]; k -= g; } it[k] = a; }
     t3d_fog_set_range(far*.42f*WU, far*.97f*WU); T3DMat4FP *flat_ = gfx_mat(X, Y, Z, v3(0, 0, 0), 1); t3d_matrix_set(flat_, true);
-    int mode = -1, last = -1, sw = 0; sec(SEC_SCENE);
+    int mode = -1, last = -1, sw = 0, own = 0; T3DMat4FP *low[16] = {0}, *cur = flat_; sec(SEC_SCENE);
     for (int k = 0; k < n; k++) {
         const Item *a = &it[k];
         if (a->type == 0) {
+            if (cur != flat_) t3d_matrix_set(cur = flat_, true);
             const Chunk *c = &ch[a->i]; float d = fmaxf(0, a->d-c->r); int m = d < 45 ? 0 : d < 130 ? 1 : 2, l = d < (15+25*detail)*ls ? 0 : d < (40+100*detail)*ls ? 1 : d < (80+120*detail)*ls || c->bent > d*.004f ? 2 : 3;      // 3 only if it cuts corners by less than a pixel
             if (mode != 0) { sw++; if (mode < 0 || mode == 2) t3d_fog_set_enabled(true); rspq_block_run(to_road[zworld]); }
             if (m != last) { last = m; rspq_block_run(road_tex[m]); }
@@ -342,10 +345,14 @@ void world_draw(void) {
             if (c->spec) { rdpq_sync_pipe(); rspq_block_run(c->spec); stat_tris += 4; last = -1; }
         } else if (a->type == 1) {
             if (mode != 1) { if (mode < 0 || mode == 2) t3d_fog_set_enabled(true); rspq_block_run(to_obj[zworld]); mode = 1; }
-            const Prop *p = &pr[a->i]; if (p->kind == 3) { const Smp *s = &T.s[p->smp]; t3d_matrix_set(gfx_mat(X, Y, Z, mul(s->r, ob_slide(s, world_step)), 1), true); }
-            rspq_block_run(p->b); if (p->kind == 3) t3d_matrix_set(flat_, true);
+            const Prop *p = &pr[a->i]; T3DMat4FP *want = flat_;
+            if (p->kind == 3) { const Smp *s = &T.s[p->smp]; want = gfx_mat(X, Y, Z, mul(s->r, ob_slide(s, world_step)), 1); }
+            else if (a->k < 16 && p->ground) { if (!low[a->k]) low[a->k] = gfx_mat(X, v3(0, a->k/16.f, 0), Z, v3(0, 0, 0), 1); want = low[a->k]; }        // out of the ground: one matrix per height, shared
+            else if (a->k < 16 && own < 8) { own++; float s = a->k/16.f; want = gfx_mat(X, Y, Z, mul(p->c, 1-s), s); }                          // in the air: around its own middle
+            if (want != cur) t3d_matrix_set(cur = want, true);
+            rspq_block_run(p->b);
             stat_tris += pr[a->i].nq*2;
-        } else { car_draw(&gq[a->i].p, gq[a->i].look, gq[a->i].a); mode = 2; }
+        } else { if (cur != flat_) t3d_matrix_set(cur = flat_, true); car_draw(&gq[a->i].p, gq[a->i].look, gq[a->i].a); mode = 2; }
     }
     extern int dbg_n, dbg_sw; dbg_n = n; dbg_sw = sw; ngq = 0; sec(SEC_TRACK); t3d_matrix_pop(1); sec(SEC_SCENE);
 }

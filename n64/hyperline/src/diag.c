@@ -1,7 +1,7 @@
 // Frame timing, the view-distance governor, the on-screen readout and the benchmark. In every ROM, because only a console can be believed.
 #include "game.h"
 #include <malloc.h>
-int off, bench; uint32_t sec_us[SEC_N];
+bool test_low; int off, bench; uint32_t sec_us[SEC_N];
 typedef struct { int n, miss; float ms, cpu, gpu, pipe, busy, worst, at, det, tri, sec[SEC_N]; } Stat;
 static struct { int n, miss; float t, wait, worst, at, det, tri; uint32_t gpu, pipe, busy, gn, sec[SEC_N]; } acc;
 float diag_last; static Stat now; static uint32_t t_prev, t_before, t_sec; float diag_place;
@@ -31,6 +31,7 @@ void diag_begin(int steps) {
     t_prev = t;
     // A frame has 16.7 ms. Before that the view shortens, and it grows back slowly. (Up to build 5 it grew below 12.2 ms: a console then never missed a frame, with 4 ms unused.)
     if (!(off & OFF_AUTO)) { if (g > 15.2f || steps > 1) detail = fmaxf(0, detail-(g > 16.2f || steps > 1 ? .14f : .05f)); else if (g < 14.2f) detail = fminf(1, detail+.008f); }
+    if (test_low) detail = .3f;
     if (!bench && acc.t > 1000) { now = stat(); clear(); }
 }
 bool diag_hide;                                                     // the menus want their left half

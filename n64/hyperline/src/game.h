@@ -5,7 +5,7 @@
 #include <t3d/t3dmath.h>
 #include "core.h"
 #include "gen.h"
-#define BUILD 6
+#define BUILD 7
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -18,7 +18,7 @@ extern T3DViewport *vpp;
 extern float asp; extern int view_x0, view_x1, view_y0, view_y1; extern bool split;      // the part of the screen being drawn: all of it, or half for each of two players
 void gfx_view(int v);           // 0 everything, 1 top or left half, 2 bottom or right half (sv.side)
 void gfx_look(void); void gfx_attach(void);
-extern int frame_no; extern float detail;       // detail 0..1 shrinks the view before a frame can be missed
+extern bool test_low; extern int frame_no; extern float detail;       // detail 0..1 shrinks the view before a frame can be missed
 typedef struct { V3 pos, at, up; float fov; } Camera;
 extern Camera cam;
 void gfx_init(void);

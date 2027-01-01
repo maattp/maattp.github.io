@@ -3,7 +3,7 @@
 #include <stdarg.h>
 #include <malloc.h>
 static T3DViewport vps[3]; T3DViewport *vpp = vps; float asp; int view_x0, view_x1 = SCRW, view_y0, view_y1 = SCRH; bool split; Camera cam; int frame_no; float detail = 1; int stat_tris;
-#define NMAT 64
+#define NMAT 96
 #define NVERT 512
 static T3DMat4FP *mats; static T3DVertPacked *dyn; static int nmat, nvert, fi;
 static volatile int vis_n; static int vis_done;

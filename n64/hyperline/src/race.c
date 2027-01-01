@@ -242,6 +242,6 @@ void show_run(int track, float secs, int mul_, bool (*each)(void)) {
 }
 
 bool test_end; void test_place(int track, int steps, bool first) {
-    if (first) { world_load(track); car_reset(&me); cam_snap(&me); fx_reset(); EYE.shake = EYE.lean = EYE.pitch = 0; detail = 1; off = OFF_AUTO | OFF_CARS; }
+    if (first) { world_load(track); car_reset(&me); cam_snap(&me); fx_reset(); EYE.shake = EYE.lean = EYE.pitch = 0; detail = test_low ? .3f : 1; off = OFF_AUTO | OFF_CARS; }
     for (int k = 0; k < steps; k++) { Input in = car_auto(&me, &LINES[track]); car_step(&me, &in); cam_step(&me); } test_end = me.done; EYE.shake = 0; draw(0, NULL, 0, NULL);
 }
