@@ -332,6 +332,22 @@ room on the worker — no worker changes needed).
 **`apps/pwa/CAPABILITIES.md` records what the iPhone PWA can do, with measured
 numbers — read it before building a performance-sensitive game or app here.**
 
+## Wingnut 64 (N64 game)
+
+### Version Management
+
+**IMPORTANT:** Increment `BUILD` in `/n64/wingnut/src/game.h` with every ROM
+handed over, and commit the rebuilt ROM with it. `make` names it
+`wingnut-vN.z64` after `BUILD`; remove the previous one.
+
+A kart racer for a real Nintendo 64 (libdragon + Tiny3D), 1 to 4 players,
+**locked 30 fps, 16:9 TV, NTSC with 8 MB only** (don't spend effort on 4 MB or
+PAL). Not part of the website. All characters, tracks, music and names are our
+own. The benchmark on the title screen is how it is tuned: only numbers from a
+real console count, never an emulator's. After any change to physics, tracks or
+drivers run `tools/sim.sh check`, `race` and `battle 0 5`, then a whole cup in
+the emulator. Read `n64/wingnut/README.md` first.
+
 ## Photos App
 
 ### Known Limitations
