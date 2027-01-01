@@ -326,7 +326,7 @@ static void chunk_scene(Chunk *c, int rib, int a, int b) {
         if (STEEP(L)) { if (theme_id == 2 || theme_id == 3) w = L->b+2+rn()*26; else w = L->w+1+rn()*3; } else if (L->on) w = L->c > .5f ? 8+rn()*30 : 4+rn()*rn()*40; float d = s->hw+(side < 0 ? s->sl : s->sr)+w;
         hide = L->on && (L->c > .5f || ((theme_id == 2 || theme_id == 3) && STEEP(L))) ? L->h : 0;
         V3 h = norm(v3(-s->t.z, 0, s->t.x)); if (dot(h, s->r) < 0) h = mul(h, -1); V3 o = mad(s->p, h, side*d); o.y = theme_id == 7 ? s->p.y-5+rn()*9 : land_y(rib, at, side > 0, w); if (s->fl & F_TUN && d < s->hw+20) continue;
-        if (!clear_of_road(o, theme_id == 3 ? 9 : theme_id == 2 ? 7 : 3.5f)) continue;
+        if (!clear_of_road(o, theme_id == 3 ? 11 : theme_id == 2 ? 7 : 3.5f)) continue;
         V3 q = mul(h, -side); q = fabsf(q.x) > fabsf(q.z) ? v3(q.x > 0 ? 1 : -1, 0, 0) : v3(0, 0, q.z > 0 ? 1 : -1); scene_prop(o, q); want--;
     }
     nn = qn; if (qn) soup_split(&c->b[M_PROPS][1+pass], qb, qn); qn = 0; if (nn && !pass) { if (had) { qlo = v3(fminf(lo.x, qlo.x), fminf(lo.y, qlo.y), fminf(lo.z, qlo.z)); qhi = v3(fmaxf(hi.x, qhi.x), fmaxf(hi.y, qhi.y), fmaxf(hi.z, qhi.z)); } c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; }
