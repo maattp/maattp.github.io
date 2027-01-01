@@ -37,7 +37,6 @@ void fx_skid(int car, int w, vec3 p, vec3 side, float a) {
 
 // expects the track matrix (scale .5) on the stack
 void fx_draw(void) {
-    gfx_cut();                // the run that holds the end of the picture and the start of the next one stays short
     if (scount) {
         rdpq_sync_pipe(); rdpq_mode_begin();
         rdpq_mode_combiner(RDPQ_COMBINER_SHADE); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_fog(0); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_tlut(TLUT_NONE);
@@ -48,7 +47,6 @@ void fx_draw(void) {
             if (dx*dx+dz*dz > 90*90) continue;
             t3d_vert_load(sk+i*2, 0, n*4); t3d_quad_draw_unindexed(0, n); t3d_tri_sync();
         }
-        gfx_cut();
     }
     bool any = false;
     for (int i = 0; i < NP; i++) if (pt[i].life > 0) {

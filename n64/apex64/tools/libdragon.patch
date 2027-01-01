@@ -11,6 +11,31 @@ index 5c88ead..db810ef 100644
  
  /** @brief Asserted if #rdpq_mode_blender was called in fill/copy mode */
  #define RDPQ_ASSERT_FILLCOPY_BLENDING  0xC003
+diff --git a/include/rsp_queue.inc b/include/rsp_queue.inc
+index ef99fd7..fd435df 100644
+--- a/include/rsp_queue.inc
++++ b/include/rsp_queue.inc
+@@ -840,10 +840,17 @@ RSPQCmd_RdpSetBuffer:
+     #       modified by the RSP during the block executio.
+     #    In this case we wait for DP_STATUS_DMA_BUSY=0 which happens when the
+     #    RDP DMA is finished.
+-    bne t0, a1, 1f
+-     lbu t3, %lo(RDPQ_SYNCFULL_ONGOING)
++    #
++    # DP_STATUS_BUSY can go low shortly before the SYNC_FULL is really over, and
++    # resuming the RDP in that window hangs it. So first wait until the CPU has
++    # received the interrupt that the SYNC_FULL raises when it completes.
++    # (DP_STATUS_BUSY << 2) is SP_STATUS_SIG_RDPSYNCFULL; 0 does not wait.
++    lbu t3, %lo(RDPQ_SYNCFULL_ONGOING)
++    jal SpStatusWait
++     sll t2, t3, 2
++    bne t0, a1, RSPQCmd_RdpSetBuffer_RdpWait
++     ori t3, DP_STATUS_END_VALID
+     ori t3, DP_STATUS_DMA_BUSY
+-1:  ori t3, DP_STATUS_END_VALID
+ 
+ RSPQCmd_RdpSetBuffer_RdpWait:
+     mfc0 t2, COP0_DP_STATUS
 diff --git a/include/rspq_constants.h b/include/rspq_constants.h
 index b8231cd..e2f8652 100644
 --- a/include/rspq_constants.h

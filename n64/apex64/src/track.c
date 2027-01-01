@@ -303,7 +303,7 @@ static void record_mat(int m, int key) {
     t3d_fog_set_enabled(fog);
     *mb = rspq_block_end();
 }
-static void set_mat(int m, int key) { record_mat(m, key); rspq_block_run(matblk[key][m]); gfx_fresh(); }
+static void set_mat(int m, int key) { record_mat(m, key); rspq_block_run(matblk[key][m]); }
 static void record_all(void) {
     record_sky();
     for (int m = 0; m < M_COUNT; m++) if (tex[m] || m == M_SOLID) for (int l = 0; l <= levels[m]; l++) for (int fog = 0; fog < 2; fog++) record_mat(m, mat_key(m, l+(m == M_BLDG0 || m == M_BLDG1), fog));

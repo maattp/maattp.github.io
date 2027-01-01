@@ -1,6 +1,6 @@
 # Apex 64
 
-A Gran Turismo-style racing game for the Nintendo 64. `apex64-v13.z64` is the finished ROM (the number is the build): run it in an accurate
+A Gran Turismo-style racing game for the Nintendo 64. `apex64-v14.z64` is the finished ROM (the number is the build): run it in an accurate
 emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak.
 
 ![Screenshots](docs/screens.jpg)
@@ -42,11 +42,11 @@ because it charges nothing for drawing pixels.
 **Crashes:** libdragon's crash screen frees the display's pictures; ours are not from malloc, so `surface_free` is wrapped (`gfx.c`), or the
 screen stays black. The mixer stops the game when a channel is asked for more than its limit in `snd_init`, so `loop` in `audio.c` clamps.
 
-**The RDP hang at Sauble Beach** (Builds 11 and 12 on a console, off the road at the first corner): the registers in the photograph put it in
-a run of about 68 KB of commands that was followed by a skyline panel, so near the end of one picture or the start of the next. The exact
-command is not known, and no emulator hangs there. Build 13 is a precaution, not a proven cure: runs are cut well below 64 KB (`gfx_cut`),
-and sky and material lists are recorded in `track_load` and no longer while drawing. `crash.c` adds a page before libdragon's crash
-screen with the last commands the RDP had read.
+**The RDP hang at Sauble Beach** (Builds 11 to 13 on a console, off the road at the first corner). A photograph of Build 13's crash page (`crash.c`,
+shown before libdragon's) has the RDP stopped some 200 bytes after a `SYNC_FULL`. The RDP hangs if it is given more commands before a
+`SYNC_FULL` is over. libdragon holds them back for that reason, but only until `DP_STATUS_BUSY` goes low, which can be too early.
+`tools/libdragon.patch` makes `RSPQCmd_RdpSetBuffer` wait for the interrupt as well. No emulator has this hang, so only a console can confirm it.
+Both libraries must be rebuilt after the patch: the shared RSP code moves, and tiny3d patches its own by address.
 
 **Visibility:** `tools/pvs.c` works out at build time which materials of which sections can be seen from each section of road, and the game
 skips the rest, hidden rivals included (`pvs_find` in `track.c`). It copies the fog distances, detail limits and camera height range from the
@@ -104,7 +104,7 @@ An emulator shows none of these going wrong.
 ## Building
 
 Needs libdragon (preview branch, built against 39d0d609), tiny3d (62e0695b), Python 3 with numpy and Pillow, and the Inter
-fonts in `/usr/share/fonts/opentype/inter`. Apply `tools/libdragon.patch` and `tools/tiny3d.patch` (longer queues) and build both again:
+fonts in `/usr/share/fonts/opentype/inter`. Apply `tools/libdragon.patch` and `tools/tiny3d.patch` (longer queues, and the `SYNC_FULL` wait) and build both again:
 the two must agree on the size, so never apply just one.
 
     export N64_INST=/opt/libdragon T3D_INST=/path/to/tiny3d
