@@ -20,13 +20,13 @@ static float round_hp(int r) { float h = r < 10 ? 50+100*r : 950; for (int i = 1
 static int round_count(int r) { static const int C[] = { 6, 8, 13, 18, 24, 27, 28, 28, 29, 33 }; return r <= 10 ? C[r-1] : (int)(.09f*r*r-.0029f*r+23.96f); }
 static int hunt_no(void) { int h = (gm.round-5)/6; return h > 4 ? 4 : h; }      // 0 for the first hound round: each hunt is a bigger, faster pack
 static void next_round(void) {
-    gm.round++; gm.special = gm.round >= 5 && (gm.round-5) % 6 == 0; gm.boss_due = gm.round >= 8 && gm.round % 4 == 0; gm.total = gm.left = gm.special ? 8+4*hunt_no() : round_count(gm.round); gm.spawned = gm.drops = gm.repair_pts = 0; gm.spawn_t = 2.5f; gm.intro_t = 3.5f; gm.alive_cap = gm.special ? 3+hunt_no() : gm.round < 3 ? 8 : gm.round < 6 ? 14 : 20; pl.nades = pl.nades+2 > 4 ? 4 : pl.nades+2;
+    gm.round++; gm.special = gm.round >= 5 && (gm.round-5) % 6 == 0; gm.boss_due = gm.round >= 8 && gm.round % 4 == 0; gm.total = gm.left = gm.special ? 8+4*hunt_no() : round_count(gm.round); gm.spawned = gm.drops = gm.repair_pts = 0; gm.spawn_t = 2.5f; gm.intro_t = 3.5f; gm.alive_cap = gm.special ? 3+hunt_no() : gm.round < 3 ? 8 : gm.round < 6 ? 12 : gm.round < 9 ? 15 : gm.round < 12 ? 18 : 20; pl.nades = pl.nades+2 > 4 ? 4 : pl.nades+2;
     if (gm.special) { hud_banner("THE HUNT", COL_RED); snd_say(S_SIREN, .8f); snd_music(MUS_HUNT); } else { char b[24]; sprintf(b, "ROUND %d", gm.round); hud_banner(gm.round == 1 ? "THE SHIFT BEGINS" : b, COL_RED); snd_say(gm.round == 1 ? S_VSHIFT : S_START, .9f); }
 }
 static void spawn_one(void) {
     int r = gm.round; if (gm.special) { if (zombie_spawn(ZK_HOUND, 70+round_hp(r)*.12f, 4.4f+.3f*hunt_no()+frand()*.5f)) gm.spawned++; return; }
-    if (gm.boss_due && gm.spawned > gm.total/3) { if (zombie_spawn(ZK_BOSS, round_hp(r)*12, 2.3f+r*.04f)) { gm.boss_due = false; gm.left++; gm.total++; gm.spawned++; hud_banner("THE STATIONMASTER", COL_CYAN); } return; }
-    float f = frand(), run = CLAMPF((r-3)*.28f, 0, 1), spr = CLAMPF((r-6)*.18f, 0, .85f), sp = f < spr ? 4.3f+frand()*.8f : f < run ? 2.5f+frand()*1.0f : .95f+frand()*.45f+fminf(.4f, r*.05f); if (zombie_spawn(ZK_WALKER, round_hp(r), sp)) gm.spawned++;
+    if (gm.boss_due && gm.spawned > gm.total/3) { if (zombie_spawn(ZK_BOSS, round_hp(r)*8, 2.3f+r*.04f)) { gm.boss_due = false; gm.left++; gm.total++; gm.spawned++; hud_banner("THE STATIONMASTER", COL_CYAN); } return; }
+    float f = frand(), run = CLAMPF((r-3)*.17f, 0, 1), spr = CLAMPF((r-7)*.11f, 0, .8f), sp = f < spr ? 4.1f+frand()*.7f : f < run ? 2.5f+frand()*1.0f : .95f+frand()*.45f+fminf(.4f, r*.05f); if (zombie_spawn(ZK_WALKER, round_hp(r), sp)) gm.spawned++;
 }
 static void rounds(float dt) {
     gm.intro_t -= dt; if (gm.inter_t > 0) { gm.inter_t -= dt; if (gm.inter_t <= 0) next_round(); return; } int alive = zombie_alive();

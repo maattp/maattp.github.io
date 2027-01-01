@@ -81,6 +81,10 @@ until the graphics chip catches up. Apply `tools/libdragon-queue.patch` (two 32 
 **Flat things on walls** (signs, posters, gun outlines, bullet marks) are 1-2 cm off the wall, closer than the depth buffer can tell apart.
 Draw them with `mnear` / `BL_WALL` (see `near_matrix` in `world.c`), or they flicker.
 
+**Difficulty:** `fight` in `tools/shoot.sh` plays one round over and over with a player who turns at a human pace, backs off and can die. The same
+round varies from 5 to 80 hits taken, so compare several fights. After a blow the player has half a second in which other zombies cannot hurt them
+(the Stationmaster can); without it a crowd killed from full health in under 0.3 s.
+
 **Measured on the console (v3)**; v4 measured within half a millisecond of it except sound 5.9 and sky 3.6, ms a frame on the platform: 50.6 in all; map 19, zombies 11, sound 8, sky 5, gun 5, effects 3. Drawing a
 quarter of the pixels saves only 13, so the number of things drawn matters more than their size.
 

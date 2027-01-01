@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 6                     // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 7                     // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 #define FBS 3

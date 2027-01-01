@@ -4,16 +4,16 @@
 //  name, overcharged name, damage, rounds/min, reload s, hip spread (rad), kick, sight fov, sight time, move, headshot x, mag, reserve, pellets, bodies pierced, automatic, shell by shell, box only, held at (right, down, forward)
 const GunSpec GUNS[NGUN] = {
     { "KESTREL .45", "FALCON'S FURY", 42, 430, 1.45f, .020f, .9f, 42, .16f, 1.0f, 2.6f, 8, 80, 1, 1, 0, 0, 0, {.105f, -.125f, .34f} },
-    { "VIPER .357", "KING COBRA", 175, 190, 2.4f, .022f, 2.3f, 40, .18f, .98f, 3.0f, 6, 72, 1, 2, 0, 0, 0, {.105f, -.130f, .34f} },
-    { "WASP-9", "THE HORNET", 44, 850, 2.0f, .034f, .62f, 42, .16f, 1.0f, 2.2f, 32, 224, 1, 1, 1, 0, 0, {.115f, -.150f, .30f} },
-    { "STAG 12", "WHITE HART", 48, 84, .46f, .055f, 2.6f, 44, .22f, .95f, 1.5f, 7, 63, 8, 1, 0, 1, 0, {.120f, -.150f, .26f} },
+    { "VIPER .357", "KING COBRA", 240, 190, 2.4f, .022f, 2.3f, 40, .18f, .98f, 3.0f, 6, 72, 1, 2, 0, 0, 0, {.105f, -.130f, .34f} },
+    { "WASP-9", "THE HORNET", 56, 850, 2.0f, .034f, .62f, 42, .16f, 1.0f, 2.2f, 32, 256, 1, 1, 1, 0, 0, {.115f, -.150f, .30f} },
+    { "STAG 12", "WHITE HART", 60, 84, .46f, .055f, 2.6f, 44, .22f, .95f, 1.5f, 7, 63, 8, 1, 0, 1, 0, {.120f, -.150f, .26f} },
     { "BRUTE DB", "HADES", 70, 230, 2.1f, .080f, 3.4f, 45, .20f, .97f, 1.4f, 2, 64, 10, 2, 0, 0, 0, {.120f, -.140f, .32f} },
     { "RANGER M1", "THE VETERAN", 118, 360, 1.9f, .024f, 1.35f, 36, .20f, .95f, 2.8f, 8, 112, 1, 2, 0, 0, 0, {.115f, -.145f, .26f} },
     { "HALBERD AR", "VALKYRIE", 78, 720, 2.0f, .030f, .72f, 36, .19f, .96f, 2.4f, 30, 270, 1, 1, 1, 0, 0, {.115f, -.155f, .28f} },
     { "VOLK-47", "WINTER WOLF", 104, 610, 2.3f, .034f, .98f, 38, .21f, .94f, 2.3f, 30, 270, 1, 2, 1, 0, 1, {.115f, -.150f, .28f} },
     { "LONGBOW .50", "JUDGEMENT", 900, 52, 2.8f, .070f, 4.2f, 16, .28f, .88f, 3.5f, 5, 55, 1, 6, 0, 0, 1, {.120f, -.160f, .26f} },
     { "HAMMER LMG", "ANVIL OF THOR", 92, 760, 5.0f, .042f, .85f, 40, .32f, .85f, 2.2f, 100, 400, 1, 2, 1, 0, 1, {.125f, -.165f, .28f} },
-    { "ARC-9 STORM", "TEMPEST", 1600, 150, 2.6f, .010f, 1.6f, 42, .22f, .93f, 1.0f, 18, 162, 1, 1, 0, 0, 1, {.125f, -.165f, .28f} },
+    { "ARC-9 STORM", "TEMPEST", 1600, 150, 2.6f, .010f, 1.6f, 42, .22f, .93f, 1.0f, 10, 60, 1, 1, 0, 0, 1, {.125f, -.165f, .28f} },
     { "THUMPER", "EARTHSHAKER", 1000, 130, 3.0f, .015f, 2.4f, 44, .24f, .90f, 1.0f, 6, 42, 1, 1, 0, 0, 1, {.125f, -.165f, .28f} },
 };
 Weapon wp; static Mesh *gm_[NGUN]; static T3DViewport gvp;
