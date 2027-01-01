@@ -9,7 +9,7 @@ static const uint8_t *const FC[NDRV] = FACES;
 void hud_event(int v, const Kart *k) {
     char b[20]; if (k->ev & EV_LAP) { if (k->lap == R.laps-1) say(v, 2, YEL, "FINAL LAP!"); else { sprintf(b, "LAP %d", k->lap+1); say(v, 1.6f, WHITE, b); } }
     if (k->ev & EV_GLIDE) say(v, .9f, CYAN, "GLIDE!"); if (k->ev & EV_SLIP) say(v, .8f, CYAN, "SLIPSTREAM!"); if (k->ev & EV_BLOCK) say(v, .9f, GREEN, "BLOCKED!"); if (k->ev & EV_OUT) say(v, 3, RED, "OUT!");
-    if (k->ev & EV_GOT && k->item[0] && msg[v].t <= 0) say(v, .9f, WHITE, ITEMS[k->item[0]]);
+    if (k->ev & EV_GOT && k->bubble < 11.9f && k->item[0] && msg[v].t <= 0) say(v, .9f, WHITE, ITEMS[k->item[0]]);
     if (k->ev & EV_CUT) say(v, 1.2f, YEL, "SHORT CUT!"); if (k->ev & EV_HIT && k->hitw == E_GREASE) say(v, 1.1f, RGBA32(200, 150, 255, 255), "SLIPPED!");
     if (k->ev & EV_HIT && k->hitby < nk && !K[k->hitby].human) { sprintf(b, k->hitw == E_GREASE ? "%s'S OIL!" : "HIT BY %s!", DRIVERS[K[k->hitby].drv].name); say(v, 1.3f, RED, b); msg[v].face = FC[K[k->hitby].drv]; }
     if (k->ev & EV_HIT && k->hitby < nk && K[k->hitby].human && k->hitby != k->id) { sprintf(b, "HIT BY P%d", k->hitby-rider(0)+1); say(v, 1.2f, PC[(k->hitby-rider(0)) & 3], b); }

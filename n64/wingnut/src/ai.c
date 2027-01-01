@@ -48,7 +48,7 @@ static void think(Kart *k) {            // a few times a second: which line to t
     }
     for (int i = 0; i < NENT; i++) if (E[i].kind == E_GREASE || E[i].kind == E_BARREL) { int di = E[i].g.idx-me; if (T.r[rb].loop && di < 0) di += N; if (E[i].g.rib != rb || di > 6) continue; float l = E[i].g.lat; if (fabsf(l-k->g.lat) < 2 && k->skill > .3f) lane = (l > 0 ? l-3.5f : l+3.5f)/hw; }
     k->lane += (clampf(lane, -.95f, .95f)-k->lane)*.5f;
-    if (k->want < 0) k->want = T.nrib > 1 && rnd() < .3f ? 1+(int)(rnd()*(T.nrib-1)) : 0;
+    if (k->shrink > 0 && !k->g.rib) k->want = 0; if (k->want < 0) k->want = T.nrib > 1 && rnd() < .3f ? 1+(int)(rnd()*(T.nrib-1)) : 0;
     if (k->g.fl & F_GAP && !rb) k->lane *= .6f;
     float front = -1e9f; for (int i = 0; i < nk; i++) if (K[i].human) front = fmaxf(front, K[i].dist);          // nobody gets lost at the front or the back
     float p = k->human ? 1 : .95f+.05f*k->skill; if (front > -1e8f && !k->human) { float d = k->dist-front; p *= d > 0 ? 1-.05f*clampf((d-15)/60, 0, 1) : 1+.05f*clampf((-d-30)/90, 0, 1); } if (!k->human) p *= R.cls == 0 ? .945f : R.cls == 1 ? .975f : 1; k->pace = p;

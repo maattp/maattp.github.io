@@ -1,5 +1,6 @@
 // What the graphics chip is sent, counted on a PC: tools/cost.sh TRACK VIEWS DETAIL [picture.ppm]. Triangles facing away, off the screen, too small to cover a pixel, hidden behind others, or seen; by what they belong to.
 #include "../src/world.c"
+int anim_no; bool frozen; void hud_tag(int v, const Kart *k) { (void)v; (void)k; }
 enum { O_VERT, O_TRI, O_MAT, O_PUSH, O_POP, O_FLAGS, O_TEX, O_ZB, O_RUN, O_PRIM }; typedef struct { uint8_t op; int a, b, c; const void *p; } Op;
 struct Block { Op *o; int n, cap, grp; }; static struct Block *rec_;
 static void exec(const Op *o); static void emit(Op o) { if (!rec_) { exec(&o); return; } if (rec_->n == rec_->cap) rec_->o = realloc(rec_->o, sizeof(Op)*(rec_->cap = rec_->cap*2+16)); rec_->o[rec_->n++] = o; }

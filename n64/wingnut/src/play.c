@@ -63,7 +63,7 @@ int play(const Setup *s) {
     while (out < 0) {
         int st = gfx_begin(); joypad_poll(); Input in[NV] = {0}; bool start = false, a = false, b = false; int dy = 0;
         for (int v = 0; v < s->nhum; v++) { read_input(v, &in[v]); if (test_auto) { in[v] = ai_drive(&K[hum0+v]); in[v].look = false; } joypad_buttons_t p = joypad_get_buttons_pressed(v); start |= p.start; a |= p.a; b |= p.b; int sy = joypad_get_axis_pressed(v, JOYPAD_AXIS_STICK_Y); dy += (p.d_down || sy < 0)-(p.d_up || sy > 0); }
-        for (int v = 0; v < s->nhum && !resulted; v++) if (!joypad_is_connected(v) && !test_auto && !paused) { static int gone[NV]; if (++gone[v] > 20) { paused = true; gone[v] = 0; } } 
+        for (int v = 0; v < s->nhum && !resulted; v++) if (!joypad_is_connected(v) && !test_auto && !paused) { static int gone[NV]; if (++gone[v] > 20) { paused = true; gone[v] = 0; snd_quiet(); } } 
         if (start && !resulted && !paused) { paused = true; psel = 0; snd_play(S_OK, .6f); snd_quiet(); } else if (paused) {
             int np = 3; psel = (psel+dy+np) % np; if (dy) snd_play(S_MOVE, .6f); if (start || b) paused = false; else if (a) { snd_play(S_OK, .6f); if (psel == 0) paused = false; if (psel == 1) out = END_AGAIN; if (psel == 2) out = END_QUIT; } }
         else {

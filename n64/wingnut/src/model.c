@@ -63,8 +63,8 @@ void pose_kart(const Kart *k, int slot) {
     if (k->spin > 0) q.yaw += (1.15f-k->spin)/1.15f*4*PI; if (k->tumble > 0) { q.pitch = -(1.5f-k->tumble)/1.5f*4*PI; q.p = mad(q.p, k->up, .5f); }
     // A trick: one flat turn. This runs once a picture and the game steps twice in that time, so look at whether the trick is new, never at how old it is: until build 9 only tricks begun in the second step
     // were shown, and a player's press always falls in the first. It runs to its end even if the kart lands early; a glider opens after it.
-    static float tk[NKART], td[NKART]; static bool had[NKART]; if (k->trick && !had[slot]) { tk[slot] = TRICK_T; td[slot] = k->trick; } had[slot] = k->trick;
-    if (tk[slot] > 0) { float x = 1-tk[slot]/TRICK_T, y = x*(1.5f-.5f*x), up = fm_sinf(x*PI); tk[slot] = fmaxf(0, tk[slot]-2*DT); q.yaw += td[slot]*y*2*PI; q.lean += td[slot]*up*.25f; q.p = mad(q.p, k->up, up*.5f); q.scale = 1+.12f*up; q.glide = glid[slot] = 0; }
+    static float tk[NKART], td[NKART]; static bool had[NKART]; if (k->trick && !had[slot]) { tk[slot] = TRICK_T; td[slot] = k->trick; } had[slot] = k->trick; float hold = tk[slot];
+    if (tk[slot] > 0) { float x = 1-tk[slot]/TRICK_T, y = x*(1.5f-.5f*x), up = fm_sinf(x*PI); tk[slot] = fmaxf(0, tk[slot]-2*DT); q.yaw += td[slot]*y*2*PI; q.lean += td[slot]*up*.25f; q.p = mad(q.p, k->up, up*.5f); q.scale = 1+.12f*up; q.glide = glid[slot] = 0; if (frozen) tk[slot] = hold; }
     if (k->boost > 0 && k->gnd) q.pitch += .05f*fminf(1, k->boost*2); if (k->ev & EV_LAND) q.squash = .8f;
     if (k->shrink > 0) q.scale = .58f; if (k->star > 0) q.flash = 1+k->star; if (k->inv > 0 && k->spin <= 0 && k->tumble <= 0 && (anim_no & 3) < 1) q.flash = -1; if (k->rocket > 0) q.p = mad(q.p, k->up, .3f); if (!AR && k->gnd && k->g.fl & F_MAG) { const Smp *m = &T.r[k->g.rib].s[k->g.idx]; q.p = mad(q.p, k->up, fminf(.5f, 1.4f*(1-dot(m->n, m[1].n))*fabsf(k->g.lat)+.02f*fabsf(k->g.lat))); }          // the drawn road is flat triangles, the real one twists
     q.p = mad(q.p, k->up, k->gnd ? .012f*((anim_no+slot) & 1)*fminf(1, fabsf(u)/15) : 0); pose_add(&q); __typeof__(ps[0]) *o = &ps[npose-1];
