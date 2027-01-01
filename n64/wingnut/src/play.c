@@ -50,7 +50,7 @@ static void box(int x0, int y0, int x1, int y1) { fill(x0, y0, x1, y1, RGBA32(14
 static void results(const Setup *s, float t, int rec) {
     char b[24]; bool bt = s->mode == M_BATTLE; static const uint8_t *const FC[NDRV] = FACES; box(38, 18, 282, 222); txt(F_MED, 0, 50, 22, YEL, "%s", bt ? ARENAS[s->track].name : TRACKS[s->track].name); txt(F_SMALL, 2, 270, 25, GREY, s->cup ? "RACE %d OF 4" : "%d RACERS", s->cup ? s->leg+1 : nk);
     for (int r = 1; r <= nk; r++) for (int i = 0; i < nk; i++) if (K[i].rank == r) {
-        int y = 46+(r-1)*19; float sl = clampf(t*3-(r-1)*.25f, 0, 1); int x = 50+(1-smooth(sl))*240; if (sl <= 0) continue; const Kart *k = &K[i]; color_t c = k->human ? PC[i-hum0] : WHITE; if (k->human) fill(42, y-1, 278, y+17, RGBA32(255, 255, 255, 40));
+        int y = 46+(r-1)*19; float sl = clampf(t*3-(r-1)*.25f, 0, 1); int x = 50+(1-smooth(sl))*240; if (sl <= 0) continue; const Kart *k = &K[i]; color_t c = !k->human ? WHITE : R.nhuman > 1 ? PC[i-hum0] : YEL; if (k->human) fill(42, y-1, 278, y+17, RGBA32(255, 255, 255, 40));
         txt(F_MED, 0, x, y-2, r == 1 ? YEL : WHITE, "%d", r); icon(FC[k->drv], x+30, y+8, .56f); txt(F_SMALL, 0, x+48, y+1, c, k->human && s->nhum > 1 ? "%s  P%d" : "%s", DRIVERS[k->drv].name, i-hum0+1);
         if (sl < 1) continue; if (bt) txt(F_SMALL, 2, 270, y+1, WHITE, k->out ? "OUT   %d HIT%s" : "%d HIT%s", k->score, k->score == 1 ? "" : "S"); else { txt(F_SMALL, 2, s->cup ? 218 : 270, y+1, WHITE, "%s", k->done ? fmt_time(b, k->fin) : "-"); if (s->cup) { txt(F_SMALL, 2, 242, y+1, GREEN, "+%d", CUP_PTS[r-1]); txt(F_SMALL, 2, 270, y+1, YEL, "%d", s->pts[i]+CUP_PTS[r-1]); } }
     }
