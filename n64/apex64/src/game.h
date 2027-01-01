@@ -39,6 +39,9 @@ typedef struct {
 } Camera;
 
 extern T3DViewport vp;
+// The part of the screen being drawn. Alone it is the whole screen; with two players each has half, with shorter sight and coarser detail (race.c, set_view).
+typedef struct { int y, h, id; bool split; float fog, far; } View;      // fog: share of the circuit's viewing distance; far: how much farther than it is a thing counts when its detail is chosen
+extern View view;
 extern Camera cam;
 extern int frame_no, frame_idx;
 extern int stat_tris; extern bool gfx_mirror; extern float HX;     // HX: horizontal squeeze of sprites and text, .75 on a 16:9 screen
@@ -170,7 +173,8 @@ int phys_rating(int car, Tune t);
 // ------------------------------------------------------------------ race.c
 enum { MODE_RACE, MODE_TRIAL, MODE_CAREER, MODE_ATTRACT };
 typedef struct {
-    int mode, track, laps, car, ncars; uint32_t paint; Tune tune; float skill; int rivals[MAXRACE]; int pool;
+    int mode, track, laps, car, ncars; uint32_t paint; Tune tune; float skill; int rivals[MAXRACE]; int pool, players;       // players 2: split screen, rivals[0] is the second player's car
+    uint32_t paint2;
     const char *title;
 } RaceSetup;
 typedef struct { int pos; int time_ms, best_ms; bool newbest, quit; } RaceResult;
@@ -178,7 +182,7 @@ typedef struct {
     Phys p; CarLook look; bool ai, done; float prog; int lap; int finish_ms, lap_start, best, last; int place; float aggr, off, spd; uint16_t *prof;
     float stuck; const char *name; int car; uint32_t paint;
 } Racer;
-extern Racer rc[MAXRACE]; extern int nrc, race_ms;
+extern Racer rc[MAXRACE]; extern int nrc, race_ms, humans;
 RaceResult race_run(const RaceSetup *s);
 void build_profile(Racer *r, float skill);
 float line_at(float s);
@@ -200,6 +204,7 @@ void txt(int font, int style, int align, float x, float y, const char *fmt, ...)
 void fill(int x0, int y0, int x1, int y1, color_t c);
 void slant(float x0, float y0, float x1, float y1, float k, color_t c);
 void hud_race(const Racer *me, int laps, int mode, int best_ms, float msg_t, const char *msg);
+void hud_split(const Racer *me, int laps, float msg_t, const char *msg);      // half a screen: the current view
 void hud_2d(void);
 
 // ------------------------------------------------------------------ audio.c
@@ -208,7 +213,8 @@ void snd_init(void);
 void snd_update(void);
 void snd_sfx(int id, float vol);
 void snd_music(int id);                               // -1 off, 0 menu, 1.. race tracks, 9 results
-void snd_engine_start(int engine, int rival_engine);
+void snd_engine_start(int engine, int rival_engine, bool duel);
+void snd_second(float rpm, float throttle, float vol, float redline);    // the other player's engine, on the rival's channel
 void snd_engine(float rpm, float throttle, float vol, float redline);
 void snd_rival(float rpm, float thr, float vol, float pan);
 void snd_loops(float skid, float wind, float rough);
@@ -234,7 +240,7 @@ void save_write(void);
 void menu_run(void);
 
 // ------------------------------------------------------------------ diag.c
-#define BUILD 7                                       // shown in the readout: bump with every ROM that is released
+#define BUILD 8                                       // shown in the readout: bump with every ROM that is released
 enum { DG_SKY = 1, DG_ZWAIT = 2, DG_HUD = 4, DG_FILL = 8, DG_SPLIT = 16, DG_REFLECT = 32, DG_GROUND = 64, DG_NARROW = 128 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
 typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ things switched off or back to how Build 5 did them
 extern Diag diag; extern uint32_t prof_t, prof_acc[16]; extern float prof_us[16];

@@ -85,3 +85,18 @@ void hud_race(const Racer *me, int laps, int mode, int best, float msg_t, const 
     track_minimap(48, 180);
     if (msg_t > 0 && msg) txt(F_BIG, ST_WHITE, 1, 160, 92, "%s", msg);
 }
+
+// Half a screen: place at the outer left corner (the map sits in the middle of that edge), lap and time top right, speed bottom right.
+void hud_split(const Racer *me, int laps, float msg_t, const char *msg) {
+    const Phys *p = &me->p; const CarSpec *s = p->sp; char b[32]; int i = view.id, y0 = view.y+(i ? 4 : 12), y1 = view.y+view.h-(i ? 12 : 4);
+    static const char *suf[] = {"", "st", "nd", "rd", "th", "th", "th"}; int pl = me->place ? me->place : i+1, st = pl == 1 ? ST_YEL : ST_WHITE, y = i ? y1-2 : y0+24;
+    txt(F_BIG, st, 0, 16, y, "%d", pl); txt(F_MED, st, 0, 16+(pl == 1 ? 15 : 21)*HX, y-12, "%s", suf[pl]);
+    txt(F_SMALL, ST_GREY, 2, 304, y0+11, "LAP"); txt(F_MED, ST_WHITE, 2, 304-22*HX, y0+12, "%d/%d", me->lap < 0 ? 1 : me->lap+1 > laps ? laps : me->lap+1, laps);
+    static int cur[2]; if (frame_no % 4 == i*2 || me->done) cur[i] = me->lap < 0 ? 0 : (me->done ? me->finish_ms : race_ms)-me->lap_start;
+    fmt_time(b, cur[i] > 0 ? cur[i] : 1); txt(F_SMALL, ST_WHITE, 2, 304, y0+24, "%s", b);
+    txt(F_SMALL, ST_GREY, 2, 304, y1-4, "%s", sv.opt_mph ? "mph" : "km/h"); txt(F_NUM, ST_WHITE, 2, 304-27*HX, y1-4, "%d", (int)(fabsf(p->u)*(sv.opt_mph ? 2.23694f : 3.6f)+.5f));
+    float f = CLAMPF(p->rpm/(s->redline*1.05f), 0, 1); bool rl = p->rpm > s->redline*.93f; int x0 = 304-96*HX, x1 = 304;
+    if (p->gear < 0) txt(F_NUM, ST_YEL, 0, x0, y1-4, "R"); else txt(F_NUM, rl ? ST_RED : ST_YEL, 0, x0, y1-4, "%d", p->gear);
+    fill(x0, y1-1, x1, y1+2, RGBA32(0, 0, 0, 150)); rdpq_set_prim_color(rl ? RGBA32(240, 52, 44, 255) : RGBA32(110, 206, 255, 240)); rdpq_fill_rectangle(x0, y1-1, x0+(int)((x1-x0)*f), y1+2);
+    if (msg_t > 0 && msg) txt(F_BIG, ST_WHITE, 1, 160, view.y+44, "%s", msg);
+}

@@ -27,8 +27,9 @@ static void show(int car, uint32_t paint) {
     show_car = car; show_paint = paint; rspq_wait(); car_look_init(&look, car, paint);
 }
 
-static void poll(void) {
+static void poll(bool second) {                         // second: the other controller works too
     joypad_poll(); pr = joypad_get_buttons_pressed(JOYPAD_PORT_1); joypad_inputs_t in = joypad_get_inputs(JOYPAD_PORT_1);
+    if (second) { joypad_inputs_t q = joypad_get_inputs(JOYPAD_PORT_2); pr.raw |= joypad_get_buttons_pressed(JOYPAD_PORT_2).raw; in.btn.raw |= q.btn.raw; if (abs(q.stick_x) > abs(in.stick_x)) in.stick_x = q.stick_x; if (abs(q.stick_y) > abs(in.stick_y)) in.stick_y = q.stick_y; }
     static int lx, ly, rx, ry; int x = (in.stick_x > 42 || in.btn.d_right)-(in.stick_x < -42 || in.btn.d_left), y = (in.stick_y < -42 || in.btn.d_down)-(in.stick_y > 42 || in.btn.d_up);
     rx = x == lx ? rx+1 : 0; ry = y == ly ? ry+1 : 0; dx = x && (rx == 0 || (rx > 12 && rx % 4 == 0)) ? x : 0; dy = y && (ry == 0 || (ry > 12 && ry % 4 == 0)) ? y : 0; lx = x; ly = y;
     if (dx || dy) snd_sfx(SFX_MOVE, .6f); if (pr.a || pr.start) snd_sfx(SFX_OK, .7f); if (pr.b) snd_sfx(SFX_BACK, .7f);
@@ -93,14 +94,14 @@ static void minimap(int id, int cx, int cy, float k) {
 
 static bool pick_car(int *car, int *paint, const char *title) {
     for (;;) {
-        poll(); if (dx) { *car = (*car+dx+NCARS) % NCARS; *paint = 0; } if (dy) *paint = (*paint+dy+6) % 6; if (pr.b) return false; if (pr.a || pr.start) return true;
+        poll(title[0] == 'P' && title[7] == '2'); if (dx) { *car = (*car+dx+NCARS) % NCARS; *paint = 0; } if (dy) *paint = (*paint+dy+6) % 6; if (pr.b) return false; if (pr.a || pr.start) return true;
         show(*car, CARS[*car].paint[*paint]); stage(-.25f, 7.9f); head(title, NULL); carname(*car, 62-14); swatches(*car, *paint, 82); stats(*car, (Tune){0}, 14, 168); txt(F_BIG, ST_WHITE, 0, 8, 130, "<"); txt(F_BIG, ST_WHITE, 2, 312, 130, ">"); foot(CARS[*car].blurb); gfx_end();
     }
 }
-static bool pick_track(int *t, int *laps, int *diff, bool trial) {
-    int row = 0; static const char *D[] = {"RELAXED", "NORMAL", "EXPERT"}; char b[24];
+static bool pick_track(int *t, int *laps, int *diff, bool trial, bool duel) {
+    int row = 0; static const char *D1[] = {"RELAXED", "NORMAL", "EXPERT"}, *D2[] = {"NONE", "TWO"}; const char **D = duel ? D2 : D1; int nd = duel ? 2 : 3; char b[24];
     for (;;) {
-        poll(); if (dy) row = (row+dy+(trial ? 1 : 3)) % (trial ? 1 : 3); if (dx) { if (row == 0) *t = (*t+dx+NTRACKS) % NTRACKS; if (row == 1) *laps = CLAMPF(*laps+dx, 1, 9); if (row == 2) *diff = (*diff+dx+3) % 3; }
+        poll(false); if (dy) row = (row+dy+(trial ? 1 : 3)) % (trial ? 1 : 3); if (dx) { if (row == 0) *t = (*t+dx+NTRACKS) % NTRACKS; if (row == 1) *laps = CLAMPF(*laps+dx, 1, 9); if (row == 2) *diff = (*diff+dx+nd) % nd; }
         if (pr.b) return false; if (pr.a || pr.start) return true;
         const TrackInfo *i = &TRACKS[*t]; stage(1.6f, 10.5f); head(trial ? "TIME TRIAL" : "SELECT COURSE", NULL); fill(176, 50, 306, 206, RGBA32(8, 8, 14, 170)); minimap(*t, 241, 122, .52f); txt(F_MED, ST_WHITE, 1, 241, 194, "%s", i->name); txt(F_SMALL, ST_GREY, 1, 241, 64, "%s   %.2f km", i->place, i->len_km);
         item(0, row, 66, "COURSE", "< >"); if (!trial) { sprintf(b, "%d", *laps); item(1, row, 66, "LAPS", b); item(2, row, 66, "RIVALS", D[*diff]); } fmt_time(b, *save_best(*t)); txt(F_SMALL, ST_GREY, 0, 18, 146, "COURSE RECORD"); txt(F_MED, ST_YEL, 0, 18, 162, "%s", b); if (*save_best(*t)) txt(F_SMALL, ST_GREY, 0, 18, 174, "%s", CARS[*save_bestcar(*t)].name); foot(i->desc); gfx_end();
@@ -109,23 +110,23 @@ static bool pick_track(int *t, int *laps, int *diff, bool trial) {
 
 static void go(RaceSetup *s, RaceResult *r) { snd_music(-1); rspq_wait(); car_models_free(); show_car = -1; *r = race_run(s); show_car = -1; snd_music(0); save_write(); }
 
-static void notice(const char *a, const char *b) { snd_sfx(SFX_CASH, .9f); for (;;) { poll(); if (pr.a || pr.b || pr.start) return; stage(0, 8.4f); slant(30, 84, 270, 146, 20, RGBA32(10, 10, 16, 220)); slant(30, 146, 270, 149, 1, RGBA32(222, 28, 30, 255)); txt(F_BIG, ST_YEL, 1, 160, 114, "%s", a); txt(F_SMALL, ST_WHITE, 1, 160, 134, "%s", b); foot("A  CONTINUE"); gfx_end(); } }
+static void notice(const char *a, const char *b) { snd_sfx(SFX_CASH, .9f); for (;;) { poll(false); if (pr.a || pr.b || pr.start) return; stage(0, 8.4f); slant(30, 84, 270, 146, 20, RGBA32(10, 10, 16, 220)); slant(30, 146, 270, 149, 1, RGBA32(222, 28, 30, 255)); txt(F_BIG, ST_YEL, 1, 160, 114, "%s", a); txt(F_SMALL, ST_WHITE, 1, 160, 134, "%s", b); foot("A  CONTINUE"); gfx_end(); } }
 
 static void diagnostics(void) {
     int s = 0; for (;;) {
-        bool h = diag_have(); int n = h ? 4 : 3; poll(); if (dy) s = (s+dy+n) % n; if (pr.b || (pr.a && s == n-1)) return;
+        bool h = diag_have(); int n = h ? 4 : 3; poll(false); if (dy) s = (s+dy+n) % n; if (pr.b || (pr.a && s == n-1)) return;
         if (s == 0 && (dx || pr.a)) sv.opt_diag = (sv.opt_diag+(dx ? dx : 1)+3) % 3;
         bool page = h && s == 2 && pr.a; if (s == 1 && pr.a) { int c = show_car; uint32_t p = show_paint; snd_music(-1); rspq_wait(); car_models_free(); show_car = -1; diag_bench(); snd_music(0); show(c, p); page = diag_have(); s = page ? 2 : 1; }
-        if (page) { do { poll(); diag_results(); } while (!pr.b && !pr.a && !pr.start); continue; }
+        if (page) { do { poll(false); diag_results(); } while (!pr.b && !pr.a && !pr.start); continue; }
         static const char *ov[] = {"OFF", "FPS", "FULL"}; const char *nm[] = {"READOUT", "BENCHMARK", h ? "LAST RESULT" : "BACK", "BACK"};
         stage(-1.75f, 10); head("DIAGNOSTICS", NULL); for (int i = 0; i < n; i++) item(i, s, 62, nm[i], i ? NULL : ov[sv.opt_diag]);
-        txt(F_SMALL, ST_GREY, 0, 20, 190, "%s", diag_system()); foot(s == 0 ? "Frame rate shown while you drive" : s == 1 ? "Drives itself for about two minutes" : "A  SELECT      B  BACK"); gfx_end();
+        txt(F_SMALL, ST_GREY, 0, 20, 190, "%s", diag_system()); foot(s == 0 ? "Frame rate shown while you drive" : s == 1 ? "Drives itself for about four minutes" : "A  SELECT      B  BACK"); gfx_end();
     }
 }
 
 static void options(void) {
     int s = 0; for (;;) {
-        poll(); if (dy) s = (s+dy+10) % 10; uint8_t *f[] = {&sv.opt_wide, &sv.opt_auto, &sv.opt_abs, &sv.opt_tcs, &sv.opt_assist, &sv.opt_mph}; int d = dx ? dx : pr.a ? 1 : 0;
+        poll(false); if (dy) s = (s+dy+10) % 10; uint8_t *f[] = {&sv.opt_wide, &sv.opt_auto, &sv.opt_abs, &sv.opt_tcs, &sv.opt_assist, &sv.opt_mph}; int d = dx ? dx : pr.a ? 1 : 0;
         if (d) { if (s < 6) *f[s] ^= 1; else if (s == 6) { sv.opt_music = CLAMPF(sv.opt_music+d, 0, 10); snd_music(0); } else if (s == 7) sv.opt_sfx = CLAMPF(sv.opt_sfx+d, 0, 10); else if (s == 8) { if (pr.a) { diagnostics(); continue; } } else if (pr.a) { save_write(); return; } }
         if (pr.b) { save_write(); return; } stage(-1.75f, 10); head("OPTIONS", NULL); char m[8], x[8]; sprintf(m, "%d", sv.opt_music); sprintf(x, "%d", sv.opt_sfx);
         const char *n[] = {"SCREEN", "GEARBOX", "ABS", "TRACTION", "STEER AID", "SPEED", "MUSIC", "EFFECTS", "DIAGNOSTICS", "DONE"}, *v[] = {sv.opt_wide ? "16:9" : "4:3", sv.opt_auto ? "AUTO" : "MANUAL", sv.opt_abs ? "ON" : "OFF", sv.opt_tcs ? "ON" : "OFF", sv.opt_assist ? "ON" : "OFF", sv.opt_mph ? "MPH" : "KM/H", m, x, NULL, NULL}; rowh = 17; for (int i = 0; i < 10; i++) item(i, s, 42, n[i], v[i]); rowh = 21; foot("A gas  B brake  Z handbrake  L/R shift  C view/reset"); gfx_end();
@@ -136,7 +137,7 @@ static void ensure_car(void) { while (!(sv.owned & (1<<sv.cur))) sv.cur = (sv.cu
 
 static void dealer(void) {
     int c = 0, p = 0, no = 0; for (;;) {
-        poll(); no -= no > 0; if (dx) { c = (c+dx+NCARS) % NCARS; p = 0; } if (dy) p = (p+dy+6) % 6; if (pr.b && sv.owned) return; bool own = sv.owned & (1<<c);
+        poll(false); no -= no > 0; if (dx) { c = (c+dx+NCARS) % NCARS; p = 0; } if (dy) p = (p+dy+6) % 6; if (pr.b && sv.owned) return; bool own = sv.owned & (1<<c);
         if (pr.a) { if (own) { sv.cur = c; sv.paint[c] = p; save_write(); notice("RESPRAYED", CARS[c].name); return; } if (sv.credits >= CARS[c].price) { sv.credits -= CARS[c].price; sv.owned |= 1<<c; sv.cur = c; sv.paint[c] = p; memset(&sv.tune[c], 0, sizeof(Tune)); save_write(); notice("IT'S YOURS", CARS[c].name); return; } no = 45; }
         show(c, CARS[c].paint[p]); stage(-.25f, 7.9f); head("DEALERSHIP", NULL); credits(); carname(c, 50); swatches(c, p, 84); stats(c, (Tune){0}, 14, 168); slant(196, 186, 300, 208, 10, own ? RGBA32(40, 150, 70, 235) : RGBA32(222, 28, 30, 235)); if (own) txt(F_MED, ST_WHITE, 1, 252, 202, "OWNED"); else txt(F_MED, sv.credits >= CARS[c].price ? ST_WHITE : ST_GREY, 1, 252, 202, "Cr %d", CARS[c].price);
         if (no) txt(F_MED, ST_RED, 1, 160, 130, "NOT ENOUGH CREDITS"); foot(CARS[c].blurb); gfx_end();
@@ -146,17 +147,17 @@ static void dealer(void) {
 static void tuning(void) {
     static const char *N[] = {"ENGINE", "TYRES", "WEIGHT", "CHASSIS"}, *L[4][4] = {{"STOCK", "SPORT ECU", "BUILT", "RACE"}, {"STREET", "SPORT", "SEMI-SLICK", "SLICK"}, {"STOCK", "STAGE 1", "STAGE 2", "CARBON"}, {"STOCK", "SPORT", "COILOVER", "RACE"}}; int s = 0, no = 0;
     for (;;) {
-        poll(); no -= no > 0; if (dy) s = (s+dy+4) % 4; if (pr.b) return; int c = sv.cur; Tune *t = &sv.tune[c]; uint8_t *lv[] = {&t->engine, &t->tyre, &t->weight, &t->susp}; int cost = (int)((CARS[c].price*.10f+1200)*(*lv[s]+1)*(s == 0 ? 1.3f : s == 3 ? .7f : 1)/100)*100;
+        poll(false); no -= no > 0; if (dy) s = (s+dy+4) % 4; if (pr.b) return; int c = sv.cur; Tune *t = &sv.tune[c]; uint8_t *lv[] = {&t->engine, &t->tyre, &t->weight, &t->susp}; int cost = (int)((CARS[c].price*.10f+1200)*(*lv[s]+1)*(s == 0 ? 1.3f : s == 3 ? .7f : 1)/100)*100;
         if (pr.a) { if (*lv[s] >= 3) no = 30; else if (sv.credits >= cost) { sv.credits -= cost; (*lv[s])++; save_write(); snd_sfx(SFX_CASH, .8f); } else no = 45; }
         ensure_car(); stage(-1.5f, 9.4f); head("TUNE SHOP", CARS[c].name); credits(); for (int i = 0; i < 4; i++) item(i, s, 62, N[i], L[i][*lv[i]]); stats(c, *t, 14, 168); if (*lv[s] < 3) { txt(F_SMALL, ST_GREY, 2, 304, 176, "NEXT: %s", L[s][*lv[s]+1]); txt(F_MED, no ? ST_RED : ST_YEL, 2, 304, 194, "Cr %d", cost); } else txt(F_MED, ST_GREEN, 2, 304, 194, "FULLY TUNED"); foot(no ? "NOT ENOUGH CREDITS" : "A  BUY UPGRADE      B  BACK"); gfx_end();
     }
 }
 
-static void garage(void) { for (;;) { poll(); if (pr.b) return; if (dx) do sv.cur = (sv.cur+dx+NCARS) % NCARS; while (!(sv.owned & (1<<sv.cur))); if (dy) sv.paint[sv.cur] = (sv.paint[sv.cur]+dy+6) % 6; if (pr.a || pr.start) { save_write(); return; } ensure_car(); stage(-.25f, 7.9f); head("GARAGE", NULL); credits(); carname(sv.cur, 50); swatches(sv.cur, sv.paint[sv.cur], 84); stats(sv.cur, sv.tune[sv.cur], 14, 168); foot("LEFT/RIGHT car    UP/DOWN paint    A drive this"); gfx_end(); } }
+static void garage(void) { for (;;) { poll(false); if (pr.b) return; if (dx) do sv.cur = (sv.cur+dx+NCARS) % NCARS; while (!(sv.owned & (1<<sv.cur))); if (dy) sv.paint[sv.cur] = (sv.paint[sv.cur]+dy+6) % 6; if (pr.a || pr.start) { save_write(); return; } ensure_car(); stage(-.25f, 7.9f); head("GARAGE", NULL); credits(); carname(sv.cur, 50); swatches(sv.cur, sv.paint[sv.cur], 84); stats(sv.cur, sv.tune[sv.cur], 14, 168); foot("LEFT/RIGHT car    UP/DOWN paint    A drive this"); gfx_end(); } }
 
 static void events(void) {
     static int s; for (;;) {
-        poll(); if (dy) s = (s+dy+NEVENTS) % NEVENTS; if (pr.b) return; const Event *e = &EV[s]; int open = 1; for (int i = 0; i < 8; i++) if (sv.cup[i] && sv.cup[i] <= 3) open = i+2;
+        poll(false); if (dy) s = (s+dy+NEVENTS) % NEVENTS; if (pr.b) return; const Event *e = &EV[s]; int open = 1; for (int i = 0; i < 8; i++) if (sv.cup[i] && sv.cup[i] <= 3) open = i+2;
         #define SHUT(k) ((k) < 8 && (k) >= open)                     // the invitationals are always open
         bool lock = SHUT(s); int rate = phys_rating(sv.cur, sv.tune[sv.cur]); bool fit = rate <= e->maxr;
         if (pr.a && !lock && fit) {
@@ -171,24 +172,29 @@ static void events(void) {
 
 static void career(void) {
     int s = 0; if (!sv.owned) { notice("Cr 10,000", "Welcome. Buy your first car and win some races."); while (!sv.owned) dealer(); }
-    for (;;) { poll(); if (dy) s = (s+dy+4) % 4; if (pr.b) return; if (pr.a || pr.start) { if (s == 0) events(); else if (s == 1) dealer(); else if (s == 2) garage(); else tuning(); continue; }
+    for (;;) { poll(false); if (dy) s = (s+dy+4) % 4; if (pr.b) return; if (pr.a || pr.start) { if (s == 0) events(); else if (s == 1) dealer(); else if (s == 2) garage(); else tuning(); continue; }
         ensure_car(); stage(-1.4f, 9); static const char *n[] = {"RACE EVENTS", "DEALERSHIP", "GARAGE", "TUNE SHOP"}; head("CAREER", NULL); credits(); for (int i = 0; i < 4; i++) item(i, s, 62, n[i], NULL); int gold = 0; for (int i = 0; i < NEVENTS; i++) gold += *save_cup(i) == 1; stats(sv.cur, sv.tune[sv.cur], 14, 168); carname(sv.cur, 176); txt(F_SMALL, ST_GREY, 0, 20, 52, "WINS %d   RACES %d   GOLD %d/%d", sv.wins, sv.races, gold, NEVENTS); foot("A  SELECT      B  BACK"); gfx_end(); }
 }
 
 void menu_run(void) {
-    static int car = 5, paint, track, laps = 3, diff = 1; int s = 0; float idle = 0; sprite_t *logo = load_spr("logo.rgba32");
+    static int car = 5, paint, track, laps = 3, diff = 1, car2 = 6, paint2, riv2; int s = 0; float idle = 0; sprite_t *logo = load_spr("logo.rgba32");
     RaceSetup at = { .mode = MODE_ATTRACT, .laps = 99, .ncars = 6, .skill = .93f }; int demo = 0;
     for (;;) {
         static const uint8_t dc[NTRACKS][6] = {{6,5,6,4,5,6}, {3,5,3,2,5,3}, {6,2,6,5,4,6}, {5,6,3,5,6,5}, {5,6,3,5,2,6}, {6,4,5,6,3,5}, {4,2,5,6,4,3}}; at.track = demo; at.car = dc[demo][0]; at.paint = CARS[at.car].paint[0]; for (int i = 0; i < 5; i++) at.rivals[i] = dc[demo][i+1]; demo = (demo+1) % NTRACKS;
         RaceResult r; snd_music(-1); r = race_run(&at); show_car = -1; if (!r.quit) continue; snd_music(0); idle = 0;
         while (idle < 45) {
-            poll(); idle = dx || dy || pr.raw ? 0 : idle+1/30.f; if (dy) s = (s+dy+4) % 4; if (pr.b) break;
+            poll(false); idle = dx || dy || pr.raw ? 0 : idle+1/30.f; if (dy) s = (s+dy+5) % 5; if (pr.b) break;
             if (pr.a || pr.start) {
-                if (s < 2) { bool tr = s == 1; while (pick_car(&car, &paint, "SELECT CAR")) if (pick_track(&track, &laps, &diff, tr)) { static const float sk[] = {.78f, .88f, .97f}; RaceSetup q = { .mode = tr ? MODE_TRIAL : MODE_RACE, .track = track, .laps = tr ? 99 : laps, .car = car, .ncars = tr ? 1 : 6, .paint = CARS[car].paint[paint], .skill = sk[diff] }; for (int i = 0; i < 5; i++) q.rivals[i] = RIVALS[car][i]; go(&q, &r); break; } }
-                else if (s == 2) career(); else options(); idle = 0; continue;
+                if (s < 2) { bool tr = s == 1; while (pick_car(&car, &paint, "SELECT CAR")) if (pick_track(&track, &laps, &diff, tr, false)) { static const float sk[] = {.78f, .88f, .97f}; RaceSetup q = { .mode = tr ? MODE_TRIAL : MODE_RACE, .track = track, .laps = tr ? 99 : laps, .car = car, .ncars = tr ? 1 : 6, .paint = CARS[car].paint[paint], .skill = sk[diff] }; for (int i = 0; i < 5; i++) q.rivals[i] = RIVALS[car][i]; go(&q, &r); break; } }
+                else if (s == 2) {
+                    if (!joypad_is_connected(JOYPAD_PORT_2)) { idle = 0; notice("TWO PLAYERS", "Connect a second controller to socket 2."); continue; }
+                    while (pick_car(&car, &paint, "PLAYER 1")) { bool ran = false; while (!ran && pick_car(&car2, &paint2, "PLAYER 2")) if (pick_track(&track, &laps, &riv2, false, true)) {
+                        RaceSetup q = { .mode = MODE_RACE, .players = 2, .track = track, .laps = laps, .car = car, .ncars = riv2 ? 4 : 2, .paint = CARS[car].paint[paint], .paint2 = CARS[car2].paint[paint2], .skill = .88f, .rivals = { car2, RIVALS[car][0], RIVALS[car2][1] } }; go(&q, &r); ran = true; }
+                        if (ran) break; }
+                } else if (s == 3) career(); else options(); idle = 0; continue;
             }
-            show(car, CARS[car].paint[paint]); stage(-1.35f, 8.8f); static const char *n[] = {"SINGLE RACE", "TIME TRIAL", "CAREER", "OPTIONS"}, *h[] = {"Any car, any course, five rivals.", "Just you and the clock.", "Buy, tune and win your way to the Grand Final.", "Driving aids, units and sound."};
-            rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_sprite_blit(logo, 14, 14, &(rdpq_blitparms_t){ .scale_x = .72f*HX, .scale_y = .72f }); for (int i = 0; i < 4; i++) item(i, s, 94, n[i], NULL); foot(h[s]); gfx_end();
+            show(car, CARS[car].paint[paint]); stage(-1.35f, 8.8f); static const char *n[] = {"SINGLE RACE", "TIME TRIAL", "TWO PLAYERS", "CAREER", "OPTIONS"}, *h[] = {"Any car, any course, five rivals.", "Just you and the clock.", "Split screen. Needs a second controller.", "Buy, tune and win your way to the Grand Final.", "Driving aids, units and sound."};
+            rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_sprite_blit(logo, 14, 14, &(rdpq_blitparms_t){ .scale_x = .72f*HX, .scale_y = .72f }); for (int i = 0; i < 5; i++) item(i, s, 94, n[i], NULL); foot(h[s]); gfx_end();
         }
     }
 }

@@ -63,9 +63,9 @@ void diag_show(void) { rdpq_detach_cb(frame_done, (void *)rdpq_get_attached()); 
 
 // ------------------------------------------------------------------ benchmark
 // Every circuit as shipped, then the first one again with one thing switched off at a time: the row that gains most is what is slow.
-static const struct { const char *name; int track, off, cars; } RUN[] = {
+static const struct { const char *name; int track, off, cars, players; } RUN[] = {
     {"HARTFIELD", 0, 0, 6}, {"ALPS", 1, 0, 6}, {"COAST", 2, 0, 6}, {"CITY", 3, 0, 6}, {"LAKE LOUISE", 4, 0, 6}, {"SEATTLE", 5, 0, 6}, {"SAUBLE BEACH", 6, 0, 6},
-    {"NO SKY", 0, DG_SKY, 6}, {"NO GROUND COLOUR", 0, DG_GROUND, 6}, {"NO REFLECTIONS", 0, DG_REFLECT, 6}, {"ONE Z BUFFER", 0, DG_ZWAIT, 6}, {"NO INSTRUMENTS", 0, DG_HUD, 6}, {"256 WIDE PICTURE", 0, DG_NARROW, 6}, {"QUARTER PICTURE", 0, DG_FILL, 6}, {"ONE CAR", 0, 0, 1}, {"PARTS TIMED APART", 0, DG_SPLIT, 6},
+    {"NO SKY", 0, DG_SKY, 6}, {"NO GROUND COLOUR", 0, DG_GROUND, 6}, {"NO REFLECTIONS", 0, DG_REFLECT, 6}, {"ONE Z BUFFER", 0, DG_ZWAIT, 6}, {"NO INSTRUMENTS", 0, DG_HUD, 6}, {"256 WIDE PICTURE", 0, DG_NARROW, 6}, {"QUARTER PICTURE", 0, DG_FILL, 6}, {"ONE CAR", 0, 0, 1}, {"TWO PLAYERS", 0, 0, 2, 2}, {"PARTS TIMED APART", 0, DG_SPLIT, 6},
 };
 #define NRUN ARRAY_LEN(RUN)
 static Stat res[NRUN]; static bool have;
@@ -77,7 +77,7 @@ bool diag_bench(void) {
     memset(res, 0, sizeof res); bool ok = true; diag.total = NRUN;
     for (int i = 0; i < NRUN && ok; i++) {
         diag.run = i+1; diag.off = RUN[i].off; diag.label = RUN[i].name;
-        RaceSetup s = { .mode = MODE_RACE, .track = RUN[i].track, .laps = 99, .car = 6, .ncars = RUN[i].cars, .paint = CARS[6].paint[0], .skill = .92f, .rivals = {5, 4, 3, 7, 2} };
+        RaceSetup s = { .mode = MODE_RACE, .track = RUN[i].track, .laps = 99, .car = 6, .ncars = RUN[i].cars, .players = RUN[i].players, .paint2 = CARS[5].paint[0], .paint = CARS[6].paint[0], .skill = .92f, .rivals = {5, 4, 3, 7, 2} };
         ok = !race_run(&s).quit; have |= ok;
         const Stat *r = &res[i]; debugf("BENCH build=%d %-16s n=%d ms=%.1f max=%.1f slow=%d cpu=%.1f gpu=%.1f pipe=%.1f busy=%.1f sim=%.1f snd=%.1f draw=%.1f hud=%.1f | sky=%.1f track=%.1f shadow=%.1f cars=%.1f fx=%.1f end=%.1f\n", BUILD, RUN[i].name, r->n, r->ms, r->worst, r->slow, r->cpu, r->gpu, r->pipe, r->busy, r->sec[0], r->sec[1], draw_ms(r), r->sec[4], r->sec[6], r->sec[7], r->sec[8], r->sec[9], r->sec[10], r->sec[5]);
     }
@@ -92,12 +92,12 @@ void diag_results(void) {
     gfx_begin(); hud_2d(); fill(0, 0, 320, 240, RGBA32(10, 11, 16, 255)); txt(F_MED, ST_WHITE, 0, 14, 26, "BENCHMARK"); txt(F_SMALL, ST_GREY, 2, 308, 25, "%s", diag_system());
     for (int k = 0; k < 7; k++) txt(F_SMALL, ST_CYAN, 2, cx[k], 44, "%s", col[k]);
     for (int i = 0; i < NRUN; i++) {
-        const Stat *s = &res[i]; int y = 55+i*9+(i >= NTRACKS ? 4 : 0); txt(F_SMALL, ST_WHITE, 0, 14, y, "%s", RUN[i].name); if (!s->n) { txt(F_SMALL, ST_GREY, 2, cx[0], y, "-"); continue; }
+        const Stat *s = &res[i]; int y = 53+i*9+(i >= NTRACKS ? 4 : 0); txt(F_SMALL, ST_WHITE, 0, 14, y, "%s", RUN[i].name); if (!s->n) { txt(F_SMALL, ST_GREY, 2, cx[0], y, "-"); continue; }
         float f = 1000/s->ms, v[] = {f, s->worst, s->slow*100.f/s->n, s->cpu, s->gpu, s->pipe, s->busy};
         for (int k = 0; k < 7; k++) txt(F_SMALL, k ? ST_WHITE : f > 28.5f ? ST_GREEN : f > 22 ? ST_YEL : ST_RED, 2, cx[k], y, k == 1 ? "%.0f" : k == 2 ? "%.0f%%" : "%.1f", v[k]);
     }
     const float *c = res[NRUN-1].sec; if (res[NRUN-1].n) {
-        txt(F_SMALL, ST_GREY, 0, 14, 206, "sim %.1f   sound %.1f   sky %.1f   track %.1f   shadows %.1f", c[0], c[1], c[6], c[7], c[8]);
-        txt(F_SMALL, ST_GREY, 0, 14, 215, "cars %.1f   smoke %.1f   lamps %.1f   hud %.1f   end %.1f", c[9], c[10], c[3], c[4], c[5]); }
-    txt(F_SMALL, ST_YEL, 1, 160, 227, "Photograph this page.  Times in ms.  B  BACK"); snd_update(); gfx_end();
+        txt(F_SMALL, ST_GREY, 0, 14, 210, "sim %.1f   sound %.1f   sky %.1f   track %.1f   shadows %.1f", c[0], c[1], c[6], c[7], c[8]);
+        txt(F_SMALL, ST_GREY, 0, 14, 219, "cars %.1f   smoke %.1f   lamps %.1f   hud %.1f   end %.1f", c[9], c[10], c[3], c[4], c[5]); }
+    txt(F_SMALL, ST_YEL, 1, 160, 230, "Photograph this page.  Times in ms.  B  BACK"); snd_update(); gfx_end();
 }

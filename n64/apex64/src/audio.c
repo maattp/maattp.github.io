@@ -1,7 +1,8 @@
 // Engine, tyres, wind, effects and streamed music.
 #include "game.h"
 enum { CH_MUS = 0, CH_ON = 2, CH_ON2, CH_ON3, CH_OFF, CH_RIV, CH_SKID, CH_WIND, CH_ROUGH, CH_SFX, CH_SFX2, CH_N };
-static wav64_t on[3], off, riv, skid, wind, rough, mus, sfx[SFX_COUNT];
+static wav64_t on[3], off, riv, on2[3]; static bool duel; static int band2;
+static wav64_t skid, wind, rough, mus, sfx[SFX_COUNT];
 static bool eng, music; static int nsfx, cur_mus = -1;
 static const char *sfn[SFX_COUNT] = { "move", "ok", "back", "beep", "go", "hit", "shift", "blow", "cash" };
 // Each engine is recorded at three speeds (BANDS in tools/audiogen.py) and never played far from them: sped up further it turns shrill.
@@ -38,16 +39,17 @@ static void loop(int c, wav64_t *w, float l, float r, float f) {
     mixer_ch_set_vol(c, l, r); if (f > 0) mixer_ch_set_freq(c, f);
 }
 
-void snd_engine_start(int e, int r) {
+void snd_engine_start(int e, int r, bool two) {
     snd_engine_stop(); char b[24];
     for (int i = 0; i < 3; i++) { sprintf(b, "eng%d_%d", e, i); open_loop(&on[i], b); }
-    sprintf(b, "eng%d_off", e); open_loop(&off, b); sprintf(b, "eng%d_1", r); open_loop(&riv, b);
+    sprintf(b, "eng%d_off", e); open_loop(&off, b); duel = two;
+    if (two) for (int i = 0; i < 3; i++) { sprintf(b, "eng%d_%d", r, i); open_loop(&on2[i], b); } else { sprintf(b, "eng%d_1", r); open_loop(&riv, b); }
     eng = true;
 }
 void snd_engine_stop(void) {
     if (!eng) return;
     for (int c = CH_ON; c <= CH_ROUGH; c++) { mixer_ch_stop(c); live[c] = false; }
-    for (int i = 0; i < 3; i++) wav64_close(&on[i]); wav64_close(&off); wav64_close(&riv); eng = false;
+    for (int i = 0; i < 3; i++) wav64_close(&on[i]); wav64_close(&off); if (duel) for (int i = 0; i < 3; i++) wav64_close(&on2[i]); else wav64_close(&riv); eng = false;
 }
 void snd_engine(float rpm, float thr, float vol, float red) {
     if (!eng) return;
@@ -60,6 +62,12 @@ void snd_engine(float rpm, float thr, float vol, float red) {
 void snd_rival(float rpm, float thr, float vol, float pan) {
     if (!eng) return; float k = sv.opt_sfx/10.f*vol*(.5f+.5f*thr);
     loop(CH_RIV, &riv, k*(1-pan), fminf(1, k*(1+pan)), 22050*pitch(rpm)/BAND[1]);
+}
+// One channel for the whole engine: it changes recording where snd_engine would blend two.
+void snd_second(float rpm, float thr, float vol, float red) {
+    if (!eng) return; static float t; t += (thr-t)*.35f; float p = pitch(rpm), k = sv.opt_sfx/10.f*vol*(.34f+.28f*t)*(.6f+.5f*rpm/red);
+    int b = p < (band2 == 0 ? 2520 : 2290) ? 0 : p < (band2 == 2 ? 3950 : 4370) ? 1 : 2; if (b != band2 && live[CH_RIV]) { mixer_ch_stop(CH_RIV); live[CH_RIV] = false; } band2 = b;
+    loop(CH_RIV, &on2[b], k*.7f, k, 22050*p/BAND[b]);
 }
 void snd_loops(float s, float w, float r) {
     if (!eng) return; float k = sv.opt_sfx/10.f; static float ss; ss += (s-ss)*.4f;

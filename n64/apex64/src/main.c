@@ -17,7 +17,7 @@ static void test_run(void) {
     sscanf(q, "%d %d %d %d %d %f %d %d %d %d %d", &mode, &track, &car, &laps, &n, &skill, &test_auto, &test_at, &test_osd, &test_nohud, &test_phase);
     debugf("TEST %s\n", q); if (test_osd & 4) rdpq_debug_start(); if (test_osd & 8) sv.opt_diag = 2; sv.opt_wide = test_osd & 16 ? 1 : 0; if (mode < 0) return;
     if (mode == 5) { diag_bench(); for (;;) diag_results(); }
-    RaceSetup s = { .mode = mode, .track = track, .laps = laps, .car = car, .ncars = n, .paint = CARS[car].paint[0], .skill = skill }; for (int i = 0; i < 5; i++) s.rivals[i] = (car+1+i) % NCARS; for (;;) race_run(&s);
+    RaceSetup s = { .mode = mode == 6 ? MODE_RACE : mode, .players = mode == 6 ? 2 : 1, .paint2 = CARS[(car+1) % NCARS].paint[1], .track = track, .laps = laps, .car = car, .ncars = n, .paint = CARS[car].paint[0], .skill = skill }; for (int i = 0; i < 5; i++) s.rivals[i] = (car+1+i) % NCARS; for (;;) race_run(&s);
 }
 #endif
 int main(void) {

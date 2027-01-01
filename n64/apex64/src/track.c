@@ -29,7 +29,7 @@ static void *blob, *mesh; static uint8_t *pan;
 static sprite_t *tex[M_COUNT]; static sprite_t *spr_cloud;
 static T3DVertPacked *dome, *panv, *cloudv, *seav; static uint16_t *mapimg; static float mapk;
 #define NFAR 12
-static T3DMat4FP *mworld, *mfar; static uint8_t lodnow[256]; static int ffar;
+static T3DMat4FP *mworld, *mfar; static uint8_t lodnow[2][256]; static int ffar;
 
 static const char *mat_file(int m, const TrackInfo *t) {
     static const char *f[M_COUNT] = { 0, "curb.ci4", "grass.i4", "dirt.i4", "wall.i4", "rail.ci4", "rock.i4", "water.i4", "crowd.ci4", 0, 0, 0,
@@ -130,7 +130,7 @@ void track_load(int id) {
     spr_cloud = load_spr(t->theme == 3 ? "stars.i4" : "clouds.i4");
     sprintf(b, "rom:/pan%d.pan", t->look); pan = asset_load(b, &sz); data_cache_hit_writeback_invalidate(pan, sz);
     build_sky(t); build_map();
-    mworld = malloc_uncached(sizeof(T3DMat4FP)); mfar = malloc_uncached(sizeof(T3DMat4FP)*NFAR*FBS); memset(lodnow, 9, sizeof lodnow);
+    mworld = malloc_uncached(sizeof(T3DMat4FP)); mfar = malloc_uncached(sizeof(T3DMat4FP)*NFAR*FBS*2); memset(lodnow, 9, sizeof lodnow);
     float I[9] = {1,0,0, 0,1,0, 0,0,1}; gfx_mat_trs(mworld, I, (vec3){{0,0,0}}, .5f);
 }
 
@@ -147,10 +147,10 @@ void track_draw_sky(void) {
     gfx_mat_trs(m, I, cam.pos, .5f);
     t3d_fog_set_enabled(false);
     float fx = cam.target.x-cam.pos.x, fz = cam.target.z-cam.pos.z, l = sqrtf(fx*fx+fz*fz)+1e-4f; fx /= l; fz /= l;
-    float half = atanf(tanf(cam.fov*(PI/360))*SCRW/SCRH/HX);
+    float half = atanf(tanf(cam.fov*(PI/360))*SCRW/view.h/HX);
     // everything under the horizon, in one flat rectangle: most of it is about to be covered by the track
-    vec3 hz = {{cam.pos.x+fx*300, cam.pos.y, cam.pos.z+fz*300}}; float hzx, hzy, hzw; int y0 = gfx_project(hz, &hzx, &hzy, &hzw) ? CLAMPF(hzy-14, 0, SCRH) : 0;
-    if (y0 < SCRH && !(diag.off & DG_GROUND)) { rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_set_prim_color(t->ground); rdpq_fill_rectangle(0, y0, SCRW, SCRH); }
+    vec3 hz = {{cam.pos.x+fx*300, cam.pos.y, cam.pos.z+fz*300}}; float hzx, hzy, hzw; int y0 = gfx_project(hz, &hzx, &hzy, &hzw) ? CLAMPF(hzy-14, view.y, view.y+view.h) : view.y;
+    if (y0 < view.y+view.h && !(diag.off & DG_GROUND)) { rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_set_prim_color(t->ground); rdpq_fill_rectangle(0, y0, SCRW, view.y+view.h); }
     t3d_matrix_push(m);
     rdpq_sync_pipe();
     rdpq_mode_begin();
@@ -266,29 +266,29 @@ static void set_mat(int m, int key) {
 }
 
 void track_draw(void) {
-    const TrackInfo *t = trk.inf;
+    const TrackInfo *t = trk.inf; float f0 = t->fog0*view.fog, f1 = t->fog1*view.fog, zoom = view.split ? view.far : fminf(1, cam.fov/50); uint8_t *ln = lodnow[view.id];
     static struct { int c, lod, lvl; bool fog; float d, rise; } vis[96]; int nv = 0;
     for (int i = 0; i < trk.h->nc; i++) {
         Chunk *c = &trk.c[i]; vec3 p = {{c->x*WU, c->y*WU, c->z*WU}};
-        float dr = sqrtf(sqf(c->x-cam.pos.x)+sqf(c->z-cam.pos.z)), d = dr*fminf(1, cam.fov/50);     // a zoomed TV camera sees detail farther off; widening with speed must not move the limits
-        float rise = CLAMPF((t->fog1+20-(dr-c->r))/110, 0, 1); if (rise <= .02f) continue;    // comes up out of the haze instead of appearing
+        float dr = sqrtf(sqf(c->x-cam.pos.x)+sqf(c->z-cam.pos.z)), d = dr*zoom;     // a zoomed TV camera sees detail farther off; widening with speed must not move the limits
+        float rise = CLAMPF((f1+20-(dr-c->r))/110, 0, 1); if (rise <= .02f) continue;    // comes up out of the haze instead of appearing
         if (!t3d_frustum_vs_sphere(&vp.viewFrustum, &p, c->r*WU)) continue;
         if (nv == 96) break;
         int k = nv++; while (k > 0 && vis[k-1].d > d) { vis[k] = vis[k-1]; k--; }     // near to far, so hidden pixels are cheap
-        vis[k].c = i; int l = d > 160 ? 2 : d > 62; if (lodnow[i] < 3 && l != lodnow[i] && fabsf(d-(l+lodnow[i] > 1 ? 160 : 62)) < 6) l = lodnow[i];
-        lodnow[i] = l; vis[k].lod = l; vis[k].lvl = d < 34 ? 0 : d < 72 ? 1 : d < 165 ? 2 : 3; vis[k].rise = rise; vis[k].d = d; vis[k].fog = dr+c->r*.8f > t->fog0;
+        vis[k].c = i; int l = d > 160 ? 2 : d > 62; if (ln[i] < 3 && l != ln[i] && fabsf(d-(l+ln[i] > 1 ? 160 : 62)) < 6) l = ln[i];
+        ln[i] = l; vis[k].lod = l; vis[k].lvl = d < 34 ? 0 : d < 72 ? 1 : d < 165 ? 2 : 3; vis[k].rise = rise; vis[k].d = d; vis[k].fog = dr+c->r*.8f > f0;
     }
     rdpq_mode_begin();
     rdpq_set_mode_standard(); rdpq_mode_persp(true); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_dithering(DITHER_SQUARE_SQUARE);
     rdpq_mode_antialias(AA_LAND); rdpq_mode_zbuf(true, true);
     rdpq_mode_end();
     rdpq_set_fog_color(t->fog);
-    t3d_fog_set_range(t->fog0*WU, t->fog1*WU);
+    t3d_fog_set_range(f0*WU, f1*WU);
     t3d_matrix_push(mworld);
     // Deal every piece into a list per material and texture size, so that each texture is loaded once however many sections use it.
     // Sections still rising out of the haze need a matrix of their own: they go to the end of the lists, a matrix being far cheaper than a texture.
     static struct { PartTab *p; int16_t next, m; } item[1000]; static int16_t head[M_START*8], tail[M_START*8]; int ni = 0, nu = 0; PartTab *line = NULL; T3DMat4FP *mup[NFAR];
-    memset(head, -1, sizeof head); ffar = (ffar+1) % FBS;
+    memset(head, -1, sizeof head); ffar = (ffar+1) % (FBS*2);
     for (int up = 0; up < 2; up++)
         for (int i = 0; i < nv; i++) {
             if ((vis[i].rise < 1) != up) continue;
@@ -347,8 +347,8 @@ void track_minimap(int x, int y) {
     #define BOX(c, x0, y0, x1, y1) (rdpq_set_prim_color(c), rdpq_fill_rectangle((int)(x0), (int)(y0), (int)(x1), (int)(y1)))
     BOX(RGBA32(220, 30, 30, 255), sx-3, sy, sx+4, sy+1);
     for (int i = nrc-1; i >= 0; i--) {
-        int px = PX(rc[i].p.x), py = PY(rc[i].p.z), z = i ? 1 : 2, zx = HX < 1 ? 1 : z;
+        int px = PX(rc[i].p.x), py = PY(rc[i].p.z), z = i >= humans ? 1 : 2, zx = HX < 1 ? 1 : z;
         BOX(RGBA32(0, 0, 0, 255), px-zx-1, py-z-1, px+zx+2, py+z+2);
-        BOX(i ? RGBA32(70, 170, 255, 255) : RGBA32(255, 210, 40, 255), px-zx, py-z, px+zx+1, py+z+1);
+        BOX(i >= humans && humans > 1 ? RGBA32(190, 190, 200, 255) : i ? RGBA32(70, 170, 255, 255) : RGBA32(255, 210, 40, 255), px-zx, py-z, px+zx+1, py+z+1);
     }
 }

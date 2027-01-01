@@ -3,6 +3,7 @@
 
 T3DViewport vp;
 Camera cam;
+View view = { 0, SCRH, 0, false, 1, 1 };
 int frame_no, frame_idx, stat_tris; bool gfx_mirror; float HX = 1;
 sprite_t *spr_smoke, *spr_glow, *spr_shadow, *spr_flare, *spr_ghost, *spr_beam;
 
@@ -97,7 +98,8 @@ void gfx_camera(const Camera *c) {
         vec3 r; t3d_vec3_cross(&r, &f, &up); t3d_vec3_norm(&r);
         for (int i = 0; i < 3; i++) up.v[i] = up.v[i]*fm_cosf(c->roll)+r.v[i]*fm_sinf(c->roll);
     }
-    t3d_viewport_set_perspective(&vp, T3D_DEG_TO_RAD(c->fov), (float)SCRW/SCRH/HX, (c->near ? c->near : 1)*WU, 900.0f*WU);
+    t3d_viewport_set_area(&vp, 0, view.y, SCRW, view.h);
+    t3d_viewport_set_perspective(&vp, T3D_DEG_TO_RAD(c->fov), (float)SCRW/view.h/HX, (c->near ? c->near : 1)*WU, 900.0f*WU);
     t3d_viewport_look_at(&vp, &e, &t, &up);
     t3d_viewport_attach(&vp);
 }
@@ -133,7 +135,7 @@ bool gfx_project(vec3 p, float *x, float *y, float *w) {
     vec3 q = {{p.x*WU, p.y*WU, p.z*WU}}; T3DVec4 o;
     t3d_mat4_mul_vec3(&o, &vp.matCamProj, &q);
     *w = o.v[3]; if (o.v[3] < 1) return false;
-    *x = (o.v[0]/o.v[3]*.5f+.5f)*SCRW; *y = (.5f-o.v[1]/o.v[3]*.5f)*SCRH;
+    *x = (o.v[0]/o.v[3]*.5f+.5f)*SCRW; *y = view.y+(.5f-o.v[1]/o.v[3]*.5f)*view.h;
     return true;
 }
 

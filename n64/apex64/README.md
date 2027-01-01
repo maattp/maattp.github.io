@@ -1,12 +1,12 @@
 # Apex 64
 
-A Gran Turismo-style racing game for the Nintendo 64. `apex64-v7.z64` is the finished ROM (the number is the build): run it in an accurate
+A Gran Turismo-style racing game for the Nintendo 64. `apex64-v8.z64` is the finished ROM (the number is the build): run it in an accurate
 emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak.
 
 ![Screenshots](docs/screens.jpg)
 
 - 8 original cars, 7 circuits (park, alps, coast at sunset, city at night, Lake Louise, Seattle, Sauble Beach), 6 cars on track
-- Career with a dealership, tuning shop and 11 events; single race; time trial; replays with TV cameras
+- Career with a dealership, tuning shop and 11 events; single race; time trial; split-screen race for two players, with or without two rivals; replays with TV cameras
 - Four-tyre combined-slip physics at 120 Hz, load transfer, FF/FR/MR/4WD, turbo lag, ABS/TCS/stability aids
 
 **Saves** go to the cartridge's EEPROM, so no memory card is needed. If a flash cart does not detect it, set the save type to
@@ -14,7 +14,7 @@ EEPROM 4K; some older ones only write it to the SD card when Reset is pressed.
 Records for the newer circuits and events sit at byte 384, outside eepfs, so saves from older builds still load (`save.c`).
 
 **Controls:** stick or D-pad steer, A gas, B brake/reverse, Z handbrake, L/R shift (manual), C-up camera, C-down look back,
-C-left put the car back on the road, Start pause.
+C-left put the car back on the road, Start pause. The second player uses controller socket 2.
 
 ## Tested on
 
@@ -40,7 +40,7 @@ Options > Diagnostics. The readout setting is saved and works in every screen.
 - **Readout: FPS** shows the average over the last second and its longest frame. **Full** adds:
   CPU and GPU ms per frame (GPU is the whole graphics chip, RSP and RDP), RDP ms drawing / RDP ms occupied, where the CPU's
   time went, triangles, memory, and the place on the circuit. DRAW and HUD include time spent waiting for the graphics chip.
-- **Benchmark** drives itself for about three and a half minutes: each circuit, then Hartfield again with one thing changed per run
+- **Benchmark** drives itself for about four minutes: each circuit, then Hartfield again with one thing changed per run, then two players
   (ONE Z BUFFER is how Build 5 cleared it), then once with every part timed apart. The results page is meant to be photographed. SLOW is the share of frames over 40 ms.
   RDP and BUSY come from hardware counters that emulators usually leave at 0.
 
@@ -63,6 +63,8 @@ An emulator shows none of these going wrong.
 - **Pieces are not free either**: splitting the track finer, to skip what is off screen, cost as much as it saved.
 - **Cars are sent in groups that can be seen** from the camera's direction and distance (`facing` in `tools/cargen.py`).
 - **No lens narrower than 30 degrees.** The zoom multiplies coordinates, and large pieces of road overflow 16 bits and vanish.
+- **Two players draw everything twice**, so each half (`view` in `race.c`) has half the sight, coarser detail and simpler cars. All of it hangs on
+  `view.split`: alone, the same triangles are drawn as before the mode existed. Check that with a `MEAN` comparison after touching it.
 - To compare two versions, use `osd` 2: the clock then advances by the same step every frame, so both draw identical pictures,
   and the log gets a `MEAN` line with microseconds per part (order: `PROF` numbers).
 - To check, run a test scene with `osd` 4 (libdragon's RDP validator) and log a frame with `rdpq_debug_log`.
