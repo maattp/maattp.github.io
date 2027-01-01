@@ -81,8 +81,18 @@ def strata(a, b, seed, bands=5, moss=None):
     return im
 
 
-CLIFF = [strata((110, 84, 60), (160, 128, 90), 31, 4, (96, 150, 60)), strata((170, 140, 104), (222, 192, 146), 32), strata((150, 70, 44), (222, 126, 80), 33, 6), g3*.0+np.where(((x % 8 < 5) & (y % 8 < 5))[..., None], np.where((np.random.RandomState(5).rand(4, 4).repeat(8, 0).repeat(8, 1) > .45)[..., None], (255, 214, 120), (60, 70, 120)), (36, 32, 62)), strata((120, 150, 190), (236, 246, 255), 35, 3),
-         strata((90, 92, 74), (140, 138, 108), 36, 4, (70, 130, 60)), strata((40, 30, 34), (92, 66, 64), 37, 4, (230, 80, 20)), strata((200, 210, 255), (255, 255, 255), 38, 3)]
+def lava(): im = strata((46, 34, 40), (104, 76, 74), 37, 5); n = noise(32, 32, 2, 37); im[np.abs(n-.52) < .028] = (255, 120, 30); return im
+def corn():          # row 0 is at the ground: dark stalks, leaves and yellow ears, and pale tassels along the top
+    r = np.random.RandomState(9); im = np.zeros((32, 32, 3)); im[:] = (34, 74, 28)
+    for c in range(0, 32, 2): g = .75+.5*r.rand(); im[:, c] = np.clip(np.array((84, 150, 46))*g, 0, 255)
+    for _ in range(70): a, b, d = r.randint(0, 32), r.randint(2, 25), r.choice((-1, 1)); q = np.array((110, 186, 58))*(.7+.5*r.rand()); [im.__setitem__((b+k, (a+d*k) % 32), np.clip(q, 0, 255)) for k in range(4)]
+    for c in range(1, 32, 5): b = r.randint(9, 17); im[b:b+6, c] = (255, 214, 70); im[b:b+5, (c+1) % 32] = (226, 168, 40)
+    for c in range(32): h = r.randint(2, 6); im[32-h:, c] = np.array((246, 214, 120))*(.8+.2*r.rand())
+    return im
+
+
+CLIFF = [corn(), strata((170, 140, 104), (222, 192, 146), 32), strata((150, 70, 44), (222, 126, 80), 33, 6), g3*.0+np.where(((x % 8 < 5) & (y % 8 < 5))[..., None], np.where((np.random.RandomState(5).rand(4, 4).repeat(8, 0).repeat(8, 1) > .45)[..., None], (255, 214, 120), (60, 70, 120)), (36, 32, 62)), strata((120, 150, 190), (236, 246, 255), 35, 3),
+         strata((90, 92, 74), (140, 138, 108), 36, 4, (70, 130, 60)), lava(), strata((200, 210, 255), (255, 255, 255), 38, 3)]
 for i, r in enumerate(CLIFF): ci4(f'tx_cliff{i}', r, 2)
 
 

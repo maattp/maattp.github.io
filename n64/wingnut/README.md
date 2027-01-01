@@ -102,6 +102,8 @@ Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/
 - A full-screen layer costs 1.0 ms without the depth buffer and 3.35 ms with it on a real console; an emulator shows no difference. Sky and ground are drawn without.
 - Modes, textures and the sky are recorded once as blocks; pieces and karts are sent directly, since what is sent changes with the camera.
 - The sound needs at least 33 ms ready at every picture, so keep the five buffers (`snd_init`, `snd_update`). Up to build 5 there were three, the music had a gap in every frame, and only a real console let anybody hear it.
+- A track has to run through a place, not across a plain. `land_plan` in `world.c` raises something from both edges of every road (corn, canyon, street fronts, snow banks, overgrown rock, lava rock), lowers it where karts come flying in, and keeps it out of other roads; `scene_prop` then stands on it. It hides the distance, so it costs little more than it saves. With 3 and 4 players check `tools/cost.sh TRACK 4 0` (lowest detail, where the console really runs): there is nothing spare.
+- A trick is one flat turn (`pose_kart`), and always runs to its end.
 - `tools/cost.sh TRACK 0 1` looks for scenery, walls and cliffs standing in a road. Only the ramps of jumps ("sign", 2 m from the middle) may be listed. Run it after touching a track or `world.c`.
 - A sound channel must not play faster than its limit in `snd_init`, or the console stops.
 - Battle courses are text in `data.c`: heights, ramps and things, and decks above the ground. `arena_h` needs to know how high the one asking is, since a tile with a deck has two floors.

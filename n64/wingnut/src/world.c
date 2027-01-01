@@ -29,10 +29,10 @@ enum { M_ROAD, M_VERGE, M_WALL, M_CLIFF, M_SOLID, M_PROPS, M_SPEC, M_N };       
 typedef struct { V3 n; float d; } Plane;
 #define NST 5
 typedef struct Piece { struct Piece *next; V3 c; float r; T3DVertPacked *v; Plane *pl; uint8_t *np; int16_t *ix[NST]; uint8_t ni[NST], nt[NST], ns; int16_t nv; } Piece;      // ns 0: loose quads; np: how many planes per strip or quad
-typedef struct { V3 c, pc; float r, pr; Piece *b[M_N][3], *more, *post; rspq_block_t *spec; int nspec; } Chunk;
+typedef struct { V3 c, pc; float r, pr, vr; Piece *b[M_N][3], *more, *post; rspq_block_t *spec; int nspec; } Chunk;
 static Chunk ch[MAXC]; static int nch;
 #define SIDES 12
-static rspq_block_t *dome[SIDES], *cloud[SIDES], *ground, *ground2, *sun; static rspq_block_t *tx_up[M_N][3], *tx_ground; static rspq_block_t *mo_tex, *mo_shade, *mo_decal, *tx_pad, *tx_chk;
+static rspq_block_t *dome[SIDES], *dome2[SIDES], *cloud[SIDES], *ground, *ground2, *sun; static rspq_block_t *tx_up[M_N][3], *tx_ground; static rspq_block_t *mo_tex, *mo_shade, *mo_decal, *tx_pad, *tx_chk;
 static void *pool[24]; static int npool; static uint8_t *ar; static int ar_left;
 static void *get(int n) {               // vertex and index memory, freed all together
     n = (n+15) & ~15; if (n > ar_left) { assertf(npool < 24, "world memory"); ar = pool[npool++] = malloc_uncached_aligned(16, ar_left = 65536); assertf(ar, "no memory"); }
@@ -143,17 +143,32 @@ static void pine(V3 o, float s, bool snow) { uint32_t a = C(36, 86, 74), b = C(5
 static void tower(V3 o, float w, float d, float h, V3 rd) { static const uint8_t n[4][3] = {{255,60,170}, {60,210,255}, {255,190,60}, {130,255,160}}; uint32_t k = rs>>20 & 3, lit = col(n[k], .95f), lo = C(44, 38, 84), hi = C(74, 64, 130); V3 X = v3(w, 0, 0), Z = v3(0, 0, d); block(o, X, v3(0, h, 0), Z, lo, hi, C(90, 80, 150));
     V3 s = v3(-rd.z, 0, rd.x); float e = fabsf(rd.x) > .5f ? w : d, f = fabsf(rd.x) > .5f ? d : w; for (int i = 0; i < 3; i++) { float y = h*(.3f+.2f*i); V3 a = mad(mad(o, rd, e+.15f), v3(0, 1, 0), y); uint32_t c = i == 1 ? lit : C(255, 224, 150); quad(mad(a, s, f*.8f), mad(a, s, -f*.8f), add(mad(a, s, f*.8f), v3(0, 1.6f, 0)), add(mad(a, s, -f*.8f), v3(0, 1.6f, 0)), c, c, c, c); } }
 static bool clear_of_road(V3 p, float r) { for (int q = 0; q < T.nrib; q++) for (int i = 0; i < T.r[q].n; i += 2) { const Smp *s = &T.r[q].s[i]; float dx = s->p.x-p.x, dz = s->p.z-p.z, d = r+s->hw+fmaxf(s->sl, s->sr); if (dx*dx+dz*dz < d*d) return false; } return true; }
+static void house(V3 o, V3 x, V3 z, float h, float roof, uint32_t w0, uint32_t w1, uint32_t r0, uint32_t r1) {       // x, z: half extents; the roof's ridge runs along z
+    block(o, x, v3(0, h, 0), z, w0, w1, 0); V3 a = add(o, v3(0, h, 0)), X = mul(x, 1.16f), Z = mul(z, 1.1f), t = v3(0, roof, 0);
+    for (int e = -1; e <= 1; e += 2) { V3 p = mad(a, X, e); uint32_t c0 = e < 0 ? dim(r0, .8f) : r0, c1 = e < 0 ? dim(r1, .8f) : r1; quad(mad(p, Z, e), mad(p, Z, -e), add(mad(a, Z, e), t), add(mad(a, Z, -e), t), c0, c0, c1, c1); V3 g = mad(a, z, e); quad(mad(g, x, -e), mad(g, x, e), add(g, t), add(g, t), w0, w0, w1, w1); }
+}
+static void pane(V3 o, V3 s, V3 rd, float w, float h, uint32_t c) { V3 a = mad(o, rd, .12f), y = v3(0, h, 0); quad(mad(a, s, w), mad(a, s, -w), add(mad(a, s, w), y), add(mad(a, s, -w), y), c, c, c, c); }      // a door or a window, facing the road
+static void cow(V3 o, V3 f, uint32_t c) { V3 s = v3(-f.z, 0, f.x), y = v3(0, 1, 0); block(mad(o, y, .8f), mul(f, 1.15f), v3(0, 1, 0), mul(s, .5f), c, c, c); block(add(mad(o, f, 1.45f), v3(0, 1.3f, 0)), mul(f, .4f), v3(0, .7f, 0), mul(s, .32f), dim(c, .9f), c, c); if (far_) return; for (int e = -1; e <= 1; e += 2) { V3 l = mad(o, f, e*.8f); uint32_t d = dim(c, .6f); quad(mad(l, s, .45f), mad(l, s, -.45f), add(mad(l, s, .45f), y), add(mad(l, s, -.45f), y), d, d, d, d); quad(mad(l, s, -.45f), mad(l, s, .45f), add(mad(l, s, -.45f), y), add(mad(l, s, .45f), y), d, d, d, d);
+        V3 b = add(mad(mad(o, s, e*.53f), f, -.3f*e), v3(0, 1.1f, 0)), g = mul(f, e > 0 ? .4f : -.4f); uint32_t k = C(40, 36, 40); quad(sub(b, g), add(b, g), add(sub(b, g), v3(0, .6f, 0)), add(add(b, g), v3(0, .6f, 0)), k, k, k, k); quad(add(b, g), sub(b, g), add(add(b, g), v3(0, .6f, 0)), add(sub(b, g), v3(0, .6f, 0)), k, k, k, k); } }
+static void farm(V3 o, V3 rd, int k, float z) {
+    V3 s = v3(-rd.z, 0, rd.x); uint32_t W = C(250, 246, 236), D = C(70, 50, 44);
+    if (k < 3) tree(o, z*1.3f);
+    else if (k == 3) { cow(o, rn() < .5f ? s : mul(s, -1), W); cow(add(o, add(mul(s, 4), mul(rd, 2))), rd, C(200, 140, 90)); }
+    else if (k == 4) { uint32_t a = C(206, 160, 66), b = C(248, 214, 110), c = C(255, 234, 150); block(o, mul(s, 2), v3(0, 1.5f, 0), mul(rd, 1), a, b, c); block(add(o, v3(0, 1.5f, 0)), mul(s, 1.1f), v3(0, 1.4f, 0), mul(rd, .9f), a, b, c); }
+    else if (k == 5) { house(o, mul(rd, 3.2f), mul(s, 4), 3.4f, 2.6f, C(226, 214, 190), W, C(70, 96, 130), C(110, 144, 180)); V3 f = mad(o, rd, 3.2f); pane(f, s, rd, .6f, 2.2f, D); for (int e = -1; e <= 1; e += 2) pane(add(mad(f, s, e*2.3f), v3(0, 1.3f, 0)), s, rd, .6f, 1.1f, C(90, 150, 190)); tree(add(o, mul(s, 7)), z); }
+    else { house(o, mul(s, 4.2f), mul(rd, 5.5f), 4.4f, 3.4f, C(168, 40, 36), C(214, 62, 50), C(92, 86, 94), C(136, 130, 138)); V3 f = mad(o, rd, 5.5f); pane(f, s, rd, 1.8f, 3.2f, W); pane(mad(f, rd, .1f), s, rd, 1.5f, 2.9f, C(120, 30, 30)); pane(add(f, v3(0, 4.6f, 0)), s, rd, .6f, 1, W); V3 q = add(o, mul(s, 7)); drum(q, 1.9f, 1.9f, 9, 6, C(176, 180, 190), C(226, 230, 236), 0); drum(add(q, v3(0, 9, 0)), 2, .1f, 1.6f, 6, C(190, 60, 50), C(230, 90, 70), 0); }
+}
 static void scene_prop(V3 o, V3 rd) {          // rd: towards the road, along the nearer axis
     float z = .8f+rn()*.6f; int k = (int)(rn()*8); V3 s = v3(-rd.z, 0, rd.x);
     switch (theme_id) {
-        case 0: if (k < 5) tree(o, z*1.2f); else if (k < 7) { block(o, v3(1.1f, 0, 0), v3(0, 1.8f, 0), v3(0, 0, 1.1f), C(214, 176, 80), C(244, 212, 110), C(255, 232, 150)); } else { block(o, v3(4, 0, 0), v3(0, 4.2f, 0), v3(0, 0, 5), C(170, 44, 40), C(210, 60, 50), 0); V3 a = add(o, v3(0, 4.2f, 0)); quad(add(a, v3(4.5f, 0, 5.4f)), add(a, v3(4.5f, 0, -5.4f)), add(a, v3(0, 3, 5.4f)), add(a, v3(0, 3, -5.4f)), C(90, 84, 90), C(90, 84, 90), C(130, 124, 130), C(130, 124, 130)); quad(add(a, v3(-4.5f, 0, -5.4f)), add(a, v3(-4.5f, 0, 5.4f)), add(a, v3(0, 3, -5.4f)), add(a, v3(0, 3, 5.4f)), C(90, 84, 90), C(90, 84, 90), C(130, 124, 130), C(130, 124, 130)); for (int e = -1; e <= 1; e += 2) quad(add(a, v3(-4*e, 0, 5.f*e)), add(a, v3(4*e, 0, 5.f*e)), add(a, v3(0, 3, 5.f*e)), add(a, v3(0, 3, 5.f*e)), C(190, 54, 46), C(190, 54, 46), C(230, 80, 60), C(230, 80, 60)); } break;
-        case 1: if (k < 6) palm(o, 5+z*2); else if (k == 6) { drum(o, .15f, .15f, 2.6f, 4, C(240, 240, 240), C(255, 255, 255), 0); cone(add(o, v3(0, 2.1f, 0)), 1.9f, 1.1f, C(255, 90, 90), C(255, 240, 240), C(255, 255, 255)); } else block(o, v3(1.6f*z, 0, .4f), v3(.3f, 1.5f, 0), v3(-.4f, 0, 1.2f*z), C(140, 130, 120), C(180, 170, 156), C(200, 192, 176)); break;
+        case 0: farm(o, rd, k, z); break;
+        case 1: if (k < 4) palm(o, 5+z*2); else if (k < 6) { static const uint8_t H[3][3] = {{255,150,120}, {120,220,210}, {255,220,120}}; const uint8_t *h = H[(int)(z*97) % 3]; house(o, mul(rd, 2.4f), mul(s, 3), 2.8f, 2, col(h, .8f), col(h, 1), C(176, 130, 76), C(226, 184, 116)); V3 f = mad(o, rd, 2.4f); pane(f, s, rd, .6f, 1.9f, C(90, 60, 50)); pane(add(mad(f, s, 1.8f), v3(0, 1, 0)), s, rd, .6f, .9f, C(255, 250, 230)); palm(add(o, mul(s, 5)), 6); } else if (k == 6) { drum(o, .15f, .15f, 2.6f, 4, C(240, 240, 240), C(255, 255, 255), 0); cone(add(o, v3(0, 2.1f, 0)), 1.9f, 1.1f, C(255, 90, 90), C(255, 240, 240), C(255, 255, 255)); } else block(o, v3(1.6f*z, 0, .4f), v3(.3f, 1.5f, 0), v3(-.4f, 0, 1.2f*z), C(140, 130, 120), C(180, 170, 156), C(200, 192, 176)); break;
         case 2: if (k < 3) { uint32_t g = C(60, 130, 70), h = C(110, 180, 96); block(o, v3(.45f, 0, 0), v3(0, 4*z, 0), v3(0, 0, .45f), g, h, h); block(add(mad(o, s, 1.1f), v3(0, 1.6f, 0)), v3(.3f, 0, 0), v3(0, 1.6f, 0), v3(0, 0, .3f), g, h, h); block(add(mad(o, s, .7f), v3(0, 1.5f, 0)), mul(s, .5f), v3(0, .5f, 0), mul(rd, .28f), g, h, h); } else { float w = 3+rn()*5, h = k < 5 ? 3+rn()*3 : 12+rn()*14; drum(o, w*1.25f, w, h*.6f, 6, C(166, 84, 56), C(206, 116, 76), 0); drum(add(o, v3(0, h*.6f, 0)), w, w*.82f, h*.4f, 6, C(226, 150, 104), C(236, 170, 120), C(244, 190, 140)); } break;
         case 3: tower(o, 4+rn()*4, 4+rn()*4, 10+rn()*rn()*46, rd); break;
         case 4: if (k < 6) pine(o, z*1.25f, true); else drum(o, 2.6f*z, 1.2f*z, 2*z, 6, C(150, 180, 214), C(226, 240, 252), C(250, 252, 255)); break;
         case 5: if (k < 5) { tree(o, z*1.7f); } else if (k == 5) palm(o, 7*z); else { uint32_t a = C(112, 110, 88), b = C(168, 164, 128); block(o, v3(1.3f*z, 0, 0), v3(0, 3.6f*z, 0), v3(0, 0, 1.3f*z), a, b, C(110, 160, 80)); block(add(mad(o, rd, 1.35f*z), v3(0, 1.1f*z, 0)), mul(s, .8f*z), v3(0, .5f*z, 0), mul(rd, .1f), C(50, 46, 36), C(50, 46, 36), 0); for (int e = -1; e <= 1; e += 2) block(add(mad(mad(o, rd, 1.35f*z), s, e*.6f*z), v3(0, 2.2f*z, 0)), mul(s, .3f*z), v3(0, .5f*z, 0), mul(rd, .1f), C(255, 220, 90), C(255, 220, 90), 0); } break;
         case 6: if (k < 5) cone(o, 2+rn()*3, 5+rn()*9, C(40, 28, 34), C(78, 54, 54), k < 2 ? C(255, 130, 40) : C(130, 96, 90)); else { drum(o, 1.5f, 1.2f, 9*z, 6, C(80, 76, 90), C(120, 114, 124), C(255, 150, 50)); drum(add(o, v3(0, 6*z, 0)), 1.45f, 1.4f, 1, 6, C(250, 190, 30), C(250, 190, 30), 0); } break;
-        default: { static const uint8_t cr[4][3] = {{255,170,220}, {170,210,255}, {255,236,160}, {190,255,214}}; o.y = 4+rn()*24; const uint8_t *q = cr[k & 3]; if (k < 5) { drum(o, .4f*z, 2.2f*z, 1.6f*z, 6, col(q, .75f), col(q, 1), 0); drum(add(o, v3(0, 1.6f*z, 0)), 2.2f*z, .1f, 2.6f*z, 6, col(q, 1), C(255, 255, 255), 0); } else { drum(o, 3.5f*z, 4.5f*z, 1.2f*z, 6, C(226, 226, 250), C(250, 250, 255), 0); drum(add(o, v3(0, 1.2f*z, 0)), 4.5f*z, 2.4f*z, 1.5f*z, 6, C(250, 250, 255), C(255, 255, 255), C(255, 255, 255)); } } break;
+        default: { static const uint8_t cr[4][3] = {{255,170,220}, {170,210,255}, {255,236,160}, {190,255,214}}; if (o.y < 0) o.y = 4+rn()*24; const uint8_t *q = cr[k & 3]; if (k < 2) { drum(add(o, v3(0, -10, 0)), 2.6f*z, 2.1f*z, 18+6*z, 6, C(206, 206, 240), C(255, 250, 255), 0); V3 t = add(o, v3(0, 8+6*z, 0)); drum(t, 2.1f*z, 2.8f*z, 1.4f, 6, C(236, 230, 250), C(255, 255, 255), 0); drum(add(t, v3(0, 1.4f, 0)), 2.8f*z, .1f, 6*z, 6, col(q, .8f), col(q, 1), 0); for (int e = 0; e < 2; e++) pane(add(mad(o, rd, 2.2f*z), v3(0, 2+5*e, 0)), s, rd, .5f, 1.4f, C(255, 224, 130)); } else if (k < 5) { drum(o, .4f*z, 2.2f*z, 1.6f*z, 6, col(q, .75f), col(q, 1), 0); drum(add(o, v3(0, 1.6f*z, 0)), 2.2f*z, .1f, 2.6f*z, 6, col(q, 1), C(255, 255, 255), 0); } else { drum(o, 3.5f*z, 4.5f*z, 1.2f*z, 6, C(226, 226, 250), C(250, 250, 255), 0); drum(add(o, v3(0, 1.2f*z, 0)), 4.5f*z, 2.4f*z, 1.5f*z, 6, C(250, 250, 255), C(255, 255, 255), C(255, 255, 255)); } } break;
     }
 }
 static void landmark(V3 o, V3 rd) {            // one big thing per track, near the road
@@ -179,22 +194,57 @@ static bool inside(int rib, V3 p) {             // does this point lie on anothe
 static bool on_tarmac(int rib, V3 p) {        // of the main road, for a side road
     const Rib *r = &T.r[0]; if (rib) for (int i = 0; i < r->n; i++) { const Smp *s = &r->s[i]; V3 d = sub(p, s->p); if (s->fl & F_GAP || fabsf(d.y) > 1.5f || d.x*d.x+d.z*d.z > 400) continue; float a = dot(d, s->t); if (a >= -.5f && a < s[1].s-s->s+.5f && fabsf(dot(d, s->r)) < s->hw) return true; } return false;
 }
-static float cl_w[2][MAXS+1];          // how far a cliff may reach back before it stands in another road, for the road being built
 static uint8_t dip[2][MAXS+1], in_a[NRIB][MAXS+1], in_l[NRIB][MAXS+1], in_r[NRIB][MAXS+1], in_c[NRIB][MAXS+1];
-static void cliff_room(int rib) {
-    const Rib *R_ = &T.r[rib]; for (int i = 0; i <= R_->n; i++) for (int e = 0; e < 2; e++) {
-        cl_w[e][i] = 99; const Smp *s = &R_->s[i]; if (!(s->fl & (e ? F_CLR : F_CLL))) continue; V3 h = mul(norm(v3(s->r.x, 0, s->r.z)), e ? 1 : -1), b = mad(s->p, s->r, e ? s->hw+s->sr : -s->hw-s->sl);
-        for (int q = 0; q < T.nrib; q++) for (int k = 0; k <= T.r[q].n; k++) { int g = abs(k-i); if (T.r[q].loop && g > T.r[q].n/2) g = T.r[q].n-g; if (q == rib && g < 12) continue; const Smp *o = &T.r[q].s[k]; V3 d = sub(o->p, b); if (d.x*d.x+d.z*d.z > 900 || d.y > 17) continue;
-            float w = dot(d, h), al = dot(d, s->t); if (w > -o->hw && fabsf(al) < 3.5f) cl_w[e][i] = fminf(cl_w[e][i], fmaxf(0, w-o->hw-1.5f)); } }
+// Land: what rises from the edge of the road on both sides, so that a track runs through a place and not across a plain. Along each side three lines are kept: the
+// edge, a top w metres out and h up, and where it is back on the ground at b. Corn is a wall with a flat top, a canyon is steep and high, a hill is wide and low.
+typedef struct { float w, h, b, o, c; uint8_t on, rock; } Land;          // o: gap to the edge; c: how yellow (corn); rock: cliff texture, or that of the verge
+static Land ld[NRIB][2][MAXS+1];
+static float hash_(int a, int b, int c) { uint32_t x = a*73856093u^b*19349663u^c*83492791u; x ^= x>>13; x *= 0x5bd1e995; x ^= x>>15; return (x & 0xFFFF)/65536.f; }
+#define STEEP(L) ((L)->on && (L)->w < 3.2f && (L)->h > 3.5f)
+static void land_plan(int rib) {
+    const Rib *R_ = &T.r[rib]; int n = R_->n, id = T.id*7+rib; if (theme_id == 7) return;
+    int far_i = 0; for (int i = 0; i < T.r[0].n; i++) if (T.r[0].s[i].p.x > T.r[0].s[far_i].p.x) far_i = i; int out = T.r[0].s[far_i].r.x > 0;       // which side looks away from the middle of the track
+    for (int e = 0; e < 2; e++) {
+        Land *l = ld[rib][e]; for (int i = 0; i <= n; i++) {
+            const Smp *s = &R_->s[i]; float k = hash_(id, e, i/12), v = .5f+.3f*sinf(s->s*.043f+e*2+id)+.2f*sinf(s->s*.13f+e+id); Land q = { .rock = 1 };
+            switch (theme_id) {
+                case 0: if (k < .45f) q = (Land){ .25f, 3.1f, 20, .7f, 1, 0, 1 }; else q = (Land){ 9+4*v, 2.5f+5.5f*v, 28, 0, 0, 0, 0 }; break;
+                case 1: if (e != out) q = (Land){ 2, 5+8*v, 15, 0, 0, 0, 1 }; else q = (Land){ 7, k < .4f ? 2.6f : 0, 15, 0, 0, 0, 0 }; break;
+                case 2: q = k < .14f ? (Land){ 2.5f, 4, 14, 0, 0, 0, 1 } : (Land){ 1.8f, 9+10*v, 16, 0, 0, 0, 1 }; break;
+                case 3: q = (Land){ .1f, 9+floorf(hash_(id, e, i/ROWS)*7)*4, 9, .35f, 0, 0, 1 }; if (hash_(id+5, e, i/ROWS) < .13f) q.h = 0; break;
+                case 4: if (k < .45f) q = (Land){ 2.2f, 7+8*v, 15, 0, 0, 0, 1 }; else q = (Land){ 7, 3+3.5f*v, 20, 0, 0, 0, 0 }; break;
+                case 5: if (k < .72f) q = (Land){ 2.6f, 5+7*v, 15, 0, 0, 0, 1 }; else q = (Land){ 7, 3, 18, 0, 0, 0, 0 }; break;
+                default: q = (Land){ 2.6f, k < .2f ? 0 : 5+9*v, 14, 0, 0, 0, 1 }; break;
+            }
+            if (s->fl & (e ? F_CLR : F_CLL) && !q.rock) q = (Land){ 1.8f, 10+4*v, 15, 0, 0, 0, 1 }; if (rib && theme_id != 3) q.h *= .75f; q.on = !(s->fl & (F_BRIDGE | F_MAG | F_TUN | F_GAP)) && s->n.y > .8f && !(e ? in_r : in_l)[rib][i]; l[i] = q;
+        }
+        if (theme_id != 3) for (int pass = 0; pass < 2; pass++) { static Land t[MAXS+1]; memcpy(t, l, sizeof(Land)*(n+1)); for (int i = 0; i <= n; i++) { float w = 0, h = 0, b = 0, o = 0, c = 0; for (int d = -1; d <= 1; d++) { int k = i+d; if (R_->loop) k = (k+n) % n; else k = k < 0 ? 0 : k > n ? n : k; w += t[k].w; h += t[k].h; b += t[k].b; o += t[k].o; c += t[k].c; } l[i].w = w/3; l[i].h = h/3; l[i].b = b/3; l[i].o = o/3; l[i].c = c/3; } }
+        for (int i = 0; i <= n; i++) {          // room for other roads; lower where karts come flying in; and down to nothing at the ends
+            const Smp *s = &R_->s[i]; V3 h = mul(norm(v3(s->r.x, 0, s->r.z)), e ? 1 : -1), b = mad(s->p, s->r, e ? s->hw+s->sr : -s->hw-s->sl); float room = 99; if (!(i & 15)) snd_update();
+            for (int q = 0; q < T.nrib; q++) for (int k = 0; k <= T.r[q].n; k++) { int g = abs(k-i); if (T.r[q].loop && g > T.r[q].n/2) g = T.r[q].n-g; if (q == rib && g < 12) continue; const Smp *o = &T.r[q].s[k]; V3 d = sub(o->p, b); if (d.x*d.x+d.z*d.z > 1600 || d.y > l[i].h+2) continue;
+                float w = dot(d, h), al = dot(d, s->t); if (w > -o->hw && fabsf(al) < 4) room = fminf(room, w-o->hw-fmaxf(o->sl, o->sr)-1); }
+            if (theme_id == 3) { if (room < 5) l[i].on = 0; } else { if (room < 2.5f) l[i].on = 0; l[i].w = fminf(l[i].w, fmaxf(.5f, room-1.5f)); l[i].h = fminf(l[i].h, 1.5f+room*.9f); } l[i].b = fminf(l[i].b, fmaxf(2, room));
+            int gap = 99, end = 99; for (int d = -16; d <= 16; d++) { int k = i+d; if (R_->loop) k = (k+n) % n; else if (k < 0 || k > n) continue; if (R_->s[k].fl & F_GAP && abs(d) < gap) gap = abs(d); if (!l[k].on && abs(d) < end && abs(d) < 5) end = abs(d); } if (gap < 15) l[i].h = fminf(l[i].h, 1+gap*.8f);
+            l[i].c += end == 99 ? 0 : 0; if (theme_id != 3) { if (l[i].h > 5) l[i].h *= .9f+.2f*hash_(id, e, i*3+1); } if (l[i].h < .9f) l[i].on = 0;
+        }
+        if (theme_id != 3) { static uint8_t on[MAXS+1]; for (int i = 0; i <= n; i++) on[i] = l[i].on; for (int i = 0; i <= n; i++) { int end = 4; for (int d = -3; d <= 3; d++) { int k = i+d; if (R_->loop) k = (k+n) % n; else if (k < 0 || k > n) continue; if (!on[k] && abs(d) < end) end = abs(d); } if (end < 4) l[i].h *= end*.28f; } }
+        if (R_->loop) l[n] = l[0];
+    }
+}
+static float land_y(int rib, int i, int e, float w) {        // how high the ground is w metres from the edge of the road
+    const Smp *s = &T.r[rib].s[i]; const Land *l = &ld[rib][e][i]; float y = s->p.y-.3f; if (!l->on) { float sk = 2+s->p.y*.55f; return s->fl & (F_BRIDGE | F_MAG | F_GAP | F_TUN) || w > sk ? -.5f : fmaxf(-.5f, s->p.y*(1-w/sk)-.8f); }
+    w -= l->o; return w < l->w ? y+l->h*fmaxf(0, w)/fmaxf(.1f, l->w) : w > l->b ? -.6f : l->c > .5f ? y+l->h*(1-(w-l->w)/(l->b-l->w)) : mixf(y+l->h, -.6f, (w-l->w)/(l->b-l->w))-.3f;
 }
 static void chunk_lod(Chunk *c, int rib, int a, int b, int lod) {
-    const Rib *R_ = &T.r[rib]; int row[ROWS+1], nr = 0, step = 1<<lod; float foot = -.6f;
-    for (int i = a; i <= b; i++) if (i == a || i == b || (i-a) % step == 0 || (i > a && ((R_->s[i].fl ^ R_->s[i-1].fl) & (F_GAP | F_W | F_TUN | F_CL | F_BRIDGE | F_MAG))) || in_l[rib][i] != in_l[rib][i-1] || in_r[rib][i] != in_r[rib][i-1] || (!rib && i && (dip[0][i] != dip[0][i-1] || dip[1][i] != dip[1][i-1]))) row[nr++] = i;
-    bool gap[ROWS+1], gapr[ROWS+1], nowl[ROWS+1], nowr[ROWS+1], nob[ROWS+1], ncl[ROWS+1], ncr[ROWS+1], ntun[ROWS+1], nsl[ROWS+1], nsr[ROWS+1], nvl[ROWS+1], nvr[ROWS+1]; bool anyw = false, anyc = false, anyt = false, anyb = false;
+    const Rib *R_ = &T.r[rib]; const Land *LD0 = ld[rib][0], *LD1 = ld[rib][1]; int row[ROWS+1], nr = 0, step = 1<<lod; float foot = -.6f;
+    for (int i = a; i <= b; i++) if (i == a || i == b || (i-a) % step == 0 || (i > a && ((R_->s[i].fl ^ R_->s[i-1].fl) & (F_GAP | F_W | F_TUN | F_CL | F_BRIDGE | F_MAG))) || in_l[rib][i] != in_l[rib][i-1] || in_r[rib][i] != in_r[rib][i-1] || (i && (LD0[i].on != LD0[i-1].on || LD1[i].on != LD1[i-1].on || LD0[i].rock != LD0[i-1].rock || LD1[i].rock != LD1[i-1].rock)) || (!rib && i && (dip[0][i] != dip[0][i-1] || dip[1][i] != dip[1][i-1]))) row[nr++] = i;
+    bool gap[ROWS+1], gapr[ROWS+1], nowl[ROWS+1], nowr[ROWS+1], nob[ROWS+1], ncl[ROWS+1], ncr[ROWS+1], nkl[ROWS+1], nkr[ROWS+1], ntun[ROWS+1], nsl[ROWS+1], nsr[ROWS+1], nvl[ROWS+1], nvr[ROWS+1]; bool anyw = false, anyc = false, anyt = false, anyb = false;
     for (int j = 0; j < nr; j++) {
         int i = row[j], f = R_->s[i].fl; gap[j] = f & F_GAP || (rib && in_c[rib][i] && in_c[rib][i+1 <= R_->n ? i+1 : i]); bool G = gap[j]; gapr[j] = f & F_GAP || (in_a[rib][i] == 3 && in_a[rib][i+1 <= R_->n ? i+1 : i] == 3);
-        nowl[j] = G || !(f & F_WL) || f & (F_TUN | F_CLL) || in_l[rib][i]; nowr[j] = G || !(f & F_WR) || f & (F_TUN | F_CLR) || in_r[rib][i]; nob[j] = G || !(f & (F_BRIDGE | F_MAG)); ncl[j] = G || !(f & F_CLL) || in_l[rib][i] || cl_w[0][i] < 2.5f; ncr[j] = G || !(f & F_CLR) || in_r[rib][i] || cl_w[1][i] < 2.5f; ntun[j] = G || !(f & F_TUN); nvl[j] = G || R_->s[i].sl < .3f; nvr[j] = G || R_->s[i].sr < .3f; nsl[j] = G || (lod && !nowl[j]) || f & (F_BRIDGE | F_MAG | F_TUN | F_CLL); nsr[j] = G || (lod && !nowr[j]) || f & (F_BRIDGE | F_MAG | F_TUN | F_CLR);
-        if (j < nr-1) { int q = row[j+1]; if (in_l[rib][q]) nowl[j] = ncl[j] = true; if (in_r[rib][q]) nowr[j] = ncr[j] = true; if (cl_w[0][q] < 2.5f) ncl[j] = true; if (cl_w[1][q] < 2.5f) ncr[j] = true; anyw |= !nowl[j] || !nowr[j]; anyc |= !ncl[j] || !ncr[j]; anyt |= !ntun[j]; anyb |= !nob[j]; }
+        int q = row[j < nr-1 ? j+1 : j]; bool L0 = LD0[i].on && LD0[q].on, L1 = LD1[i].on && LD1[q].on; ncl[j] = G || !L0 || !LD0[i].rock; ncr[j] = G || !L1 || !LD1[i].rock; nkl[j] = G || !L0 || LD0[i].rock; nkr[j] = G || !L1 || LD1[i].rock;
+        nowl[j] = G || !(f & F_WL) || f & F_TUN || in_l[rib][i] || in_l[rib][q] || (theme_id != 3 && L0 && STEEP(&LD0[i]) && STEEP(&LD0[q])); nowr[j] = G || !(f & F_WR) || f & F_TUN || in_r[rib][i] || in_r[rib][q] || (theme_id != 3 && L1 && STEEP(&LD1[i]) && STEEP(&LD1[q])); nob[j] = G || !(f & (F_BRIDGE | F_MAG)); ntun[j] = G || !(f & F_TUN);
+        nvl[j] = G || R_->s[i].sl < .3f; nvr[j] = G || R_->s[i].sr < .3f; nsl[j] = G || L0 || (lod && !nowl[j]) || f & (F_BRIDGE | F_MAG | F_TUN); nsr[j] = G || L1 || (lod && !nowr[j]) || f & (F_BRIDGE | F_MAG | F_TUN);
+        if (j < nr-1) { anyw |= !nowl[j] || !nowr[j]; anyc |= L0 || L1; anyt |= !ntun[j]; anyb |= !nob[j]; }
     }
     Grid g; float s0 = floorf(R_->s[a].s/16)*16;
     #define EACH for (int j = 0; j < nr; j++) { const Smp *s = &R_->s[row[j]]; float k = shade(s->n), t = (s->s-s0)*4, sink = rib && (in_l[rib][row[j]] || in_r[rib][row[j]] || in_c[rib][row[j]]) ? -.09f : 0, el = s->hw+s->sl, er = s->hw+s->sr; (void)t; (void)k; (void)el; (void)er; bool tun = !ntun[j] || (j && !ntun[j-1]); if (tun) k *= row[j] & 2 ? .95f : .62f; int b_ = j*g.cols; V3 p0 = mad(s->p, s->n, sink);
@@ -208,10 +258,12 @@ static void chunk_lod(Chunk *c, int rib, int a, int b, int lod) {
     PIECES(M_VERGE, {0, 1, nvl}, {4, 0, nsl}); PIECES(M_VERGE, {2, 3, nvr}, {3, 5, nsr});
     if (anyw) { grid_begin(&g, nr, 6); EACH uint32_t q = rgba(255*k, 255*k, 255*k, 255), d = dim(q, .8f); vert(g.v, b_, AT(-el, -.1f), t*.5f, 32, d); vert(g.v, b_+1, AT(-el-.15f, 1.15f), t*.5f, 0, q); vert(g.v, b_+2, AT(-el-.6f, -.3f), t*.5f, 32, d); vert(g.v, b_+3, AT(er, -.1f), t*.5f, 32, d); vert(g.v, b_+4, AT(er+.15f, 1.15f), t*.5f, 0, q); vert(g.v, b_+5, AT(er+.6f, -.3f), t*.5f, 32, d); }
         if (lod) { PIECES(M_WALL, {1, 0, nowl}); PIECES(M_WALL, {3, 4, nowr}); } else { PIECES(M_WALL, {1, 0, nowl}, {2, 1, nowl}); PIECES(M_WALL, {3, 4, nowr}, {4, 5, nowr}); } }
-    if (anyc) { grid_begin(&g, nr, 6); EACH float h0 = 11+5*sinf(s->s*.11f)+2.5f*sinf(s->s*.37f), h1 = 11+5*cosf(s->s*.13f)+2.5f*sinf(s->s*.31f+1); uint32_t q = rgba(th->tint[0]*.78f, th->tint[1]*.78f, th->tint[2]*.78f, 255), u = rgba(th->tint[0], th->tint[1], th->tint[2], 255); V3 h = norm(v3(s->r.x, 0, s->r.z)), Y = v3(0, 1, 0), l = mad(p0, s->r, -el), r = mad(p0, s->r, er), lt = mad(mad(l, h, -1.6f), Y, h0), rt = mad(mad(r, h, 1.6f), Y, h1), lf = mad(l, h, -fminf(8+h0*.5f, cl_w[0][row[j]])), rf = mad(r, h, fminf(8+h1*.5f, cl_w[1][row[j]])); lf.y = rf.y = foot;
-        vert(g.v, b_, wu(mad(l, Y, -.3f)), t, 0, q); vert(g.v, b_+1, wu(lt), t, h0*4, u); vert(g.v, b_+2, wu(lf), t, h0*8, q); vert(g.v, b_+3, wu(mad(r, Y, -.3f)), t, 0, q); vert(g.v, b_+4, wu(rt), t, h1*4, u); vert(g.v, b_+5, wu(rf), t, h1*8, q); }
-        PIECES(M_CLIFF, {1, 0, ncl}, {2, 1, ncl}); PIECES(M_CLIFF, {3, 4, ncr}, {4, 5, ncr}); }
-    else if (anyt) {       // six corners inside, four outside, and a face between them at each end
+    if (anyc) { grid_begin(&g, nr, 6); EACH V3 h = norm(v3(s->r.x, 0, s->r.z)), Y = v3(0, 1, 0); for (int e = 0; e < 2; e++) {
+            Land l = ld[rib][e][row[j]]; if (theme_id == 3) { const Land *c0 = &ld[rib][e][a]; l.h = c0->h; } V3 p = mad(mad(p0, s->r, e ? er : -el), h, e ? l.o : -l.o), m = mad(mad(p, h, e ? l.w : -l.w), Y, l.h), q = mad(p, h, e ? fmaxf(l.b, l.w+.5f) : -fmaxf(l.b, l.w+.5f)); if (l.c > .5f) q.y = p.y+l.h-1; else q.y = foot;
+            uint32_t lo, hi, bk; if (l.rock) { float u = theme_id == 3 ? 1 : .74f+.1f*hash_(row[j], e, 3); lo = rgba(th->tint[0]*u, th->tint[1]*u, th->tint[2]*u, 255); hi = rgba(th->tint[0], th->tint[1], th->tint[2], 255); bk = theme_id ? lo : hi; } else { float u = .8f+.14f*hash_(row[j], e, 3), c = l.c; lo = rgba(mixf(th->tint[0], 205, c)*u, mixf(th->tint[1], 160, c)*u, mixf(th->tint[2], 110, c)*u, 255); hi = rgba(mixf(th->tint[0], 255, c), mixf(th->tint[1], 232, c), mixf(th->tint[2], 130, c), 255); bk = lo; }
+            float v0 = l.rock ? 0 : (e ? er : el)*4, v1 = v0+sqrtf(l.h*l.h+l.w*l.w)*4, v2 = v1+fminf(60, len(sub(q, m))*4); if (l.rock && !theme_id) { v1 = 31; v2 = 26; } vert(g.v, b_+e*3, wu(mad(p, Y, -.4f)), t, v0, lo); vert(g.v, b_+e*3+1, wu(m), t, v1, hi); vert(g.v, b_+e*3+2, wu(q), t, v2, bk); } }
+        PIECES(M_CLIFF, {1, 0, ncl}, {2, 1, ncl}); PIECES(M_CLIFF, {3, 4, ncr}, {4, 5, ncr}); PIECES(M_VERGE, {1, 0, nkl}, {2, 1, nkl}); PIECES(M_VERGE, {3, 4, nkr}, {4, 5, nkr}); }
+    if (anyt) {       // six corners inside, four outside, and a face between them at each end
         static const float ix[6] = {-1, -1, -.55f, .55f, 1, 1}, iy[6] = {-.2f, 4.2f, 7, 7, 4.2f, -.2f}; grid_begin(&g, nr, 6); EACH float q = row[j] & 2 ? 235 : 130; for (int i = 0; i < 6; i++) vert(g.v, b_+i, AT(ix[i]*(ix[i] < 0 ? el : er), iy[i]), t, i*18, rgba(q*(theme_id == 4 ? .8f : 1), q*.94f, q*(theme_id == 4 ? 1 : .84f), 255)); }
         PIECES(M_CLIFF, {1, 0, ntun}, {2, 1, ntun}, {3, 2, ntun}, {4, 3, ntun}, {5, 4, ntun});
         grid_begin(&g, nr, 4); EACH V3 h = norm(v3(s->r.x, 0, s->r.z)); uint32_t q = rgba(th->tint[0], th->tint[1], th->tint[2], 255), d = dim(q, .7f); V3 l = mad(p0, h, -el-9), r = mad(p0, h, er+9); l.y = r.y = foot; vert(g.v, b_, wu(l), t, 0, d); vert(g.v, b_+1, AT(-el*.6f, 10), t, 50, q); vert(g.v, b_+2, AT(er*.6f, 10), t, 90, q); vert(g.v, b_+3, wu(r), t, 140, d); }
@@ -234,8 +286,9 @@ static void chunk_posts(Chunk *c, int rib, int a, int b) {       // evenly space
     const Rib *R_ = &T.r[rib]; const uint8_t *q = K_[theme_id]; uint32_t lo = C(q[0], q[1], q[2]), hi = C(q[3], q[4], q[5]), cap = C(q[6], q[7], q[8]); qn = 0;
     for (int i = a; i < b; i++) { if (i & 1 || i < 2 || i > R_->n-3) continue; const Smp *s = &R_->s[i]; if (s->n.y < .8f || (s->fl | s[1].fl | s[-1].fl) & (F_GAP | F_TUN | F_MAG)) continue;
         for (int e = -1; e <= 1; e += 2) {
-            if (s->fl & (e < 0 ? F_CLL : F_CLR) || (e < 0 ? in_l : in_r)[rib][i]) continue; float k = BEND(i); if (i % 3 == 0 && fabsf(k) > .019f && (k > 0) == (e < 0)) continue;        // an arrow stands there
-            V3 o = mad(mad(s->p, s->r, e*(s->hw+(e < 0 ? s->sl : s->sr)+.8f)), s->n, -.5f); if (road_over(o, rib, i)) continue; bool tall = (i/2+(e > 0)*2) % 4 == 0; uint32_t cp = theme_id == 3 && i & 2 ? C(255, 70, 190) : cap; if (qn > MAXQ-12) break;
+            if ((e < 0 ? in_l : in_r)[rib][i]) continue; float k = BEND(i); if (i % 3 == 0 && fabsf(k) > .019f && (k > 0) == (e < 0)) continue;        // an arrow stands there
+            const Land *L = &ld[rib][e > 0][i]; bool st = STEEP(L); if (st && theme_id != 3) continue;
+            V3 o = mad(mad(s->p, s->r, e*(s->hw+(e < 0 ? s->sl : s->sr)+(st ? .1f : .8f))), s->n, -.5f); if (road_over(o, rib, i)) continue; bool tall = (i/2+(e > 0)*2) % 4 == 0; uint32_t cp = theme_id == 3 && i & 2 ? C(255, 70, 190) : cap; if (qn > MAXQ-12) break;
             float h = tall ? 5 : 2.3f; pole(o, s, e, tall ? .17f : .2f, h, lo, hi); pole(mad(o, s->n, h), s, e, .26f, tall ? .3f : .5f, cp, cp);
             if (tall) { V3 l = mad(mad(o, s->n, h+.1f), s->r, -e*1.15f), x = mul(s->r, 1), y = mul(s->n, .3f), z = mul(s->t, .22f), p = sub(sub(l, x), z), r = sub(add(l, x), z), m = add(sub(l, x), z), n = add(add(l, x), z); quad(p, r, add(p, y), add(r, y), hi, hi, cp, cp); quad(n, m, add(n, y), add(m, y), hi, hi, cp, cp); quad(m, n, p, r, cp, cp, cp, cp); } } }
     if (qn) soup(&c->post, qb, qn); qn = 0;
@@ -248,18 +301,19 @@ static void chunk_scene(Chunk *c, int rib, int a, int b) {
             for (int q = 0; q < 10; q++) { V3 o = mad(mad(mad(s->p, s->r, m+(q-4.5f)*h*.19f), up, 6.3f+(q & 1)*.65f), s->t, -.68f); quad(mad(o, s->r, -.095f*h), mad(o, s->r, .095f*h), mad(mad(o, s->r, -.095f*h), up, .65f), mad(mad(o, s->r, .095f*h), up, .65f), w, w, w, w); } }
         if (s->fl & (F_BRIDGE) && !(s->fl & F_GAP) && i % 6 == 3 && s->n.y > .85f && s->p.y > 3 && theme_id != 7) { bool under = false; for (int q = 0; q < T.nrib; q++) for (int k = 0; k < T.r[q].n; k++) { V3 d = sub(s->p, T.r[q].s[k].p); if (d.y > 3 && d.x*d.x+d.z*d.z < 160) under = true; } if (!under) { V3 h = norm(v3(s->t.x, 0, s->t.z)); block(v3(s->p.x, -.6f, s->p.z), v3(-h.z*1.1f, 0, h.x*1.1f), v3(0, s->p.y-.6f, 0), mul(h, .9f), C(90, 84, 90), C(170, 162, 160), 0); } }
         if (i+1 <= R_->n && R_->s[i+1].fl & F_GAP && !(s->fl & F_GAP)) for (int e = -1; e <= 1; e += 2) { V3 o = mad(s[1].p, s->r, e*(s->hw-.3f)); uint32_t y = C(255, 210, 50); block(o, mul(s->r, .25f), mul(up, 4.5f), mul(s->t, .25f), C(60, 50, 80), y, y); V3 f = mad(o, up, 3); V3 r = mul(s->r, -e*2.2f); quad(e > 0 ? add(f, r) : f, e > 0 ? f : add(f, r), e > 0 ? add(mad(f, up, 1.3f), r) : mad(f, up, 1.3f), e > 0 ? mad(f, up, 1.3f) : add(mad(f, up, 1.3f), r), y, C(255, 120, 40), y, C(255, 120, 40)); }
-        if (i > 2 && i < R_->n-2 && i % 3 == 0 && !(s->fl & (F_GAP | F_TUN | F_CL)) && s->n.y > .8f) { float k = BEND(i); if (fabsf(k) > .019f && !in_l[rib][i] && !in_r[rib][i]) {         // arrows on the outside of a hard bend
-            float sd = k > 0 ? -1 : 1, d = -sd; V3 o = mad(mad(s->p, s->r, sd*(s->hw+(sd < 0 ? s->sl : s->sr)+1.7f)), up, 1.1f); uint32_t dk = C(40, 36, 64), ye = C(255, 220, 50);
+        if (i > 2 && i < R_->n-2 && i % 3 == 0 && !(s->fl & (F_GAP | F_TUN)) && s->n.y > .8f) { float k = BEND(i); if (fabsf(k) > .019f && !in_l[rib][i] && !in_r[rib][i]) {         // arrows on the outside of a hard bend
+            float sd = k > 0 ? -1 : 1, d = -sd; V3 o = mad(mad(s->p, s->r, sd*(s->hw+(sd < 0 ? s->sl : s->sr)+(!STEEP(&ld[rib][sd > 0][i]) ? 1.7f : (sd < 0 ? s->sl : s->sr) > 3 ? -.9f : 1.7f))), up, 1.1f); uint32_t dk = C(40, 36, 64), ye = C(255, 220, 50);
             #define BA(x, y) mad(mad(o, s->r, x), up, y)
             quad(BA(-1.5f, 0), BA(1.5f, 0), BA(-1.5f, 2), BA(1.5f, 2), dk, dk, dk, dk); o = mad(o, s->t, -.07f); float x0 = -d*.6f, x1 = d*.7f, w = .45f; quad(BA(x0-w, .25f), BA(x0+w, .25f), BA(x1-w, 1), BA(x1+w, 1), ye, ye, ye, ye); quad(BA(x1-w, 1), BA(x1+w, 1), BA(x0-w, 1.75f), BA(x0+w, 1.75f), ye, ye, ye, ye); } }
     }
     for (int i = a; i < b; i++) for (int q = 0; q < T.nobj; q++) if (T.o[q].kind == O_RAMP && T.o[q].rib == rib && T.o[q].idx == i) { const Obj *o = &T.o[q]; V3 p[4]; for (int k = 0; k < 4; k++) p[k] = rib_at(rib, o->s+(k & 2 ? 4.2f : 0), o->lat+(k & 1 ? 2.1f : -2.1f), k & 2 ? 1.15f : .02f); V3 l2 = rib_at(rib, o->s+4.2f, o->lat-2.1f, -.1f), r2 = rib_at(rib, o->s+4.2f, o->lat+2.1f, -.1f); uint32_t x = C(60, 150, 255), y = C(190, 240, 255); quad(p[0], p[1], p[2], p[3], x, x, y, y); for (int k = 0; k < 2; k++) { V3 A = lerp3(p[0], p[2], .25f+k*.38f), B = lerp3(p[1], p[3], .25f+k*.38f), D = lerp3(p[0], p[2], .42f+k*.38f), F = lerp3(p[1], p[3], .42f+k*.38f); V3 n = mul(T.r[rib].s[i].n, .06f); quad(add(A, n), add(B, n), add(D, n), add(F, n), C(255, 255, 255), C(255, 255, 255), C(255, 255, 255), C(255, 255, 255)); } quad(l2, p[0], p[2], p[0], x, x, y, x); quad(p[1], r2, p[1], p[3], x, x, x, y); quad(r2, l2, p[3], p[2], dim(x, .6f), dim(x, .6f), dim(y, .6f), dim(y, .6f)); }
     int nn = quads_end(&c->b[M_PROPS][0]); if (nn) { c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; } V3 lo = qlo, hi = qhi; bool had = nn;
     uint32_t seed = rs; for (int pass = 0; pass < 2; pass++) { rs = seed; far_ = pass;
-    static const uint8_t WANT[8] = {5, 5, 4, 5, 6, 6, 4, 4}; int want = rib ? 2 : WANT[theme_id];
+    static const uint8_t WANT[8] = {5, 7, 4, 5, 6, 6, 4, 5}; int want = rib ? 2 : WANT[theme_id];
     for (int k = 0; k < want*5 && want && qn < MAXQ-24; k++) {
-        const Smp *s = &R_->s[a+(int)(rn()*(b-a))]; float side = rn() < .5f ? -1 : 1, d = s->hw+s->sl+6+rn()*rn()*52; V3 h = norm(v3(-s->t.z, 0, s->t.x)), o = mad(s->p, h, side*d); o.y = -.5f;
-        float skirt = s->hw+fmaxf(s->sl, s->sr)+2+s->p.y*.55f; if (!(s->fl & (F_BRIDGE | F_MAG | F_GAP | F_CL | F_TUN)) && d < skirt) o.y = fmaxf(-.5f, s->p.y*(1-(d-s->hw-s->sl)/(skirt-s->hw-s->sl))-.8f); if (s->fl & (F_CL | F_TUN) && d < s->hw+20) continue;
+        int at = a+(int)(rn()*(b-a)); const Smp *s = &R_->s[at]; float side = rn() < .5f ? -1 : 1, w = 6+rn()*rn()*52; const Land *L = &ld[rib][side > 0][at];
+        if (STEEP(L)) { if (theme_id == 2 || theme_id == 3) w = L->b+2+rn()*26; else w = L->w+1+rn()*3; } else if (L->on) w = L->c > .5f ? 8+rn()*30 : 4+rn()*rn()*40; float d = s->hw+(side < 0 ? s->sl : s->sr)+w;
+        V3 h = norm(v3(-s->t.z, 0, s->t.x)); if (dot(h, s->r) < 0) h = mul(h, -1); V3 o = mad(s->p, h, side*d); o.y = theme_id == 7 ? s->p.y-5+rn()*9 : land_y(rib, at, side > 0, w); if (s->fl & F_TUN && d < s->hw+20) continue;
         if (!clear_of_road(o, theme_id == 3 ? 9 : theme_id == 2 ? 7 : 3.5f)) continue;
         V3 q = mul(h, -side); q = fabsf(q.x) > fabsf(q.z) ? v3(q.x > 0 ? 1 : -1, 0, 0) : v3(0, 0, q.z > 0 ? 1 : -1); scene_prop(o, q); want--;
     }
@@ -289,6 +343,7 @@ static void build_sky(void) {
         int ex = 0;
         if (theme_id == 3) for (; ex < 5; ex++) { float a = a0+(a1-a0)*rn(), e = .2f+rn()*.9f, z = .7f+rn()*.6f; V3 o = v3(sinf(a)*cosf(e)*D, sinf(e)*D, cosf(a)*cosf(e)*D), x = v3(cosf(a)*z, 0, -sinf(a)*z), y = v3(0, z, 0); for (int q = 0; q < 4; q++) vert(v, n++, wu(add(o, add(mul(x, q & 1 ? 1 : -1), mul(y, q & 2 ? 1 : -1)))), 0, 0, 0xFFF4D0FF); }
         else if (theme_id != 6) for (; ex < 3; ex++) { float a = a0+(a1-a0)*(ex+rn())/3, e = .16f+rn()*.3f, w = 22+rn()*26, h = 3+rn()*4; V3 o = v3(sinf(a)*cosf(e)*D, sinf(e)*D, cosf(a)*cosf(e)*D), x = v3(cosf(a), 0, -sinf(a)); uint32_t lo = mix(th->mid, (uint8_t[]){255,255,255}, .45f, 1), hi = mix(th->mid, (uint8_t[]){255,255,255}, theme_id == 2 ? .6f : .9f, 1); vert(v, n++, wu(mad(o, x, -w)), 0, 0, lo); vert(v, n++, wu(mad(o, x, w)), 0, 0, lo); vert(v, n++, wu(add(mad(o, x, -w*.5f), v3(0, h*2, 0))), 0, 0, hi); vert(v, n++, wu(add(mad(o, x, w*.6f), v3(0, h*1.6f, 0))), 0, 0, hi); }
+        rspq_block_begin(); t3d_vert_load(v, 0, 24); for (int r = 0; r < 3; r++) { int a = r*2; t3d_tri_draw(a, a+1, a+2); t3d_tri_draw(a+2, a+1, a+3); } for (int k = 8; k < 24; k += 8) { t3d_tri_draw(k, k+5, k+2); t3d_tri_draw(k+2, k+5, k+7); } t3d_tri_sync(); dome2[i] = rspq_block_end();          // 3 and 4 players: half the hills
         rspq_block_begin(); t3d_vert_load(v, 0, 24); for (int r = 0; r < 3; r++) { int a = r*2; t3d_tri_draw(a, a+1, a+2); t3d_tri_draw(a+2, a+1, a+3); } t3d_quad_draw_unindexed(8, 4); t3d_tri_sync(); dome[i] = rspq_block_end(); if (ex) { rspq_block_begin(); t3d_vert_load(v+12, 0, ex*4); t3d_quad_draw_unindexed(0, ex); t3d_tri_sync(); cloud[i] = rspq_block_end(); }
     }
     for (int z = 0; z < 2; z++) {          // moves with the camera, so its haze can be painted on; z: coarser, for quarter screens
@@ -304,7 +359,7 @@ static void drop(rspq_block_t **b) { if (*b) { rspq_block_free(*b); *b = NULL; }
 static int loaded = -1;
 static void clear_world(void) {
     rspq_wait(); for (int i = 0; i < nch; i++) drop(&ch[i].spec);
-    for (int i = 0; i < SIDES; i++) drop(&dome[i]), drop(&cloud[i]); drop(&ground); drop(&ground2); drop(&sun); for (int m = 0; m < M_N; m++) for (int l = 0; l < 3; l++) drop(&tx_up[m][l]); drop(&tx_ground);
+    for (int i = 0; i < SIDES; i++) drop(&dome[i]), drop(&dome2[i]), drop(&cloud[i]); drop(&ground); drop(&ground2); drop(&sun); for (int m = 0; m < M_N; m++) for (int l = 0; l < 3; l++) drop(&tx_up[m][l]); drop(&tx_ground);
     for (int i = 0; i < npool; i++) free_uncached(pool[i]); for (int i = 0; i < ncp; i++) free(cpool[i]); ncp = ca_left = npool = ar_left = nch = 0; memset(ch, 0, sizeof ch);
     if (!mo_tex) { rspq_block_begin(); mode_tex(true, false); mo_tex = rspq_block_end(); rspq_block_begin(); mode_shade(true); mo_shade = rspq_block_end(); rspq_block_begin(); mode_tex(true, true); mo_decal = rspq_block_end(); rspq_block_begin(); ci4_tex(tx_boost_0, 32, 32, tx_boost_p, 0, false); tx_pad = rspq_block_end(); rspq_block_begin(); ci4_tex(tx_check_0, 32, 32, tx_check_p, 0, false); tx_chk = rspq_block_end(); }
 }
@@ -327,11 +382,12 @@ void world_preview(int id, bool a) { rspq_wait(); if (a) arena_build(id); else t
 void world_load_track(int id) {
     if (loaded == id && !AR) { track_build(id); mini_build(); return; } loaded = id; clear_world(); track_build(id); theme_id = TRACKS[id].theme; th = &THEMES[theme_id]; textures();
     for (int q = 0; q < T.nrib; q++) for (int i = 0; i <= T.r[q].n; i++) { const Smp *s = &T.r[q].s[i]; in_l[q][i] = T.nrib > 1 && inside(q, mad(s->p, s->r, -s->hw-s->sl-.3f)); in_r[q][i] = T.nrib > 1 && inside(q, mad(s->p, s->r, s->hw+s->sr+.3f)); in_c[q][i] = q && in_l[q][i] && in_r[q][i] && inside(q, s->p); in_a[q][i] = on_tarmac(q, mad(s->p, s->r, -s->hw))+2*on_tarmac(q, mad(s->p, s->r, s->hw)); }
+    memset(ld, 0, sizeof ld); for (int q = 0; q < T.nrib; q++) { snd_update(); land_plan(q); }
     memset(dip, 0, sizeof dip); if (T.nrib > 1) for (int i = 0; i <= T.r[0].n; i++) for (int e = 0; e < 2; e++) { const Smp *s = &T.r[0].s[i]; float w = e ? s->sr : s->sl; if (w > 1 && !(s->fl & F_GAP)) for (int k = 1; k < 5; k++) if (inside(0, mad(s->p, s->r, (e ? 1 : -1)*(s->hw+w*k/4)))) for (int j = i ? i-1 : 0; j <= i+1 && j <= T.r[0].n; j++) dip[e][j] = 1; }
     int mark = T.r[0].n*(theme_id == 5 ? .30f : theme_id == 6 ? .42f : .1f);
-    for (int q = 0, was = -1; q < T.nrib; q++) for (int i = 0; i < T.r[q].n; i += ROWS) {
-        if (q != was) cliff_room(was = q); snd_update(); assertf(nch < MAXC, "chunks"); Chunk *c = &ch[nch++]; int b = i+ROWS < T.r[q].n ? i+ROWS : T.r[q].n; V3 lo = T.r[q].s[i].p, hi = lo; float w = 0; for (int j = i; j <= b; j++) { const Smp *s = &T.r[q].s[j]; lo = v3(fminf(lo.x, s->p.x), fminf(lo.y, s->p.y), fminf(lo.z, s->p.z)); hi = v3(fmaxf(hi.x, s->p.x), fmaxf(hi.y, s->p.y), fmaxf(hi.z, s->p.z)); w = fmaxf(w, s->hw+fmaxf(s->sl, s->sr)+(s->fl & (F_TUN | F_CL) ? 16 : 4)); }
-        c->c = lerp3(lo, hi, .5f); c->r = len(sub(hi, lo))*.5f+w; c->pc = c->c; for (int l = 0; l < 3; l++) chunk_lod(c, q, i, b, l); chunk_scene(c, q, i, b); chunk_posts(c, q, i, b); pad_block(c, q, i, b);
+    for (int q = 0; q < T.nrib; q++) for (int i = 0; i < T.r[q].n; i += ROWS) {
+        snd_update(); assertf(nch < MAXC, "chunks"); Chunk *c = &ch[nch++]; int b = i+ROWS < T.r[q].n ? i+ROWS : T.r[q].n; V3 lo = T.r[q].s[i].p, hi = lo; float w = 0; for (int j = i; j <= b; j++) { const Smp *s = &T.r[q].s[j]; lo = v3(fminf(lo.x, s->p.x), fminf(lo.y, s->p.y), fminf(lo.z, s->p.z)); hi = v3(fmaxf(hi.x, s->p.x), fmaxf(hi.y, s->p.y), fmaxf(hi.z, s->p.z)); w = fmaxf(w, s->hw+fmaxf(s->sl, s->sr)+(s->fl & (F_TUN | F_CL) ? 16 : 4)); }
+        c->c = lerp3(lo, hi, .5f); c->r = len(sub(hi, lo))*.5f+w; c->pc = c->c; c->vr = c->r+(theme_id == 7 ? 0 : theme_id == 3 ? 34 : 16); for (int l = 0; l < 3; l++) chunk_lod(c, q, i, b, l); chunk_scene(c, q, i, b); chunk_posts(c, q, i, b); pad_block(c, q, i, b);
         if (!q && mark >= i && mark < b) {          // the landmark gets a chunk of its own
             Chunk *m = &ch[nch]; const Smp *s = &T.r[0].s[mark]; V3 h = norm(v3(-s->t.z, 0, s->t.x)), o; bool ok = false; float cl = theme_id == 6 ? 30 : theme_id == 5 || theme_id == 2 ? 17 : 12; for (int k = 0; k < 24 && !ok; k++) { o = mad(s->p, h, (k & 1 ? 1 : -1)*(22+k*3.f)); o.y = -.5f; ok = clear_of_road(o, cl); }
             if (ok && nch < MAXC) { V3 f = mul(sub(s->p, o), 1); f.y = 0; qn = 0; landmark(o, norm(f)); quads_end(&m->b[M_PROPS][1]); m->c = m->pc = lerp3(qlo, qhi, .5f); m->r = m->pr = len(sub(qhi, qlo))*.5f; nch++; }
@@ -386,19 +442,19 @@ static void piece_draw(const Piece *p) {
     }
 }
 void world_draw(void) {
-    V3 X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1), f = norm(sub(CAM.at, CAM.pos)); bool sp = nviews > 1; float far = (nviews > 2 ? mixf(68, 190, detail) : sp ? mixf(100, 250, detail) : mixf(180, 420, detail))*th->far, ls = nviews > 2 ? .4f : sp ? .62f : 1;
+    V3 X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1), f = norm(sub(CAM.at, CAM.pos)); bool sp = nviews > 1; float far = (nviews > 2 ? mixf(theme_id == 7 ? 64 : 54, theme_id == 7 ? 185 : 165, detail) : sp ? mixf(100, 250, detail) : mixf(180, 420, detail))*th->far, ls = nviews > 2 ? .32f : sp ? .62f : 1;
     if (!(off & OFF_SKY)) {
         rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_SHADE); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); rdpq_mode_zbuf(false, false); rdpq_mode_end(); t3d_fog_set_enabled(false); t3d_state_set_drawflags(FL_PLAIN); t3d_matrix_push(gfx_mat(X, Y, Z, CAM.pos, 1));
         float fh = sqrtf(f.x*f.x+f.z*f.z), lim = fh > .9f && CAM.up.y > .85f ? cosf(fminf(PI, atanf(tanf(CAM.fov*(PI/360))*vw->asp)*1.12f+PI/SIDES+.06f)) : -2;
-        for (int i = 0; i < SIDES; i++) { float a = (i+.5f)*2*PI/SIDES; if (fm_sinf(a)*f.x+fm_cosf(a)*f.z >= lim*fh) { rspq_block_run(dome[i]); stat_tris += 14; if (cloud[i] && nviews < 3) { rspq_block_run(cloud[i]); stat_tris += 6; } } }
+        for (int i = 0; i < SIDES; i++) { float a = (i+.5f)*2*PI/SIDES; if (fm_sinf(a)*f.x+fm_cosf(a)*f.z >= lim*fh) { rspq_block_run(nviews > 2 ? dome2[i] : dome[i]); stat_tris += nviews > 2 ? 10 : 14; if (cloud[i] && nviews < 3) { rspq_block_run(cloud[i]); stat_tris += 6; } } }
         V3 sd = norm(v3(th->sund[0], th->sund[1]*.55f, th->sund[2])); if (dot(sd, f) > .35f) { mode_blend(false, true); i4_tex(tx_glow); rspq_block_run(sun); }
         float fl = frame_no*(1/30.f)*th->flow; t3d_matrix_set(gfx_mat(X, Y, Z, v3(floorf(CAM.pos.x/16)*16+fmodf(fl, 16), -.3f, floorf(CAM.pos.z/16)*16+fmodf(fl*.6f, 16)), 1), true); rdpq_set_fog_color(RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); mode_tex(false, false); t3d_fog_set_enabled(false); rspq_block_run(tx_ground); rspq_block_run(nviews > 2 ? ground2 : ground); stat_tris += nviews > 2 ? 18 : 50; t3d_matrix_pop(1);
     } else { gfx_full(); gfx_view(vw->id); hud_mode(); fill(vw->x0, vw->y0, vw->x1, vw->y1, RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); rdpq_set_fog_color(RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); }
     sec(SEC_SKY);
     rspq_flush(); vf = f; vr = norm(cross(f, CAM.up)); vu = cross(vr, f); ty = tanf(CAM.fov*(PI/360)); tx = ty*vw->asp; kx = sqrtf(1+tx*tx); ky = sqrtf(1+ty*ty);
-    static struct { float d; int16_t i; uint8_t l, road, prop; } it[MAXC]; int n = 0; float pfar = nviews > 2 ? 8+67*detail : far*(nviews > 1 ? .25f+.42f*detail : .42f+.36f*detail);
+    static struct { float d; int16_t i; uint8_t l, road, prop; } it[MAXC]; int n = 0; float pfar = nviews > 2 ? 3+(theme_id == 7 ? 62 : theme_id ? 44 : 32)*detail : far*(nviews > 1 ? .25f+.42f*detail : .42f+.36f*detail);
     for (int i = 0; i < nch; i++) {
-        Chunk *c = &ch[i]; V3 d = sub(c->c, CAM.pos); float q = sqrtf(dot(d, d)); if (q > far+c->r+40) continue; bool road = q < far+c->r && seen(d, c->r); int prop = 0; if (!(off & OFF_SCENE) && c->pr > 0 && (nviews > 2 ? q-14 : q-c->r) < pfar && seen(sub(c->pc, CAM.pos), c->pr)) prop = (q-c->pr < (nviews > 2 ? -30 : (14+56*detail)*ls) || !c->b[M_PROPS][2] ? 2 : 4) | (q-c->r < 70*ls); if (!road && !prop) continue;
+        Chunk *c = &ch[i]; V3 d = sub(c->c, CAM.pos); float q = sqrtf(dot(d, d)); if (q > far+c->r+40) continue; bool road = q < far+c->r && seen(d, fmaxf(c->r, c->vr)); int prop = 0; if (!(off & OFF_SCENE) && c->pr > 0 && (nviews > 2 ? q-14 : q-c->r) < pfar && seen(sub(c->pc, CAM.pos), c->pr)) prop = (q-c->pr < (nviews > 2 ? -30 : (14+56*detail)*ls) || !c->b[M_PROPS][2] ? 2 : 4) | (q-c->r < 70*ls); if (!road && !prop) continue;
         float e = fmaxf(0, q-c->r); it[n].d = q; it[n].i = i; it[n].l = e < (12+28*detail)*ls ? 0 : e < (40+75*detail)*ls ? 1 : 2; it[n].road = road; it[n++].prop = prop;
     }
     for (int i = 1; i < n; i++) { __typeof__(it[0]) a = it[i]; int k = i; while (k && it[k-1].d > a.d) { it[k] = it[k-1]; k--; } it[k] = a; }        // near first: what is hidden costs less

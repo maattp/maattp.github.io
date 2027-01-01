@@ -54,6 +54,7 @@ void pose_add(const Pose *q) {
     }
     o->gl = q->glide > .02f ? gfx_mat(mul(L, q->glide), mul(U, .4f+.6f*q->glide), F, mad(B, U, .25f), k*1.15f) : NULL; o->held = NULL; o->bal[0] = o->bal[1] = o->bal[2] = NULL;
 }
+#define TRICK_T .5f
 void pose_kart(const Kart *k, int slot) {
     Pose q = { .p = k->p, .f = k->f, .up = k->up, .steer = k->steer, .squash = 1, .scale = 1, .slot = slot, .body = k->body }; float u = dot(k->v, k->f);
     wheel[slot] = fmodf(wheel[slot]+u*DT*2/.34f, 2*PI); q.spin = wheel[slot]; headt[slot] += (k->steer-headt[slot])*.25f; q.steer = headt[slot];
@@ -61,7 +62,8 @@ void pose_kart(const Kart *k, int slot) {
     q.lean = k->steer*(k->glide ? .35f : .05f)*(k->drift ? 0 : 1); if (k->drift) { q.yaw = -k->dd*(.24f+.1f*k->steer*k->dd); q.lean = -k->dd*.07f; }
     if (k->hop > 0) { float t = k->hop/.22f; q.p = mad(q.p, k->up, fm_sinf(t*PI)*.42f); }
     if (k->spin > 0) q.yaw += (1.15f-k->spin)/1.15f*4*PI; if (k->tumble > 0) { q.pitch = -(1.5f-k->tumble)/1.5f*4*PI; q.p = mad(q.p, k->up, .5f); }
-    if (k->trick && k->tspin < .55f) { float t = smooth(k->tspin/.55f); int w = (k->id+(int)(k->p.x)) % 3; if (w == 0) q.lean += t*2*PI; else if (w == 1) q.yaw += t*2*PI; else q.pitch += t*2*PI; }
+    static float tk[NKART], td[NKART]; if (k->trick && k->tspin <= DT*1.5f && tk[slot] <= 0) { tk[slot] = TRICK_T; td[slot] = k->steer < -.15f ? -1 : k->steer > .15f ? 1 : k->id & 1 ? -1 : 1; }      // one flat turn, quick at first; it runs to its end even if the kart lands early
+    if (tk[slot] > 0) { tk[slot] = fmaxf(0, tk[slot]-DT); float x = 1-tk[slot]/TRICK_T, y = 1-(1-x)*(1-x)*(1+.5f*x), up = fm_sinf(x*PI); q.yaw += td[slot]*y*2*PI; q.lean += td[slot]*up*.3f; q.pitch -= up*.14f; q.p = mad(q.p, k->up, up*.4f); q.scale = 1+.1f*up; }
     if (k->boost > 0 && k->gnd) q.pitch += .05f*fminf(1, k->boost*2); if (k->ev & EV_LAND) q.squash = .8f;
     if (k->shrink > 0) q.scale = .58f; if (k->star > 0) q.flash = 1+k->star; if (k->inv > 0 && k->spin <= 0 && k->tumble <= 0 && (frame_no & 3) < 1) q.flash = -1; if (k->rocket > 0) q.p = mad(q.p, k->up, .3f); if (!AR && k->gnd && k->g.fl & F_MAG) { const Smp *m = &T.r[k->g.rib].s[k->g.idx]; q.p = mad(q.p, k->up, fminf(.5f, 1.4f*(1-dot(m->n, m[1].n))*fabsf(k->g.lat)+.02f*fabsf(k->g.lat))); }          // the drawn road is flat triangles, the real one twists
     q.p = mad(q.p, k->up, k->gnd ? .012f*((frame_no+slot) & 1)*fminf(1, fabsf(u)/15) : 0); pose_add(&q); __typeof__(ps[0]) *o = &ps[npose-1];

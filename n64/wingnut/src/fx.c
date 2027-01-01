@@ -17,7 +17,9 @@ void fx_kart(const Kart *k) {           // once a frame
     if (k->shrink > 0 && !(frame_no & 7)) fx_add(mad(k->p, k->up, 1), v3(0, 1, 0), .2f, 0, .3f, 0xB0A0FFC0, 1);
     if (k->mag > 0 && (frame_no & 1)) fx_add(mad(mad(back, r, r1()*.8f), k->up, .1f), mul(k->v, .7f), .3f, -.5f, .22f, 0x90A0FFB0, 1);
     if (k->slip > .4f && !(frame_no & 1)) fx_add(mad(mad(mad(k->p, k->f, 1.5f), r, r1()*1.2f), k->up, .6f+r1()*.5f), mul(k->v, .2f), .14f, 0, .25f, 0xFFFFFFA0, 1);
-    if (k->human && !k->glide && !k->gnd && k->trick && k->tspin < .1f) for (int i = 0; i < 4; i++) fx_add(mad(k->p, k->up, .6f), add(k->v, v3(r1()*5, r1()*5, r1()*5)), .2f, -.2f, .4f, 0xFFE070FF, 1);
+    if (k->trick && !k->gnd && k->tspin < .45f) {          // a ring of stars as the kart starts its turn, then a ribbon from two corners going round with it
+        if (k->tspin <= DT*1.5f) for (int i = 0; i < (nviews > 2 ? 6 : 10); i++) { float a = i*2*PI/(nviews > 2 ? 6 : 10); fx_add(mad(k->p, k->up, .5f), add(k->v, add(mul(r, fm_sinf(a)*6), mad(mul(k->f, fm_cosf(a)*6), k->up, 1.5f))), .24f, -.3f, .4f, i & 1 ? 0xFFE070FF : 0xFFFFFFFF, 1); }
+        float a = k->tspin/.45f*2*PI; V3 o = add(mul(r, fm_sinf(a)*1.2f), mul(k->f, fm_cosf(a)*1.2f)); for (int e = -1; e <= 1; e += 2) fx_add(mad(mad(k->p, o, e), k->up, .6f), mul(k->v, .9f), .26f, -.5f, .3f, e < 0 ? 0xFFD040FF : 0x80E0FFFF, 1); }
 }
 void fx_events(const Kart *k) {          // every step
     if (off & OFF_FX || !(k->ev) || !near_eye(k->p, 70)) return; V3 c = mad(k->p, k->up, .6f);
