@@ -35,7 +35,7 @@ void input_update(float dt) {
     my.rum_t -= dt; bool on = my.rum_t > 0 && (my.rum_s > .7f || (frame_no & 1)); if (on != my.rum_on) { my.rum_on = on; for (int i = 0; i < 2; i++) if (joypad_get_rumble_supported(my.pad[i])) joypad_set_rumble_active(my.pad[i], on); } if (my.rum_t <= 0) my.rum_s = 0;
 }
 
-float player_maxhp(void) { return pl.perks >> PK_HIDE & 1 ? 250 : 100; }
+float player_maxhp(void) { return (pl.perks >> PK_HIDE & 1 ? 250 : 100)+gm.armor; }
 void player_reset(void) { memset(&pl, 0, sizeof pl); pl.pos = (vec3)START_POS; pl.yaw = PI; pl.eye = 1.62f; pl.hp = 100; pl.points = 500; pl.nades = 2; pl.stamina = 1; pl.ground = true; pl.hurt_t = 9; my.lt = -1; my.mending = -1; my.age = 9; my.sl = V3(.8f, .8f, .8f); my.last = false; my.prompt[0] = 0; my.was_aim = my.coast = false; my.turn = my.step_off = 0; }
 void player_hurt(float d, vec3 from) {
     if (d <= 0 || pl.down || pl.revive_t > 0 || gm.over || diag.run) return; pl.hp -= d; pl.hurt_t = 0; pl.vig = 1; pl.shake = fmaxf(pl.shake, .55f); vec3 v = vsub(from, pl.pos); pl.hitdir = wrapa(atan2f(v.x, v.z)-pl.yaw); pl.hit_t = 1; input_rumble(1, .22f); snd_play(S_HURT0+(rand() & 1), .8f);
@@ -49,6 +49,7 @@ static int assist_target(float *yaw, float *pitch, float cone) {
         float y = wrapa(atan2f(v.x, v.z)-pl.yaw), p = asinf(CLAMPF(v.y/d, -1.f, 1.f))-pl.pitch, s = sqrtf(y*y+p*p*.6f)+d*.0025f; if (s >= bs) continue; vec3 n; if (raycast(cam.pos, vmul(v, 1/d), d, &n) < d-.35f) continue; bs = s; best = i; *yaw = y; *pitch = p;
     }
     vec3 rp; for (int i = 0; range_aim(i, &rp) || (gm.range && i < 8); i++) { if (!range_aim(i, &rp)) continue; vec3 v = vsub(rp, cam.pos); float d = vlen(v), y = wrapa(atan2f(v.x, v.z)-pl.yaw), p = asinf(CLAMPF(v.y/d, -1.f, 1.f))-pl.pitch, s = sqrtf(y*y+p*p*.6f); if (s < bs) { bs = s; best = 100+i; *yaw = y; *pitch = p; } }
+    if (gm.line) { bool sc = wp.ads > .9f && gun_scope(wp.slot[wp.cur].gun); for (int i = 0; line_aim(i, &rp); i++) { if (rp.y < -50) continue; vec3 v = vsub(rp, cam.pos); float d = vlen(v), y = wrapa(atan2f(v.x, v.z)-pl.yaw), p = asinf(CLAMPF(v.y/fmaxf(d, .1f), -1.f, 1.f))-pl.pitch, s = sqrtf(y*y+p*p); if (s > (sc ? .045f : cone*.8f) || s >= bs || raycast(cam.pos, vmul(v, 1/d), d, NULL) < d-.35f) continue; bs = s; best = 300+i; *yaw = y; *pitch = p; } }
     if (gm.duel) { if (duel_aim(&rp)) { vec3 v = vsub(rp, cam.pos); float d = vlen(v), y = wrapa(atan2f(v.x, v.z)-pl.yaw), p = asinf(CLAMPF(v.y/fmaxf(d, .1f), -1.f, 1.f))-pl.pitch; if (d < (gun_scope(wp.slot[wp.cur].gun) && wp.ads > .9f ? 62 : 32) && sqrtf(y*y+p*p*.6f) < cone*cam.fov/52 && raycast(cam.pos, vmul(v, 1/d), d, &(vec3){}) > d-.35f) { best = 200; *yaw = y; *pitch = p; } } }
     return best;
 }
@@ -61,17 +62,17 @@ void player_update(float dt) {
         // --- look
         float slow = 1; int as = sv.assist; int t = as && (frame_no & 1 || my.lt >= 0) ? assist_target(&ty, &tp, .16f) : -1;
         if (t >= 0) {
-            float d = sqrtf(ty*ty+tp*tp); slow = d < .075f ? (as > 1 ? .55f : .75f) : 1;
+            float d = sqrtf(ty*ty+tp*tp); slow = d < (gm.line ? .004f+.055f*sqf(cam.fov/52) : .075f) ? (as > 1 ? .55f : .75f) : 1;
             if (t == my.lt && (fabsf(in.lx)+fabsf(in.ly)+fabsf(in.mx)+fabsf(in.my)) > .1f && d < .11f) { float k = (as > 1 ? .55f : .3f); pl.yaw += CLAMPF(wrapa(ty-my.lty), -.05f, .05f)*k; pl.pitch += CLAMPF(tp-my.ltp, -.04f, .04f)*k*.6f; }
         } my.lt = t; my.lty = ty; my.ltp = tp;
-        if (in.aim && !my.was_aim && as && wp.state == WS_READY) { int q = assist_target(&ty, &tp, as > 1 ? .24f : .14f); if (q >= 0) { float k = !gm.duel ? 1 : gun_scope(wp.slot[wp.cur].gun) ? .15f : .4f; pl.yaw += ty*.85f*k; pl.pitch += tp*.8f*k; my.lt = -1; } } my.was_aim = in.aim;
+        if (in.aim && !my.was_aim && as && wp.state == WS_READY) { int q = assist_target(&ty, &tp, as > 1 ? .24f : .14f); if (q >= 0) { float k = gm.line ? (as > 1 ? .8f : .6f) : !gm.duel ? 1 : gun_scope(wp.slot[wp.cur].gun) ? .15f : .4f; pl.yaw += ty*.85f*k; pl.pitch += tp*.8f*k; my.lt = -1; } } my.was_aim = in.aim;
         float zoom = cam.fov/52, sens = .55f+sv.sens*.13f; float l = sqrtf(in.lx*in.lx+in.ly*in.ly); my.turn = approach(my.turn, l > .93f && wp.ads < .3f ? 1 : 0, dt*4.5f); float cv = l > 0 ? (.38f*l+.62f*l*l*l)/l : 0, base = 2.55f*sens*zoom*slow*(1-.18f*wp.ads);
         pl.yaw = wrapa(pl.yaw-in.lx*cv*base*(1+.55f*my.turn)*dt); pl.pitch = CLAMPF(pl.pitch+in.ly*cv*base*.68f*(sv.invert ? -1 : 1)*dt, -1.35f, 1.35f);
         // --- move
         bool stride = pl.perks >> PK_STRIDE & 1; my.fwd_t = in.my > .88f && fabsf(in.mx) < .55f ? my.fwd_t+dt : 0; my.taps -= dt; bool f = in.my > .8f; bool dbl = false; if (f && !my.wasf) { if (my.taps > 0) dbl = true; my.taps = .32f; } my.wasf = f;
         bool can = !pl.down && in.my > .7f && !in.aim && !in.fire && wp.state != WS_RELOAD && wp.state != WS_MELEE && wp.state != WS_THROW; if (!pl.sprint && can && pl.stamina > .25f && ((sv.autosprint && my.fwd_t > .32f) || dbl)) pl.sprint = true; my.ago = pl.sprint ? 0 : my.ago+dt; if (in.coast && can && pl.stamina > 0 && my.ago < .3f) pl.sprint = true; if (!can || pl.stamina <= 0) pl.sprint = false;
         pl.stamina = CLAMPF(pl.stamina+(pl.sprint ? -dt/(stride ? 9.f : 4.5f) : dt/3.5f), 0, 1);
-        float sp = (pl.sprint ? 6.3f : 4.25f)*(stride ? 1.12f : 1)*GUNS[wp.slot[wp.cur].gun].move*lerpf(1, .62f, wp.ads); float back = in.my < 0 ? .85f : 1; float sy = fm_sinf(pl.yaw), cy = fm_cosf(pl.yaw); vec3 w = V3((sy*in.my*back-cy*in.mx)*sp, 0, (cy*in.my*back+sy*in.mx)*sp);
+        float sp = (pl.sprint ? 6.3f : 4.25f)*(stride ? 1.12f : 1)*(1+gm.feet)*GUNS[wp.slot[wp.cur].gun].move*lerpf(1, .62f, wp.ads); float back = in.my < 0 ? .85f : 1; float sy = fm_sinf(pl.yaw), cy = fm_cosf(pl.yaw); vec3 w = V3((sy*in.my*back-cy*in.mx)*sp, 0, (cy*in.my*back+sy*in.mx)*sp);
         { float k = pl.ground ? dt*12 : dt*2.5f; pl.vel.x = approach(pl.vel.x, w.x, k); pl.vel.z = approach(pl.vel.z, w.z, k); }
         if (my.last) { pl.vel.x *= .2f; pl.vel.z *= .2f; } pl.eye = approach(pl.eye, my.last ? .8f : 1.62f, dt*(my.last ? 5 : 11)); cam.roll = approach(cam.roll, my.last ? .14f : -in.mx*.012f, dt*8);
     }
@@ -84,8 +85,8 @@ void player_update(float dt) {
     my.step_off = approach(my.step_off, 0, dt*12);
     float v = sqrtf(sqf(pl.vel.x)+sqf(pl.vel.z)); if (pl.ground) { wp.bob += v*dt*1.75f; pl.step_d += v*dt; if (pl.step_d > (pl.sprint ? 2.5f : 1.75f)) { pl.step_d = 0; snd_play(S_STEP0+rand() % 3, pl.sprint ? .5f : .32f); } } wp.swayx = approach(wp.swayx, pl.ground ? CLAMPF(v/4.2f, 0, 1.6f) : 0, dt*8);
     // --- health
-    pl.hurt_t += dt; pl.revive_t -= dt; pl.vig = fmaxf(pl.hp < 45 && !diag.run ? .75f : 0, pl.vig-dt*1.4f); pl.hit_t = fmaxf(0, pl.hit_t-dt); if (!pl.down && pl.hurt_t > 3.6f && pl.hp < player_maxhp()) pl.hp = fminf(player_maxhp(), pl.hp+dt*55); my.hb -= dt; if (!pl.down && pl.hp < 45 && my.hb <= 0) { my.hb = .85f; snd_play(S_HEART, .8f); }
+    pl.hurt_t += dt; pl.revive_t -= dt; pl.vig = fmaxf(pl.hp < 45 && !diag.run ? .75f : 0, pl.vig-dt*1.4f); pl.hit_t = fmaxf(0, pl.hit_t-dt); if (!pl.down && pl.hurt_t > (gm.line ? 4.2f : 3.6f) && pl.hp < player_maxhp()) pl.hp = fminf(player_maxhp(), pl.hp+dt*(gm.line ? 32 : 55)); my.hb -= dt; if (!pl.down && pl.hp < 45 && my.hb <= 0) { my.hb = .85f; snd_play(S_HEART, .8f); }
     // --- camera
     pl.shake = fmaxf(0, pl.shake-dt*2.2f); float sh = pl.shake*pl.shake*.05f, bob = pl.ground ? fm_sinf(wp.bob*2)*.016f*fminf(1.3f, v/4)*(1-wp.ads*.8f) : 0; const GunSpec *g = &GUNS[wp.slot[wp.cur].gun];
-    cam.pos = vadd(pl.pos, V3(0, pl.eye+bob+my.step_off, 0)); cam.yaw = pl.yaw+srand1()*sh; cam.pitch = pl.pitch+srand1()*sh+wp.kick*.006f; cam.fov = approach(cam.fov, lerpf(52+(pl.sprint ? 4 : 0), g->adsfov, smooth(wp.ads)), dt*18);
+    cam.pos = vadd(pl.pos, V3(0, pl.eye+bob+my.step_off, 0)); cam.yaw = pl.yaw+srand1()*sh; cam.pitch = pl.pitch+srand1()*sh+wp.kick*.006f; cam.fov = approach(cam.fov, lerpf(52+(pl.sprint ? 4 : 0), gm.line && gun_scope(wp.slot[wp.cur].gun) ? 14 : g->adsfov, smooth(wp.ads)), dt*18);
 }

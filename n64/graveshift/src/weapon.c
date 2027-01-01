@@ -20,7 +20,7 @@ Weapon wp; static Mesh *gm_[4][NGUN];       // without the triangles nobody can 
 enum { GM_READY, GM_ANY, GM_WORLD, GM_FAR }; static T3DViewport gvp;
 typedef struct { vec3 p, v; float t; bool on, shell; float dmg, spin; int own; } Nade; static Nade nd[8];
 
-int weapon_mag(const Slot *s) { int m = GUNS[s->gun].mag; return s->oc ? m+(m+1)/2 : m; }
+int weapon_mag(const Slot *s) { int m = GUNS[s->gun].mag+(s->gun == G_LONGBOW ? gm.extra : 0); return s->oc ? m+(m+1)/2 : m; }
 int weapon_reserve(const Slot *s) { int m = GUNS[s->gun].reserve; return s->oc ? m*3/2 : m; }
 const char *weapon_name(const Slot *s) { return s->oc ? GUNS[s->gun].oc : GUNS[s->gun].name; }
 void weapon_init(void) { for (int i = 0; i < NGUN*4; i++) { char b[16]; sprintf(b, "gun%d%s", i % NGUN, (const char *[]){ "", "a", "w", "f" }[i/NGUN]); gm_[i/NGUN][i % NGUN] = mesh_load(b); } gvp = t3d_viewport_create_buffered(FBS*4); t3d_viewport_set_area(&gvp, 0, 0, SCRW, SCRH); }
@@ -41,7 +41,7 @@ static vec3 muzzle(void) { float a = wp.ads; return vadd(cam.pos, vadd(vmul(cam.
 void explode(vec3 p, float r, float dmg) {
     fx_explosion(p); snd_at(S_BOOM, p, 1.4f); float d = dist2d(p, pl.pos)+fabsf(p.y-pl.pos.y-1)*.5f; if (d < 12) { pl.shake = fmaxf(pl.shake, 1.2f*(1-d/12)); input_rumble(1, .3f); }
     for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE || z->state == ZS_DIE) continue; vec3 c = vadd(z->pos, V3(0, .9f, 0)), v = vsub(c, p); float q = vlen(v); if (q > r) continue; vec3 n; vec3 dn = vmul(v, 1/fmaxf(q, .1f)); if (q > .8f && raycast(p, dn, q-.4f, &n) < q-.45f) continue; zombie_damage(z, dmg*(1-.65f*q/r), 1, c, dn, DM_BLAST); }
-    if (gm.range) { range_blast(p, r); return; } if (gm.train) { train_blast(p, r); return; }
+    if (gm.range) { range_blast(p, r); return; } if (gm.train) { train_blast(p, r); return; } if (gm.line) { line_blast(p, r, dmg); }
     if (gm.duel) { duel_blast(p, r, dmg); return; }
     if (d < r*.6f) player_hurt(28*(1-d/(r*.6f))+6, p);
 }
@@ -57,7 +57,7 @@ static void arc_fire(float dmg) {
     }
 }
 static void fire(void) {
-    Slot *s = cur(); const GunSpec *g = &GUNS[s->gun]; s->mag--; bool tap = pl.perks >> PK_TAP & 1; wp.cool = 60.f/g->rpm/(tap ? 1.33f : 1); float dmg = g->dmg*(s->oc ? 2.6f : 1)*(tap ? 1.25f : 1);
+    Slot *s = cur(); const GunSpec *g = &GUNS[s->gun]; s->mag--; bool tap = pl.perks >> PK_TAP & 1; wp.cool = 60.f/g->rpm/(tap ? 1.33f : 1)/(s->gun == G_LONGBOW ? 1+gm.bolt : 1); float dmg = g->dmg*(s->oc ? 2.6f : 1)*(tap ? 1.25f : 1);
     snd_play(S_GUN0+s->gun, .95f); if (s->oc) snd_play(S_OC, .55f); wp.flash = .055f; wp.slide = 1; float k = g->kick*(1-.35f*wp.ads); wp.kickv += 2.6f+k*1.6f; pl.pitch += k*.0085f*(.8f+.4f*frand()); pl.yaw += k*.0042f*srand1(); input_rumble(CLAMPF(k*.35f, .2f, 1), .06f+.02f*k);
     if (s->gun == G_STAG) wp.pump = 1; if (s->gun == G_LONGBOW) wp.pump = 1;
     vec3 rt = muzzle(); range_shot(); if (gm.duel) duel_fired();
@@ -65,20 +65,21 @@ static void fire(void) {
     if (s->gun == G_THUMPER) { for (int i = 0; i < 8; i++) if (!nd[i].on) { nd[i] = (Nade){ rt, vadd(vmul(cam.f, 24), V3(0, 1.6f, 0)), 3, true, true, dmg, 0, me }; break; } return; }
     float spr = (g->spread*(1-wp.ads*(g->pellets > 1 ? .35f : .94f))+wp.bloom*.03f); int nh = 0; uint32_t credited = 0;
     for (int p = 0; p < g->pellets; p++) {
-        float a = frand()*2*PI, q = sqrtf(frand())*spr*(gfx_aspect() > 1.5f ? 1 : 1); vec3 d = vadd(cam.f, vadd(vmul(cam.r, fm_cosf(a)*q), vmul(cam.u, fm_sinf(a)*q))); d = vmul(d, 1/vlen(d)); vec3 n; float w = raycast(cam.pos, d, 60, &n); ZHit h[6]; int c = zombie_ray(cam.pos, d, w, h, 6), left = g->pen+(s->oc ? 1 : 0); float dm = dmg, end = w;
+        float a = frand()*2*PI, q = sqrtf(frand())*spr*(gfx_aspect() > 1.5f ? 1 : 1); vec3 d = vadd(cam.f, vadd(vmul(cam.r, fm_cosf(a)*q), vmul(cam.u, fm_sinf(a)*q))); d = vmul(d, 1/vlen(d)); vec3 n; float w = raycast(cam.pos, d, gm.line ? 95 : 60, &n); ZHit h[6]; int c = gm.line ? 0 : zombie_ray(cam.pos, d, w, h, 6), left = g->pen+(s->oc ? 1 : 0); float dm = dmg, end = w;
         for (int i = 0; i < c && left > 0; i++, left--) { Zombie *z = &zs[h[i].z]; vec3 at = vmad(cam.pos, d, h[i].t); float m = h[i].zone == 2 ? g->head : h[i].zone == 0 ? .75f : 1; if (g->pellets > 1) m *= CLAMPF(1.25f-h[i].t/16, .25f, 1.f); fx_blood(at, d, g->pellets > 1 ? .5f : 1); if (!(credited >> h[i].z & 1)) { credited |= 1u << h[i].z; if (z->state != ZS_DIE) game_points(10); } nh = h[i].zone == 2 ? 2 : nh ? nh : 1; zombie_damage(z, dm*m, h[i].zone, at, d, DM_BULLET); dm *= .75f; if (left == 1) end = h[i].t; }
         if (gm.train && left > 0) { float t; int q, zn; if ((q = train_ray(cam.pos, d, end, &t, &zn)) >= 0) { train_hit(q); nh = nh ? nh : 1; end = t; } if (end == w && w < 60 && cam.pos.y+d.y*w < .1f) { if (p < 3) fx_spark(vmad(cam.pos, d, w), 2, RGBA32(214, 190, 150, 255)); w = 60; } }
         if (gm.duel) { float t; int zn; if (duel_ray(me, cam.pos, d, end, &t, &zn)) { int k = duel_hit(s->gun, zn, vmad(cam.pos, d, t), d, t); nh = k > nh ? k : nh; end = t; } if (gm.over) break; }
+        if (gm.line) nh = line_shot(s->gun, cam.pos, d, w, left, &end);
         if (gm.range) for (int q, zn; left > 0; left--) { float t; if ((q = range_ray(cam.pos, d, w, &t, &zn)) < 0) break; range_hit(q, zn, vmad(cam.pos, d, t)); nh = zn == 2 ? 2 : nh ? nh : 1; if (left == 1) end = t; }
-        if (end == w && w < 60) { vec3 at = vmad(cam.pos, d, w); if (p < 4) fx_impact(at, n); if (!p) snd_at(S_IMPACT, at, .5f); }
+        if (end == w && w < (gm.line ? 95 : 60)) { vec3 at = vmad(cam.pos, d, w); if (p < 4) fx_impact(at, n); if (!p) snd_at(S_IMPACT, at, .5f); }
         if (p < 3) fx_tracer(rt, vmad(cam.pos, d, end), s->oc ? RGBA32(120, 255, 236, 210) : RGBA32(255, 226, 150, 170), .014f);
     }
-    if (nh) { hud_marker(nh); snd_play(S_MARKER, nh == 2 ? .8f : .55f); if (nh == 2) snd_play(S_HEAD, .6f); }
+    if (nh) { if (!gm.line) hud_marker(nh); snd_play(S_MARKER, nh == 2 ? .8f : .55f); if (nh == 2) snd_play(S_HEAD, .6f); }
     wp.bloom = fminf(1, wp.bloom+.22f);
     if (s->gun != G_BRUTE && s->gun != G_VIPER) fx_casing(vadd(cam.pos, vadd(vmul(cam.f, .34f), vadd(vmul(cam.r, .10f*(1-wp.ads)+.03f), vmul(cam.u, -.10f+.05f*wp.ads)))), vadd(vmul(cam.r, 1.8f+frand()), V3(0, 1.8f+frand(), 0)));
 }
 static void melee(void) {
-    if (gm.duel) { duel_melee(); return; }
+    if (gm.duel) { duel_melee(); return; } if (gm.line) { line_melee(); return; }
     const Zombie *b = NULL; float best = 2.1f; for (int i = 0; i < MAXZ; i++) { const Zombie *z = &zs[i]; if (z->state == ZS_FREE || z->state == ZS_DIE) continue; vec3 v = vsub(z->pos, pl.pos); float d = sqrtf(v.x*v.x+v.z*v.z); if (d < best && fabsf(v.y) < 1.4f && (v.x*fm_sinf(pl.yaw)+v.z*fm_cosf(pl.yaw))/fmaxf(d, .1f) > .72f) { best = d; b = z; } }
     if (b) { vec3 at = vadd(b->pos, V3(0, b->crawler ? .3f : 1.3f, 0)); game_points(10); fx_blood(at, cam.f, 1.6f); zombie_damage((Zombie *)b, 160, 1, at, cam.f, DM_MELEE); snd_play(S_STAB, .9f); hud_marker(1); input_rumble(.8f, .1f); }
 }
@@ -95,9 +96,9 @@ void nades_draw(void) { bool any = false; for (int i = 0; i < 8; i++) if (nd[i].
 
 void weapon_update(float dt) {
     Slot *s = cur(); const GunSpec *g = &GUNS[s->gun]; float rl = pl.perks >> PK_HANDS & 1 ? .5f : 1; wp.t += dt; wp.cool -= dt; wp.flash -= dt; float before = wp.t-dt;
-    wp.slide = fmaxf(0, wp.slide-dt*(g->autofire ? 14 : 9)); if (wp.pump > 0) { float o = wp.pump; wp.pump -= dt*(s->gun == G_LONGBOW ? 1.25f : 1.9f); if (o > .72f && wp.pump <= .72f) snd_play(S_PUMP, .7f); }
+    wp.slide = fmaxf(0, wp.slide-dt*(g->autofire ? 14 : 9)); if (wp.pump > 0) { float o = wp.pump; wp.pump -= dt*(s->gun == G_LONGBOW ? 1.25f*(1+gm.bolt) : 1.9f); if (o > .72f && wp.pump <= .72f) snd_play(S_PUMP, .7f); }
     wp.bloom = fmaxf(0, wp.bloom-dt*2.6f); wp.kickv -= wp.kick*340*dt; wp.kickv *= expf(-20*dt); wp.kick += wp.kickv*dt;
-    bool busy = wp.state != WS_READY; bool aim = in.aim && (!pl.down || my.last) && (wp.state == WS_READY || wp.state == WS_RAISE) && !pl.sprint && !(s->gun == G_LONGBOW && wp.pump > .15f); wp.ads = CLAMPF(wp.ads+(aim ? dt : -dt)/g->adstime, 0, 1); wp.sprint = approach(wp.sprint, pl.sprint && !busy ? 1 : 0, dt*11);
+    bool busy = wp.state != WS_READY; bool aim = in.aim && (!pl.down || my.last) && (wp.state == WS_READY || wp.state == WS_RAISE) && !pl.sprint && !(s->gun == G_LONGBOW && wp.pump > .15f && !gm.steady); wp.ads = CLAMPF(wp.ads+(aim ? dt : -dt)/g->adstime, 0, 1); wp.sprint = approach(wp.sprint, pl.sprint && !busy ? 1 : 0, dt*11);
     if (pl.down && !my.last) return;
 #define AT(f) (before < (f)*wp.dur && wp.t >= (f)*wp.dur)
     switch (wp.state) {

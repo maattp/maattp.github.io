@@ -60,6 +60,7 @@ void hud_draw(void) {
     if (my.mark_t > 0) { color_t c = my.mark_k == 3 ? RGBA32(255, 60, 40, 255) : my.mark_k == 2 ? RGBA32(255, 200, 70, 255) : RGBA32(255, 255, 255, 255); for (int i = 0; i < 5; i++) { float a = 5+i, x = a*kx*1.1f; fill(cx-x-1, cy-a, cx-x+1, cy-a+1, c); fill(cx+x, cy-a, cx+x+2, cy-a+1, c); fill(cx-x-1, cy+a, cx-x+1, cy+a+1, c); fill(cx+x, cy+a, cx+x+2, cy+a+1, c); } }
     if (pl.hit_t > 0) { rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(0); rdpq_mode_end(); rdpq_set_prim_color(RGBA32(240, 40, 24, 255)); float a = pl.hitdir, sn = -sinf(a), cs = -cosf(a), r0 = view.half ? 28 : 46, r1 = r0+10; float v[3][2] = { {cx+(sn*r1)*kx, cy+cs*r1}, {cx+(sn*r0-cs*13)*kx, cy+cs*r0+sn*13}, {cx+(sn*r0+cs*13)*kx, cy+cs*r0-sn*13} }; rdpq_triangle(&TRIFMT_FILL, v[0], v[1], v[2]); }
     if (gm.players > 1) { if (gm.duel) duel_hud(); else coop_hud(); return; }
+    if (gm.line) { line_hud(); return; }
     if (gm.range) { range_hud(); return; }
     if (gm.train) { train_hud(); if (my.ban_t > 0 && (my.ban_t > .5f || frame_no & 1)) txt(F_MED, my.ban_c, 1, cx, 62, "%s", my.ban); return; }
     // left: round, points, perks

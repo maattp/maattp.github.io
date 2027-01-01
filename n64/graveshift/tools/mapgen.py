@@ -180,7 +180,7 @@ def mbox(cell, x, z, y, n): boxes.append((cell, x, y, z, n)); solid(*((x-.35, y,
 CREAM, WHITE, WARM, COOL = np.array((1.05, 1.0, .92)), W1, np.array((1.12, .98, .82)), np.array((.9, 1.0, 1.08))
 NAME = sys.argv[3] if len(sys.argv) > 3 else 'station'; ARENA = NAME != 'station'; START = (8, 0, 9); here = os.path.dirname(os.path.abspath(__file__))
 if ARENA:
-    CELLS, START = {'arena': ([('ROUNDHOUSE', 0, -2.4, 0, 30, 9, 26, 1)], (9, 0, 13)), 'hill': ([('SIGNAL HILL', 0, -2, 0, 60, 12, 24, 1)], (9.5, 0, 11))}[NAME]; EXTW = 1; INAMB = {}; risers = []; POWER = (0, 0, 0)
+    CELLS, START = {'arena': ([('ROUNDHOUSE', 0, -2.4, 0, 30, 9, 26, 1)], (9, 0, 13)), 'hill': ([('SIGNAL HILL', 0, -2, 0, 60, 12, 24, 1)], (9.5, 0, 11)), 'line': ([('HIGH LINE', 0, -.3, 0, 60, 14, 52, 1)], (30, 8, 1.5))}[NAME]; EXTW = 1; INAMB = {}; risers = []; POWER = (0, 0, 0)
 for f in (['twice'] if ARENA else [])+[NAME]: exec(compile(open(f'{here}/{f}.py').read(), f+'.py', 'exec'))
 
 # ------------------------------------------------------------------ light
@@ -223,7 +223,7 @@ rgb = np.clip(rgb*np.where(em, 1, 1.06)[:, None], 0, 1)
 
 # The surfaces are cut into squares only to hold the baked light. A cut that can go without changing the colours by more than this goes: every
 # triangle costs the console as much as 180 pixels. Whole lines only, so that no gaps open up inside a surface.
-TOL, LONG = .07, 6.
+TOL, LONG = (.10, 15.) if NAME == 'line' else (.07, 6.)
 def thin(us, vs, idx, there):
     """-> the cuts of us and vs that are needed"""
     U, V_ = list(range(len(us))), list(range(len(vs)))
@@ -272,7 +272,7 @@ tris = new+tris[last:]; print('light grid thinned:', was, '->', len(tris), 'tria
 
 # ------------------------------------------------------------------ mesh: cell -> chunk -> material and facing
 # Flat parts that all face one way are kept apart with the plane nearest their front, so the game can skip those it sees the back of.
-CX, CZ = 5.8, 5.0
+CX, CZ = (10., 10.4) if NAME == 'line' else (5.8, 5.0); SPLIT = 7.5 if NAME == 'line' else 99 if ARENA else 4.2
 def facing(q):
     q = q/np.linalg.norm(q); i = int(np.argmax(abs(q))); return i*2+(q[i] < 0) if abs(q[i]) > .999 else 6
 chunks = {}
@@ -280,7 +280,7 @@ for m, a, b, c in tris:
     p = [P[i] for i in (a, b, c)]; q = np.cross(p[1]-p[0], p[2]-p[0])
     if np.linalg.norm(q) < 1e-7: continue
     if q@(N[a]+N[b]+N[c]) < 0: b, c = c, b
-    cell = V[a][0]; ce = (p[0]+p[1]+p[2])/3; X = CELLS[cell]; key = (cell, int((ce[0]-X[1])//CX), int((ce[2]-X[3])//CZ), int(not ARENA and ce[1] > 4.2)); pt = chunks.setdefault(key, {}).setdefault((m, 6 if m == M['solid'] else facing(np.cross(P[b]-P[a], P[c]-P[a]))), Part(m)); smooth = m == M['solid']
+    cell = V[a][0]; ce = (p[0]+p[1]+p[2])/3; X = CELLS[cell]; key = (cell, int((ce[0]-X[1])//CX), int((ce[2]-X[3])//CZ), int(ce[1] > SPLIT)); pt = chunks.setdefault(key, {}).setdefault((m, 6 if m == M['solid'] else facing(np.cross(P[b]-P[a], P[c]-P[a]))), Part(m)); smooth = m == M['solid']
     pt.tri(*[pt.v(P[i]*U, V[i][3], [*(rgb[i]*255), 255], (0, 1, 0)) for i in (a, b, c)])
 blob = Blob(); ct, pt_, pf = [], [], []
 for key in sorted(chunks):
@@ -299,13 +299,14 @@ def cell_at(x, y, z):
         if d < bd: best, bd = i, d
     return best if bd < .3 else -1
 for ix in range(int(-7/NS), int(63/NS)+1):
-    for iz in range(int(-19/NS), int(32/NS)+1):
+    for iz in range(int(-19/NS), int((52 if NAME == 'line' else 32)/NS)+1):
         x, z = ix*NS+.25, iz*NS+.25; ys = set()
         for s, _ in FL:
             if s[0] < x < s[3] and s[2] < z < s[5]: ys.add(round(s[4], 3))
         for r in ramps:
             if r[0] < x < r[2] and r[1] < z < r[3]: ys.add(round(ramp_y(r, x, z), 3))
         for y in sorted(ys):
+            if NAME == 'line' and y < 5 and (ix % 2 or iz % 2): continue       # nobody walks here by these squares: they only hold the light
             R = .27; hit = (SA[:, 0]-R < x) & (SA[:, 3]+R > x) & (SA[:, 2]-R < z) & (SA[:, 5]+R > z) & (SA[:, 1] < y+1.65) & (SA[:, 4] > y+.36)
             h2 = (SW[:, 0] < x) & (SW[:, 3] > x) & (SW[:, 2] < z) & (SW[:, 5] > z) & (SW[:, 1] < y+1.65) & (SW[:, 4] > y+.36); c = cell_at(x, y, z)
             if hit.any() or h2.any() or c < 0 or any(y+.02 < q < y+1.6 for q in ys): continue
@@ -340,7 +341,7 @@ print('nodes', len(keys), 'reached per cell', {CELLS[c][0]: '%d/%d' % (b, a) for
 # Every half-metre square the player's eye can be over, including the strip along a wall that has no walking node. Doors count as open.
 spots = {}
 for (ix, iz, y), (c, _) in nodes.items():
-    if c >= EXTW: continue
+    if c >= EXTW or (NAME == 'line' and y < 5): continue
     for dx in (-1, 0, 1):
         for dz in (-1, 0, 1): spots.setdefault((ix+dx, iz+dz), {}).setdefault(round(y*4), []).append((ix, iz, y))
 ES = np.array([s[:6] for s in solids if s[7] < 0]); eyes, squares, cand, ray = [], [], [], []
@@ -477,9 +478,10 @@ def rwagon():
 def rcoach():
     for z in range(6): [surf(0, 'train', (s*1.5, .9, 5.4+z*3 if s < 0 else 8.4+z*3), (s, 0, 0), 3, 2.9, grid=None, fit=(0, 0, 64, 64)) for s in (-1, 1)]
     surf(0, 'train', (1.5, .9, 5.4), (0, 0, -1), 3, 2.9, grid=None, fit=(0, 0, 64, 64)); surf(0, 'metal', (-1.55, 3.8, 5.3), (0, 1, 0), 3.1, 18, (.9, .9, .95), grid=6); box(0, -1.1, 3.8, 5.6, 1.1, 4.1, 23, 'metal', (1.05, 1., 1.), solid_=False, faces='SEWT', grid=6); box(0, -1.45, .5, 5.5, 1.45, .9, 23, 'solid', (.20, .20, .24), solid_=False, faces='SEW')
+def rcar(): box(0, -1.45, 1.3, -4.9, 1.45, 4.0, 4.9, 'corrug', (.62, .95, 1.25), solid_=False, faces='NSEWT', grid=5)       # a box on a wagon, for the freight trains of High Line
 def rdrum(): cyl(0, 0, 0, 0, .92, .32, 'solid', (.92, .16, .10), 8, True, False); [cyl(0, 0, 0, y, y+.14, .335, 'solid', (1., .82, .16), 8, False, False) for y in (.40,)]
 def rbag(): box(0, -.05, 0, -.05, .05, 3.3, .05, 'solid', (.32, .32, .36), solid_=False, faces='NSEW'); box(0, -.05, 3.2, -.05, .05, 3.3, .6, 'solid', (.32, .32, .36), solid_=False, faces='NSEWTB'); cyl(0, 0, .38, 2.1, 2.85, .34, 'solid', (.96, .90, .74), 8, True, False, .22); cyl(0, 0, .38, 2.36, 2.56, .35, 'solid', (.16, .46, .92), 8, False, False); cyl(0, 0, .38, 2.85, 3.2, .05, 'solid', (.5, .4, .3), 5, False, False)
-for n, f in dict(rtrack=rtrack, rwood=rwood, rfield=rfield, rhouse=rhouse, rhedge=rhedge, rtun=rtun, rport=rport, rplat=rplat, rwagon=rwagon, rcoach=rcoach, rdrum=rdrum, rbag=rbag).items(): prop(n, f)
+for n, f in dict(rtrack=rtrack, rwood=rwood, rfield=rfield, rhouse=rhouse, rhedge=rhedge, rtun=rtun, rport=rport, rplat=rplat, rwagon=rwagon, rcoach=rcoach, rdrum=rdrum, rbag=rbag, rcar=rcar).items(): prop(n, f)
 if len(sys.argv) > 3:
     from PIL import Image, ImageDraw
     k = 14; im = Image.new('RGB', (70*k*2, 51*k), (30, 30, 36)); d = ImageDraw.Draw(im)

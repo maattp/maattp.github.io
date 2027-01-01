@@ -7,7 +7,7 @@
 #define MAXOBJ 8
 enum { O_OFF, O_DRUM, O_BAG };
 typedef struct { int kind; vec3 p; } Obj;
-static Obj ob[MAXOBJ]; static Mesh *mtrack, *mside[4], *mtun, *mport, *mplat, *mwagon, *mcoach, *mdrum, *mbag; static bool best, over; bool train_bot, train_safe; static int score, combo, top, stations, tun0, tun1, plat; static float t, leg_t, spawn_t, drum_t, bag_t, clack_t, combo_t, over_t, dim, s, hint_t; static int pend;
+static Obj ob[MAXOBJ]; static Mesh *mtrack, *mside[4], *mtun, *mport, *mplat, *mwagon, *mcoach, *mdrum, *mbag, *mcar; static bool best, over; bool train_bot, train_safe; static int score, combo, top, stations, tun0, tun1, plat; static float t, leg_t, spawn_t, drum_t, bag_t, clack_t, combo_t, over_t, dim, s, hint_t; static int pend;
 bool train_tunnel(void) { return dim < .8f; }
 vec3 train_light(void) { return V3(.98f*dim, .88f*dim, .80f*dim+.06f); }
 static int mult(void) { int m = 1+combo/5; return m > 8 ? 8 : m; }
@@ -134,7 +134,8 @@ static void results(void) {
     hud_flush(); hud_2d(); fill(sv.wide ? 60 : 40, 38, sv.wide ? 260 : 280, 206, RGBA32(12, 10, 16, 205)); txt(F_MED, COL_RED, 1, 160, 60, "END OF THE LINE"); txt(F_BIG, COL_YEL, 1, 160, 92, "%d", score); if (best) txt(F_SMALL, COL_GREEN, 1, 160, 110, "NEW BEST"); else txt(F_SMALL, COL_GREY, 1, 160, 110, "BEST %d", sv.best_train*10);
     const char *L[] = { "STATIONS PASSED", "KILLS", "HEADSHOTS", "BEST STREAK" }; int v[] = { stations, pl.kills, pl.heads, top }; for (int i = 0; i < 4; i++) { txt(F_SMALL, COL_GREY, 0, 92, 131+i*13, "%s", L[i]); txt(F_SMALL, COL_WHITE, 2, 228, 131+i*13, "%d", v[i]); } if (over_t > 2) txt(F_SMALL, COL_YEL, 1, 160, 196, "A  AGAIN     B  MENU");
 }
-void train_load(void) { static const char *N[] = { "rwood", "rfield", "rhouse", "rhedge" }; for (int i = 0; i < 4; i++) mside[i] = mesh_load(N[i]); mtrack = mesh_load("rtrack"); mtun = mesh_load("rtun"); mport = mesh_load("rport"); mplat = mesh_load("rplat"); mwagon = mesh_load("rwagon"); mcoach = mesh_load("rcoach"); mdrum = mesh_load("rdrum"); mbag = mesh_load("rbag"); }
+void train_load(void) { static const char *N[] = { "rwood", "rfield", "rhouse", "rhedge" }; for (int i = 0; i < 4; i++) mside[i] = mesh_load(N[i]); mtrack = mesh_load("rtrack"); mtun = mesh_load("rtun"); mport = mesh_load("rport"); mplat = mesh_load("rplat"); mwagon = mesh_load("rwagon"); mcoach = mesh_load("rcoach"); mdrum = mesh_load("rdrum"); mbag = mesh_load("rbag"); mcar = mesh_load("rcar"); }
+Mesh *train_mesh(int k) { return k == 0 ? mdrum : k == 1 ? mwagon : mcar; }
 void train_run(void) {
     begin(); diag_reset(); frame_dt(); int pause = 0;
     for (;;) {

@@ -7,11 +7,14 @@ A first-person round-based zombies game for the Nintendo 64, set in a closed-dow
 
 ![Battle](docs/duel.jpg)
 
+![High Line](docs/line.jpg)
+
 - One map in six areas (waiting hall, platform, café, office, engine shed, yard) behind shutters you pay to open
 - 12 guns, each with an overcharged version; wall guns, the Lost Property mystery box, grenades, a knife
 - 5 perk machines, a power switch, the Overcharger, boarded windows to repair, 5 power-ups
 - **Two players:** zombies together on a split screen, with last stand and revives; two to four controllers
 - **Battle:** one against one on a split screen, or alone against the computer, with five styles and two maps of its own (Roundhouse, and Signal Hill for sniping)
+- **High Line:** alone on a catwalk over a freight yard with a sniper rifle and a pistol, against raiders who work out where you are and shoot back; endless waves
 - **Night Express:** hold an open wagon at the back of a moving train, for points
 - **Shooting Range:** Gun Run (60 seconds, a new gun every 5 hits) and free practice with every gun
 - A hunt at round 5 and every 6 after it, with hounds among the zombies, and the Stationmaster from round 8, every fourth round
@@ -57,6 +60,10 @@ Look speed, aim help and inverted look are in Options too.
 
 If the game stops with a text screen, photograph that too: it names the line at fault.
 
+**Balancing High Line:** the `line` mode of `tools/shoot.sh` with act 12 plays whole runs without drawing, with a made-up player of three strengths, and prints
+time, damage, shots and how long it stayed unseen for each wave. Aim for runs of 5 to 10 minutes, ending around wave 5 for the weakest and 7 for the better ones, and
+for at least 5 seconds between full health and the end. Act 9 checks that every waypoint can be reached and how much each piece of cover hides.
+
 ## Building
 
 Needs libdragon (preview branch, built against 39d0d609), tiny3d (62e0695b), Python 3 with numpy, scipy and Pillow, and the Inter fonts
@@ -74,7 +81,7 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 
 | | |
 |---|---|
-| `tools/mapgen.py` with `station.py` `arena.py` `hill.py` | the maps (`twice.py` has the helpers for the two symmetrical battle maps): geometry, baked light, rooms and openings, collision, walking grid |
+| `tools/mapgen.py` with `station.py` `arena.py` `hill.py` `line.py` | the maps (`twice.py` has the helpers for the two symmetrical battle maps): geometry, baked light, rooms and openings, collision, walking grid |
 | `tools/vis.c` | which parts of the map, and which parts of the sky, can be seen from each half-metre square, run by `mapgen.py` |
 | `tools/gunvis.c` | which triangles of a gun can ever be seen, run by `gungen.py`; it copies the movements in `weapon_draw`, so change both together |
 | `tools/zombiegen.py` `gungen.py` `texgen.py` `audiogen.py` | zombies and their animation, guns, textures and fonts, sounds and music |
@@ -82,6 +89,7 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 | `src/zombie.c` `weapon.c` `player.c` | enemies, guns, movement, controls and aim help |
 | `src/game.c` | rounds, doors, machines, power-ups |
 | `src/range.c` `train.c` | Shooting Range, Night Express |
+| `src/line.c` | High Line: the raiders, what they notice, waves, upgrades. Its waypoints, cover and ladders belong to the layout in `tools/line.py` |
 | `src/duo.c` | two players: whose turn it is, pads, the body the other one sees, co-op rules |
 | `src/duel.c` | the battle mode: shields, damage, pickups, styles, the computer opponent, results |
 | `tools/soldiergen.py` | that body: upper half and legs are animated apart and joined at the hips |

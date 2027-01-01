@@ -1,9 +1,12 @@
 // The station: portal visibility, drawing, collision and the walking field the zombies follow.
 #include "game.h"
+#include <malloc.h>
 #include "arena_gen.h"
 #include "hill_gen.h"
+#include "line_gen.h"
 static const Level LEVEL[] = { { "station", CELL, SOLID, RAMP, PORTAL, GLOW, PARTF, NCELL, NSOLID, NRAMP, NPORTAL, NGLOW, NWIN }, { "arena", A_CELL, A_SOLID, A_RAMP, A_PORTAL, A_GLOW, A_PARTF, ARRAY_LEN(A_CELL), ARRAY_LEN(A_SOLID), A_NRAMP, A_NPORTAL, A_NGLOW, 0 },
-    { "hill", H_CELL, H_SOLID, H_RAMP, H_PORTAL, H_GLOW, H_PARTF, ARRAY_LEN(H_CELL), ARRAY_LEN(H_SOLID), H_NRAMP, H_NPORTAL, H_NGLOW, 0 } };
+    { "hill", H_CELL, H_SOLID, H_RAMP, H_PORTAL, H_GLOW, H_PARTF, ARRAY_LEN(H_CELL), ARRAY_LEN(H_SOLID), H_NRAMP, H_NPORTAL, H_NGLOW, 0 },
+    { "line", L_CELL, L_SOLID, L_RAMP, L_PORTAL, L_GLOW, L_PARTF, ARRAY_LEN(L_CELL), ARRAY_LEN(L_SOLID), L_NRAMP, L_NPORTAL, L_NGLOW, 0 } };
 const Level *lv = LEVEL;
 typedef struct { uint16_t cell, first, n; int16_t lo[3], hi[3], pad; } Chunk;
 static Chunk *ck; static int nck, npart; static PartTab *pt; static rspq_block_t **pblk, *mblk[M_COUNT]; static uint16_t *ptris; T3DMat4FP *mworld, *mnear;
@@ -14,14 +17,14 @@ static const uint8_t NOMIP[] = MAT_NOMIP; static int cfirst[NCELL], ccount[NCELL
 #define GX0 -8
 #define GZ0 -20
 #define GW 37
-#define GH 28
+#define GH 37
 static uint16_t gstart[GW*GH+1]; static uint8_t *glist;
 static inline int gidx(float x, float z) { int a = CLAMPF((int)((x-GX0)*.5f), 0, GW-1), b = CLAMPF((int)((z-GZ0)*.5f), 0, GH-1); return b*GW+a; }
 // ---- columns of the walking grid
 #define NX0 -14
 #define NZ0 -38
 #define NXW 142
-#define NZW 104
+#define NZW 144
 static uint16_t nstart[NXW*NZW+1];
 
 // Each block uploads one size of a texture. The RDP's own mipmapping would cost it two cycles a pixel, and Apex 64 saw dark
@@ -71,8 +74,13 @@ static bool part_seen(int p) {
 static void skip_hidden(const Chunk *q, uint8_t *at) { for (; *at < q->n; ++*at) { int p = q->first+*at, f = lv->face[p].face; if (pvs && !(pvs[p>>3] >> (p & 7) & 1)) continue; if (f < 6) { float c = cam.pos.v[f >> 1]*VU; if (!(f & 1 ? c < lv->face[p].at : c > lv->face[p].at)) continue; } if (part_seen(p)) return; } }
 
 static uint8_t *mapd; static void flow_free(void); static int nwall;
+// All the maps take turns in one block that is never given back. Loading each into memory of its own left the station's (1.6 MB) at the mercy of whatever had settled in the gap meanwhile.
+static uint8_t *map_get(const char *file, int *sz, bool load) {
+    static int cap; char fn[32]; sprintf(fn, "rom:/%s.map", file); FILE *f = fopen(fn, "rb"); assertf(f, "%s", fn); fseek(f, 0, SEEK_END); *sz = ftell(f); rewind(f); int n = load ? cap : 0; bool ok = asset_loadf_into(f, sz, load ? mapd : NULL, &n); fclose(f);
+    if (!load && n > cap) cap = n; if (load) assertf(ok, "%s: %d > %d", file, n, cap); else if (file == LEVEL[ARRAY_LEN(LEVEL)-1].file) { mapd = memalign(16, cap); assertf(mapd, "map buffer"); } return mapd;
+}
 static void map_load(void) {
-    char fn[32]; sprintf(fn, "rom:/%s.map", lv->file); int sz; uint8_t *d = mapd = asset_load(fn, &sz); uint32_t *h = (uint32_t *)d; nck = h[1]; npart = h[2]; nnode = h[3]; ck = (Chunk *)(d+h[4]); pt = (PartTab *)(d+h[5]); node = (Node *)(d+h[6]); uint8_t *blob = d+h[7]; sq = (Square *)(d+h[8]); vrows = d+h[9]; nsq = h[10]; vrow = h[11];
+    int sz; if (!mapd) for (int i = 0; i < (int)ARRAY_LEN(LEVEL); i++) map_get(LEVEL[i].file, &sz, false); uint8_t *d = map_get(lv->file, &sz, true); uint32_t *h = (uint32_t *)d; nck = h[1]; npart = h[2]; nnode = h[3]; ck = (Chunk *)(d+h[4]); pt = (PartTab *)(d+h[5]); node = (Node *)(d+h[6]); uint8_t *blob = d+h[7]; sq = (Square *)(d+h[8]); vrows = d+h[9]; nsq = h[10]; vrow = h[11];
     ptris = malloc(npart*2); pbox = malloc(npart*sizeof *pbox);
     for (int p = 0; p < npart; p++) { Batch *b = (Batch *)(blob+pt[p].off); part_box(&pbox[p], blob, b, pt[p].n); ptris[p] = 0; for (int i = 0; i < pt[p].n; i++) { t3d_indexbuffer_convert((int16_t *)(blob+b[i].idx), b[i].ni); ptris[p] += b[i].ni; } }
     data_cache_hit_writeback_invalidate(d, sz); pblk = malloc(npart*sizeof(void *));
@@ -90,7 +98,7 @@ void world_load(void) {
 }
 void world_use(int level) {
     if (lv == &LEVEL[level]) return; rspq_wait(); for (int p = 0; p < npart; p++) rspq_block_free(pblk[p]);
-    free(pblk); free(ptris); free(pbox); free(glist); free(mapd); flow_free(); nwall = 0; lv = &LEVEL[level]; map_load();
+    free(pblk); free(ptris); free(pbox); free(glist); flow_free(); nwall = 0; lv = &LEVEL[level]; map_load();
 }
 void world_reset(void) { memset(door_open, 0, sizeof door_open); memset(door_bought, 0, sizeof door_bought); }
 
@@ -138,6 +146,7 @@ float raycast(vec3 o, vec3 d, float maxt, vec3 *n) {
         a = (s->y0-o.y)*iy; b = (s->y1-o.y)*iy; if (a > b) { float t = a; a = b; b = t; } if (a > t0) { t0 = a; m = 1; } if (b < t1) t1 = b; if (t0 > t1 || t0 < 0 || t0 >= best || solid_off(s)) continue;
         best = t0; ax = m;
     }
+    if (gm.line) best = line_cast(o, d, best, &ax);
     if (n) { *n = V3(0, 0, 0); if (ax >= 0) n->v[ax] = d.v[ax] > 0 ? -1 : 1; }
     return best;
 }

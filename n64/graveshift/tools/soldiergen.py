@@ -20,6 +20,13 @@ def box(m, part, c, h, w, uv, sh=1., skip=''):
 
 def build(lod):
     m = Mesh(); near = lod == 0; X = lambda r: (r, 0, 0); Z = lambda r: (0, 0, r)
+    if lod == 2:       # twenty pixels tall: the raiders of High Line from up on the catwalk
+        tube(m, B_, [((0, y, 0), X(a), Z(b), w, v, sh) for y, a, b, w, v, sh in ((.86, .17, .13, {'pelvis': 1}, 32, .7), (1.33, .23, .17, {'chest': 1}, 10, 1.), (1.52, .07, .07, {'chest': 1}, 1, .8))], 4, lambda a, v: (32+a/pi*31, v))
+        for s, x in (('L', 1), ('R', -1)):
+            S, E, Hn = REST['arm'+s], REST['fore'+s], REST['hand'+s]; Hp, K, F = REST['thigh'+s], REST['shin'+s], REST['foot'+s]
+            tube(m, B_, [(c, X(r), Z(r), w, v, sh) for c, r, w, v, sh in ((Hn+(0, -.06, 0), .05, {'hand'+s: 1}, 62, .95), (E, .066, {'arm'+s: .5, 'fore'+s: .5}, 48, .9), (S+(0, .03, 0), .07, {'arm'+s: .8, 'chest': .2}, 34, .9))], 3, lambda a, v: (10+8.5*sin(a), v))
+            tube(m, L_, [(c, X(a), Z(b), w, v, sh) for c, a, b, w, v, sh in ((F+(0, -.07, .03), .06, .10, {'foot'+s: 1}, 60, .85), (K, .078, .088, {'thigh'+s: .5, 'shin'+s: .5}, 48, 1.), (Hp+(0, .06, 0), .10, .115, {'pelvis': .5, 'thigh'+s: .5}, 32, .75))], 3, lambda a, v: (48+14*sin(a), v))
+        h = REST['head']; w = {'head': 1}; tube(m, H_, [(h+(0, y, 0), X(a), Z(b), w, v, sh) for y, a, b, v, sh in ((-.04, .075, .09, 60, .7), (.14, .112, .134, 32, 1.))], 4, lambda a, v: (32+a/pi*31.5, v), closed=False, cap1=(h+(0, .31, -.01), (32, 1))); return m
     # torso with a plate carrier over it
     T = [(.86, .158, .115, {'pelvis': 1}, 32, .62), (.98, .164, .122, {'pelvis': .8, 'spine': .2}, 28, .8), (1.08, .150, .112, {'spine': .8, 'pelvis': .2}, 24, .8), (1.13, .190, .150, {'spine': .6, 'chest': .4}, 21, .9), (1.33, .214, .158, {'chest': 1}, 10, 1.), (1.45, .176, .125, {'chest': 1}, 3, .98), (1.525, .070, .070, {'chest': .7, 'head': .3}, 0, .7)]
     if not near: T = [T[0], T[2], T[4], T[6]]
@@ -105,7 +112,7 @@ def write(name, pre, anims, parts, hdr, *prev):
         P = next(it); g = GUNS[id(P)] or ((0, 1, 0), (0, 1, .5), (0, 1.5, 0)); dy = T['pelvis'][1]-.95      # pose() may have moved the body to put its feet on the ground
         return z.zpoints(R, T)+[np.array(q)+(0, dy, 0) for q in g]
     def part(lod): m = build(lod); m.tri = [t for t in m.tri if t[0] in parts]; return m
-    z.main(name, hdr, *(prev or (None,)), anims, build if prev else part, pre, points, 'sbody0 shead0', 2)
+    z.main(name, hdr, *(prev or (None,)), anims, build if prev else part, pre, points, 'sbody0 shead0', 3)
 if __name__ == '__main__':
     out, hdr = sys.argv[1:3]; A = {a[0]: a for a in ANIMS}; D = ['DEATHA', 'DEATHB']; U = ['AIM', 'KICK', 'CARRY', 'RELOAD', 'MELEE', 'THROW']; L = [a for a in A if a not in U+D]
     if len(sys.argv) > 3: write('/dev/null', 'S', ANIMS, (B_, L_, H_), '/dev/null', sys.argv[3])

@@ -30,6 +30,7 @@ static void test_run(void) {
     }
     if (!strcmp(mode, "range")) { extern bool range_bot; range_bot = act == 12; game_start(); range_run(act == 1); return; }
     if (!strcmp(mode, "train")) { extern bool train_bot, train_safe; train_safe = act == 5; extern float train_leg; extern int train_view, train_round; train_leg = x; train_view = nz; train_bot = act == 12; train_round = round; game_start(); train_run(); return; }
+    if (!strcmp(mode, "line")) { line_test(act, nz, round); return; }       // High Line: nz = how good the made-up player is (0-2, -1 nobody), round = first wave; act 9 checks the layout, 12 plays as fast as it goes
     if (!strcmp(mode, "hide")) {     // random views drawn with and without leaving out what walls hide (nz = which map): the pictures must be the same
         extern bool pvs_off; uint16_t *keep = malloc(320*240*2); int bad = 0, n = 0, by[NCELL][3] = {0}; float us = 0; gm.inter_t = 1e9f; world_use(nz); memset(door_open, 0, sizeof door_open); if (fl & 1) for (int i = 0; i < NDOOR; i++) door_open[i] = 1; srand(round*77);
         for (;; n++) {

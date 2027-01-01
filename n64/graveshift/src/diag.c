@@ -42,14 +42,14 @@ void diag_detach(void) { rdpq_detach_cb(frame_done, (void *)rdpq_get_attached())
 
 // ------------------------------------------------------------------ benchmark
 // The areas as shipped, split screen, then the platform again with one thing switched off at a time: the row that gains most is what is slow.
-enum { B_ONE, B_COOP, B_ROUND, B_HILL };
+enum { B_ONE, B_COOP, B_ROUND, B_HILL, B_LINE };
 #define ON_PLATFORM {{16, 0, 17.2f}}, 1.6f
 static const struct { const char *name; vec3 at; float yaw; int off, nz, mode; vec3 at2; float yaw2; } RUN[] = {
     {"HALL", {{8, 0, 9.6f}}, 3.1f, 0, 8}, {"PLATFORM", ON_PLATFORM, 0, 8}, {"ENGINE SHED", {{37, 0, 21}}, 1.9f, 0, 8}, {"YARD", {{40, 0, -8}}, 1.22f, 0, 8}, {"CROWD OF 20", ON_PLATFORM, 0, 20},
-    {"CO-OP, CROWD", ON_PLATFORM, 0, 20, B_COOP, {{19, 0, 16.2f}}, 1.5f}, {"ROUNDHOUSE 1V1", {{4, 0, 4}}, .79f, 0, 0, B_ROUND, {{5, 4.4f, 16.5f}}, 1.57f}, {"SIGNAL HILL 1V1", {{6, 0, 15}}, 1.57f, 0, 0, B_HILL, {{54, 0, 15}}, -1.57f},
-    {"NO ZOMBIES", ON_PLATFORM, DG_ZOMBIES, 8}, {"NO GUN", ON_PLATFORM, DG_GUN, 8}, {"NO SCENERY", ON_PLATFORM, DG_WORLD, 8}, {"FLAT SCENERY", ON_PLATFORM, DG_FLAT, 8}, {"SMALL PICTURE", ON_PLATFORM, DG_SMALL, 8}, {"ANTIALIASING", ON_PLATFORM, DG_AA, 8}, {"TIMED APART", ON_PLATFORM, DG_SPLIT, 8},
+    {"CO-OP, CROWD", ON_PLATFORM, 0, 20, B_COOP, {{19, 0, 16.2f}}, 1.5f}, {"ROUNDHOUSE 1V1", {{4, 0, 4}}, .79f, 0, 0, B_ROUND, {{5, 4.4f, 16.5f}}, 1.57f}, {"SIGNAL HILL 1V1", {{6, 0, 15}}, 1.57f, 0, 0, B_HILL, {{54, 0, 15}}, -1.57f}, {"HIGH LINE", {{33.2f, 8, 1.7f}}, 0, 0, 0, B_LINE},
+    {"NO ZOMBIES", ON_PLATFORM, DG_ZOMBIES, 8}, {"NO GUN", ON_PLATFORM, DG_GUN, 8}, {"NO SCENERY", ON_PLATFORM, DG_WORLD, 8}, {"SMALL PICTURE", ON_PLATFORM, DG_SMALL, 8}, {"ANTIALIASING", ON_PLATFORM, DG_AA, 8}, {"TIMED APART", ON_PLATFORM, DG_SPLIT, 8},
 };
-#define NSHIP 8
+#define NSHIP 9
 #define NRUN ARRAY_LEN(RUN)
 float bench_len = 6.5f; int bench_log, bench_row;
 #ifdef TEST_SCENE
@@ -89,17 +89,17 @@ void diag_bench(void) {
 #endif
     memset(res, 0, sizeof res); diag.total = NRUN; bool stop = false;
     for (int i = bench_row; i < NRUN && !stop; i++) {
-        int md = RUN[i].mode; srand(7); if (md >= B_ROUND) { duel_keep(false); duel_set(0, md-B_ROUND, 2, 0); duel_begin(); gm.inter_t = 0; } else { game_start(); if (md) { body_load(); coop_reset(); duo_begin(); } } gm.power = true; gm.round = 7; if (md < B_ROUND) { for (int k = 0; k < NDOOR; k++) { door_open[k] = 1; door_bought[k] = 1; } for (int k = 0; k < NWIN; k++) gm.planks[k] = 3; } snd_music(RUN[i].off & DG_SOUND ? MUS_NONE : MUS_AMB);
-        diag.run = i+1; diag.off = RUN[i].off; diag.label = RUN[i].name; int np = md ? 2 : 1; vec3 pos[2] = { RUN[i].at, RUN[i].at2 }, at = pos[0]; for (int p = 0; p < np; p++) { pos[p].y = fmaxf(0, floor_at(pos[p].x, pos[p].y+.5f, pos[p].z)); ply(p); pl.pos = pos[p]; pl.yaw = p ? RUN[i].yaw2 : RUN[i].yaw; weapon_give(G_HALBERD); } ply(0); at = pos[0]; flow_update(pl.pos, true); int c0 = cell_at(at);
+        int md = RUN[i].mode; srand(7); bool hl = md == B_LINE; if (hl) line_bench(); else if (md >= B_ROUND) { duel_keep(false); duel_set(0, md-B_ROUND, 2, 0); duel_begin(); gm.inter_t = 0; } else { game_start(); if (md) { body_load(); coop_reset(); duo_begin(); } } gm.power = true; gm.round = 7; if (md < B_ROUND) { for (int k = 0; k < NDOOR; k++) { door_open[k] = 1; door_bought[k] = 1; } for (int k = 0; k < NWIN; k++) gm.planks[k] = 3; } snd_music(RUN[i].off & DG_SOUND ? MUS_NONE : MUS_AMB);
+        diag.run = i+1; diag.off = RUN[i].off; diag.label = RUN[i].name; int np = md && !hl ? 2 : 1; vec3 pos[2] = { RUN[i].at, RUN[i].at2 }, at = pos[0]; for (int p = 0; p < np; p++) { pos[p].y = fmaxf(0, floor_at(pos[p].x, pos[p].y+.5f, pos[p].z)); ply(p); pl.pos = pos[p]; pl.yaw = p ? RUN[i].yaw2 : RUN[i].yaw; if (!hl) weapon_give(G_HALBERD); } ply(0); at = pos[0]; if (!hl) flow_update(pl.pos, true); int c0 = cell_at(at);
         // stand the crowd round the player, mostly in front
         for (int k = 0; k < RUN[i].nz; k++) { Zombie *z = zombie_spawn(ZK_WALKER, 1e9f, 1.2f); if (!z) continue; for (int q = 0; q < 40; q++) { float a = RUN[i].yaw+srand1()*(q < 25 ? .7f : 3.1f), r = 3+frand()*9; vec3 p = V3(at.x+fm_sinf(a)*r, at.y, at.z+fm_cosf(a)*r); int n = node_at(p); if (n < 0 || node[n].cell != c0) continue; z->pos = V3(node[n].x/32.f, node[n].y/32.f, node[n].z/32.f); break; } z->state = ZS_WALK; z->think_t = 0; }
         frame_dt(); float t = 0; bool go = false; diag_reset();
         while (t < bench_len && !stop) {
             gfx_begin(); prof_t = TICKS_READ(); float dt = bench_log ? .2f : frame_dt(); t += dt; if (t > .8f && !go) { go = true; diag_mark(); } input_update(dt); if (in.b) stop = true; for (int p = 0; p < np; p++) { ply(p); memset(&in, 0, sizeof in); in.fire = fmodf(t, 1.4f) < .5f && !(diag.off & DG_GUN); wp.slot[wp.cur].mag = 20; } ply(0);
-            if (md >= B_ROUND) duel_update(dt); else game_update(dt);
+            if (md >= B_ROUND && !hl) duel_update(dt); else game_update(dt);
             // the camera too: a crowd pushes the player, who would otherwise be drawn from somewhere else every frame
-            gm.over = false; for (int p = 0; p < np; p++) { ply(p); pl.pos = pos[p]; pl.vel = V3(0, 0, 0); pl.pitch = 0; if (md) { pl.hp = 100; pl.down = false; } pl.yaw = (p ? RUN[i].yaw2 : RUN[i].yaw)+fm_sinf(t*.95f)*.8f; cam.pos = vadd(pos[p], V3(0, 1.62f, 0)); cam.yaw = pl.yaw; cam.pitch = pl.pitch; } ply(0); PROF(PR_SIM); snd_update(); PROF(PR_SND); game_draw(); if (diag.off & DG_HUD) PROF(PR_HUD); gfx_end();
-        } if (md) { snd_stop_all(); rspq_wait(); gm.players = 1; gm.duel = false; ply(0); body_free(); world_use(LV_STATION); if (md >= B_ROUND) duel_keep(true); } if (bench_log) rc_print(RUN[i].name); diag_store(); if (!stop) have = true; const Stat *r = &res[i]; debugf("BENCH build=%d %-16s n=%d ms=%.1f max=%.1f slow=%d cpu=%.1f gpu=%.1f | sim=%.1f snd=%.1f gun=%.1f dead=%.1f map=%.1f sky=%.1f fx=%.1f hud=%.1f tris=%d\n", BUILD, RUN[i].name, r->n, r->ms, r->worst, r->slow, r->cpu, r->gpu, r->sec[0], r->sec[1], r->sec[PR_GUN], r->sec[PR_ZOMBIE], r->sec[PR_WORLD], r->sec[PR_SKY], r->sec[PR_FX], r->sec[PR_HUD], stat_tris);
+            gm.over = false; for (int p = 0; p < np; p++) { ply(p); pl.pos = pos[p]; pl.vel = V3(0, 0, 0); pl.pitch = hl ? -.2f : 0; if (md) { pl.hp = 100; pl.down = false; } pl.yaw = (p ? RUN[i].yaw2 : RUN[i].yaw)+fm_sinf(t*.95f)*.8f; cam.pos = vadd(pos[p], V3(0, 1.62f, 0)); cam.yaw = pl.yaw; cam.pitch = pl.pitch; } ply(0); PROF(PR_SIM); snd_update(); PROF(PR_SND); game_draw(); if (diag.off & DG_HUD) PROF(PR_HUD); gfx_end();
+        } if (md) { snd_stop_all(); rspq_wait(); gm.players = 1; gm.duel = gm.line = false; ply(0); body_free(); world_use(LV_STATION); if (md >= B_ROUND && !hl) duel_keep(true); } if (bench_log) rc_print(RUN[i].name); diag_store(); if (!stop) have = true; const Stat *r = &res[i]; debugf("BENCH build=%d %-16s n=%d ms=%.1f max=%.1f slow=%d cpu=%.1f gpu=%.1f | sim=%.1f snd=%.1f gun=%.1f dead=%.1f map=%.1f sky=%.1f fx=%.1f hud=%.1f tris=%d\n", BUILD, RUN[i].name, r->n, r->ms, r->worst, r->slow, r->cpu, r->gpu, r->sec[0], r->sec[1], r->sec[PR_GUN], r->sec[PR_ZOMBIE], r->sec[PR_WORLD], r->sec[PR_SKY], r->sec[PR_FX], r->sec[PR_HUD], stat_tris);
     } diag.run = diag.off = 0; snd_stop_all(); diag_reset();
 }
 const char *diag_system(void) { static char b[64]; int tv = get_tv_type(); sprintf(b, "V%d  %d MB  %s  %s", BUILD, get_memory_size()>>20, tv == 0 ? "PAL" : tv == 1 ? "NTSC" : "MPAL", sv.wide ? "16:9" : "4:3"); return b; }

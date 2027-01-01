@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 15                    // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 16                    // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 extern struct View { int x, y, w, h; bool half; } view;     // the part of the screen being drawn: all of it with one player
@@ -95,7 +95,7 @@ typedef struct { int cell; float x, y, z; int r, g, b; } Glow;
 typedef struct { int16_t face, at; } PartFace;
 #include "map_gen.h"
 typedef struct { const char *file; const Cell *cell; const Solid *solid; const Ramp *ramp; const Portal *portal; const Glow *glow; const PartFace *face; int ncell, nsolid, nramp, nportal, nglow, nwin; } Level;
-extern const Level *lv; enum { LV_STATION, LV_ARENA, LV_HILL }; void world_use(int level);      // swaps the map in memory; the station is there unless a battle asked for the arena
+extern const Level *lv; enum { LV_STATION, LV_ARENA, LV_HILL, LV_LINE }; void world_use(int level);      // swaps the map in memory; the station is there unless a battle asked for the arena
 typedef struct { int16_t x, y, z; int16_t nb[4]; int8_t cell; uint8_t door, r, g, b, pad; } Node;
 extern Node *node; extern int nnode;
 extern float door_open[NDOOR];                  // 0 shut .. 1 up
@@ -215,7 +215,7 @@ void fx_chunk(int kind, vec3 p, vec3 v);
 
 // ------------------------------------------------------------------ game.c
 enum { PU_AMMO, PU_INSTA, PU_DOUBLE, PU_NUKE, PU_CARP, NPU };
-typedef struct { int round, left, alive_cap, hounds, special; float spawn_t, inter_t, intro_t, time; bool power, over; float insta_t, double_t, over_t; int planks[NWIN]; float plank_t[NWIN], plank_a[NWIN][6]; int box_at, box_state, box_gun, box_uses; float box_t; int charger_state; Slot charger_slot; int charger_own, box_own; float charger_t; int repair_pts, drops, spawned, total, wind_buys, tool; int players; bool duel, shout, demo, range, train, boss_due, paused; float box_lid, msg_t, dt; vec3 last_drop; } Game;
+typedef struct { int round, left, alive_cap, hounds, special; float spawn_t, inter_t, intro_t, time; bool power, over; float insta_t, double_t, over_t; int planks[NWIN]; float plank_t[NWIN], plank_a[NWIN][6]; int box_at, box_state, box_gun, box_uses; float box_t; int charger_state; Slot charger_slot; int charger_own, box_own; float charger_t; int repair_pts, drops, spawned, total, wind_buys, tool; int players; bool duel, shout, demo, range, train, line, boss_due, paused, steady; float bolt, feet; int extra, armor; /* High Line's upgrades */ float box_lid, msg_t, dt; vec3 last_drop; } Game;
 extern Game gm;
 extern Mesh *m_plank, *m_shutter, *m_boxbase, *m_boxlid, *m_grenade, *m_lever, *m_gib;
 void game_load(void);
@@ -247,6 +247,12 @@ enum { TZ_CHASE, TZ_LEAP, TZ_ABOARD, TZ_WAIT, TZ_ROOF };        // what one of t
 void train_load(void); void train_run(void); void train_update(float dt); void train_input(float dt); void train_draw(void); void train_hud(void); vec3 train_light(void);
 bool train_platform(float x, float z); float train_floor(float x, float y, float z); float train_cast(vec3 o, vec3 d, float maxt, vec3 *n); void train_killed(Zombie *z, int how, int zone); int train_ray(vec3 o, vec3 d, float maxt, float *t, int *zone); void train_hit(int i); void train_blast(vec3 p, float r);
 void score_popup(vec3 p, int v, color_t c); void score_pops_draw(void); void score_pops_update(float dt); void score_pops_reset(void);
+// ------------------------------------------------------------------ line.c: the sniper mode
+#define MAXPOSE 14
+typedef struct { vec3 pos; float yaw, tw; int up, leg; bool dead; } Pose;       // somebody in armour (duo.c): where, how the legs are turned, and which frames
+bool pose_ray(const Pose *b, float fat, vec3 o, vec3 d, float maxt, float *t, int *zone); void poses_draw(const Pose *b, const uint8_t *skin, const vec3 *light, int n); vec3 pose_gun(const Pose *b, float R[9]);
+void line_run(void); void line_begin(void); void line_input(float dt); void line_update(float dt); void line_draw(void); void line_bodies(void); void line_fx(void); void line_hud(void); void line_bench(void); void line_test(int act, int skill, int from); Mesh *train_mesh(int k);
+int line_shot(int gun, vec3 o, vec3 d, float wall, int left, float *end); void line_blast(vec3 p, float r, float dmg); bool line_melee(void); bool line_aim(int i, vec3 *p); float line_cast(vec3 o, vec3 d, float maxt, int *ax);
 // ------------------------------------------------------------------ range.c
 void range_load(void); void range_run(bool practice); void range_update(float dt); void range_input(float dt); void range_draw(void); void range_hud(void); void range_shot(void);
 int range_ray(vec3 o, vec3 d, float maxt, float *t, int *zone); void range_hit(int i, int zone, vec3 at); void range_blast(vec3 p, float r); bool range_arc(vec3 from); bool range_aim(int i, vec3 *p);
@@ -287,7 +293,7 @@ void snd_music(int id);
 void snd_stop_all(void);
 
 // ------------------------------------------------------------------ save.c
-typedef struct { uint32_t magic; uint8_t sens, assist, invert, swap, wide, aa, diag, music, sfx, rumble, cap, autosprint, bright, best_coop; uint16_t best_train, best_round, best_range; /* tens of points */ uint32_t best_points, kills, heads, games; uint32_t check; } Save;
+typedef struct { uint32_t magic; uint8_t sens, assist, invert, swap, wide, aa, diag, music, sfx, rumble, cap, autosprint, bright, best_coop; uint16_t best_train, best_round, best_range; /* tens of points */ uint32_t best_points, best_wave : 8, kills : 24, heads; uint16_t best_line, games; /* took the unused top bytes of two counters, so that older saves still fit */ uint32_t check; } Save;
 extern Save sv;
 void save_load(void);
 void save_write(void);

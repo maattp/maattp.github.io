@@ -31,13 +31,13 @@ void duo_begin(void) { duo_ready(); gm.players = 2; memset(bd, 0, sizeof bd); fo
 
 // ------------------------------------------------------------------ the body
 typedef struct { uint32_t vert, idx; uint8_t nv, last; uint16_t ni; } __attribute__((packed)) RawBatch;
-typedef struct { uint8_t *d; int16_t *pts; uint32_t off[2], stride[2]; rspq_block_t *blk[2][3]; int tris[2]; } Rig; static Rig up_, leg_; static sprite_t *tb[2], *th[2];      // upper body and legs move apart from each other
+typedef struct { uint8_t *d; int16_t *pts; uint32_t off[3], stride[3]; rspq_block_t *blk[3][3]; int tris[3]; } Rig; static Rig up_, leg_; static sprite_t *tb[2], *th[2];      // upper body and legs move apart from each other
 static void rig_load(Rig *g, const char *fn) {
-    int sz; g->d = asset_load(fn, &sz); uint32_t *h = (uint32_t *)g->d; g->pts = (int16_t *)(g->d+h[2]); RawBatch *rb = (RawBatch *)(g->d+h[3]); uint8_t *ib = g->d+h[4]; uint16_t *pt = (uint16_t *)(h+9); static Batch tmp[64];
-    for (int l = 0; l < 2; l++) { g->off[l] = h[5+l*2]; g->stride[l] = h[6+l*2]; g->tris[l] = 0; for (int p = 0; p < 3; p++) { int a = pt[(l*3+p)*2], n = pt[(l*3+p)*2+1]; for (int k = 0; k < n; k++) { RawBatch *r = &rb[a+k]; tmp[k] = (Batch){ r->vert, r->idx, r->nv, r->last, r->ni, 0 }; g->tris[l] += r->ni; t3d_indexbuffer_convert((int16_t *)(ib+r->idx), r->ni); } g->blk[l][p] = n ? part_record(ib, tmp, n, 1) : NULL; } }
+    int sz; g->d = asset_load(fn, &sz); uint32_t *h = (uint32_t *)g->d; g->pts = (int16_t *)(g->d+h[2]); RawBatch *rb = (RawBatch *)(g->d+h[3]); uint8_t *ib = g->d+h[4]; uint16_t *pt = (uint16_t *)(h+11); static Batch tmp[64];
+    for (int l = 0; l < 3; l++) { g->off[l] = h[5+l*2]; g->stride[l] = h[6+l*2]; g->tris[l] = 0; for (int p = 0; p < 3; p++) { int a = pt[(l*3+p)*2], n = pt[(l*3+p)*2+1]; for (int k = 0; k < n; k++) { RawBatch *r = &rb[a+k]; tmp[k] = (Batch){ r->vert, r->idx, r->nv, r->last, r->ni, 0 }; g->tris[l] += r->ni; t3d_indexbuffer_convert((int16_t *)(ib+r->idx), r->ni); } g->blk[l][p] = n ? part_record(ib, tmp, n, 1) : NULL; } }
     data_cache_hit_writeback_invalidate(g->d, sz);
 }
-static void rig_free(Rig *g) { for (int i = 0; i < 6; i++) if (g->blk[i/3][i % 3]) rspq_block_free(g->blk[i/3][i % 3]); free(g->d); memset(g, 0, sizeof *g); }
+static void rig_free(Rig *g) { for (int i = 0; i < 9; i++) if (g->blk[i/3][i % 3]) rspq_block_free(g->blk[i/3][i % 3]); free(g->d); memset(g, 0, sizeof *g); }
 void body_load(void) { if (up_.d) return; rig_load(&up_, "rom:/soldier_up.zmb"); rig_load(&leg_, "rom:/soldier_leg.zmb"); for (int i = 0; i < 2; i++) { char b[24]; sprintf(b, "sbody%d.ci4", i); tb[i] = load_spr(b); sprintf(b, "shead%d.ci4", i); th[i] = load_spr(b); } }
 void body_free(void) { if (!up_.d) return; rspq_wait(); rig_free(&up_); rig_free(&leg_); for (int i = 0; i < 2; i++) { sprite_free(tb[i]); sprite_free(th[i]); } }
 
@@ -52,29 +52,39 @@ static bool frames(int i, int *up, int *leg) {     // true: dead, one pose for a
     if ((gm.over || gm.duel) && p->down) { float q = (gm.duel ? p->dead_t : gm.over_t)*15; *up = FR(U, UA_DEATHB, q); *leg = FR(L, LA_DEATHB, q); return true; }
     *up = w->state == WS_RELOAD ? FR(U, UA_RELOAD, t*15.9f) : w->state == WS_MELEE ? FR(U, UA_MELEE, t*9.9f) : w->state == WS_THROW ? FR(U, UA_THROW, t*11.9f) : p->sprint ? FR(U, UA_CARRY, bd[i].lf*12/14) : w->flash > 0 ? FR(U, UA_KICK, (p->pitch+1)*2+.5f) : FR(U, UA_AIM, (p->pitch+1)*4+.5f); return false;
 }
-static vec3 spoint(int i, int f, int k, float yaw) { const int16_t *q = up_.pts+f*NPT*3+k*3; float s = fm_sinf(yaw), c = fm_cosf(yaw), x = q[0]/256.f, y = q[1]/256.f, z = q[2]/256.f; vec3 o = plr(i)->pos; return V3(o.x+x*c+z*s, o.y+y, o.z-x*s+z*c); }
+static vec3 spoint(vec3 o, int f, int k, float yaw) { const int16_t *q = up_.pts+f*NPT*3+k*3; float s = fm_sinf(yaw), c = fm_cosf(yaw), x = q[0]/256.f, y = q[1]/256.f, z = q[2]/256.f; return V3(o.x+x*c+z*s, o.y+y, o.z-x*s+z*c); }
 static float hips(int up, int leg) { return (leg_.pts[leg*NPT*3+7]-up_.pts[up*NPT*3+7])/256.f; }        // how far the legs have let the upper body down
-bool duo_ray(int i, vec3 o, vec3 d, float maxt, float *t, int *zone) {       // the same points and sizes as for the dead
-    if (!up_.d) return false; const Player *p = plr(i); vec3 c = vsub(vadd(p->pos, V3(0, .9f, 0)), o); float k = vdot(c, d), b = maxt, q; if (k < -1.2f || k-1.4f > maxt) return false; vec3 e = vmad(c, d, -k); if (vdot(e, e) > 1.7f) return false;
-    int up, leg, z = -1; if (frames(i, &up, &leg)) return false; float dy = hips(up, leg), s = fm_sinf(p->yaw+bd[i].tw), m = fm_cosf(p->yaw+bd[i].tw); vec3 w[5]; for (int j = 0; j < 3; j++) { w[j] = spoint(i, up, j, p->yaw); w[j].y += dy; } for (int j = 3; j < 5; j++) { const int16_t *g = leg_.pts+leg*NPT*3+j*3; float x = g[0]/256.f, v = g[2]/256.f; w[j] = V3(p->pos.x+x*m+v*s, p->pos.y+g[1]/256.f, p->pos.z-x*s+v*m); }
-    if (capsule(o, d, w[0], w[0], .18f, &q) && q < b) { b = q-.05f; z = 2; } if (capsule(o, d, w[1], w[2], .28f, &q) && q < b) { b = q; z = 1; } for (int j = 3; j < 5; j++) if (capsule(o, d, w[2], w[j], .15f, &q) && q < b) { b = q; z = 0; }
-    if (z < 0) return false; *t = fmaxf(0, b); *zone = z; return true;
+// The same points and sizes as for the dead. fat: how much wider than the body still counts, for shots from far away.
+bool pose_ray(const Pose *b, float fat, vec3 o, vec3 d, float maxt, float *t, int *zone) {
+    if (!up_.d || b->dead) return false; vec3 c = vsub(vadd(b->pos, V3(0, .9f, 0)), o); float k = vdot(c, d), m = maxt, q; if (k < -1.2f || k-1.4f > maxt) return false; vec3 e = vmad(c, d, -k); if (vdot(e, e) > sqf(1.3f+fat)) return false;
+    int z = -1; float dy = hips(b->up, b->leg), s = fm_sinf(b->yaw+b->tw), h = fm_cosf(b->yaw+b->tw); vec3 w[5]; for (int j = 0; j < 3; j++) { w[j] = spoint(b->pos, b->up, j, b->yaw); w[j].y += dy; } for (int j = 3; j < 5; j++) { const int16_t *g = leg_.pts+b->leg*NPT*3+j*3; float x = g[0]/256.f, v = g[2]/256.f; w[j] = V3(b->pos.x+x*h+v*s, b->pos.y+g[1]/256.f, b->pos.z-x*s+v*h); }
+    if (capsule(o, d, w[0], w[0], .18f+fat*.45f, &q) && q < m) { m = q-.05f; z = 2; } if (capsule(o, d, w[1], w[2], .28f+fat, &q) && q < m) { m = q; z = 1; } for (int j = 3; j < 5; j++) if (capsule(o, d, w[2], w[j], .15f+fat, &q) && q < m) { m = q; z = 0; }
+    if (z < 0) return false; *t = fmaxf(0, m); *zone = z; return true;
+}
+static Pose pose(int i) { const Player *p = plr(i); Pose b = { p->pos, p->yaw, bd[i].tw, 0, 0, false }; b.dead = frames(i, &b.up, &b.leg); return b; }
+bool duo_ray(int i, vec3 o, vec3 d, float maxt, float *t, int *zone) { if (!up_.d) return false; Pose b = pose(i); return pose_ray(&b, 0, o, d, maxt, t, zone); }
+static int far_body(vec3 p) { float d = vlen(vsub(p, cam.pos))*cam.fov/52; return d > 15 ? 2 : d > 6; }
+void poses_draw(const Pose *b, const uint8_t *skin, const vec3 *light, int n) {     // each skin's two textures are loaded once, however many wear it
+    T3DMat4FP *mu[MAXPOSE], *ml[MAXPOSE]; int l[MAXPOSE]; float R[9]; if (!up_.d || !n) return;
+    for (int j = 0; j < n; j++) { l[j] = far_body(b[j].pos); mu[j] = gfx_mat(); ml[j] = gfx_mat(); vec3 at = b[j].pos; if (!b[j].dead) at.y += hips(b[j].up, b[j].leg); gfx_rot_y(R, b[j].yaw); gfx_trs(mu[j], R, at, 1/256.f); gfx_rot_y(R, b[j].yaw+(b[j].dead ? 0 : b[j].tw)); gfx_trs(ml[j], R, b[j].pos, 1/256.f); stat_tris += up_.tris[l[j]]+leg_.tris[l[j]]; }
+    mode_lit(light[0], V3(0, 0, 0));
+    for (int c = 0; c < 2; c++) for (int k = 0; k < 2; k++) { bool any = false; for (int j = 0; j < n; j++) {
+        if (skin[j] != c) continue; if (!any) { any = true; rdpq_sync_pipe(); rdpq_sync_load(); rdpq_sync_tile(); rdpq_sprite_upload(TILE0, k ? th[c] : tb[c], &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE }); }
+        if (n > 1) lit_set(light[j]); int q = l[j];
+        if (!k) { t3d_segment_set(1, leg_.d+leg_.off[q]+leg_.stride[q]*b[j].leg); t3d_matrix_push(ml[j]); rspq_block_run(leg_.blk[q][1]); t3d_matrix_pop(1); }
+        t3d_segment_set(1, up_.d+up_.off[q]+up_.stride[q]*b[j].up); t3d_matrix_push(mu[j]); rspq_block_run(up_.blk[q][k ? 2 : 0]); t3d_matrix_pop(1);
+    } }
+}
+vec3 pose_gun(const Pose *b, float R[9]) {      // where the hands hold it, and which way it points
+    vec3 g = spoint(b->pos, b->up, 5, b->yaw), z = vsub(spoint(b->pos, b->up, 6, b->yaw), g), y = vsub(spoint(b->pos, b->up, 7, b->yaw), g); z = vmul(z, 1/fmaxf(vlen(z), .01f)); y = vmul(y, 1/fmaxf(vlen(y), .01f)); vec3 x = V3(y.y*z.z-y.z*z.y, y.z*z.x-y.x*z.z, y.x*z.y-y.y*z.x);
+    for (int k = 0; k < 3; k++) { R[k] = x.v[k]; R[3+k] = y.v[k]; R[6+k] = z.v[k]; } g.y += hips(b->up, b->leg); return g;
 }
 static bool shown; static vec3 tip;
 void duo_draw(void) {
     shown = false; int i = !me; const Player *p = plr(i); const Weapon *w = wpn(i); if (!up_.d || mine(i)->out) return; if (!world_visible(vadd(p->pos, V3(0, .9f, 0)), 1.2f) || world_hidden(V3(p->pos.x-.9f, p->pos.y, p->pos.z-.9f), V3(p->pos.x+.9f, p->pos.y+2, p->pos.z+.9f))) return;
-    shown = true; float d = vlen(vsub(p->pos, cam.pos)); int l = d > 6, up, leg; bool dead = frames(i, &up, &leg); float dy = dead ? 0 : hips(up, leg), R[9]; vec3 q = node_light(p->pos), at = V3(p->pos.x, p->pos.y+dy, p->pos.z);
-    q = vadd(vmul(q, .92f), V3(.16f, .16f, .17f)); if (w->flash > 0) q = vadd(q, V3(.3f, .25f, .12f)); if (duel_flare(i) > 0) q = vadd(q, vmul(V3(.1f, .35f, .8f), duel_flare(i))); else if (p->hurt_t < .12f) q = vadd(q, V3(.5f, .1f, .1f));
-    mode_lit(q, V3(0, 0, 0)); T3DMat4FP *mu = gfx_mat(), *ml = gfx_mat(); gfx_rot_y(R, p->yaw); gfx_trs(mu, R, at, 1/256.f); gfx_rot_y(R, p->yaw+(dead ? 0 : bd[i].tw)); gfx_trs(ml, R, p->pos, 1/256.f);
-    for (int k = 0; k < 2; k++) {
-        rdpq_sync_pipe(); rdpq_sync_load(); rdpq_sync_tile(); rdpq_sprite_upload(TILE0, k ? th[i] : tb[i], &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE });
-        if (!k) { t3d_segment_set(1, leg_.d+leg_.off[l]+leg_.stride[l]*leg); t3d_matrix_push(ml); rspq_block_run(leg_.blk[l][1]); t3d_matrix_pop(1); }
-        t3d_segment_set(1, up_.d+up_.off[l]+up_.stride[l]*up); t3d_matrix_push(mu); rspq_block_run(up_.blk[l][k ? 2 : 0]); t3d_matrix_pop(1);
-    }
-    stat_tris += up_.tris[l]+leg_.tris[l];
-    const Slot *s = &w->slot[w->cur]; if (dead || s->gun < 0 || w->state == WS_DRINK) return;
-    vec3 g = spoint(i, up, 5, p->yaw), z = vsub(spoint(i, up, 6, p->yaw), g), y = vsub(spoint(i, up, 7, p->yaw), g); z = vmul(z, 1/fmaxf(vlen(z), .01f)); y = vmul(y, 1/fmaxf(vlen(y), .01f)); vec3 x = V3(y.y*z.z-y.z*z.y, y.z*z.x-y.x*z.z, y.x*z.y-y.y*z.x);
-    for (int k = 0; k < 3; k++) { R[k] = x.v[k]; R[3+k] = y.v[k]; R[6+k] = z.v[k]; } g.y += dy; tip = weapon_draw_held(s->gun, s->oc, g, R, 1.1f, q);
+    shown = true; Pose b = pose(i); uint8_t sk = i; vec3 q = vadd(vmul(node_light(p->pos), .92f), V3(.16f, .16f, .17f)); if (w->flash > 0) q = vadd(q, V3(.3f, .25f, .12f)); if (duel_flare(i) > 0) q = vadd(q, vmul(V3(.1f, .35f, .8f), duel_flare(i))); else if (p->hurt_t < .12f) q = vadd(q, V3(.5f, .1f, .1f));
+    poses_draw(&b, &sk, &q, 1); const Slot *s = &w->slot[w->cur]; if (b.dead || s->gun < 0 || w->state == WS_DRINK) return;
+    float R[9]; vec3 g = pose_gun(&b, R); tip = weapon_draw_held(s->gun, s->oc, g, R, 1.1f, q);
 }
 void duo_draw_fx(void) {
     if (!shown) return; int i = !me; const Player *p = plr(i); const Weapon *w = wpn(i); vec3 c = vadd(p->pos, V3(0, .02f, 0)); float s = .48f;
