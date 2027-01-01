@@ -25,6 +25,12 @@ Benchmark on a real N64 (NTSC, Expansion Pak, flash cart), six cars, limited by 
 | Build 2 | 18.4 | 15.7 | 15.1 | 13.6 |
 | Build 4 | 22.9 | 18.7 | 18.1 | 17.4 |
 | Build 5 | 23.0 | 19.8 | 19.1 | 18.3 |
+| Build 8 | 25.3 | 22.0 | 21.6 | 20.8 |
+
+Build 8 also: Lake Louise 24.2, Seattle 21.4, Sauble Beach 22.9, two players at Hartfield 22.6.
+What one thing is worth there, in ms of graphics chip per frame at Hartfield (39.2 in all; 30 fps needs under 33): sky 5.0, instruments 3.3,
+reflections 2.0, 256 wide picture 1.9, ground colour 1.4, second depth buffer nothing, five rivals 6.6. Drawing only a quarter of
+the picture still takes 33.7, so pixels alone are not the limit: set-up and triangles count as much.
 
 Build 3 hung the graphics chip during the benchmark; Build 4 has completed it once. The gopher64 emulator shows 29-30 fps
 because it charges nothing for drawing pixels.
