@@ -16,7 +16,7 @@ ROM: `wingnut-vN.z64`, N being the build number. It saves to 4 Kbit EEPROM. **Ta
 | A | gas |
 | B | brake, reverse |
 | R | hop; hold it while steering to drift, let go for a boost (blue, orange, pink sparks) |
-| R just after a jump | trick, for a boost on landing |
+| R just before or after take-off, glider jumps too | trick, for a boost on landing |
 | Z or L | use the item. Hold to trail hubcaps, grease or a barrel behind the kart as a shield; stick forward or back aims the throw |
 | C-up or C-down | look back |
 | Start | pause |
@@ -106,7 +106,7 @@ Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/
 - Modes, textures and the sky are recorded once as blocks; pieces and karts are sent directly, since what is sent changes with the camera.
 - The sound needs at least 33 ms ready at every picture, so keep the five buffers (`snd_init`, `snd_update`). Up to build 5 there were three, the music had a gap in every frame, and only a real console let anybody hear it.
 - A track has to run through a place, not across a plain. `land_plan` in `world.c` raises something from both edges of every road (corn, canyon, street fronts, snow banks, overgrown rock, lava rock), lowers it where karts come flying in, and keeps it out of other roads; `scene_prop` then stands on it. It hides the distance, so it costs little more than it saves. With 3 and 4 players check `tools/cost.sh TRACK 4 0` (lowest detail, where the console really runs): there is nothing spare.
-- A trick is one flat turn (`pose_kart`), and always runs to its end.
+- A trick is one flat turn (`pose_kart`), and always runs to its end. Up to build 9 no player ever saw it: pictures come once per two game steps, and the turn only began for a trick exactly one step old. Anything drawn from an event must compare with the last picture, not count steps. `FILM=0 tools/cost.sh 1 1 1 1 OUT` draws a player's trick picture by picture (FILM: how many jumps to let pass first).
 - `tools/cost.sh TRACK 0 1` looks for scenery, walls and cliffs standing in a road. Only the ramps of jumps ("sign", 2 m from the middle) may be listed. Run it after touching a track or `world.c`.
 - A sound channel must not play faster than its limit in `snd_init`, or the console stops.
 - Ramps in the battle courses have their own texture (`tx_ramp`, blue arrows that point uphill). Nothing else there is blue on white; keep it so, or they vanish into the floor again.

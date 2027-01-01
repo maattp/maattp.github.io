@@ -10,6 +10,7 @@ void kart_init(Kart *k, int id, int drv, int body, bool human) {
     memset(k, 0, sizeof *k); k->id = id; k->drv = drv; k->body = body; k->human = human; const Stat4 *d = &DRIVERS[drv], *b = &BODIES[body];
     k->vmax = 1+.011f*(d->spd+b->spd); k->acc = .95f+.085f*(d->acc+b->acc); k->wgt = 1+.13f*(d->wgt+b->wgt); k->hnd = 1+.035f*(d->hnd+b->hnd); k->up = v3(0, 1, 0); k->balloons = 3; k->pace = 1; k->want = -1; k->goal = -1; k->hitby = 255;
 }
+void kart_trick(Kart *k) { if (k->trick) return; k->trick = k->steer < -.15f ? -1 : k->steer > .15f ? 1 : k->id & 1 ? -1 : 1; k->tspin = 0; k->ev |= EV_TRICK; }          // trick: which way round
 void kart_boost(Kart *k, float t) { if (k->spin > 0 || k->tumble > 0) return; if (k->boost < t) k->boost = t; k->ev |= EV_BOOST; }
 bool kart_hit(Kart *k, int hard, int by) {
     if (k->star > 0 || k->rocket > 0 || k->inv > 0 || k->resp > 0 || k->out) return false;
@@ -56,7 +57,7 @@ void kart_step(Kart *k) {
 
     // drift: hop, then choose a side
     if (press && k->gnd && !k->drift && u > 9) { k->hop = .22f; k->ev |= EV_HOP; }
-    if (press && !k->gnd && k->launch > 0 && !k->trick && !k->glide) { k->trick = 1; k->tspin = 0; k->ev |= EV_TRICK; }
+    if (press && !k->gnd && k->launch > 0) kart_trick(k);
     if (in.drift && k->gnd && !k->drift && k->hop > 0 && k->hop < .12f && fabsf(in.steer) > .3f && u > 11) { k->drift = true; k->dd = in.steer > 0 ? 1 : -1; k->charge = 0; k->lvl = 0; }
     if (k->drift) {
         if (!in.drift || u < 8) {
@@ -117,7 +118,8 @@ void kart_step(Kart *k) {
         k->trick = 0; k->glide = false; k->launch = 0; if (k->tumble > 0) k->v = mul(k->v, .6f);
     } else {
         k->gnd = false;
-        if (was) { k->launch = .45f; if (!AR && g->fl & F_GAP && !(old.fl & (F_GLIDE | F_GAP))) k->v = mad(k->v, v3(0, 1, 0), fmaxf(4+.14f*u, clear_gap(k, u)-k->v.y)); if (!AR && (old.fl & F_GLIDE)) { k->glide = true; k->drift = false; k->charge = 0; k->lvl = 0; k->ev |= EV_GLIDE; } }
+        if (was) { k->launch = .45f; if (!AR && k->hop > 0 && (g->fl & F_GAP || old.fl & F_GLIDE)) kart_trick(k);          // pressed just before the edge counts too
+            if (!AR && g->fl & F_GAP && !(old.fl & (F_GLIDE | F_GAP))) k->v = mad(k->v, v3(0, 1, 0), fmaxf(4+.14f*u, clear_gap(k, u)-k->v.y)); if (!AR && (old.fl & F_GLIDE)) { k->glide = true; k->drift = false; k->charge = 0; k->lvl = 0; k->ev |= EV_GLIDE; } }
     }
     if (k->trick) k->tspin += DT;
     if (g->fl & F_MAG && !AR) k->mag = .3f;

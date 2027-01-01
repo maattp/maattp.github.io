@@ -88,7 +88,8 @@ extern Kart K[NKART]; extern int nk;
 void kart_init(Kart *k, int id, int drv, int body, bool human);
 void kart_step(Kart *k);
 bool kart_hit(Kart *k, int hard, int by);          // 0 spin, 1 blown up; false if it did nothing
-void kart_boost(Kart *k, float secs);
+void kart_boost(Kart *k, float secs); void kart_trick(Kart *k);
+#define TRICK_T .6f          // how long the turn in the air takes
 V3 kart_right(const Kart *k);
 
 // ---- loose things on the road

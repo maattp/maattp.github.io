@@ -115,7 +115,7 @@ void items_step(void) {
             const Obj *o = &T.o[i]; if (o->rib != k->g.rib) continue; int di = o->idx-k->g.idx; if (di > 2 || di < -2) { if (T.r[o->rib].loop && abs(di) > T.r[o->rib].n-3) {} else continue; }
             if (o->kind == O_PAD || o->kind == O_RAMP) {
                 float ds = k->g.s-o->s; if (ds < 0 || ds > 5 || fabsf(k->g.lat-o->lat) > 2.3f || !k->gnd) continue;
-                if (o->kind == O_PAD) { if (k->boost < .5f) kart_boost(k, 1); } else if (k->launch <= 0) { float u = dot(k->v, k->f); if (u > 6) { k->v = mad(k->v, k->g.n, 3+u*.27f); k->p = mad(k->p, k->g.n, .3f); k->gnd = false; k->launch = .5f; k->drift = false; k->charge = 0; k->lvl = 0; } }
+                if (o->kind == O_PAD) { if (k->boost < .5f) kart_boost(k, 1); } else if (k->launch <= 0) { float u = dot(k->v, k->f); if (u > 6) { k->v = mad(k->v, k->g.n, 3+u*.27f); k->p = mad(k->p, k->g.n, .3f); k->gnd = false; k->launch = .5f; if (k->hop > 0) kart_trick(k); k->drift = false; k->charge = 0; k->lvl = 0; } }
                 continue;
             }
             if (box_t[i] > 0) continue;
