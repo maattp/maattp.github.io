@@ -206,8 +206,9 @@ H.append('#define FACES {'+', '.join(f'face_{k}' for k in range(8))+'}')
 def font(name, px, chars, ol, pw=64, face='BlackItalic', sq=.78):
     S = 4; f = ImageFont.truetype(F % face, px*S); asc = int(px*1.0)+ol; h = int(px*1.24)+ol*2 if any(c in chars for c in 'Q,') and len(chars) > 20 else int(px*.98)+ol*2; top = int(px*.18)
     page, X, Y, G = [Image.new('LA', (pw, 4096//pw), 0)], 0, 0, {}
+    dw = max(f.getlength(c) for c in '0123456789')/S*sq          # all digits as wide as the widest, each in the middle of its place: a running clock must not shake
     for c in chars:
-        w = f.getlength(c)/S*sq; bw = int(math.ceil(w+px*.16))+ol*2; W = bw*S; im = Image.new('L', (int(W/sq)+8, h*S), 0); d = ImageDraw.Draw(im); d.text((ol*S/sq+px*S*.04, (ol-top)*S), c, 255, font=f)
+        w = f.getlength(c)/S*sq; dx = (dw-w)/2 if c.isdigit() else 0; w += dx*2; bw = int(math.ceil(w+px*.16))+ol*2; W = bw*S; im = Image.new('L', (int(W/sq)+8, h*S), 0); d = ImageDraw.Draw(im); d.text((ol*S/sq+px*S*.04+dx*S/sq, (ol-top)*S), c, 255, font=f)
         im = im.resize((W, h*S), Image.LANCZOS).crop((0, 0, W, h*S)); o = im.filter(ImageFilter.MaxFilter(2*ol*S-1)) if ol else im
         im = np.asarray(im.resize((bw, h), Image.BOX), float); o = np.asarray(o.resize((bw, h), Image.BOX), float)
         if X+bw > pw: X = 0; Y += h
