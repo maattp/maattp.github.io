@@ -108,8 +108,8 @@ void draw_kitchen(void) {
     const LevelDef *l = w.lv; float t = gm.clock, x, z; static const float SX[6] = {0, 2.2f, 0, 1.2f, 1.6f, .5f}, SZ[6] = {0, 1.4f, 0, 1.0f, -2.2f, 1.2f};
     bool room = !(diag.off & DG_ROOM), old = diag.off & DG_OLD, flows = l->theme != 0 && l->theme != 2; float gs = fmodf(t*SX[l->theme]+(l->theme == 1 || l->theme == 3 ? 3*fm_sinf(t*.9f)+8 : 0), 64), gt = fmodf(t*SZ[l->theme]+6400, 64);
     int key = level_cur*2+sv.wide; if (room && !old && key != kept) { kept = key; room_keep_begin(); if (!flows) { mode_ground(t_ground, 0, 0, false); groups(2, 0, 1); } mode_ground(t_floor, 0, 0, false); groups(0, 0, 1); if (l->ncar) { mode_ground(t_road, 0, 0, false); groups(3, 0, 1); } mode_solid(); groups(1, 0, 1); room_keep_end(); }
-    if (flows || old || !room) { mode_ground(t_ground, gs, gt, false); groups(2, 0, 1); }
-    if (old) rdpq_clear_z(ZBUF_MAX); if (room && old) { mode_ground(t_floor, 0, 0, false); groups(0, 0, 1); if (l->ncar) { mode_ground(t_road, 0, 0, false); groups(3, 0, 1); } mode_solid(); groups(1, 0, 1); } else if (room) { room_show(flows); room_depth(); }
+    if (old) rdpq_clear_z(ZBUF_MAX); if (flows || old || !room) { mode_ground(t_ground, gs, gt, false); groups(2, 0, 1); }
+    if (room && old) { mode_ground(t_floor, 0, 0, false); groups(0, 0, 1); if (l->ncar) { mode_ground(t_road, 0, 0, false); groups(3, 0, 1); } mode_solid(); groups(1, 0, 1); } else if (room) { room_show(flows); room_depth(); }
     if (room && l->ngr) { mode_ground(t_floor, 0, 0, true); groups(0, 1, 9); } PROF(PR_ROOM);
     if (!(diag.off & DG_FX)) {
         bb_begin(SP_SHADOW, true); color_t sh = RGBA32(40, 24, 50, 120); for (int i = 0; i < w.nch; i++) { const Chef *c = &w.ch[i]; if (c->dead > 0) continue; bb_flat(V3(c->x-.05f, .01f, c->z-.05f), .36f, .30f, sh); } for (int i = 0; i < NLOOSE; i++) if (w.lo[i].on && floor_under(w.lo[i].x, w.lo[i].z) >= 0) bb_flat(V3(w.lo[i].x, .01f, w.lo[i].z), .24f, .2f, sh); for (int i = 0; i < l->ncar; i++) { float q; if (car_pos(i, 0, &q)) bb_flat(V3(l->car[i].x, .01f, q), 1, 1.7f, sh); } bb_end();

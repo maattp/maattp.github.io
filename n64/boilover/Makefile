@@ -6,7 +6,8 @@ $(error set T3D_INST to a built tiny3d checkout)
 endif
 include $(N64_INST)/include/n64.mk
 include $(T3D_INST)/t3d.mk
-N64_CFLAGS += -std=gnu2x -O2 -ffast-math -Wno-error -Wno-misleading-indentation -Ibuild/gen
+N64_CFLAGS += -std=gnu2x -O2 -ffast-math -ftrapping-math -Wno-error -Wno-misleading-indentation -Ibuild/gen
+N64_LDFLAGS += --wrap=__rsp_crash --wrap=debug_assert_func_f      # ours fit on one photograph, see src/crash.c
 ifdef TEST
 N64_CFLAGS += -DTEST_SCENE
 N64_MKDFS_ROOT := build/fs_test

@@ -41,17 +41,23 @@ void diag_detach(void) { rdpq_detach_cb(frame_done, (void *)rdpq_get_attached())
 
 // ------------------------------------------------------------------ benchmark
 // One kitchen of each kind with four chefs at work, then the busiest again with one thing left out at a time: the row that gains most is what is slow.
-static const struct { const char *name; int lv, off; } RUN[] = { {"DINER", 1, 0}, {"SHIP", 3, 0}, {"STREET", 5, 0}, {"ICE", 7, 0}, {"LAVA", 10, 0}, {"SPACE", 11, 0}, {"NO CHEFS", 10, DG_CHEFS}, {"NO FOOD", 10, DG_ITEMS}, {"NO EFFECTS", 10, DG_FX}, {"NO HUD", 10, DG_HUD}, {"NO SOUND", 10, DG_SOUND}, {"NO ROOM", 10, DG_ROOM}, {"ROOM THE OLD WAY", 10, DG_OLD}, {"SMALL PICTURE", 10, DG_SMALL}, {"TIMED APART", 10, DG_SPLIT} };
+static const struct { const char *name; int lv, off; } RUN[] = { {"DINER", 1, 0}, {"SHIP", 3, 0}, {"STREET", 5, 0}, {"ICE", 7, 0}, {"LAVA", 10, 0}, {"SPACE", 11, 0}, {"NO CHEFS", 10, DG_CHEFS}, {"NO FOOD", 10, DG_ITEMS}, {"NO EFFECTS", 10, DG_FX}, {"NO HUD", 10, DG_HUD}, {"NO SOUND", 10, DG_SOUND}, {"NO ROOM", 10, DG_ROOM}, {"ROOM THE OLD WAY", 10, DG_OLD}, {"TIMED APART", 10, DG_SPLIT} };
 #define NRUN ARRAY_LEN(RUN)
-float bench_len = 6.5f; static Stat res[NRUN]; static bool have; bool diag_have(void) { return have; } void diag_store(void) { res[diag.run-1] = stat(); }
+float bench_len = 6.5f; int bench_from; static Stat res[NRUN]; static bool have; bool diag_have(void) { return have; } void diag_store(void) { res[diag.run-1] = stat(); }
 void diag_bench(void) {
     memset(res, 0, sizeof res); diag.total = NRUN; bool stop = false; Setup keep = su; su = (Setup){ .nch = 4, .pad = {-1, -1, -1, -1}, .who = {0, 2, 4, 6} };
-    for (int i = 0; i < NRUN && !stop; i++) {
+    for (int i = bench_from; i < NRUN && !stop; i++) {
+        SV_BENCH = diag.run = i+1; diag.off = 0; diag.label = RUN[i].name; save_write();
         su.level = RUN[i].lv; game_begin(); gm.count = 0; srand(7); w.rng = 12345; diag.run = i+1; diag.off = 0; diag.label = RUN[i].name; for (int f = 0; f < 60*26; f++) { Input in[MAXCH]; for (int k = 0; k < 4; k++) bot_think(k, &in[k], .8f); sim_step(in); if (f % 60 == 0) snd_update(); }      // straight to where the kitchen is busy
         draw_reset(); diag.off = RUN[i].off; snd_music(diag.off & DG_SOUND ? MUS_NONE : MUS_DINER+w.lv->theme, false); frame_dt(); float t = 0; bool go = false; diag_reset();
-        while (t < bench_len && !stop) { gfx_begin(RGBA32(0, 0, 0, diag.off & (DG_ROOM | DG_SMALL) ? 255 : 0)); prof_t = TICKS_READ(); float dt = frame_dt(); t += dt; if (t > .8f && !go) { go = true; diag_mark(); } input_update(); if (any.b) stop = true; game_step(dt, true); PROF(PR_SIM); snd_update(); PROF(PR_SND); gfx_camera(); draw_kitchen(); if (!(diag.off & DG_HUD)) hud_game(); gfx_end(); PROF(PR_HUD); }
+        while (t < bench_len && !stop) { gfx_begin(RGBA32(0, 0, 0, diag.off & DG_ROOM ? 255 : 0)); prof_t = TICKS_READ(); float dt = frame_dt(); t += dt; if (t > .8f && !go) { go = true; diag_mark(); } input_update(); if (any.b) stop = true; game_step(dt, true); PROF(PR_SIM); snd_update(); PROF(PR_SND); gfx_camera(); draw_kitchen(); if (!(diag.off & DG_HUD)) hud_game(); gfx_end(); PROF(PR_HUD); }
         diag_store(); if (!stop) have = true; const Stat *r = &res[i]; debugf("BENCH build=%d %-14s n=%d ms=%.1f max=%.1f slow=%d cpu=%.1f gpu=%.1f pipe=%.1f | sim=%.1f snd=%.1f room=%.1f items=%.1f chefs=%.1f fx=%.1f hud=%.1f\n", BUILD, RUN[i].name, r->n, r->ms, r->worst, r->slow, r->cpu, r->gpu, r->pipe, r->sec[0], r->sec[1], r->sec[2], r->sec[3], r->sec[4], r->sec[5], r->sec[6]);
-    } diag.run = diag.off = 0; su = keep; snd_stop_all(); diag_reset();
+    } SV_BENCH = 0; save_write(); diag.run = diag.off = 0; su = keep; snd_stop_all(); diag_reset();
+}
+const char *diag_stopped(void) { return SV_BENCH && SV_BENCH <= NRUN ? RUN[SV_BENCH-1].name : NULL; }
+void diag_page(void (*line)(const char *f, ...)) {
+    if (!diag.run) { line("NOT IN THE BENCHMARK"); return; } line("BENCHMARK ROW %d: %s", diag.run, RUN[diag.run-1].name); line("DONE SO FAR: FPS, RDP MS"); char b[48]; int l = 0;
+    for (int i = 0, k = 0; i < diag.run-1; i++) { if (!res[i].n) continue; l += snprintf(b+l, sizeof b-l, "%-7.7s%5.1f%5.1f ", RUN[i].name, 1000/res[i].ms, res[i].pipe); if (++k % 2 == 0) { line("%s", b); l = 0; } } if (l) line("%s", b);
 }
 static const char *diag_system(void) { static char b[64]; int tv = get_tv_type(); sprintf(b, "V%d  %d MB  %s  %s", BUILD, get_memory_size()>>20, tv == 0 ? "PAL" : tv == 1 ? "NTSC" : "MPAL", sv.wide ? "16:9" : "4:3"); return b; }
 void diag_results(void) {

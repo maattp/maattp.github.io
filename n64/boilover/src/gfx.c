@@ -18,7 +18,7 @@ static void high_init(void) {
     extern void *sbrk_top(int); char *p = sbrk_top(0x3F0000); assertf(p == (char *)HIGH, "upper memory at %p", p); data_cache_hit_invalidate(p, 0x3F0000); memset(UncachedAddr(p), 0, 0x3F0000);
     zb = surface_make_linear(UncachedAddr(HIGH+0x300000), FMT_RGBA16, SCRW, SCRH); keep_c = surface_make_linear(UncachedAddr(HIGH+0x340000), FMT_RGBA16, SCRW, SCRH); keep_z = surface_make_linear(UncachedAddr(HIGH+0x40000), FMT_RGBA16, SCRW, SCRH);
     surface_t *slot[FBS] = {0}; void *low[FBS] = {0};       // the display only hands out its pictures in turn, so show a few blank ones and move each as it comes round; the second time the old memory is free
-    for (int k = 0; k < FBS*2+2; k++) { surface_t *f = display_get(); int i = 0; while (i < FBS-1 && slot[i] && slot[i] != f) i++; if (!slot[i]) { slot[i] = f; low[i] = f->buffer; f->buffer = UncachedAddr(HIGH+i*0x100000); } else if (low[i]) { free_uncached(low[i]); low[i] = NULL; } display_show(f); }
+    for (int k = 0; k < FBS*2+2; k++) { surface_t *f = display_get(); int i = 0; while (i < FBS-1 && slot[i] && slot[i] != f) i++; if (!slot[i]) { slot[i] = f; low[i] = f->buffer; f->buffer = UncachedAddr(HIGH+i*0x100000); f->flags &= ~SURFACE_FLAGS_OWNEDBUFFER; } else if (low[i]) { free_uncached(low[i]); low[i] = NULL; } display_show(f); }
     for (int i = 0; i < FBS; i++) assertf(slot[i] && !low[i], "picture %d", i);
 }
 void gfx_init(void) {
@@ -26,10 +26,15 @@ void gfx_init(void) {
     mats = malloc_uncached(sizeof(T3DMat4FP)*NMAT*FBS); dyn = malloc_uncached(sizeof(T3DVertPacked)*NVERT/2*FBS); mworld = malloc_uncached(sizeof(T3DMat4FP)); T3DMat4 m; t3d_mat4_identity(&m); for (int i = 0; i < 3; i++) m.m[i][i] = RU/MU; t3d_mat4_to_fixed_3x4(mworld, &m);
     for (int i = 0; i < SP_COUNT; i++) spr[i] = load_spr(SPN[i]);
 }
-static surface_t *fb; static void scissor(void) { if (diag.off & DG_SMALL) rdpq_set_scissor(SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4); else rdpq_set_scissor(0, 0, SCRW, SCRH); }
+int test_stop; static surface_t *fb; static void scissor(void) { rdpq_set_scissor(0, 0, SCRW, SCRH); }
 void gfx_begin(color_t clear) {
     static int lim = -1; int want = diag.run || !sv.cap30 ? 0 : 30; if (want != lim) { lim = want; display_set_fps_limit(want); }
-    frame_no++; fi = frame_no % FBS; nmat = nvert = 0; stat_tris = 0; diag_wait(); fb = display_get(); diag_begin(); rdpq_attach(fb, &zb); t3d_frame_start(); rdpq_mode_antialias(AA_NONE); if (clear.a) { rdpq_clear(clear); rdpq_clear_z(ZBUF_MAX); }      // a kitchen brings its own depth, see room_show
+#ifdef TEST_SCENE
+    if (test_stop > 0 && frame_no == test_stop) *DP_STATUS = 1<<3; assertf(test_stop >= 0 || frame_no != -test_stop, "test");
+#endif
+    frame_no++; fi = frame_no % FBS; nmat = nvert = 0; stat_tris = 0; diag_wait(); fb = display_get(); diag_begin();
+    // Nothing of this picture is queued before the RDP has finished the last one. Build 2 left this out and its graphics chip stopped on a console; no emulator shows it. It costs little: the first thing drawn is the kept room.
+    rdpq_fence(); rdpq_attach(fb, &zb); t3d_frame_start(); rdpq_mode_antialias(AA_NONE); if (clear.a) { rdpq_clear(clear); rdpq_clear_z(ZBUF_MAX); }      // a kitchen brings its own depth, see room_show
     rdpq_set_scissor(0, 0, SCRW, SCRH);
 }
 float frame_dt(void) { static uint32_t last; uint32_t t = TICKS_READ(); float d = last ? TICKS_DISTANCE(last, t)/(float)TICKS_PER_SECOND : .0167f; last = t; return CLAMPF(d, .004f, .1f); }
@@ -38,7 +43,7 @@ T3DMat4FP *gfx_mat(void) { assertf(nmat < NMAT, "matrices"); return &mats[fi*NMA
 static T3DVertPacked *gfx_verts(int n) { if (nvert+n > NVERT) return NULL; T3DVertPacked *v = &dyn[(fi*NVERT+nvert)/2]; nvert += n; return v; }
 void gfx_camera(void) {
     float cp = fm_cosf(cam.pitch), sp = fm_sinf(cam.pitch), cy = fm_cosf(cam.yaw), sy = fm_sinf(cam.yaw); cam.f = V3(-sy*cp, -sp, -cy*cp); cam.r = V3(cy, 0, -sy); cam.u = V3(-sy*sp, cp, -cy*sp); cam.pos = vsub(cam.at, vmul(cam.f, cam.dist));
-    float a = sv.wide ? 16.f/9 : 4.f/3, fov = 2*atanf(tanf(cam.fov*PI/360)*(16.f/9)/a); vec3 e = vmul(cam.pos, RU), t = vmul(cam.at, RU); t3d_viewport_set_perspective(&vp, fov, a, fmaxf(1, cam.dist*.35f)*RU, (cam.dist*1.5f+14)*RU); t3d_viewport_look_at(&vp, &e, &t, &cam.u); t3d_viewport_attach(&vp); if (diag.off & DG_SMALL) scissor();
+    float a = sv.wide ? 16.f/9 : 4.f/3, fov = 2*atanf(tanf(cam.fov*PI/360)*(16.f/9)/a); vec3 e = vmul(cam.pos, RU), t = vmul(cam.at, RU); t3d_viewport_set_perspective(&vp, fov, a, fmaxf(1, cam.dist*.35f)*RU, (cam.dist*1.5f+14)*RU); t3d_viewport_look_at(&vp, &e, &t, &cam.u); t3d_viewport_attach(&vp);
 }
 bool gfx_project(vec3 p, float *x, float *y) { vec3 q = vmul(p, RU); T3DVec4 o; t3d_mat4_mul_vec3(&o, &vp.matCamProj, &q); if (o.v[3] < .1f*RU) return false; *x = (o.v[0]/o.v[3]*.5f+.5f)*SCRW; *y = (.5f-o.v[1]/o.v[3]*.5f)*SCRH; return true; }
 void gfx_push(vec3 p, float y, float pi, float r, float kx, float ky, float kz) {

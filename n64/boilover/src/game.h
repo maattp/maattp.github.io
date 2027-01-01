@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include "sim.h"
 
-#define BUILD 2                     // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 3                     // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -52,6 +52,8 @@ void gfx_push(vec3 p, float yaw, float pitch, float roll, float sx, float sy, fl
 bool gfx_project(vec3 p, float *x, float *y);
 Mesh *mesh_load(const char *name);
 void mesh_free(Mesh *m);
+void diag_page(void (*line)(const char *f, ...));      // for the crash page: how far the benchmark came
+#define SV_BENCH sv.star[15]     // the benchmark row that was running, so that it is known after a power cycle; no kitchen uses this star
 void mode_ground(sprite_t *tex, float s, float t, bool behind); void room_keep_begin(void), room_keep_end(void), room_show(bool holes), room_depth(void);     // textured, no depth, shifted by s, t texels
 void mode_solid(void);                                 // baked colours, depth
 void mode_model(void);                                 // lit, tinted by the primitive colour, depth
@@ -142,11 +144,11 @@ void menu_main(void);
 bool menu_options(void);                        // one picture of the options page; true when finished
 
 // ------------------------------------------------------------------ diag.c
-enum { DG_CHEFS = 1, DG_ITEMS = 2, DG_FX = 4, DG_HUD = 8, DG_ROOM = 16, DG_OLD = 32, DG_SMALL = 64, DG_SOUND = 128, DG_SPLIT = 256 };
+enum { DG_CHEFS = 1, DG_ITEMS = 2, DG_FX = 4, DG_HUD = 8, DG_ROOM = 16, DG_OLD = 32, DG_SOUND = 128, DG_SPLIT = 256 };
 typedef struct { int run, total, off; const char *label; } Diag;
 extern Diag diag;
 enum { PR_SIM, PR_SND, PR_ROOM, PR_ITEMS, PR_CHEFS, PR_FX, PR_HUD, PR_N };
 extern uint32_t prof_acc[16], prof_t;
 #define PROF(n) do { if (diag.off & DG_SPLIT) { rdpq_fence(); rspq_wait(); } uint32_t _t = TICKS_READ(); prof_acc[n] += TICKS_DISTANCE(prof_t, _t); prof_t = _t; } while (0)
 void diag_reset(void); void diag_wait(void); void diag_begin(void); void diag_overlay(void); void diag_detach(void);
-void diag_bench(void); void diag_results(void); bool diag_have(void); void diag_mark(void); void diag_store(void);
+void diag_bench(void); void diag_results(void); const char *diag_stopped(void); bool diag_have(void); void diag_mark(void); void diag_store(void);
