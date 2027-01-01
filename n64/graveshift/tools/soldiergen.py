@@ -88,7 +88,16 @@ def throw(t):
     k = t/.45 if t < .45 else 1; f = 0 if t < .45 else min(1, (t-.45)/.2); b = max(0, (t-.7)/.3); P = body(.1); P['chest'] = (.05, .15*k-.5*f+.1*b, 0); up = np.array((.30, 1.62, -.12)); fw = np.array((.16, 1.50, .50)); home = np.array((.0, 1.28, .46)); l = home*(1-k)+up*k; l = l*(1-f)+fw*f; l = l*(1-b)+home*b
     return hold(P, (-.14, 1.22, .24), -.25, .25, -.1, left=l)
 
+def climb(t):       # hand over hand: each hand holds its rung while the body goes up past it, then reaches for the next one
+    P = dict(spine=(.06, .10*sin(t*2*pi), 0), chest=(.02, .12*sin(t*2*pi), 0), head=(-.45, 0, 0))
+    for s, x, q in (('L', 1, 0), ('R', -1, .5)):
+        u = (t+q) % 1; y = 1.86-.52*u/.65 if u < .65 else 1.34+.52*(u-.65)/.35; P = solve(P, s, np.array((.20*x, y, .36-(.07*sin((u-.65)/.35*pi) if u > .65 else 0))))
+    return P
 # ------------------------------------------------------------------ legs
+def rungs(t):
+    P = {'pelvis': (.05, .08*sin(t*2*pi), 0)}
+    for s, x, q in (('L', 1, .5), ('R', -1, 0)): u = (t+q) % 1; h = 1-u/.65 if u < .65 else (u-.65)/.35; P |= {'thigh'+s: (-.30-.95*h, 0, .10*x), 'shin'+s: (.45+1.05*h, 0, 0), 'foot'+s: (-.1, 0, 0)}
+    return P
 def legs(t, amp, lift, lean, side=0., back=False, splay=0.):
     a = t*2*pi*(-1 if back else 1); P = {'pelvis': (lean, .10*sin(a)*(1-abs(side)), side*.05*cos(a))}
     for s, q, x in (('L', 0, 1), ('R', pi, -1)):
@@ -100,7 +109,7 @@ loop = z.loop; A0 = aim(0)
 def dead(K, gun0):       # the gun goes down with them, then is gone
     return [(blend({k: v for k, v in A0.items() if k != 'gun'} | stand, p, min(1, i/3)), r) for i, (p, r) in enumerate(K)]
 ANIMS = [('AIM', [(aim(-1.0+i*.25), Z3) for i in range(9)], 0, 1), ('KICK', [(aim(-1.0+i*.5, .035), Z3) for i in range(5)], 0, 1), ('CARRY', loop(carry, 12), 1, 1), ('RELOAD', [(reload_(i/15), Z3) for i in range(16)], 0, 1), ('MELEE', [(melee(i/9), Z3) for i in range(10)], 0, 1), ('THROW', [(throw(i/11), Z3) for i in range(12)], 0, 1),
-         ('STAND', [(stand, Z3)], 1, 1), ('RUN', loop(lambda t: legs(t, .74, 1.15, .06), 14), 1, 1), ('JOG', loop(lambda t: legs(t, .50, .80, .03), 14), 1, 1), ('BACK', loop(lambda t: legs(t, .42, .70, -.02, back=True), 14), 1, 1), ('LEFT', loop(lambda t: legs(t, .4, .55, 0, .85, splay=.10), 14), 1, 1), ('RIGHT', loop(lambda t: legs(t, .4, .55, 0, -.85, splay=.10), 14), 1, 1), ('KNEEL', [(kneel, Z3)], 1, 1),
+         ('CLIMB', loop(climb, 10), 1, 1), ('STAND', [(stand, Z3)], 1, 1), ('RUN', loop(lambda t: legs(t, .74, 1.15, .06), 14), 1, 1), ('JOG', loop(lambda t: legs(t, .50, .80, .03), 14), 1, 1), ('BACK', loop(lambda t: legs(t, .42, .70, -.02, back=True), 14), 1, 1), ('LEFT', loop(lambda t: legs(t, .4, .55, 0, .85, splay=.10), 14), 1, 1), ('RIGHT', loop(lambda t: legs(t, .4, .55, 0, -.85, splay=.10), 14), 1, 1), ('KNEEL', [(kneel, Z3)], 1, 1), ('RUNGS', loop(rungs, 10), 1, 1),
          ('DEATHA', dead(keys(z.deathA, 11), 1), 0, 0), ('DEATHB', dead(keys(z.deathB, 12), 1), 0, 0)]
 GUNS = {}
 for _, fr, _, _ in ANIMS:
@@ -114,7 +123,7 @@ def write(name, pre, anims, parts, hdr, *prev):
     def part(lod): m = build(lod); m.tri = [t for t in m.tri if t[0] in parts]; return m
     z.main(name, hdr, *(prev or (None,)), anims, build if prev else part, pre, points, 'sbody0 shead0', 3)
 if __name__ == '__main__':
-    out, hdr = sys.argv[1:3]; A = {a[0]: a for a in ANIMS}; D = ['DEATHA', 'DEATHB']; U = ['AIM', 'KICK', 'CARRY', 'RELOAD', 'MELEE', 'THROW']; L = [a for a in A if a not in U+D]
+    out, hdr = sys.argv[1:3]; A = {a[0]: a for a in ANIMS}; D = ['DEATHA', 'DEATHB']; U = ['AIM', 'KICK', 'CARRY', 'RELOAD', 'MELEE', 'THROW', 'CLIMB']; L = [a for a in A if a not in U+D]
     if len(sys.argv) > 3: write('/dev/null', 'S', ANIMS, (B_, L_, H_), '/dev/null', sys.argv[3])
     write(out+'/soldier_up.zmb', 'U', [A[a] for a in U+D], (B_, H_), hdr+'.u'); write(out+'/soldier_leg.zmb', 'L', [A[a] for a in L+D], (L_,), hdr+'.l')
     open(hdr, 'w').write(open(hdr+'.u').read()+open(hdr+'.l').read())

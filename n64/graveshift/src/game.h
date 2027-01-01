@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 16                    // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 17                    // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 extern struct View { int x, y, w, h; bool half; } view;     // the part of the screen being drawn: all of it with one player
@@ -249,7 +249,7 @@ bool train_platform(float x, float z); float train_floor(float x, float y, float
 void score_popup(vec3 p, int v, color_t c); void score_pops_draw(void); void score_pops_update(float dt); void score_pops_reset(void);
 // ------------------------------------------------------------------ line.c: the sniper mode
 #define MAXPOSE 14
-typedef struct { vec3 pos; float yaw, tw; int up, leg; bool dead; } Pose;       // somebody in armour (duo.c): where, how the legs are turned, and which frames
+typedef struct { vec3 pos; float yaw, tw; int up, leg; bool dead; float big; } Pose;       // somebody in armour (duo.c): where, how the legs are turned, and which frames
 bool pose_ray(const Pose *b, float fat, vec3 o, vec3 d, float maxt, float *t, int *zone); void poses_draw(const Pose *b, const uint8_t *skin, const vec3 *light, int n); vec3 pose_gun(const Pose *b, float R[9]);
 void line_run(void); void line_begin(void); void line_input(float dt); void line_update(float dt); void line_draw(void); void line_bodies(void); void line_fx(void); void line_hud(void); void line_bench(void); void line_test(int act, int skill, int from); Mesh *train_mesh(int k);
 int line_shot(int gun, vec3 o, vec3 d, float wall, int left, float *end); void line_blast(vec3 p, float r, float dmg); bool line_melee(void); bool line_aim(int i, vec3 *p); float line_cast(vec3 o, vec3 d, float maxt, int *ax);

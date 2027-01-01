@@ -14,7 +14,7 @@ A first-person round-based zombies game for the Nintendo 64, set in a closed-dow
 - 5 perk machines, a power switch, the Overcharger, boarded windows to repair, 5 power-ups
 - **Two players:** zombies together on a split screen, with last stand and revives; two to four controllers
 - **Battle:** one against one on a split screen, or alone against the computer, with five styles and two maps of its own (Roundhouse, and Signal Hill for sniping)
-- **High Line:** alone on a catwalk over a freight yard with a sniper rifle and a pistol, against raiders who work out where you are and shoot back; endless waves
+- **High Line:** alone on a catwalk over a freight yard with a sniper rifle and a pistol, against raiders who storm it from cover to cover, up the ladders and off a passing train; endless waves
 - **Night Express:** hold an open wagon at the back of a moving train, for points
 - **Shooting Range:** Gun Run (60 seconds, a new gun every 5 hits) and free practice with every gun
 - A hunt at round 5 and every 6 after it, with hounds among the zombies, and the Stationmaster from round 8, every fourth round
@@ -61,8 +61,9 @@ Look speed, aim help and inverted look are in Options too.
 If the game stops with a text screen, photograph that too: it names the line at fault.
 
 **Balancing High Line:** the `line` mode of `tools/shoot.sh` with act 12 plays whole runs without drawing, with a made-up player of three strengths, and prints
-time, damage, shots and how long it stayed unseen for each wave. Aim for runs of 5 to 10 minutes, ending around wave 5 for the weakest and 7 for the better ones, and
-for at least 5 seconds between full health and the end. Act 9 checks that every waypoint can be reached and how much each piece of cover hides.
+time, damage, shots, climbers and grenades for each wave. Aim for runs of 4 to 8 minutes, ending around wave 4 for the weakest and 5 or later for the better ones, and
+for at least 5 seconds between full health and the end. Act 9 checks that every waypoint can be reached and how much each piece of cover hides; act 14 looks at one thing at a time (a climber, a marksman, the upgrades).
+Nothing on the screen explains the raiders, on purpose: each kind has its colour, and lasers, a glint and sounds do the warning.
 
 ## Building
 
@@ -89,7 +90,7 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 | `src/zombie.c` `weapon.c` `player.c` | enemies, guns, movement, controls and aim help |
 | `src/game.c` | rounds, doors, machines, power-ups |
 | `src/range.c` `train.c` | Shooting Range, Night Express |
-| `src/line.c` | High Line: the raiders, what they notice, waves, upgrades. Its waypoints, cover and ladders belong to the layout in `tools/line.py` |
+| `src/line.c` | High Line: the raiders, how they advance, waves, upgrades, the train. Its waypoints, cover, roof vents and ladders belong to the layout in `tools/line.py` |
 | `src/duo.c` | two players: whose turn it is, pads, the body the other one sees, co-op rules |
 | `src/duel.c` | the battle mode: shields, damage, pickups, styles, the computer opponent, results |
 | `tools/soldiergen.py` | that body: upper half and legs are animated apart and joined at the hips |

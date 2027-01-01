@@ -56,7 +56,7 @@ static vec3 spoint(vec3 o, int f, int k, float yaw) { const int16_t *q = up_.pts
 static float hips(int up, int leg) { return (leg_.pts[leg*NPT*3+7]-up_.pts[up*NPT*3+7])/256.f; }        // how far the legs have let the upper body down
 // The same points and sizes as for the dead. fat: how much wider than the body still counts, for shots from far away.
 bool pose_ray(const Pose *b, float fat, vec3 o, vec3 d, float maxt, float *t, int *zone) {
-    if (!up_.d || b->dead) return false; vec3 c = vsub(vadd(b->pos, V3(0, .9f, 0)), o); float k = vdot(c, d), m = maxt, q; if (k < -1.2f || k-1.4f > maxt) return false; vec3 e = vmad(c, d, -k); if (vdot(e, e) > sqf(1.3f+fat)) return false;
+    if (!up_.d || b->dead) return false; if (b->big > 0 && b->big != 1) { Pose q = *b; q.big = 0; o = vadd(b->pos, vmul(vsub(o, b->pos), 1/b->big)); if (!pose_ray(&q, fat, o, d, maxt/b->big, t, zone)) return false; *t *= b->big; return true; } vec3 c = vsub(vadd(b->pos, V3(0, .9f, 0)), o); float k = vdot(c, d), m = maxt, q; if (k < -1.2f || k-1.4f > maxt) return false; vec3 e = vmad(c, d, -k); if (vdot(e, e) > sqf(1.3f+fat)) return false;
     int z = -1; float dy = hips(b->up, b->leg), s = fm_sinf(b->yaw+b->tw), h = fm_cosf(b->yaw+b->tw); vec3 w[5]; for (int j = 0; j < 3; j++) { w[j] = spoint(b->pos, b->up, j, b->yaw); w[j].y += dy; } for (int j = 3; j < 5; j++) { const int16_t *g = leg_.pts+b->leg*NPT*3+j*3; float x = g[0]/256.f, v = g[2]/256.f; w[j] = V3(b->pos.x+x*h+v*s, b->pos.y+g[1]/256.f, b->pos.z-x*s+v*h); }
     if (capsule(o, d, w[0], w[0], .18f+fat*.45f, &q) && q < m) { m = q-.05f; z = 2; } if (capsule(o, d, w[1], w[2], .28f+fat, &q) && q < m) { m = q; z = 1; } for (int j = 3; j < 5; j++) if (capsule(o, d, w[2], w[j], .15f+fat, &q) && q < m) { m = q; z = 0; }
     if (z < 0) return false; *t = fmaxf(0, m); *zone = z; return true;
@@ -66,7 +66,7 @@ bool duo_ray(int i, vec3 o, vec3 d, float maxt, float *t, int *zone) { if (!up_.
 static int far_body(vec3 p) { float d = vlen(vsub(p, cam.pos))*cam.fov/52; return d > 15 ? 2 : d > 6; }
 void poses_draw(const Pose *b, const uint8_t *skin, const vec3 *light, int n) {     // each skin's two textures are loaded once, however many wear it
     T3DMat4FP *mu[MAXPOSE], *ml[MAXPOSE]; int l[MAXPOSE]; float R[9]; if (!up_.d || !n) return;
-    for (int j = 0; j < n; j++) { l[j] = far_body(b[j].pos); mu[j] = gfx_mat(); ml[j] = gfx_mat(); vec3 at = b[j].pos; if (!b[j].dead) at.y += hips(b[j].up, b[j].leg); gfx_rot_y(R, b[j].yaw); gfx_trs(mu[j], R, at, 1/256.f); gfx_rot_y(R, b[j].yaw+(b[j].dead ? 0 : b[j].tw)); gfx_trs(ml[j], R, b[j].pos, 1/256.f); stat_tris += up_.tris[l[j]]+leg_.tris[l[j]]; }
+    for (int j = 0; j < n; j++) { l[j] = far_body(b[j].pos); mu[j] = gfx_mat(); ml[j] = gfx_mat(); vec3 at = b[j].pos; float k_ = b[j].big > 0 ? b[j].big : 1; if (!b[j].dead) at.y += hips(b[j].up, b[j].leg)*k_; gfx_rot_y(R, b[j].yaw); gfx_trs(mu[j], R, at, k_/256.f); gfx_rot_y(R, b[j].yaw+(b[j].dead ? 0 : b[j].tw)); gfx_trs(ml[j], R, b[j].pos, k_/256.f); stat_tris += up_.tris[l[j]]+leg_.tris[l[j]]; }
     mode_lit(light[0], V3(0, 0, 0));
     for (int c = 0; c < 2; c++) for (int k = 0; k < 2; k++) { bool any = false; for (int j = 0; j < n; j++) {
         if (skin[j] != c) continue; if (!any) { any = true; rdpq_sync_pipe(); rdpq_sync_load(); rdpq_sync_tile(); rdpq_sprite_upload(TILE0, k ? th[c] : tb[c], &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE }); }
@@ -77,7 +77,7 @@ void poses_draw(const Pose *b, const uint8_t *skin, const vec3 *light, int n) { 
 }
 vec3 pose_gun(const Pose *b, float R[9]) {      // where the hands hold it, and which way it points
     vec3 g = spoint(b->pos, b->up, 5, b->yaw), z = vsub(spoint(b->pos, b->up, 6, b->yaw), g), y = vsub(spoint(b->pos, b->up, 7, b->yaw), g); z = vmul(z, 1/fmaxf(vlen(z), .01f)); y = vmul(y, 1/fmaxf(vlen(y), .01f)); vec3 x = V3(y.y*z.z-y.z*z.y, y.z*z.x-y.x*z.z, y.x*z.y-y.y*z.x);
-    for (int k = 0; k < 3; k++) { R[k] = x.v[k]; R[3+k] = y.v[k]; R[6+k] = z.v[k]; } g.y += hips(b->up, b->leg); return g;
+    for (int k = 0; k < 3; k++) { R[k] = x.v[k]; R[3+k] = y.v[k]; R[6+k] = z.v[k]; } g.y += hips(b->up, b->leg); if (b->big > 0) g = vadd(b->pos, vmul(vsub(g, b->pos), b->big)); return g;
 }
 static bool shown; static vec3 tip;
 void duo_draw(void) {

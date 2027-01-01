@@ -40,7 +40,7 @@ void gfx_look(void) {
 void gfx_camera(void) {
     gfx_look(); vec3 e = vmul(cam.pos, RU), t = vmad(e, cam.f, RU);
     float f = cam.fov*PI/180; if (view.half) f = 2*atanf(tanf(f/2)*HALFK); t3d_viewport_set_area(&vp, view.x, view.y, view.w, view.h);
-    t3d_viewport_set_perspective(&vp, f, gfx_aspect(), .14f*RU, 78*RU); t3d_viewport_look_at(&vp, &e, &t, &cam.u); t3d_viewport_attach(&vp);
+    t3d_viewport_set_perspective(&vp, f, gfx_aspect(), .14f*RU, (gm.line ? 110 : 78)*RU); t3d_viewport_look_at(&vp, &e, &t, &cam.u); t3d_viewport_attach(&vp);
 }
 bool gfx_project(vec3 p, float *x, float *y, float *w) {
     vec3 q = vmul(p, RU); T3DVec4 o; t3d_mat4_mul_vec3(&o, &vp.matCamProj, &q); *w = o.v[3]/RU; if (o.v[3] < .1f*RU) return false;
@@ -80,7 +80,7 @@ void mesh_free(Mesh *m) { rspq_wait(); for (int i = 0; i < m->n; i++) rspq_block
 static void base_mode(void) {
     rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(CB_WORLD); { int b = sv.bright*13; rdpq_set_prim_color(RGBA32(b, b, b, 255)); } rdpq_mode_blender(BLEND_FOG); rdpq_mode_fog(0); rdpq_set_fog_color(RGBA32(236, 176, 136, 255));
     rdpq_mode_zbuf(true, true); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(sv.aa || (diag.off & DG_AA) ? AA_REDUCED : AA_NONE); rdpq_mode_alphacompare(0); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_end();
-    t3d_fog_set_enabled(true); t3d_fog_set_range(16*RU, 92*RU); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0);
+    t3d_fog_set_enabled(true); t3d_fog_set_range((gm.line ? 24 : 16)*RU, (gm.line ? 150 : 92)*RU); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0);
 }
 void mode_world(void) { base_mode(); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); }
 void mode_lit(vec3 l, vec3 w) {

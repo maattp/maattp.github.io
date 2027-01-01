@@ -7,7 +7,7 @@
 #          coop = two players (act 12 = bots, 13 = bots that can die and help, 11 = player 2 goes down, 15 / 16 = one circles the other to show its body, flag 8192 = no drawing, as fast as it goes)
 #          duel = one against one: gun = style, zombies = arena, round = index of kills to win; act 12 = two hard bots, 1 2 3 = a bot of that strength against a still player, 9 = face to face, 14 = look from the given spot,
 #                 15 = whole matches with results, 16 = the same from match point, flag 8192 = no drawing. hide takes the map (0 station, 1 Roundhouse, 2 Signal Hill) in zombies
-#          line = High Line: round = first wave, zombies = how good the made-up player is (0 to 2, -1 = nobody); act 12 = no drawing, as fast as it goes, prints what each wave was like; 9 = checks the layout, 13 = in and out over and over
+#          line = High Line: round = first wave, zombies = how good the made-up player is (0 to 2, -1 = nobody); act 12 = no drawing, as fast as it goes, prints what each wave was like; 9 = checks the layout, 13 = in and out over and over, 14 = looks at one thing (zombies = which, see peek() in line.c)
 #          sim needs a position inside a room, e.g. 8 0 9
 #   flags  1 power and doors, 2 full readout, 4 RDP validator, 8 4:3, 16 overcharged, 32 fps, 64 all perks, 128 antialiasing, 256 bare windows, 512 log every draw of one frame (bench: count triangles and pixels per row and stage), 1024 crash on purpose
 #   act    1 aim, 2 fire, 3 both, 4 reload, 5 use, 6 knife, 7 grenade, 8 hounds, 9 boss, 10 walk about, 11 die, 12 aimbot, 17 a minute of play through two make-believe pads, for tools/film.py

@@ -47,10 +47,12 @@ for k in (0, 1):
     for z in (19.9,): box(0, x0+(.3 if not k else 2.0), H_Y, 20.9, x0+(1.3 if not k else 3.0), H_Y+.75, 21.7, 'crate', GRNS*1.1, faces='NSEWT', fit=(.5, .5, 31.5, 31.5))
     box(0, 57.5 if k else 1.3, H_Y, .1, 58.7 if k else 2.5, H_Y+.75, .9, 'crate', GRNS*1.1, faces='NEWT', fit=(.5, .5, 31.5, 31.5))
 # ladders, one in each of four gaps
+LAD = np.array((1.0, .74, .16))
 def ladder(x, z, n):
     X = n[0] != 0
-    for s in (-.3, .3): q = (x-.04, 0, z+s-.04, x+.04, H_Y+.9, z+s+.04) if X else (x+s-.04, 0, z-.04, x+s+.04, H_Y+.9, z+.04); box(0, *q, 'metal', (1.6, 1.5, 1.3), faces='NSEW' if 0 else ('NEW'), solid_=False)
-    for i in range(6): y = .8+i*1.35; surf(0, 'solid', (x+.05*n[0], y, z+.3*n[0]) if X else (x-.3, y, z+.05), (n[0], 0, n[1]), .6, .09, (.85, .8, .7), grid=None)
+    for s in (-.34, .34): box(0, x+s-.06, 0, z-.06, x+s+.06, H_Y+1.25, z+.06, 'solid', LAD, faces='NSEW', solid_=False, grid=30)        # seen from above and behind as well as from the yard
+    box(0, x-.40, H_Y+1.25, z-.06, x+.40, H_Y+1.37, z+.06, 'solid', LAD, faces='NSTB', solid_=False)
+    for i in range(12): y = .45+i*.62; [surf(0, 'solid', (x-.28*d, y, z+.03*d), (0, 0, d), .56, .10, LAD*.9, grid=None) for d in (1, -1)]
 for a in ((18.9, 3.5, (0, 1)), (41.1, 3.5, (0, 1)), (1.65, 23.2, (0, 1)), (58.35, 23.2, (0, 1))): ladder(*a)
 # ---- the yard
 def cont(x0, z0, x1, z1, t, h=2.6): box(0, x0, 0, z0, x1, h, z1, 'corrug', t, faces='NSEWT', grid=13)
@@ -75,4 +77,6 @@ def shed(x0, x1, h, d0, d1, mat, t, dh=3.2):
     for x, n in ((x0+.02, 1), (x1-.02, -1)): surf(0, 'solid', (x, 0, D_ if n > 0 else Z), (n, 0, 0), D_-Z, dh+.6, DK*.7, grid=None)
     box(0, d0-.2, 0, Z-.06, d0, dh+.2, Z, 'metal', YEL, faces='SEW', solid_=False); box(0, d1, 0, Z-.06, d1+.2, dh+.2, Z, 'metal', YEL, faces='SEW', solid_=False)
 shed(0, 22, 5.6, 9.5, 13, 'corrug', np.array((.95, 1.05, .9))); shed(22, 38, 4.6, 28.2, 31.8, 'brick', W1); shed(38, 60, 5.6, 47, 50.5, 'corrug', np.array((1.15, .95, .8)))
+# what the marksmen on the roofs keep behind (VENT in src/line.c)
+for x, h, t in ((4, 5.6, GREY), (11, 5.6, GREY), (18, 5.6, GREY), (26, 4.6, IRON), (34, 4.6, IRON), (42, 5.6, GREY), (49, 5.6, GREY), (56, 5.6, GREY)): box(0, x-.8, h, 48.7, x+.8, h+1.55, 49.6, 'metal', t, faces='NSEWT', grid=None); box(0, x-.9, h+1.55, 48.6, x+.9, h+1.65, 49.7, 'solid', t*.45, faces='SEW', solid_=False)
 for x, z in ((20.5, 24.2), (39.5, 28.6)): box(0, x-.09, 0, z-.09, x+.09, 6.4, z+.09, 'metal', IRON, faces='NSEW', solid_=False); lamp(x, 6.3, z-.5, (1., .74, .44), 9); cyl(0, x, z-.5, 6.25, 6.45, .3, 'solid', (.35, .42, .36), 8, True, False, .1)

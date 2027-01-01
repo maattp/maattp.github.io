@@ -293,7 +293,7 @@ void world_see(void) {
 }
 void world_draw(void) {
     if (diag.off & DG_WORLD || gm.train) return;
-    speck = vp.matProj.m[0][0]*vp.matProj.m[1][1]*view.w*view.h*.25f/(view.half ? 12 : 4);       // pixels to a square unit at distance 1, over what it takes to be worth drawing
+    speck = vp.matProj.m[0][0]*vp.matProj.m[1][1]*view.w*view.h*.25f/(view.half ? 12 : gm.line ? .4f : 4);       // pixels to a square unit at distance 1, over what it takes to be worth drawing
     MARK(39); mode_world(); t3d_matrix_push(mworld); bool shade_only = false, close = false;
     for (int i = 0; i < norder; i++) {
         int c = order[i]; const Rect *v = &vr[c]; planes(v); if (cfirst[c] < 0) continue; bool any = false; static uint8_t seen[64], at[64], lv[64]; static float ds[64]; int n = 0;
