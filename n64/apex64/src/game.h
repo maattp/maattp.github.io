@@ -75,7 +75,7 @@ typedef struct { float x, y, z; int16_t rx, rz, bank; uint8_t w, light; uint16_t
 
 typedef struct { float x, y, z, r; uint16_t n[3], pad; uint32_t o[3]; float base; uint32_t pad2[2]; } Chunk;       // base: height of the road there; three levels of detail; 48 bytes, so the vertices after it stay aligned for DMA
 typedef struct { float x, y, z; uint16_t at, pad; } TvCam;
-typedef struct { char magic[4]; uint16_t ns, nc; float ds, len; uint32_t smp, cams, ncams; float w0, sun[3], w1, w2, w3; } TrackHdr;      // w: the water lies in x w0..w1, z w2..w3; all zero if it goes all the way round
+typedef struct { char magic[4]; uint16_t ns, nc; float ds, len; uint32_t smp, cams, ncams; float w0, sun[3], w1, w2, w3; uint32_t pvs, pad; } TrackHdr;      // w: the water lies in x w0..w1, z w2..w3; all zero if it goes all the way round
 
 typedef struct {
     const char *name, *file, *place, *desc; int laps; float len_km;
@@ -104,6 +104,7 @@ void track_flare(void);
 
 typedef struct { int i; float t, s, d; } TPos;     // sample, fraction, distance along lap, lateral (right +)
 void track_locate(TPos *p, float x, float z, bool full);
+bool track_sees(const TPos *p);                          // after track_draw: false if the circuit hides a car there from the camera
 typedef struct { float y, slope, bank, fx, fz, rx, rz, w, wl, wr, light; int flags; } Surf;
 void track_surf(const TPos *p, Surf *o);
 float track_height(const Surf *s, float d);
@@ -242,7 +243,7 @@ void save_write(void);
 void menu_run(void);
 
 // ------------------------------------------------------------------ diag.c
-#define BUILD 11                                      // shown in the readout: bump with every ROM that is released
+#define BUILD 12                                      // shown in the readout: bump with every ROM that is released
 enum { DG_SKY = 1, DG_TREES = 2, DG_HUD = 4, DG_FILL = 8, DG_SPLIT = 16, DG_REFLECT = 32, DG_GROUND = 64, DG_NARROW = 128 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
 typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ things switched off
 extern Diag diag; extern uint32_t prof_t, prof_acc[16]; extern float prof_us[16];

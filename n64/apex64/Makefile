@@ -28,10 +28,12 @@ $(GEN)/cars.ok: tools/cargen.py tools/meshlib.py
 	$(PY) tools/cargen.py $(GEN)/cars $(GEN)/cars_gen.h
 	cp $(GEN)/cars/*.car $(FS)/
 	@touch $@
-$(GEN)/tracks.ok: tools/trackgen.py tools/meshlib.py
+$(GEN)/tracks.ok: tools/trackgen.py tools/meshlib.py tools/pvs.c
 	@mkdir -p $(GEN)/trk $(FS)
 	$(PY) tools/trackgen.py --maps $(GEN)/maps_gen.h
 	$(PY) -c "import subprocess,sys; p=[subprocess.Popen(['$(PY)','tools/trackgen.py','$(GEN)/trk',str(i)]) for i in range(7)]; sys.exit(sum(q.wait() for q in p))"
+	cc -O3 -march=native -ffast-math -w -o $(GEN)/pvs tools/pvs.c -lm -lpthread
+	for q in hartfield pineridge solara neonbay louise seattle sauble; do $(GEN)/pvs $(GEN)/trk/$$q.trk || exit 1; done
 	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/trk/*.trk
 	@touch $@
 $(GEN)/tex.ok: tools/texgen.py

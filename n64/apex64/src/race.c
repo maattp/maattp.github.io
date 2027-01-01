@@ -71,7 +71,7 @@ static void draw_world(int me, bool me_visible) {
     float ds[MAXRACE]; int ord[MAXRACE]; bool vis[MAXRACE];
     for (int i = 0; i < nrc; i++) {
         CarPose *o = &rc[i].p.pose; ds[i] = t3d_vec3_distance(&cam.pos, &o->pos)*far; ord[i] = i; vec3 c = {{o->pos.x*WU, (o->pos.y+.6f)*WU, o->pos.z*WU}};
-        vis[i] = t3d_frustum_vs_sphere(&vp.viewFrustum, &c, 2.6f*WU) && ds[i] < f1 && (i != me || me_visible);
+        vis[i] = t3d_frustum_vs_sphere(&vp.viewFrustum, &c, 2.6f*WU) && ds[i] < f1 && (i != me || me_visible) && (i == me || track_sees(&rc[i].p.tp));
     }
     for (int i = 0; i < nrc; i++) for (int j = i+1; j < nrc; j++) if (ds[ord[j]] < ds[ord[i]]) { int q = ord[i]; ord[i] = ord[j]; ord[j] = q; }
     t3d_matrix_push(m); t3d_fog_set_enabled(false);

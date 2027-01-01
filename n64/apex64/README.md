@@ -1,6 +1,6 @@
 # Apex 64
 
-A Gran Turismo-style racing game for the Nintendo 64. `apex64-v11.z64` is the finished ROM (the number is the build): run it in an accurate
+A Gran Turismo-style racing game for the Nintendo 64. `apex64-v12.z64` is the finished ROM (the number is the build): run it in an accurate
 emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak.
 
 ![Screenshots](docs/screens.jpg)
@@ -41,6 +41,10 @@ because it charges nothing for drawing pixels.
 
 **Crashes:** libdragon's crash screen frees the display's pictures; ours are not from malloc, so `surface_free` is wrapped (`gfx.c`), or the
 screen stays black. The mixer stops the game when a channel is asked for more than its limit in `snd_init`, so `loop` in `audio.c` clamps.
+
+**Visibility:** `tools/pvs.c` works out at build time which materials of which sections can be seen from each section of road, and the game
+skips the rest, hidden rivals included (`pvs_find` in `track.c`). It copies the fog distances, detail limits and camera height range from the
+game: change them in both. `build/gen/pvs build/gen/trk/seattle.trk check 600` tries random places and reports anything wrongly missing.
 
 **Memory:** the upper 4 MB holds three pictures and two depth buffers, each picture in a megabyte of its own, and the replay (`gfx.c`).
 

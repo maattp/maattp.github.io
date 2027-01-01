@@ -292,13 +292,31 @@ static void set_mat(int m, int key) {
     *mb = rspq_block_end(); rspq_block_run(*mb);
 }
 
+// What can be seen from each section was worked out beforehand (tools/pvs.c), for eyes between the walls and .7 to 2.9 m up.
+// From anywhere else, or through a longer lens, everything in the picture is drawn.
+static const uint32_t *pvs;
+static void pvs_find(void) {
+    static TPos at[2]; TPos *p = &at[view.id]; pvs = NULL; if (!trk.h->pvs || (!view.split && cam.fov < 46)) return;
+    if (p->i >= trk.ns) p->i = 0;
+    for (int k = 0; k < 2; k++) {
+        track_locate(p, cam.pos.x, cam.pos.z, k); Surf s; track_surf(p, &s); float h = cam.pos.y-track_height(&s, p->d); Sample *a = &trk.s[p->i];
+        if (p->d < .3f-s.wl || p->d > s.wr-.3f || sqf(cam.pos.x-a->x)+sqf(cam.pos.z-a->z) > sqf(fabsf(p->d)+trk.ds*1.5f)) continue;      // not on this part of the road: search the whole circuit once
+        if (h > .7f && h < 2.9f) pvs = (uint32_t *)((uint8_t *)blob+trk.h->pvs)+((view.split ? trk.h->nc : 0)+p->i/12)*trk.h->nc;
+        return;
+    }
+}
+bool track_sees(const TPos *p) {
+    if (!pvs) return true;
+    int n = trk.ns; return (pvs[(p->i+n-1) % n/12] | pvs[(p->i+2) % n/12])>>31;
+}
+
 void track_draw(void) {
-    const TrackInfo *t = trk.inf; float f0 = t->fog0*view.fog, f1 = t->fog1*view.fog, zoom = view.split ? view.far : fminf(1, cam.fov/50); uint8_t *ln = lodnow[view.id];
+    const TrackInfo *t = trk.inf; float f0 = t->fog0*view.fog, f1 = t->fog1*view.fog, zoom = view.split ? view.far : fminf(1, cam.fov/50); uint8_t *ln = lodnow[view.id]; pvs_find();
     static struct { int c, lod, lvl; bool fog; float d, rise; } vis[96]; int nv = 0;
     for (int i = 0; i < trk.h->nc; i++) {
         Chunk *c = &trk.c[i]; vec3 p = {{c->x*WU, c->y*WU, c->z*WU}};
         float dr = sqrtf(sqf(c->x-cam.pos.x)+sqf(c->z-cam.pos.z)), d = dr*zoom;     // a zoomed TV camera sees detail farther off; widening with speed must not move the limits
-        float rise = CLAMPF((f1+20-(dr-c->r))/110, 0, 1); if (rise <= .02f) continue;    // comes up out of the haze instead of appearing
+        float rise = CLAMPF((f1+20-(dr-c->r))/110, 0, 1); if (rise <= .02f || (pvs && rise == 1 && !pvs[i])) continue;    // comes up out of the haze instead of appearing
         if (!t3d_frustum_vs_sphere(&vp.viewFrustum, &p, c->r*WU)) continue;
         if (nv == 96) break;
         int k = nv++; while (k > 0 && vis[k-1].d > d) { vis[k] = vis[k-1]; k--; }     // near to far, so hidden pixels are cheap
@@ -325,8 +343,10 @@ void track_draw(void) {
                 gfx_mat_trs(mup[mi], R, (vec3){{0, y*(1-k), 0}}, .5f);
             }
             Chunk *c = &trk.c[vis[i].c]; int l = vis[i].lod; PartTab *p = (PartTab *)((uint8_t *)blob+c->o[l]), *e = p+c->n[l];
+            uint32_t see = pvs && !up ? pvs[vis[i].c] : ~0u;
             for (; p < e && ni < 1000; p++) {
                 if (p->mat == M_START) { if (!up) line = p; continue; }
+                if (!(see>>p->mat & 1)) continue;
                 if (diag.off & DG_TREES && (p->mat == M_TREE || p->mat == M_LINE)) continue;
                 int b = p->mat*8+mat_key(p->mat, vis[i].lvl, vis[i].fog); item[ni].p = p; item[ni].next = -1; item[ni].m = mi;
                 if (head[b] < 0) head[b] = ni; else item[tail[b]].next = ni;

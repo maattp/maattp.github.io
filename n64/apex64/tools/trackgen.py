@@ -13,6 +13,12 @@ STEP = 4.0
 CH = 12             # samples per chunk
 (ROAD, CURB, GRASS, DIRT, WALL, RAIL, ROCK, WATER, CROWD, BLDG0, BLDG1, SOLID, CHECKER, CHEVRON,
  AD0, AD1, AD2, AD3, AD4, AD5, GARAGE, LINE, TREE, GLOW, START) = range(25)
+# Trees are cut to the shape of their texture, as empty pixels cost as much as full ones: for each level of detail (top, bottom, left and
+# right at the top, left and right at the bottom) in texels, with room for the smaller copies of the texture used far off.
+CONIFER = [[(1, 63, 28, 37, 7, 58)], [(.5, 63, 26, 39, 7, 58)], [(.5, 63, 21, 49, 5, 58)]]
+TREE_CUT = {k: CONIFER for k in ('alp', 'lake', 'sound', 'beach')}
+TREE_CUT['coast'] = [[(15, 42, 16, 50, 15, 64), (42, 63, 27, 35, 27, 35)], [(14, 42, 14, 58, 14, 60), (42, 63, 26, 47, 26, 36)], [(12, 63, 4, 64, 20, 56)]]
+TREE_FULL = [[(.5, 63, 0, 64, 0, 64)]]*3
 F_CURBL, F_CURBR, F_TUNNEL, F_GRAVELL, F_GRAVELR = 1, 2, 4, 8, 16
 
 TRACKS = [
@@ -751,8 +757,10 @@ class Track:
                     cs = shade((W,)*3, up*.7-F*.2, c, t, .82+.3*r.random())
                     ax = R_*.93+F*.36*sg
                     for v in (ax,):
-                        e = v*ww/2
-                        quad(TREE, [c-e, c+e, c+e+up*hh, c-e+up*hh], [(64*fl, 63), (64-64*fl, 63), (64-64*fl, .5), (64*fl, .5)], [cs*.8, cs*.8, cs, cs], -F)
+                        for v0, v1, a0, b0, a1, b1 in TREE_CUT.get(s.theme, TREE_FULL)[lod]:
+                            at_ = lambda u_, v_: c+v*ww*(u_-32)/64*(-1 if fl else 1)+up*hh*(63-v_)/62.5
+                            lit_ = lambda v_: cs*(.8+.2*(63-v_)/62.5)
+                            quad(TREE, [at_(a1, v1), at_(b1, v1), at_(b0, v0), at_(a0, v0)], [(a1, v1), (b1, v1), (b0, v0), (a0, v0)], [lit_(v1), lit_(v1), lit_(v0), lit_(v0)], -F)
             if s.theme == 'beach' and sd == 0 and s.sandy(i0) and s.sandy(i0+CH) and lod < 2:      # umbrellas and towels
                 r = np.random.default_rng((ci, 77))
                 for q in range(6):
