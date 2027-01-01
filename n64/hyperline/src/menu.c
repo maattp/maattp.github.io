@@ -20,12 +20,12 @@ static bool title(void) {
 }
 static bool tracks(void) {
     char b[24]; int n = (track+(mx ? mx : my)+NTRK) % NTRK; const TrackDef *d = &TRACKS[track];
-    fill(0, 18, 320, 62, RGBA32(6, 8, 20, 165)); txt(F_SMALL, 0, 20, 22, CYAN, "TRACK %d / %d", track+1, NTRK); txt(F_MED, 0, 20, 36, WHITE, "%s", d->name); txt(F_MED, 2, 300, 36, YEL, "< >"); for (int i = 0; i < 5; i++) fill(232+i*14, 24, 242+i*14, 31, i < d->stars ? RGBA32(255, 90, 60, 255) : RGBA32(60, 64, 84, 255));
+    fill(0, 18, 320, 62, RGBA32(6, 8, 20, 165)); txt(F_SMALL, 0, 20, 22, CYAN, "TRACK %d / %d", track+1, NTRK); txt(F_MED, 0, 20, 36, WHITE, "%s", d->name); for (int i = 0; i < 5; i++) fill(232+i*14, 24, 242+i*14, 31, i < d->stars ? RGBA32(255, 90, 60, 255) : RGBA32(60, 64, 84, 255));
     fill(0, 146, 320, 226, RGBA32(6, 8, 20, 175)); int m = medal(track); txt(F_SMALL, 0, 20, 152, GREY, "YOUR BEST"); txt(F_NUM, 0, 20, 164, WHITE, "%s", fmt_time(b, sv.best[track])); if (m >= 0) { fill(20, 194, 90, 208, MC[m]); txt(F_SMALL, 1, 55, 194, WHITE, "%s", MN[m]); }
     for (int i = 3; i >= 0; i--) { int y = 152+(3-i)*13; txt(F_SMALL, 0, 178, y, MC[i], "%s", MN[i]); txt(F_SMALL, 2, 300, y, m >= i ? WHITE : GREY, "%s", fmt_time(b, medal_ms(track, i))); }
     txt(F_SMALL, 2, 300, 208, YEL, "A  START");
     int pt = points(), nx = 0; while (nx < NPAINT && pt >= PAINT_AT[nx]) nx++; int dc = pr.c_right-pr.c_left; if (dc) { sv.paint = (sv.paint+dc+nx) % nx; car_paint(sv.paint); snd_play(S_MOVE, .6f); }
-    const uint8_t *c = PAINT[sv.paint]; fill(18, 66, 30, 76, WHITE); fill(19, 67, 29, 75, RGBA32(c[0], c[1], c[2], 255)); txt(F_SMALL, 0, 35, 64, WHITE, "C< >  %s", PAINTN[sv.paint]); if (nx < NPAINT) txt(F_SMALL, 2, 300, 64, WHITE, "%d MEDAL POINTS, NEXT PAINT AT %d", pt, PAINT_AT[nx]); else txt(F_SMALL, 2, 300, 64, WHITE, "%d MEDAL POINTS", pt);
+    const uint8_t *c = PAINT[sv.paint]; fill(18, 66, 30, 76, WHITE); fill(19, 67, 29, 75, RGBA32(c[0], c[1], c[2], 255)); txt(F_SMALL, 0, 35, 64, WHITE, "C-LEFT, C-RIGHT: %s", PAINTN[sv.paint]); if (nx < NPAINT) txt(F_SMALL, 2, 300, 64, WHITE, "NEXT PAINT: %d OF %d POINTS", pt, PAINT_AT[nx]); else txt(F_SMALL, 2, 300, 64, WHITE, "%d MEDAL POINTS", pt);
     bool ok = !two || joypad_is_connected(JOYPAD_PORT_2); if (two) { fill(100, 84, 220, 100, RGBA32(6, 8, 20, 190)); txt(F_SMALL, 1, 160, 85, ok ? CYAN : RED, ok ? "2 PLAYERS" : "PLUG IN CONTROLLER 2"); }
     if (pr.b) { page = P_TITLE; sel = two ? 2 : 0; } if ((pr.a || pr.start) && ok) { want = W_RACE; return false; }
     if (n != track) { track = n; want = W_LOAD; return false; }
