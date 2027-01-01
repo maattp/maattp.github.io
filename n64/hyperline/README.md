@@ -59,7 +59,8 @@ Emulators do not time the graphics chip like the real one does. Numbers from a r
 
 The autopilot finishes all twenty tracks, on the PC and with the console's own arithmetic in the gopher64 emulator.
 On a real console: build 1 ran at 58.4 to 59.8 fps with almost no view distance. Build 5, with the world painted without a depth buffer, **missed no frame on ten tracks**
-at 12.0 to 12.8 ms of graphics time, with the view at 7 to 54%. Build 6 lets the view grow up to 14.2 ms and draws distant cars simply; build 7 makes scenery grow in rather than pop (about 0.6 ms in the emulator). **Neither is measured yet.**
+at 12.0 to 12.8 ms of graphics time, with the view at 7 to 54%. Build 7: no misses on eight single player tracks (12.4 to 13.5 ms, view 10 to 38%); 2 players 0 misses on FIRST GEAR and **2 on NIGHT SHIFT** (15.5 ms, view 1%).
+Build 8 steers the view by the average frame instead of single slow ones, and draws lighter cars, ground and straight road; **not yet measured**.
 One car costs about 3 ms. Two players at full view took 21 ms in build 5.
 
 ## Building
@@ -84,6 +85,7 @@ tools/sim.sh opt 9000 # recompute racing lines and author times into src/lines.c
   which would otherwise be from a different game).
 - Physics always step at 60 Hz. A late frame runs extra steps, so a slow console never slows the clock.
 - One-cycle rendering only: no mipmaps, no two-cycle fog. Haze is baked into vertex colours or done in one blender pass.
+- osd 512 tells the view control that frames take 1.65 times as long as in the emulator. That reproduced build 7's console view and triangle counts for 2 players.
 - Look at scenery with osd 256, the short view a console ends up with. At the emulator's own view distance nothing pops and everything looks fine.
 - **No Z-buffer for the world.** On the console a full-screen layer costs 1.0 ms without depth and 3.35 ms with it; an emulator shows no difference.
   The world is painted far to near (`world_draw`); only the player's car uses depth, in a cleared box around it.

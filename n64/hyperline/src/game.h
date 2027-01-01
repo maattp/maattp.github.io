@@ -5,7 +5,7 @@
 #include <t3d/t3dmath.h>
 #include "core.h"
 #include "gen.h"
-#define BUILD 7
+#define BUILD 8
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -18,7 +18,7 @@ extern T3DViewport *vpp;
 extern float asp; extern int view_x0, view_x1, view_y0, view_y1; extern bool split;      // the part of the screen being drawn: all of it, or half for each of two players
 void gfx_view(int v);           // 0 everything, 1 top or left half, 2 bottom or right half (sv.side)
 void gfx_look(void); void gfx_attach(void);
-extern bool test_low; extern int frame_no; extern float detail;       // detail 0..1 shrinks the view before a frame can be missed
+extern bool test_low; extern float test_slow; extern int frame_no; extern float detail;       // detail 0..1 shrinks the view before a frame can be missed
 typedef struct { V3 pos, at, up; float fov; } Camera;
 extern Camera cam;
 void gfx_init(void);
@@ -55,6 +55,7 @@ extern int stat_tris;
 
 // ---- car.c
 void car_init(void); void car_paint(int k); extern const uint8_t PAINT[][3]; extern const char *const PAINTN[];
+extern bool car_mine;        // the car being followed, always seen from behind
 void car_draw(const Pose *p, int look, float alpha);        // look 0 player, 1 author, 2 best run
 void shadow_draw(const Pose *p, float h);
 void fx_reset(void); void fx_add(V3 p, V3 v, float size, float life, uint32_t col); void fx_step(void); void fx_draw(void);

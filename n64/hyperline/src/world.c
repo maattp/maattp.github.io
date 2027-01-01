@@ -15,14 +15,14 @@ static uint16_t pal_road[16] __attribute__((aligned(16))), pal_gnd[16] __attribu
 
 #define ROWS 8
 #define MAXC 128
-typedef struct { V3 c, pc; float r, pr_, bent; int a, b, p0, np; int16_t nt[4]; rspq_block_t *lod[4], *spec; } Chunk;
+typedef struct { V3 c, pc; float r, pr_, bent, edge_; int a, b, p0, np; int16_t nt[4]; rspq_block_t *lod[4], *spec; } Chunk;
 typedef struct { V3 c, out[3]; float r, edge[3]; int16_t smp; int8_t kind, nq; uint8_t own; rspq_block_t *b; bool ground, gate; } Prop;     // kind 0 beside the road, 1 on it, 2 under it, 3 sliding across it
 #define MAXP 900
 static Prop pr[MAXP]; static int npr;
 static Chunk ch[MAXC]; static int nch;
 static struct { uint8_t up, lo; V3 n; float d; } cross_[400]; static int ncross;      // pieces of road that pass over others
 #define SIDES 12
-static rspq_block_t *dome[SIDES], *ground, *sun;
+static rspq_block_t *dome[SIDES], *ground, *ground2, *sun;
 static void *pool[8]; static int npool; static uint8_t *ar; static int ar_left;
 static void *get(int n) {               // vertex and index memory, freed all together
     n = (n+15) & ~15; if (n > ar_left) { assertf(npool < 8, "world memory"); ar = pool[npool++] = malloc_uncached_aligned(16, ar_left = 65536); }
@@ -197,6 +197,11 @@ static void build_sky(void) {
     rspq_block_begin(); t3d_vert_load(v, 0, 36);
     for (int j = 0; j < 5; j++) { int m = n; for (int i = 0; i < 6; i++) { ix[n++] = j*6+i; ix[n++] = (j+1)*6+i; } t3d_indexbuffer_convert(ix+m, 12); t3d_tri_draw_strip(ix+m, 12); n = (n+3) & ~3; }
     t3d_tri_sync(); ground = rspq_block_end();
+    static const float g2[5] = {-480, -150, 0, 150, 480}; v = get(25*16); ix = get(2*4*16+16); n = 0;       // half a screen gets by with fewer
+    for (int j = 0; j < 5; j++) for (int i = 0; i < 5; i++) { float d = sqrtf(g2[i]*g2[i]+g2[j]*g2[j]); vert(v, j*5+i, wu(v3(g2[i], 0, g2[j])), g2[i]*2, g2[j]*2, 0xFFFFFF00 | (int)(255*(1-smooth((d-40)/430)))); }
+    rspq_block_begin(); t3d_vert_load(v, 0, 25);
+    for (int j = 0; j < 4; j++) { int m = n; for (int i = 0; i < 5; i++) { ix[n++] = j*5+i; ix[n++] = (j+1)*5+i; } t3d_indexbuffer_convert(ix+m, 10); t3d_tri_draw_strip(ix+m, 10); n = (n+3) & ~3; }
+    t3d_tri_sync(); ground2 = rspq_block_end();
     V3 s = norm(v3(th->sund[0], th->sund[1]*.55f, th->sund[2])), x = norm(cross(s, v3(0, 1, 0))), y = cross(x, s); v = get(8*16);
     for (int q = 0; q < 8; q++) { float z = q < 4 ? 62 : 26; vert(v, q, wu(add(mul(s, D), add(mul(x, q & 1 ? z : -z), mul(y, q & 2 ? z : -z)))), q & 1 ? 32 : 0, q & 2 ? 0 : 32, q < 4 ? (th->sunc & 0xFFFFFF00) | 150 : 0xFFFFFFFF); }
     rspq_block_begin(); t3d_vert_load(v, 0, 8); t3d_quad_draw_unindexed(0, 2); t3d_tri_sync(); sun = rspq_block_end();
@@ -204,7 +209,7 @@ static void build_sky(void) {
 
 void world_load(int track) {
     if (T.n && T.id == track && nch) return;
-    rspq_wait(); for (int i = 0; i < nch; i++) { for (int l = 0; l < 4; l++) drop(&ch[i].lod[l]); drop(&ch[i].spec); } for (int i = 0; i < npr; i++) drop(&pr[i].b); for (int i = 0; i < SIDES; i++) drop(&dome[i]); drop(&ground); drop(&sun);
+    rspq_wait(); for (int i = 0; i < nch; i++) { for (int l = 0; l < 4; l++) drop(&ch[i].lod[l]); drop(&ch[i].spec); } for (int i = 0; i < npr; i++) drop(&pr[i].b); for (int i = 0; i < SIDES; i++) drop(&dome[i]); drop(&ground); drop(&ground2); drop(&sun);
     for (int i = 0; i < npool; i++) free_uncached(pool[i]);
     npool = ar_left = nch = npr = 0; track_build(track); th = &THEMES[TRACKS[track].theme];
     uint16_t *p = pal_road; const uint8_t dash[3] = {235,235,235};
@@ -215,8 +220,9 @@ void world_load(int track) {
     for (int i = 0; i < T.n-1; i += ROWS) {
         assertf(nch < MAXC, "chunks"); Chunk *c = &ch[nch]; c->a = i; c->b = i+ROWS < T.n-1 ? i+ROWS : T.n-1; V3 lo = T.s[i].p, hi = lo;
         for (int j = i; j <= c->b; j++) { V3 q = T.s[j].p; lo = v3(fminf(lo.x, q.x), fminf(lo.y, q.y), fminf(lo.z, q.z)); hi = v3(fmaxf(hi.x, q.x), fmaxf(hi.y, q.y), fmaxf(hi.z, q.z)); }
-        c->c = lerp3(lo, hi, .5f); c->r = len(sub(hi, lo))*.5f+10; V3 ab = sub(T.s[c->b].p, T.s[c->a].p); c->bent = 0;      // how far one straight piece would cut the corner
-        for (int k = c->a; k <= c->b; k++) { V3 o = mad(T.s[c->a].p, ab, (float)(k-c->a)/(c->b-c->a)); c->bent = fmaxf(c->bent, len(sub(T.s[k].p, o))); }
+        c->c = lerp3(lo, hi, .5f); c->r = len(sub(hi, lo))*.5f+10; V3 ab = sub(T.s[c->b].p, T.s[c->a].p); c->bent = c->edge_ = 0;      // how far one straight piece would cut the corner
+        for (int k = c->a; k <= c->b; k++) { V3 o = mad(T.s[c->a].p, ab, (float)(k-c->a)/(c->b-c->a)); c->bent = fmaxf(c->bent, len(sub(T.s[k].p, o))); const Smp *A = &T.s[c->a], *B = &T.s[c->b], *K = &T.s[k]; float w = (float)(k-c->a)/(c->b-c->a);
+            for (int e = -1; e <= 1; e += 2) c->edge_ = fmaxf(c->edge_, len(sub(mad(K->p, K->r, e*K->hw), lerp3(mad(A->p, A->r, e*A->hw), mad(B->p, B->r, e*B->hw), w)))); }
         for (int l = 0; l < 4; l++) c->lod[l] = build_lod(c, 1<<l); c->spec = build_special(c); build_scene(c, nch); c->pr_ = 0; c->pc = c->c;
         if (c->np) { V3 m = v3(0, 0, 0); for (int k = 0; k < c->np; k++) m = mad(m, pr[c->p0+k].c, 1.f/c->np); c->pc = m; for (int k = 0; k < c->np; k++) c->pr_ = fmaxf(c->pr_, len(sub(pr[c->p0+k].c, m))+pr[c->p0+k].r); }
         nch++;
@@ -302,7 +308,7 @@ void world_draw(void) {
     if (!(off & OFF_GROUND)) {
         t3d_matrix_set(gfx_mat(X, Y, Z, v3(floorf(cam.pos.x/16)*16, 0, floorf(cam.pos.z/16)*16), 1), true);
         rdpq_sync_pipe(); mode_solid(true, false); tex(tx_ground, 32, 32, FMT_CI4, true); pal(pal_gnd);
-        t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_NO_LIGHT | T3D_FLAG_TEXTURED | T3D_FLAG_CULL_BACK); rspq_block_run(ground); stat_tris += 50;
+        t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_NO_LIGHT | T3D_FLAG_TEXTURED | T3D_FLAG_CULL_BACK); rspq_block_run(split ? ground2 : ground); stat_tris += split ? 32 : 50;
     }
     sec(SEC_GROUND);
     // everything in sight, farthest first. The chip starts on sky and ground meanwhile
@@ -339,6 +345,10 @@ void world_draw(void) {
         if (a->type == 0) {
             if (cur != flat_) t3d_matrix_set(cur = flat_, true);
             const Chunk *c = &ch[a->i]; float d = fmaxf(0, a->d-c->r); int m = d < 45 ? 0 : d < 130 ? 1 : 2, l = d < (15+25*detail)*ls ? 0 : d < (40+100*detail)*ls ? 1 : d < (80+120*detail)*ls || c->bent > d*.004f ? 2 : 3;      // 3 only if it cuts corners by less than a pixel
+            if (l < 2) {             // straight road needs no more corners near by than far away
+                float ok = .005f*fmaxf(d, 6); while (l < 2 && c->edge_*(float)((2<<l)*(2<<l))/(ROWS*ROWS) < ok) l++;
+                if (l == 2 && dot(sub(cam.pos, c->c), T.s[(c->a+c->b)/2].n) < 0) l = 1;      // seen from below: the coarse one has no underside
+            }
             if (mode != 0) { sw++; if (mode < 0 || mode == 2) t3d_fog_set_enabled(true); rspq_block_run(to_road[zworld]); }
             if (m != last) { last = m; rspq_block_run(road_tex[m]); }
             mode = 0; rspq_block_run(c->lod[l]); stat_tris += c->nt[l];

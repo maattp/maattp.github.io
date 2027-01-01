@@ -54,7 +54,7 @@ static void car_self(const Pose *p, int look) {      // the car this camera foll
             V3 q = lerp3(a->p, b->p, me.t), n = lerp3(a->n, b->n, me.t); h = dot(sub(me.p, q), n); if (!(a->fl & F_GAP) && h > -.5f && fabsf(dot(sub(me.p, q), a->r)) < a->hw) { s.p = mad(me.p, n, -h); s.n = norm(n); } else { h = me.p.y; s.p.y = 0; s.n = v3(0, 1, 0); }
             s.f = norm(mad(s.f, s.n, -dot(s.f, s.n)));
         }
-        shadow_draw(&s, h); car_draw(p, look, 1);
+        shadow_draw(&s, h); car_mine = true; car_draw(p, look, 1); car_mine = false;
 }
 // everything in the world for one frame
 static void draw(int view, const Pose *gh, int look, const Pose *gh2) {

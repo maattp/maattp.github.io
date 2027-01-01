@@ -1,7 +1,7 @@
 // Frame timing, the view-distance governor, the on-screen readout and the benchmark. In every ROM, because only a console can be believed.
 #include "game.h"
 #include <malloc.h>
-bool test_low; int off, bench; uint32_t sec_us[SEC_N];
+bool test_low; float test_slow = 1; int off, bench; uint32_t sec_us[SEC_N];
 typedef struct { int n, miss; float ms, cpu, gpu, pipe, busy, worst, at, det, tri, sec[SEC_N]; } Stat;
 static struct { int n, miss; float t, wait, worst, at, det, tri; uint32_t gpu, pipe, busy, gn, sec[SEC_N]; } acc;
 float diag_last; static Stat now; static uint32_t t_prev, t_before, t_sec; float diag_place;
@@ -20,17 +20,19 @@ static Stat stat(void) {
     for (int i = 0; i < SEC_N; i++) s.sec[i] = ms_of(sec_us[i]-acc.sec[i])/acc.n;
     return s;
 }
-void diag_reset(void) { clear(); t_prev = 0; if (!(off & OFF_AUTO)) detail = fminf(detail, .4f); }       // a start line looks down a long straight: begin careful
+static bool t_last; void diag_reset(void) { clear(); t_prev = 0; t_last = false; if (!(off & OFF_AUTO)) detail = fminf(detail, .4f); }       // a start line looks down a long straight: begin careful
 void sec(int s) { if (bench == 2) rspq_wait(); uint32_t t = TICKS_READ(); sec_us[s] += TICKS_DISTANCE(t_sec, t); t_sec = t; }
 void diag_gpu(void) { beg[(g_w-1) & 7] = TICKS_READ(); }          // the first real work for the graphics chip in this frame
 void diag_wait(void) { t_before = TICKS_READ(); }
 void diag_begin(int steps) {
     uint32_t t = t_sec = TICKS_READ(); beg[g_w++ & 7] = t; disable_interrupts(); float g = ms_of(g_one), m = ms_of(g_max); g_max = 0; enable_interrupts();
-    diag_last = g;
+    diag_last = g *= test_slow;
     if (t_prev) { acc.n++; acc.t += ms_of(TICKS_DISTANCE(t_prev, t)); acc.wait += ms_of(TICKS_DISTANCE(t_before, t)); if (steps > 1) acc.miss += steps-1; if (m > acc.worst) { acc.worst = m; acc.at = diag_place; } acc.det += detail; acc.tri += stat_tris; }
     t_prev = t;
-    // A frame has 16.7 ms. Before that the view shortens, and it grows back slowly. (Up to build 5 it grew below 12.2 ms: a console then never missed a frame, with 4 ms unused.)
-    if (!(off & OFF_AUTO)) { if (g > 15.2f || steps > 1) detail = fmaxf(0, detail-(g > 16.2f || steps > 1 ? .14f : .05f)); else if (g < 14.2f) detail = fminf(1, detail+.008f); }
+    // A frame has 16.7 ms. The view follows the average of the last few frames, aiming at 14.4: with three buffers one slow frame is absorbed,
+    // and cutting the view for each of them (up to build 7) left it at 10 to 40% on a console that could show far more.
+    static float avg; if (!t_last) avg = 14; avg += (g-avg)*.15f; t_last = true;
+    if (!(off & OFF_AUTO)) { float e = 14.4f-avg; detail = clampf(detail+(steps > 1 || g > 21 ? -.1f : e > 0 ? fminf(e*.012f, .012f) : fmaxf(e*.03f, -.05f)), 0, 1); }
     if (test_low) detail = .3f;
     if (!bench && acc.t > 1000) { now = stat(); clear(); }
 }

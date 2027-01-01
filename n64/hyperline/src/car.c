@@ -3,7 +3,7 @@
 #define NFAR (CAR_BODY+CAR_TREAD+CAR_FACE*2)   // first quad of the far-away car
 #define NQ (NFAR+CAR_FAR)
 #define CU 64.0f                // model units per metre
-static T3DVertPacked *model[3]; static rspq_block_t *body[3], *far_car[3], *wheel[3][2];
+static int nback[2]; static T3DVertPacked *model[3]; static rspq_block_t *body[3], *far_car[3], *back[3][2], *wheel[3][2];
 
 const uint8_t PAINT[NPAINT][3] = { {235, 30, 44}, {30, 110, 255}, {40, 190, 80}, {255, 140, 20}, {150, 60, 230}, {250, 250, 250}, {30, 30, 40}, {255, 200, 40} };
 const char *const PAINTN[NPAINT] = { "RED", "BLUE", "GREEN", "ORANGE", "VIOLET", "WHITE", "BLACK", "GOLD" };
@@ -21,11 +21,18 @@ void car_init(void) {
             for (int j = 0; j < 4; j++) { const int16_t *p = q->p[o[j]]; vert(model[k], i*4+j, v3(p[0]*CU/1000, p[1]*CU/1000, p[2]*CU/1000), 0, 0, rgba(c[0], c[1], c[2], 255)); T3DVertPacked *v = &model[k][(i*4+j)>>1]; if (j & 1) v->normB = nn; else v->normA = nn; }
         }
         rspq_block_begin(); for (int i = 0; i < CAR_BODY; i += 17) { int n = CAR_BODY-i > 17 ? 17 : CAR_BODY-i; t3d_vert_load(model[k]+i*2, 0, n*4); t3d_quad_draw_unindexed(0, n); } t3d_tri_sync(); body[k] = rspq_block_end();
+        // seen from behind: nothing that faces forward, and on half a screen nothing smaller than a pixel or two
+        for (int h = 0; h < 2; h++) {
+            static uint8_t pick[CAR_BODY+20]; const int c_ = k; int m = 0; for (int i = 0; i < CAR_BODY; i++) { const CarQuad *q = &car_quads[i]; V3 a = v3(q->p[2][0]-q->p[0][0], q->p[2][1]-q->p[0][1], q->p[2][2]-q->p[0][2]), b = v3(q->p[3][0]-q->p[1][0], q->p[3][1]-q->p[1][1], q->p[3][2]-q->p[1][2]); float area = len(cross(a, b))*.5e-6f; if (q->n[2] > 112 || (h && area < .022f && !(q->c[0] == 255 && q->c[1] < 200 && q->c[1]))) continue; pick[m++] = i; }
+            if (h) for (int i = NQ-20; i < NQ; i++) if (car_quads[i].n[2] < 112) pick[m++] = i;        // the far car's wheels, part of the body: eight matrices less
+            rspq_block_begin(); for (int i = 0; i < m; ) { int n = 0, k = i; while (n < 17 && k < m) { int run = 1; while (k+run < m && pick[k+run] == pick[k]+run && n+run < 17) run++; t3d_vert_load(model[c_]+pick[k]*2, n*4, run*4); n += run; k += run; } t3d_quad_draw_unindexed(0, n); i = k; } t3d_tri_sync(); back[c_][h] = rspq_block_end(); nback[h] = m;
+        }
         rspq_block_begin(); for (int i = 0; i < CAR_FAR; i += 16) { int n = CAR_FAR-i > 16 ? 16 : CAR_FAR-i; t3d_vert_load(model[k]+(NFAR+i)*2, 0, n*4); t3d_quad_draw_unindexed(0, n); } t3d_tri_sync(); far_car[k] = rspq_block_end();
         for (int s = 0; s < 2; s++) { rspq_block_begin(); t3d_vert_load(model[k]+CAR_BODY*2, 0, CAR_TREAD*4); t3d_vert_load(model[k]+(CAR_BODY+CAR_TREAD+s*CAR_FACE)*2, CAR_TREAD*4, CAR_FACE*4); t3d_quad_draw_unindexed(0, CAR_TREAD+CAR_FACE); t3d_tri_sync(); wheel[k][s] = rspq_block_end(); }
     }
-    car_paint(sv.paint);
+    debugf("car from behind: %d quads, %d on half a screen\n", nback[0], nback[1]); car_paint(sv.paint);
 }
+bool car_mine;
 static V3 rot(V3 v, V3 a, float s, float c) { return add(mul(v, c), mul(cross(a, v), s)); }    // v at right angles to a
 
 void car_draw(const Pose *p, int look, float alpha) {
@@ -40,7 +47,8 @@ void car_draw(const Pose *p, int look, float alpha) {
     V3 l = cross(p->n, p->f), n = rot(p->n, p->f, fm_sinf(p->lean), fm_cosf(p->lean)), l2 = cross(n, p->f), f = rot(p->f, l2, fm_sinf(p->pitch), fm_cosf(p->pitch)); n = cross(f, l2);
     V3 to = sub(p->p, cam.pos); float near = split ? 12 : 16;
     if (dot(to, to) > near*near) { t3d_matrix_push(gfx_mat(l2, n, f, p->p, s)); rspq_block_run(far_car[look]); stat_tris += CAR_FAR*2; t3d_matrix_pop(1); return; }     // a car costs 3 ms on a console, and from here nobody can tell
-    t3d_matrix_push(gfx_mat(l2, n, f, p->p, s)); rspq_block_run(body[look]); stat_tris += CAR_BODY*2;
+    t3d_matrix_push(gfx_mat(l2, n, f, p->p, s)); if (car_mine) { rspq_block_run(back[look][split]); stat_tris += nback[split]*2; } else { rspq_block_run(body[look]); stat_tris += CAR_BODY*2; }
+    if (car_mine && split) { t3d_matrix_pop(1); return; }
     for (int i = 0; i < 4; i++) {
         bool rear = i & 2; float sx = i & 1 ? -1 : 1, z = rear ? -1.48f : 1.52f, fat = rear ? 1.55f : 1.05f, big = rear ? 1.18f : 1, st = i & 2 ? 0 : p->steer*-.38f; V3 o = add(add(p->p, mul(l, sx*(rear ? .84f : .86f))), add(mul(p->f, z), mul(p->n, .385f*big)));
         V3 wf = rot(p->f, p->n, fm_sinf(st), fm_cosf(st)), wl = cross(p->n, wf); float c = fm_cosf(p->spin), q = fm_sinf(p->spin);
