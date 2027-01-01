@@ -62,15 +62,15 @@ static const struct { const uint8_t *px, *g; int h, pages, ol, w; } FN[] = {
     {fp_small, fg_small, small_H, small_PAGES, small_OL, small_W}, {fp_med, fg_med, med_H, med_PAGES, med_OL, med_W}, {fp_num, fg_num, num_H, num_PAGES, num_OL, num_W}, {fp_big, fg_big, big_H, big_PAGES, big_OL, big_W} };
 #define NGL 900
 static struct { int16_t x, y; uint8_t f, k, s, t, w; uint32_t c; } gl[NGL]; static int ngl; static bool flat;
-static struct { const uint8_t *px; int16_t x, y; float s; } ic[40]; static int nic;
+static struct { const uint8_t *px; int16_t x, y; float s; uint32_t c; } ic[40]; static int nic;
 static rspq_block_t *up[4][24];
 static void letters_init(void) {        // recorded: working out an upload costs the CPU more than doing it
     for (int f = 0; f < 4; f++) for (int k = 0; k < FN[f].pages; k++) { surface_t s = surface_make_linear((void *)(FN[f].px+k*4096), FMT_IA8, FN[f].w, 4096/FN[f].w); rspq_block_begin(); rdpq_sync_load(); rdpq_sync_tile(); rdpq_tex_upload(TILE0, &s, NULL); up[f][k] = rspq_block_end(); }
 }
 void txt_flush(void) {
     if (nic) {
-        rdpq_sync_pipe(); rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,TEX0), (0,0,0,TEX0))); rdpq_mode_alphacompare(1); rdpq_mode_filter(FILTER_BILINEAR); flat = false;
-        for (int i = 0; i < nic; i++) { surface_t s = surface_make_linear((void *)ic[i].px, FMT_RGBA16, 32, 32); rdpq_sync_load(); rdpq_sync_tile(); rdpq_tex_upload(TILE0, &s, NULL); float w = 32*ic[i].s*(sv.wide ? .8f : 1), h = 32*ic[i].s; rdpq_texture_rectangle_scaled(TILE0, ic[i].x-w/2, ic[i].y-h/2, ic[i].x+w/2, ic[i].y+h/2, 0, 0, 32, 32); }
+        rdpq_sync_pipe(); rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,PRIM,0), (0,0,0,TEX0))); rdpq_mode_alphacompare(1); rdpq_mode_filter(FILTER_BILINEAR); flat = false;
+        for (int i = 0; i < nic; i++) { rdpq_set_prim_color(color_from_packed32(ic[i].c)); surface_t s = surface_make_linear((void *)ic[i].px, FMT_RGBA16, 32, 32); rdpq_sync_load(); rdpq_sync_tile(); rdpq_tex_upload(TILE0, &s, NULL); float w = 32*ic[i].s*(sv.wide ? .8f : 1), h = 32*ic[i].s; rdpq_texture_rectangle_scaled(TILE0, ic[i].x-w/2, ic[i].y-h/2, ic[i].x+w/2, ic[i].y+h/2, 0, 0, 32, 32); }
         nic = 0; rdpq_sync_pipe(); rdpq_set_mode_standard(); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
     }
     if (!ngl) return; uint32_t need[4] = {0}, c = 0; for (int i = 0; i < ngl; i++) need[gl[i].f] |= 1u<<gl[i].k;
@@ -86,7 +86,8 @@ void fill(int x0, int y0, int x1, int y1, color_t c) {
     if (!flat) { rdpq_mode_combiner(RDPQ_COMBINER_FLAT); flat = true; }
     rdpq_set_prim_color(c); rdpq_fill_rectangle(x0, y0, x1, y1);
 }
-void icon(const uint8_t *px, int x, int y, float s) { if (nic < 40) { ic[nic].px = px; ic[nic].x = x; ic[nic].y = y; ic[nic++].s = s; } }
+void icon_c(const uint8_t *px, int x, int y, float s, uint32_t c) { if (nic < 40) { ic[nic].px = px; ic[nic].x = x; ic[nic].y = y; ic[nic].c = c; ic[nic++].s = s; } }
+void icon(const uint8_t *px, int x, int y, float s) { icon_c(px, x, y, s, 0xFFFFFFFF); }
 void txt(int f, int al, int x, int y, color_t c, const char *fmt, ...) {        // lands on top of every fill() up to the next hud_mode()
     char b[80]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); int w = 0; uint32_t pc = color_to_packed32(c);
     for (char *p = b; *p; p++) { if (*p >= 'a' && *p <= 'z') *p -= 32; if (*p < 32 || *p > 95) *p = ' '; w += FN[f].g[(*p-32)*5+4]; }

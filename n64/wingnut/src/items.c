@@ -18,6 +18,7 @@ V3 haz_pos(const Obj *o, V3 *vel) {
     const Smp *s = &T.r[o->rib].s[o->idx]; float a = (R.clock/o->par+o->ph)*2*PI, w = s->hw-1.6f; if (vel) *vel = mul(s->r, cosf(a)*w*2*PI/o->par);
     return rib_at(o->rib, o->s, sinf(a)*w, 0);
 }
+bool item_used(int it) { return R.mode != M_BATTLE || BODDS[it]; }          // can it come out of a box here?
 static Ent *spawn(int kind, int owner, V3 p, const Pos *g) {
     Ent *b = &E[0]; for (int i = 0; i < NENT; i++) { if (!E[i].kind) { b = &E[i]; break; } if (E[i].age > b->age) b = &E[i]; }
     memset(b, 0, sizeof *b); b->kind = kind; b->owner = owner; b->target = -1; b->p = p; b->g = *g; b->rad = 1.5f; return b;
@@ -49,7 +50,8 @@ void item_use(Kart *k) {
         case IT_SPLAT: k->ev |= EV_SPLAT; for (int i = 0; i < nk; i++) if (K[i].rank < k->rank && !K[i].done && K[i].star <= 0) K[i].splat = 5; break;
         case IT_HORN: k->ev |= EV_HORN; for (int i = 0; i < nk; i++) if (&K[i] != k && len(sub(K[i].p, k->p)) < 11) kart_hit(&K[i], 1, k->id); for (int i = 0; i < NENT; i++) if (E[i].kind && E[i].kind != E_BLAST && len(sub(E[i].p, k->p)) < 15) E[i].kind = 0; { Ent *e = spawn(E_BLAST, k->id, k->p, &k->g); e->life = .5f; e->rad = 11; e->armed = false; } break;
         case IT_STAR: k->star = 7.5f; k->spin = k->tumble = k->shrink = 0; k->ev |= EV_STAR; break;
-        case IT_STORM: k->ev |= EV_STORM; for (int i = 0; i < nk; i++) { Kart *q = &K[i]; if (q == k || q->done) continue; if (q->star > 0 || q->rocket > 0) continue; if (kart_hit(q, 0, k->id)) q->shrink = 4+4.f*(nk-q->rank)/nk; } break;
+        case IT_STORM: k->ev |= EV_STORM; for (int i = 0; i < nk; i++) { Kart *q = &K[i]; if (q == k || q->done) continue; if (q->star > 0 || q->rocket > 0) continue; if (AR) { if (q->out || q->inv > 0) continue; if (q->bubble > 0) { q->bubble = 0; q->ev |= EV_POP; continue; } q->shrink = 7; q->boost = 0; continue; }          // in a battle it only makes small, and then they can be run over
+            if (kart_hit(q, 0, k->id)) q->shrink = 4+4.f*(nk-q->rank)/nk; } break;
         case IT_KING: { Ent *e = spawn(E_KING, k->id, mad(k->p, k->up, 3), &k->g); e->life = 30; k->ev |= EV_KING; break; }
         case IT_ROCKET: k->rocket = 4.5f; k->glide = false; k->spin = k->tumble = k->shrink = 0; k->ev |= EV_ROCKET; break;
         default: throw_it(k, it);

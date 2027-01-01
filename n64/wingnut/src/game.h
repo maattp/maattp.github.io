@@ -39,7 +39,7 @@ enum { F_SMALL, F_MED, F_NUM, F_BIG };
 void hud_mode(void); void txt_flush(void);
 void fill(int x0, int y0, int x1, int y1, color_t c);
 void txt(int font, int align, int x, int y, color_t c, const char *fmt, ...) __attribute__((format(printf, 6, 7)));     // align 0 left, 1 middle, 2 right
-void icon(const uint8_t *px, int x, int y, float scale);        // 32x32, already narrowed for 16:9; queued like text
+void icon_c(const uint8_t *px, int x, int y, float scale, uint32_t rgba); void icon(const uint8_t *px, int x, int y, float scale);        // 32x32, already narrowed for 16:9; queued like text
 #define WHITE RGBA32(255, 255, 255, 255)
 #define GREY RGBA32(176, 184, 204, 255)
 #define CYAN RGBA32(100, 226, 255, 255)

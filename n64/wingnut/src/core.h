@@ -100,11 +100,11 @@ typedef struct { uint8_t kind, owner; int8_t target; uint8_t armed; float life, 
 #define NENT 48
 extern Ent E[NENT]; extern float box_t[MAXOBJ]; V3 haz_pos(const Obj *o, V3 *vel);          // box_t: seconds until a box or nut is back
 typedef struct { V3 p; float t; } ABox; extern ABox abox[24]; extern int nabox;             // arena boxes
-void items_reset(void); void items_step(void); void item_use(Kart *k); void item_give(Kart *k);
+void items_reset(void); void items_step(void); void item_use(Kart *k); void item_give(Kart *k); bool item_used(int it);
 
 // ---- the race
 enum { M_RACE, M_TRIAL, M_BATTLE };
-typedef struct { int mode, track, laps, cls, steps, count; float clock; bool over; int nhuman; uint32_t seed; } Race;     // count: 60ths until the start
+typedef struct { int mode, track, laps, cls, steps, count; float clock; bool over, last; int nhuman; uint32_t seed; } Race;     // count: 60ths until the start
 extern Race R;
 typedef struct { uint8_t drv, body; bool human; } Entry;
 void race_init(int mode, int track, int laps, int cls, const Entry *e, int n, uint32_t seed);

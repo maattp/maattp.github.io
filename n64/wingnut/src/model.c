@@ -82,7 +82,7 @@ void kart_draw_all(void) {
         Rec *r = rc[o->q.slot].r; V3 e = sub(CAM.pos, o->c); int w = around(e, o->l, o->u, o->f); if (o->q.flash > 0) { float h = anim_no*.45f; rdpq_set_prim_color(RGBA32(155+100*fm_sinf(h), 155+100*fm_sinf(h+2), 155+100*fm_sinf(h+4), 255)); tint = true; } else if (tint) { rdpq_set_prim_color(WHITE); tint = false; }
         t3d_matrix_set(o->m, true); if (d < a) { run_way(&r[R_K0], w); run_way(&r[R_TORSO], w); t3d_matrix_set(o->head, true); run_way(&r[R_HEAD], around(sub(CAM.pos, o->hc), o->hl, o->u, o->hf)); for (int q = 0; q < 4; q++) { t3d_matrix_set(o->w[q], true); run_way(&r[q & 2 ? R_WR : R_WF], dot(sub(CAM.pos, o->wc[q]), o->wx[q]) < 0); } }
         else if (d < b) { run_way(&r[nviews > 2 && detail < .5f ? R_K2 : R_K1], w); run_way(&r[R_D1], w); } else if (d < c) { run_way(&r[R_K2], w); run_way(&r[R_D2], w); } else run_way(&r[R_TINY], w);
-        if (o->gl) { t3d_matrix_set(o->gl, true); run(&r[R_GLIDER]); } if (d < (nviews > 2 ? 32 : 70)) for (int q = 0; q < 3; q++) if (o->bal[q]) { t3d_matrix_set(o->bal[q], true); run(&r[R_BALLOON]); }
+        if (o->gl) { t3d_matrix_set(o->gl, true); run(&r[R_GLIDER]); } if (d < (nviews > 2 ? 32 : 70) && d > 3.8f) for (int q = 0; q < 3; q++) if (o->bal[q]) { t3d_matrix_set(o->bal[q], true); run(&r[R_BALLOON]); }
         if (o->held && d < 60) { t3d_matrix_set(o->held, true); run(&wr[o->hk]); }
     }
     t3d_matrix_pop(1);

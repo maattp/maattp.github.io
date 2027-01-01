@@ -2,22 +2,25 @@
 #include "game.h"
 static const uint8_t *const IC[IT_N] = ICONS; static struct { char s[20]; float t; color_t c; const uint8_t *face; } msg[NV]; static float wrong[NV];
 const char *ord(int n) { return n == 1 ? "ST" : n == 2 ? "ND" : n == 3 ? "RD" : "TH"; }
+static const uint8_t *hue(int d) { const uint8_t *c = DPAL[d][0]; return c[0]+c[1]+c[2] < 200 ? c+3 : c; }          // the colour of its balloons
 void hud_reset(void) { memset(msg, 0, sizeof msg); memset(wrong, 0, sizeof wrong); }
 static void say(int v, float t, color_t c, const char *s) { strncpy(msg[v].s, s, 19); msg[v].t = t; msg[v].c = c; msg[v].face = NULL; }
+static const uint8_t *const FC[NDRV] = FACES;
 void hud_event(int v, const Kart *k) {
     char b[20]; if (k->ev & EV_LAP) { if (k->lap == R.laps-1) say(v, 2, YEL, "FINAL LAP!"); else { sprintf(b, "LAP %d", k->lap+1); say(v, 1.6f, WHITE, b); } }
     if (k->ev & EV_GLIDE) say(v, .9f, CYAN, "GLIDE!"); if (k->ev & EV_SLIP) say(v, .8f, CYAN, "SLIPSTREAM!"); if (k->ev & EV_BLOCK) say(v, .9f, GREEN, "BLOCKED!"); if (k->ev & EV_OUT) say(v, 3, RED, "OUT!");
     if (k->ev & EV_GOT && k->item[0] && msg[v].t <= 0) say(v, .9f, WHITE, ITEMS[k->item[0]]);
     if (k->ev & EV_CUT) say(v, 1.2f, YEL, "SHORT CUT!"); if (k->ev & EV_HIT && k->hitw == E_GREASE) say(v, 1.1f, RGBA32(200, 150, 255, 255), "SLIPPED!");
+    if (k->ev & EV_HIT && k->hitby < nk && !K[k->hitby].human) { sprintf(b, k->hitw == E_GREASE ? "%s'S OIL!" : "HIT BY %s!", DRIVERS[K[k->hitby].drv].name); say(v, 1.3f, RED, b); msg[v].face = FC[K[k->hitby].drv]; }
     if (k->ev & EV_HIT && k->hitby < nk && K[k->hitby].human && k->hitby != k->id) { sprintf(b, "HIT BY P%d", k->hitby-rider(0)+1); say(v, 1.2f, PC[(k->hitby-rider(0)) & 3], b); }
 }
 // Somebody ran into something of player v's: it may be far behind, so it is told here, with the face of who it was
-void hud_tag(int v, const Kart *k) { static const uint8_t *const FC[NDRV] = FACES; char b[20]; sprintf(b, k->hitw == E_GREASE ? "%s SLIPPED!" : "GOT %s!", DRIVERS[k->drv].name); say(v, 1.7f, GREEN, b); msg[v].face = FC[k->drv]; }
+void hud_tag(int v, const Kart *k) { char b[20]; sprintf(b, k->hitw == E_GREASE ? "%s SLIPPED!" : "GOT %s!", DRIVERS[k->drv].name); say(v, 1.7f, GREEN, b); msg[v].face = FC[k->drv]; }
 void hud_step(void) { for (int v = 0; v < NV; v++) { if (msg[v].t > 0) msg[v].t -= 1/30.f; if (v < R.nhuman && !AR && R.count <= 0) { const Kart *k = &K[rider(v)]; bool w = len(k->v) > 4 && dot(k->v, k->g.f) < -3 && k->resp <= 0 && k->spin <= 0 && !k->done; wrong[v] = w ? wrong[v]+1/30.f : 0; } } }
 void hud_map(const uint8_t *px, int x, int y, int size, bool dots) {
     hud_mode(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,TEX0), (0,0,0,TEX0))); rdpq_mode_filter(FILTER_BILINEAR); rdpq_sync_load(); rdpq_sync_tile(); surface_t s = surface_make_linear((void *)px, FMT_IA8, 64, 64); rdpq_tex_upload(TILE0, &s, NULL);
     float w = sv.wide ? size*.78f : size, k = size/64.f, kx = w/64; rdpq_texture_rectangle_scaled(TILE0, x, y, x+w, y+size, 0, 0, 64, 64); rdpq_sync_pipe(); rdpq_set_mode_standard(); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); hud_mode(); if (!dots) return;
-    for (int r = nk; r > 0; r--) for (int i = 0; i < nk; i++) { const Kart *q = &K[i]; if (q->rank != r || q->out) continue; float a, b; mini_pos(q->p, &a, &b); int X = x+a*kx, Y = y+b*k; const uint8_t *c = DPAL[q->drv][0]; if (q->human) { int v = i-rider(0); fill(X-3, Y-3, X+3, Y+3, RGBA32(0, 0, 0, 255)); fill(X-2, Y-2, X+2, Y+2, R.nhuman > 1 ? PC[v & 3] : WHITE); } else { fill(X-2, Y-2, X+2, Y+2, RGBA32(0, 0, 0, 255)); fill(X-1, Y-1, X+1, Y+1, RGBA32(c[0], c[1], c[2], 255)); } }
+    for (int r = nk; r > 0; r--) for (int i = 0; i < nk; i++) { const Kart *q = &K[i]; if (q->rank != r || q->out) continue; float a, b; mini_pos(q->p, &a, &b); int X = x+a*kx, Y = y+b*k; const uint8_t *c = hue(q->drv); if (q->human) { int v = i-rider(0); fill(X-3, Y-3, X+3, Y+3, RGBA32(0, 0, 0, 255)); fill(X-2, Y-2, X+2, Y+2, R.nhuman > 1 ? PC[v & 3] : WHITE); } else { fill(X-2, Y-2, X+2, Y+2, RGBA32(0, 0, 0, 255)); fill(X-1, Y-1, X+1, Y+1, RGBA32(c[0], c[1], c[2], 255)); } }
     for (int i = 0; i < NENT; i++) if (E[i].kind == E_KING) { float a, b; mini_pos(E[i].p, &a, &b); fill(x+a*kx-2, y+b*k-2, x+a*kx+2, y+b*k+2, (frame_no>>2) & 1 ? RED : YEL); }
 }
 static void splat(const View *w, float t) {        // paint on the glass
@@ -25,7 +28,7 @@ static void splat(const View *w, float t) {        // paint on the glass
     static const float S[6][3] = {{.28f,.35f,.46f}, {.66f,.28f,.40f}, {.5f,.6f,.38f}, {.18f,.72f,.33f}, {.82f,.62f,.42f}, {.45f,.12f,.27f}}; static const uint8_t P[6][3] = {{255, 60, 150}, {255, 205, 30}, {40, 200, 255}, {120, 225, 60}, {160, 90, 255}, {255, 130, 30}}; for (int i = 0; i < 6; i++) { rdpq_set_prim_color(RGBA32(P[i][0], P[i][1], P[i][2], a)); float x = w->x0+S[i][0]*W, y = w->y0+(S[i][1]+(5-t)*.03f)*H, r = S[i][2]*H*.62f; rdpq_texture_rectangle_scaled(TILE0, x-r, y-r, x+r, y+r, 0, 0, 32, 32); }
     gfx_full(); rdpq_set_mode_standard(); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); hud_mode();
 }
-static void slot(int x, int y, int it, float z, int cnt, bool roul) { int h = 32*z/2+2, w = sv.wide ? h*.82f+1 : h; fill(x-w, y-h, x+w, y+h, RGBA32(12, 10, 32, 150)); if (roul) it = 1+((anim_no>>1)*5) % (IT_N-1); if (it) icon(IC[it], x, y, z); if (cnt > 1 && !roul) txt(F_SMALL, 2, x+w, y+h-12, WHITE, "X%d", cnt); }
+static void slot(int x, int y, int it, float z, int cnt, bool roul) { int h = 32*z/2+2, w = sv.wide ? h*.82f+1 : h; fill(x-w, y-h, x+w, y+h, RGBA32(12, 10, 32, 150)); if (roul) { it = 1+((anim_no>>1)*5) % (IT_N-1); while (!item_used(it)) it = it % (IT_N-1)+1; } if (it) icon(IC[it], x, y, z); if (cnt > 1 && !roul) txt(F_SMALL, 2, x+w, y+h-12, WHITE, "X%d", cnt); }
 void hud_race(void) {
     char b[24]; bool solo = nviews == 1, small = nviews > 2;
     for (int v = 0; v < nviews; v++) if (K[rider(v)].splat > 0) splat(&views[v], K[rider(v)].splat); hud_mode();
@@ -34,7 +37,7 @@ void hud_race(void) {
         float z = solo ? .9f : small ? .62f : .75f; int h = 16*z+2, iw = sv.wide ? h*.82f+1 : h; int xl = x0; if (mid && !bottom) xl += 14; if (mid && bottom) x0 += 14; if (bottom && mid) xl = x0-14;
         if (!k->done && !k->out) { slot(x0+iw, y0+h, k->item[0], z, k->cnt[0], k->roul > 0); if (k->item[1]) slot(x0+iw*2+iw/2+2, y0+h*.6f, k->item[1], z*.58f, 1, false); }
         int y = y1-(small ? 13 : 20);
-        if (R.mode == M_BATTLE) { for (int i = 0; i < k->balloons; i++) icon(ic_balloon, xl+6+i*(small ? 10 : 15), y1-(small ? 8 : 11), small ? .42f : .62f); txt(small ? F_SMALL : F_MED, 2, x1, small && !bottom ? y0+12 : small ? y1-13 : y, WHITE, "%d HIT%s", k->score, k->score == 1 ? "" : "S"); }
+        if (R.mode == M_BATTLE) { for (int i = 0; i < k->balloons; i++) { const uint8_t *c = hue(k->drv); icon_c(ic_balloon, xl+6+i*(small ? 10 : 15), y1-(small ? 8 : 11), small ? .42f : .62f, c[0]<<24 | c[1]<<16 | c[2]<<8 | 255); } txt(small ? F_SMALL : F_MED, 2, x1, small && !bottom ? y0+12 : small ? y1-13 : y, WHITE, "%d HIT%s", k->score, k->score == 1 ? "" : "S"); }
         else {
             int lap = k->lap+1 > R.laps ? R.laps : k->lap+1; if (R.laps < 50) txt(small ? F_SMALL : F_MED, 0, xl, y, WHITE, "LAP %d/%d", lap, R.laps); icon(ic_nut, xl+5, y-(small ? 5 : 7), small ? .36f : .5f); txt(F_SMALL, 0, xl+13, y-(small ? 12 : 14), k->nuts == 10 ? YEL : WHITE, "%d", k->nuts);
             if (R.mode != M_TRIAL && nk > 1) { int r = k->rank; color_t c = r == 1 ? YEL : r == 2 ? RGBA32(220, 230, 250, 255) : r == 3 ? RGBA32(240, 160, 90, 255) : WHITE; int py = small ? bottom ? y1-20 : y0+12 : y1-35; txt(small ? F_MED : F_BIG, 2, x1-(small ? 14 : 20), py, c, "%d", r); txt(small ? F_SMALL : F_MED, 2, x1, py+(small ? 1 : 2), c, "%s", ord(r)); }
@@ -48,7 +51,7 @@ void hud_race(void) {
         else if (wrong[v] > .6f && (frame_no>>3) & 1) txt(F_MED, 1, cx, my, RED, "WRONG WAY"); else if (msg[v].t > 0) { txt(small ? F_SMALL : F_MED, 1, cx, my, msg[v].c, "%s", msg[v].s); if (msg[v].face) icon(msg[v].face, cx, my-(small ? 9 : 14), small ? .6f : .9f); }
         if (v < NV && k->human) for (int i = 0; i < NENT; i++) { const Ent *e = &E[i]; if (e->kind == E_KING && k->rank == 1 && len(sub(e->p, k->p)) < 90 && (frame_no>>2) & 1) { txt(F_MED, 1, cx, y1-(small ? 34 : 46), RED, "! KING !"); break; } if (e->kind == E_HORNET && e->target == k->id && len(sub(e->p, k->p)) < 40 && (frame_no>>2) & 1) { txt(F_MED, 1, cx, y1-(small ? 34 : 46), YEL, "!"); break; } }
     }
-    if (R.mode == M_BATTLE) { int t = fmaxf(0, BATTLE_SECS-R.clock); int ty = nviews == 1 ? MY-2 : SCRH/2-10; if (nviews > 1) fill(140, ty, 180, ty+20, RGBA32(12, 10, 32, 255)); txt(F_MED, 1, 160, ty, t < 30 ? RED : WHITE, "%d:%02d", t/60, t % 60); }
+    if (R.mode == M_BATTLE) { int t = fmaxf(0, BATTLE_SECS-R.clock); int ty = nviews == 1 ? MY-2 : SCRH/2-10; if (nviews > 1) fill(140, ty, 180, ty+20, RGBA32(12, 10, 32, 255)); txt(F_MED, 1, 160, ty, t < 30 ? RED : WHITE, "%d:%02d", t/60, t % 60); int n = 0; for (int i = 0; i < nk; i++) n += !K[i].out; if (nviews == 1) txt(F_SMALL, 1, 160, ty+19, GREY, "%d LEFT", n); static bool was; if (R.last && !was) for (int v = 0; v < nviews; v++) say(v, 2.5f, RED, "LAST BALLOON!"); was = R.last; }
     if (solo) hud_map(mini_px, SCRW-MX-(sv.wide ? 50 : 64), 74, 64, true);
     else if (nviews == 2) { if (sv.side) hud_map(mini_px, 160-(sv.wide ? 20 : 25), 176, 50, true); else hud_map(mini_px, sv.wide ? 214 : 204, 97, 46, true); }
     else if (nviews == 4) { if (R.mode != M_BATTLE) hud_map(mini_px, 160-(sv.wide ? 17 : 22), 98, 44, true); }

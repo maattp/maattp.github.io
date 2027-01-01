@@ -20,8 +20,10 @@ static Input battle(Kart *k) {
     Input in = {0}; k->lane_t -= DT; int here = k->g.idx; if (here < 0) return in; V3 to; const Kart *foe = NULL; float fd = 1e9f;
     for (int i = 0; i < nk; i++) if (&K[i] != k && !K[i].out && K[i].resp <= 0) { float l = len(sub(K[i].p, k->p)); if (l < fd) { fd = l; foe = &K[i]; } }
     if (k->lane_t <= 0 || here == k->goal) {
-        k->lane_t = .35f+rnd()*.3f; int goal = -1; float best = 1e9f;
-        if (!k->item[0] || !foe) for (int i = 0; i < nabox; i++) { if (abox[i].t > .7f) continue; float l = len(sub(abox[i].p, k->p))*(.8f+.4f*((i*37+k->id*13) % 16)/16.f); if (l < best) { best = l; goal = arena_node(abox[i].p); } } else goal = foe->g.idx;
+        k->lane_t = .35f+rnd()*.3f; int goal = -1; static int bx[8], fo[8]; static float till[8]; int I = k->id; if (R.clock < 1) { till[I] = 0; bx[I] = fo[I] = -1; }          // where it is off to: kept for a while, and not always the nearest, or nobody ever goes upstairs
+        bool need = !k->item[0] || !foe;
+        if (need) { if (bx[I] < 0 || bx[I] >= nabox || abox[bx[I]].t > .7f || R.clock > till[I]) { bx[I] = -1; float best = 1e9f; for (int i = 0; i < nabox; i++) { if (abox[i].t > .7f) continue; float l = (20+len(sub(abox[i].p, k->p)))*(.4f+rnd()*1.6f); if (l < best) { best = l; bx[I] = i; } } till[I] = R.clock+9; } fo[I] = -1; if (bx[I] >= 0) goal = arena_node(abox[bx[I]].p); }
+        else { bx[I] = -1; if (fo[I] < 0 || K[fo[I]].out || K[fo[I]].resp > 0 || R.clock > till[I]) { float best = 1e9f; for (int i = 0; i < nk; i++) { if (i == I || K[i].out) continue; float l = (15+len(sub(K[i].p, k->p)))*(.4f+rnd()*1.6f); if (l < best) { best = l; fo[I] = i; } } till[I] = R.clock+8; } goal = K[fo[I]].g.idx; }
         if (goal < 0) goal = (int)(rnd()*GRID*GRID); k->goal = next_tile(here, goal);
     }
     to = arena_mid(k->goal < 0 ? here : k->goal); if (foe && k->item[0] && fd < 16 && fabsf(foe->p.y-k->p.y) < 1) to = foe->p;

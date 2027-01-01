@@ -17,7 +17,7 @@ ROM: `wingnut-vN.z64`, N being the build number. It saves to 4 Kbit EEPROM. **Ta
 | B | brake, reverse |
 | R | hop; hold it while steering to drift, let go for a boost (blue, orange, pink sparks) |
 | R just before or after take-off, glider jumps too | trick, for a boost on landing |
-| Z or L | use the item. Hold to trail hubcaps, grease or a barrel behind the kart as a shield; stick forward or back aims the throw |
+| Z or L | use the item. Hold to trail hubcaps, an oil slick or a barrel behind the kart as a shield; stick forward or back aims the throw |
 | C-up or C-down | look back |
 | Start | pause |
 
@@ -27,7 +27,9 @@ Also: press gas on the "1" of the countdown for a rocket start; holding it from 
 Left and right on the title screen set the number of players. Two players share the screen top and bottom or side by side (OPTIONS); three and four get a quarter each.
 With three or four players a race has 6 karts unless you ask for more.
 
-**Tracks:** every one but Cloudtop Circuit has a second road, by short cut or by detour.
+**Tracks:** every one but Cloudtop Circuit has a short cut behind a jump: hit the blue ramp at speed and it saves one to six seconds; miss it and you are set back on the road. Rings lead the way through the glides, with arrows where the way turns, and give a boost.
+
+**Items:** names show when you get one. LIGHTNING makes everybody else small, a SUPER STAR makes you untouchable, a BUBBLE SHIELD takes one hit, a PAINT BOMB covers the screens of those in front. In battles every item pops balloons. When something of yours hits somebody, you are told who.
 
 | | |
 |---|---|
@@ -44,7 +46,7 @@ With three or four players a race has 6 karts unless you ask for more.
 
 | | |
 |---|---|
-| Block Party | four coloured forts of two storeys, joined by bridges you can also drive under |
+| Block Party | four coloured forts in the sky, with bridges between their middle floors and between their tops, and a tower in the middle |
 | Stacked Deck | three floors: under the deck, on it, and on the roof, with a hole in the middle to drop through |
 | Crater Plaza | a sunken square |
 | Rooftops | the city from above |
@@ -84,7 +86,7 @@ tools/shoot.sh OUT "3 103 900 16 4" "12 20" 61    # screenshots from the gopher6
 tools/strict.sh OUT wingnut-vN.z64 "30"             # the same from ares, which stops on the maths errors a real console stops on
 ```
 
-Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/gen.py`, and all music and sounds are composed and synthesized in `tools/audiogen.py`.
+Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/gen.py`, the sounds from `tools/audiogen.py`. The music is written note by note in `tools/songs.py` and played by `tools/music.py` with FluidSynth and the recorded instruments of FluidR3 GM (Frank Wen and others, MIT licence): `apt-get install fluidsynth fluid-soundfont-gm`.
 
 ## Rules worth keeping
 
@@ -108,6 +110,10 @@ Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/
 - A track has to run through a place, not across a plain. `land_plan` in `world.c` raises something from both edges of every road (corn, canyon, street fronts, snow banks, overgrown rock, lava rock), lowers it where karts come flying in, and keeps it out of other roads; `scene_prop` then stands on it. It hides the distance, so it costs little more than it saves. With 3 and 4 players check `tools/cost.sh TRACK 4 0` (lowest detail, where the console really runs): there is nothing spare.
 - A trick is one flat turn (`pose_kart`), and always runs to its end. Up to build 9 no player ever saw it: pictures come once per two game steps, and the turn only began for a trick exactly one step old. Anything drawn from an event must compare with the last picture, not count steps. `FILM=0 tools/cost.sh 1 1 1 1 OUT` draws a player's trick picture by picture (FILM: how many jumps to let pass first).
 - `tools/cost.sh TRACK 0 1` looks for scenery, walls and cliffs standing in a road. Only the ramps of jumps ("sign", 2 m from the middle) may be listed. Run it after touching a track or `world.c`.
+- A short cut opens with a gap `cut` metres in (`Branch`), a ramp, pads and a box that `track_build` places by itself. `tools/sim.sh cuts` times one kart by the road and by the short cut: the short cut has to win by a second or more in every class, without walls or falls. If it lands in a bend, move `cut`.
+- Music is stereo and takes two mixer channels, `CH_MUS` and the one after it.
+- One symbol, one meaning, also by colour at 20 pixels: bolt is lightning, star is invincible, blue cans are boost, red is what explodes. Anything that animates in a race counts with `anim_no`, which stands still in a pause, not with `frame_no`.
+- A boost pad that works both ways feels wrong. In battles there are only lanes, on bridges, and each boosts one way.
 - A sound channel must not play faster than its limit in `snd_init`, or the console stops.
 - Ramps in the battle courses have their own texture (`tx_ramp`, blue arrows that point uphill). Nothing else there is blue on white; keep it so, or they vanish into the floor again.
 - Battle courses are text in `data.c`: heights, ramps and things, and decks above the ground. `arena_h` needs to know how high the one asking is, since a tile with a deck has two floors.
