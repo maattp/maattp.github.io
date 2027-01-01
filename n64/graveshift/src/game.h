@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 10                    // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 11                    // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 extern struct View { int x, y, w, h; bool half; } view;     // the part of the screen being drawn: all of it with one player
@@ -302,7 +302,16 @@ typedef struct { int run, total, off; const char *label; } Diag;
 extern Diag diag;
 enum { PR_SIM, PR_SND, PR_WORLD, PR_ZOMBIE, PR_GUN, PR_FX, PR_HUD, PR_SKY, PR_N };
 extern uint32_t prof_acc[16], prof_t;
-#define PROF(n) do { if (diag.off & DG_SPLIT) { rdpq_fence(); rspq_wait(); } uint32_t _t = TICKS_READ(); prof_acc[n] += TICKS_DISTANCE(prof_t, _t); prof_t = _t; } while (0)
+#ifdef TEST_SCENE
+extern int bench_log; void rdpq_debug_log_msg(const char *s);
+#define STAGE(n) if (bench_log) rdpq_debug_log_msg((const char *[]){ "STAGE 0", "STAGE 1", "STAGE 2", "STAGE 3", "STAGE 4", "STAGE 5", "STAGE 6", "STAGE 7" }[n])
+void rc_mark(int m);
+#define MARK(m) if (bench_log) rc_mark(m)
+#else
+#define STAGE(n)
+#define MARK(m)
+#endif
+#define PROF(n) do { STAGE(n); if (diag.off & DG_SPLIT) { rdpq_fence(); rspq_wait(); } uint32_t _t = TICKS_READ(); prof_acc[n] += TICKS_DISTANCE(prof_t, _t); prof_t = _t; } while (0)
 void diag_reset(void);
 void diag_wait(void);
 void diag_begin(void);

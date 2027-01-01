@@ -105,7 +105,7 @@ def write(name, pre, anims, parts, hdr, *prev):
         P = next(it); g = GUNS[id(P)] or ((0, 1, 0), (0, 1, .5), (0, 1.5, 0)); dy = T['pelvis'][1]-.95      # pose() may have moved the body to put its feet on the ground
         return z.zpoints(R, T)+[np.array(q)+(0, dy, 0) for q in g]
     def part(lod): m = build(lod); m.tri = [t for t in m.tri if t[0] in parts]; return m
-    z.main(name, hdr, *(prev or (None,)), anims, build if prev else part, pre, points, 'sbody0 shead0')
+    z.main(name, hdr, *(prev or (None,)), anims, build if prev else part, pre, points, 'sbody0 shead0', 2)
 if __name__ == '__main__':
     out, hdr = sys.argv[1:3]; A = {a[0]: a for a in ANIMS}; D = ['DEATHA', 'DEATHB']; U = ['AIM', 'KICK', 'CARRY', 'RELOAD', 'MELEE', 'THROW']; L = [a for a in A if a not in U+D]
     if len(sys.argv) > 3: write('/dev/null', 'S', ANIMS, (B_, L_, H_), '/dev/null', sys.argv[3])

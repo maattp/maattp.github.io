@@ -52,13 +52,13 @@ wall('z', 14, 14.4, 0, 34.4, 0, 7.8, [(9, 12, 0, 2.8), (26, 28.4, 0, 2.7)], hi=(
 for c, x0, x1, bb, hs, yb in ((HALL, 0, 16, hallb, [(9, 12, 0, 2.8)], 0), (CAFE, 16.4, 34, cafeb, [(26, 28.4, 0, 2.7)], 0), (OFFICE, 16.4, 34, offb, [], 4)):
     for top, m, t in bb: surf(c, m, (x1, yb, 14), (0, 0, -1), x1-x0, top-yb, t, [(x1-h[1], x1-h[0], h[2]-yb, h[3]-yb) for h in hs]); yb = top
 door(HALL, PLAT, 'z', 14.2, 9, 12, 0, 2.8, 750); door(CAFE, PLAT, 'z', 14.2, 26, 28.4, 0, 2.7, 750)
-floor(PLAT, 'concrete', 0, 14.4, 34, 19.6, 0, (1.08, 1.04, 1.), holes=[(-1, 99, 4.95, 5.17)]); floor(PLAT, 'gravel', 0, 19.6, 34, 25, 0); surf(PLAT, 'solid', (-.05, 0, 19.3), (0, 1, 0), 34.1, .22, (.95, .75, .22))
-for z in (20.9, 22.7): box(PLAT, 0, 0, z, 34, .09, z+.09, 'metal', (1.3, 1.1, .95), faces='NST', solid_=False, grid=8)
+floor(PLAT, 'concrete', 0, 14.4, 34, 19.6, 0, (1.08, 1.04, 1.), holes=[(-1, 99, 4.95, 99)]); floor(PLAT, 'gravel', 0, 19.6, 34, 25, 0); surf(PLAT, 'solid', (-.05, 0, 19.3), (0, 1, 0), 34.1, .35, (.95, .75, .22))
+for z in (20.9, 22.7): box(PLAT, 0, 0, z, 34, .09, z+.09, 'metal', (1.3, 1.1, .95), faces='ST', solid_=False, grid=17)
 fence = [(3.4, 'brick', (1.0, .95, .9))]
 wall('x', -T, 0, 14.4, 25.4, 0, 3.4, [hw(16.6)], lo=(EXTW, fence, (14.4, 25.4)), hi=(PLAT, fence, (14.4, 25)), jamb=('brick', W1)); window(PLAT, EXTW, 'x', -T/2, 16.6, -1)
 wall('z', 25, 25.4, 0, 40, 0, 3.4, lo=(PLAT, fence, (0, 34)))
-box(PLAT, 0, 4.15, 14.4, 34, 4.4, 18.9, 'corrug', (.95, .85, .75), faces='T', solid_=True, grid=GRID); ceil(PLAT, 'planks', 0, 14.4, 34, 18.9, 4.15, (1.15, 1.05, .95), e=0); surf(PLAT, 'panel', (0, 3.9, 18.92), (0, 0, 1), 34, .55, (1.5, 1.35, 1.1), grid=4, scale=(32, 58))
-for x in (3, 9.8, 16.6, 23.4, 30.2): cyl(PLAT, x, 18.5, 0, 4.15, .14, 'metal', (.75, 1.1, 1.0), 6, False); box(PLAT, x-.22, 0, 18.28, x+.22, .35, 18.72, 'metal', (.75, 1.1, 1.), faces='NSEWT', solid_=False)
+box(PLAT, 0, 4.15, 14.4, 34, 4.4, 18.9, 'corrug', (.95, .85, .75), faces='T', solid_=True, grid=GRID); ceil(PLAT, 'planks', 0, 14.4, 34, 18.9, 4.15, (1.15, 1.05, .95), e=0); surf(PLAT, 'panel', (0, 3.9, 18.92), (0, 0, 1), 34, .55, (1.5, 1.35, 1.1), grid=8.5, scale=(32, 58))
+for x in (3, 9.8, 16.6, 23.4, 30.2): cyl(PLAT, x, 18.5, 0, 4.15, .14, 'metal', (.75, 1.1, 1.0), 5, False); box(PLAT, x-.22, 0, 18.28, x+.22, .35, 18.72, 'metal', (.75, 1.1, 1.), faces='NSEWT', solid_=False)
 for x in (6.4, 20): surf(PLAT, 'sign', (x-1.5, 5.0, 14.42), (0, 0, 1), 3, 1.5, grid=None, fit=(.5, .5, 63.5, 31.5))
 for x in (4.8, 21.8, 30.6): lamp(x, 4.0, 16.4, (.9, .7, .44), 5)
 bench(PLAT, 13.4, 14.9, 2.8, .55); bench(PLAT, 21.5, 14.9, 2.8, .55); crate(PLAT, 1.0, 0, 20.4, 1.1); crate(PLAT, 1.3, 0, 21.8, .9); crate(PLAT, 31.4, 0, 23.2, 1.2); crate(PLAT, 32.6, 0, 22.4, .9); [barrel(PLAT, x, z, c) for x, z, c in ((30.6, 23.9, (1.4, .6, .35)), (.7, 24.3, (.5, .9, 1.1)))]
@@ -71,13 +71,15 @@ for z, nz in ((cz0, -1), (cz1, 1)):
         o = (b, .0, z) if nz < 0 else (a, .0, z); k = max(1, round((b-a)/2.4)); w = (b-a)/k
         for q in range(k):
             xa = a+q*w; surf(PLAT, 'train', (xa+w, .12, z) if nz < 0 else (xa, .12, z), (0, 0, nz), w, 2.75, grid=None, fit=(0, 0, 64, 64)); surf(PLAT, 'trainin', (xa, .12, z-nz*.1) if nz < 0 else (xa+w, .12, z-nz*.1), (0, 0, -nz), w, 2.45, (1.1, 1.05, 1.), grid=None, fit=(0, 0, 64, 64))
-        for e, nx in ((a, -1), (b, 1)): zz = min(z, z-nz*.1); surf(PLAT, 'solid', (e, .12, zz if nx < 0 else zz+.1), (nx, 0, 0), .1, 2.6, (.8, .7, .45), grid=None)
+        for e, nx in ((a, -1), (b, 1)):
+            if e in (cx0, cx1): continue      # the end wall is there
+            zz = min(z, z-nz*.1); surf(PLAT, 'solid', (e, .12, zz if nx < 0 else zz+.1), (nx, 0, 0), .1, 2.6, (.8, .7, .45), grid=None)
         solid(a, 0, min(z, z-nz*.1), b, 2.9, max(z, z-nz*.1))
     for a, b in dr: surf(PLAT, 'train', (b, 2.45, z) if nz < 0 else (a, 2.45, z), (0, 0, nz), b-a, .42, grid=None, fit=(0, 0, 64, 9)); surf(PLAT, 'solid', (a, 2.45, z-nz*.1) if nz < 0 else (b, 2.45, z-nz*.1), (0, 0, -nz), b-a, .2, (.5, .35, .2), grid=None); solid(a, 2.45, min(z, z-nz*.1), b, 2.9, max(z, z-nz*.1))
 for x, nx in ((cx0, -1), (cx1, 1)): surf(PLAT, 'train', (x, .12, cz0 if nx < 0 else cz1), (nx, 0, 0), 3, 2.75, grid=None, fit=(0, 0, 64, 64)); surf(PLAT, 'trainin', (x-nx*.1, .12, cz1 if nx < 0 else cz0), (-nx, 0, 0), 3, 2.45, grid=None, fit=(0, 0, 64, 64)); solid(min(x, x-nx*.1), 0, cz0, max(x, x-nx*.1), 2.9, cz1)
 surf(PLAT, 'planks', (cx0, .1, cz0), (0, 1, 0), 22, 3, (1., .85, .75)); solid(cx0, 0, cz0, cx1, .1, cz1, True)
-surf(PLAT, 'panel', (cx1, 2.57, cz0), (0, -1, 0), 22, 3, (1.6, 1.5, 1.35)); box(PLAT, cx0-.1, 2.86, cz0-.12, cx1+.1, 2.98, cz1+.12, 'metal', (1.1, 1., .95), faces='NSEWTB', grid=4); box(PLAT, cx0+.4, 2.98, cz0+.5, cx1-.4, 3.2, cz1-.5, 'metal', (1.25, 1.15, 1.05), faces='NSEWT', grid=4)
-for x in (7, 9.6, 12.2, 18.6, 21): box(PLAT, x, .1, 22.35, x+1.1, .55, 23.05, 'solid', (.30, .42, .32), faces='SEWT'); box(PLAT, x, .55, 22.9, x+1.1, 1.15, 23.08, 'solid', (.34, .48, .36), faces='SEWT', solid_=False)
+surf(PLAT, 'panel', (cx1, 2.57, cz0), (0, -1, 0), 22, 3, (1.6, 1.5, 1.35)); box(PLAT, cx0-.1, 2.86, cz0-.12, cx1+.1, 2.98, cz1+.12, 'metal', (1.1, 1., .95), faces='NSEWTB', grid=11); box(PLAT, cx0+.4, 2.98, cz0+.5, cx1-.4, 3.2, cz1-.5, 'metal', (1.25, 1.15, 1.05), faces='NSEWT', grid=11)
+for x in (7, 9.6, 12.2, 18.6, 21): box(PLAT, x, .1, 22.35, x+1.1, .55, 23.05, 'solid', (.30, .42, .32), faces='SEWT'); box(PLAT, x, .55, 22.9, x+1.1, 1.15, 23.08, 'solid', (.34, .48, .36), faces='ST', solid_=False)
 for x in (9, 16, 22.5): lamp(x, 2.45, 21.7, (1., .82, .55), 4)
 wallbuy(2, 1000, PLAT, (12.0, 1.7, cz0+.1), (0, 0, 1)); perk(4, PLAT, 7.4, 14.78, (0, 0, 1)); mbox(PLAT, 32.0, 14.85, 0, (0, 0, 1))
 # ================================================================== SHED with the locomotive
@@ -113,7 +115,7 @@ for zz, nz in ((lz-1.15, -1), (lz+1.15, 1)):
         k = len(verts); [verts.append([SHED, np.array((x+math.cos(i/9*6.283)*r, r+math.sin(i/9*6.283)*r, zz+nz*.12)), np.array((0, 0, nz)), (0, 0), np.array((.72, .15, .12) if i % 2 else (.5, .1, .08)), False, 255]) for i in range(9)]; tris.extend((M['solid'], k, k+i, k+i+1) for i in range(1, 8))
     box(SHED, 43.4, .58, zz+(nz*.13 if nz > 0 else -.2), 47., .70, zz+(.2 if nz > 0 else -.13), 'solid', (.75, .74, .70), faces='NSTB', solid_=False)
 solid(40.2, 0, lz-1.3, 51.5, 3.65, lz+1.3); lamps.append((39.6, 2.2, lz, np.array((1., .85, .5)), 6)); glows.append((40.2, 2.75, lz, (1., .85, .5))); cyl(SHED, 40.25, lz, 2.6, 2.95, .16, 'solid', (.85, .7, .3), 6, True, False)
-for z in (lz-.75, lz+.68): box(SHED, 34.4, 0, z, 56, .07, z+.08, 'metal', (1.3, 1.1, .95), faces='NST', solid_=False, grid=8)
+for z in (lz-.75, lz+.68): box(SHED, 34.4, 0, z, 56, .07, z+.08, 'metal', (1.3, 1.1, .95), faces='ST', solid_=False, grid=17)
 box(SHED, 40, 0, 23.6, 45.4, .95, 24.9, 'panel', (1.2, 1., .9), top='planks', faces='SEWT'); [box(SHED, 40.4+k*1.0, .95, 24.2, 40.9+k*1.0, 1.25+.12*(k % 3), 24.6, 'solid', [(.7, .2, .15), (.35, .4, .45), (.7, .55, .2)][k % 3], faces='SEWT', solid_=False) for k in range(5)]
 crate(SHED, 53.6, 0, 15.4, 1.3); crate(SHED, 53.9, 1.3, 15.6, .9); crate(SHED, 35.0, 0, 21.2, 1.2); crate(SHED, 35.0, 0, 22.6, 1.0); [barrel(SHED, x, z, c) for x, z, c in ((36.8, 24.3, (.5, .9, 1.1)), (37.6, 24.4, (1.4, .6, .35)), (52.8, 9.4, (1.4, .6, .35)), (35, 11.5, (.6, 1.1, .6)), (54.9, 24.3, (.5, .9, 1.1)))]
 box(SHED, 51.2, 0, 23.7, 53.4, 2.2, 25, 'metal', (.7, .8, 1.), faces='SEWT', front=('S', 'charger', (0, 0, 64, 64))); 

@@ -16,13 +16,14 @@ const GunSpec GUNS[NGUN] = {
     { "ARC-9 STORM", "TEMPEST", 1600, 150, 2.6f, .010f, 1.6f, 42, .22f, .93f, 1.0f, 10, 60, 1, 1, 0, 0, 1, {.125f, -.165f, .28f} },
     { "THUMPER", "EARTHSHAKER", 1000, 130, 3.0f, .015f, 2.4f, 44, .24f, .90f, 1.0f, 6, 42, 1, 1, 0, 0, 1, {.125f, -.165f, .28f} },
 };
-Weapon wp; static Mesh *gm_[NGUN]; static T3DViewport gvp;
+Weapon wp; static Mesh *gm_[3][NGUN];       // without the triangles nobody can see (tools/gunvis.c): held ready, in any movement, out in the world
+enum { GM_READY, GM_ANY, GM_WORLD }; static T3DViewport gvp;
 typedef struct { vec3 p, v; float t; bool on, shell; float dmg, spin; int own; } Nade; static Nade nd[8];
 
 int weapon_mag(const Slot *s) { int m = GUNS[s->gun].mag; return s->oc ? m+(m+1)/2 : m; }
 int weapon_reserve(const Slot *s) { int m = GUNS[s->gun].reserve; return s->oc ? m*3/2 : m; }
 const char *weapon_name(const Slot *s) { return s->oc ? GUNS[s->gun].oc : GUNS[s->gun].name; }
-void weapon_init(void) { for (int i = 0; i < NGUN; i++) { char b[16]; sprintf(b, "gun%d", i); gm_[i] = mesh_load(b); } gvp = t3d_viewport_create_buffered(FBS*4); t3d_viewport_set_area(&gvp, 0, 0, SCRW, SCRH); }
+void weapon_init(void) { for (int i = 0; i < NGUN*3; i++) { char b[16]; sprintf(b, "gun%d%s", i % NGUN, (const char *[]){ "", "a", "w" }[i/NGUN]); gm_[i/NGUN][i % NGUN] = mesh_load(b); } gvp = t3d_viewport_create_buffered(FBS*4); t3d_viewport_set_area(&gvp, 0, 0, SCRW, SCRH); }
 void nades_reset(void) { memset(nd, 0, sizeof nd); }
 void weapon_reset(void) { memset(&wp, 0, sizeof wp); wp.slot[0] = (Slot){ G_KESTREL, GUNS[0].mag, 40, false }; wp.slot[1].gun = -1; wp.state = WS_RAISE; wp.dur = .5f; }
 static Slot *cur(void) { return &wp.slot[wp.cur]; }
@@ -131,8 +132,8 @@ static float bump(float t, float a, float b, float c, float d) { return t < a ||
 static void gun_mode(int mat, bool oc) {
     static const uint8_t K[3] = { 104, 26, 0 }; rdpq_set_prim_color(oc && mat < 2 ? RGBA32(mat ? 30 : 40, mat ? 104 : 190, mat ? 96 : 176, 255) : RGBA32(K[mat], K[mat], K[mat]+(mat ? 0 : 8), 255));
 }
-static void parts(int gun, bool oc, const float R0[9], vec3 p0, float scale, const vec3 *off, const float (*rot)[3], uint32_t hide, vec3 l) {
-    Mesh *m = gm_[gun]; int lastg = -1, lastm = -1; T3DMat4FP *mt = NULL;
+static void parts(const Mesh *m, bool oc, const float R0[9], vec3 p0, float scale, const vec3 *off, const float (*rot)[3], uint32_t hide, vec3 l) {
+    int lastg = -1, lastm = -1; T3DMat4FP *mt = NULL;
     for (int i = 0; i < m->n; i++) {
         int g = m->tab[i].mat>>2, k = m->tab[i].mat & 3; if (hide >> g & 1) continue;
         if (g != lastg) {
@@ -151,10 +152,10 @@ static void gun_state(vec3 l, vec3 dir) {
     uint8_t d[4] = { CLAMPF(l.x*190, 0, 255), CLAMPF(l.y*176, 0, 255), CLAMPF(l.z*156, 0, 255), 255 }; t3d_light_set_directional(0, d, &(T3DVec3){{dir.x, dir.y, dir.z}}); t3d_light_set_count(1);
 }
 void weapon_draw_world(int gun, vec3 pos, float yaw, float scale, bool oc) {
-    vec3 l = vadd(node_light(pos), V3(.25f, .25f, .25f)); gun_state(l, V3(-.4f, .8f, -.3f)); float R[9]; gfx_rot_y(R, yaw); parts(gun, oc, R, pos, scale, NULL, NULL, 0x18, l); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0);
+    vec3 l = vadd(node_light(pos), V3(.25f, .25f, .25f)); gun_state(l, V3(-.4f, .8f, -.3f)); float R[9]; gfx_rot_y(R, yaw); parts(gm_[GM_WORLD][gun], oc, R, pos, scale, NULL, NULL, 0x18, l); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0);
 }
 vec3 weapon_draw_held(int gun, bool oc, vec3 pos, const float R[9], float scale, vec3 l) {
-    gun_state(l, V3(-.4f, .8f, -.3f)); parts(gun, oc, R, pos, scale, NULL, NULL, 0x18, l); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0); const GunGeo *q = &GUNGEO[gun]; return V3(pos.x+(R[3]*q->my+R[6]*q->mz)*scale, pos.y+(R[4]*q->my+R[7]*q->mz)*scale, pos.z+(R[5]*q->my+R[8]*q->mz)*scale);
+    gun_state(l, V3(-.4f, .8f, -.3f)); parts(gm_[GM_WORLD][gun], oc, R, pos, scale, NULL, NULL, 0x18, l); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0); const GunGeo *q = &GUNGEO[gun]; return V3(pos.x+(R[3]*q->my+R[6]*q->mz)*scale, pos.y+(R[4]*q->my+R[7]*q->mz)*scale, pos.z+(R[5]*q->my+R[8]*q->mz)*scale);
 }
 void weapon_draw(void) {
     if (diag.off & DG_GUN) return; Slot *s = cur(); if (s->gun < 0) return; const GunSpec *g = &GUNS[s->gun]; const GunGeo *q = &GUNGEO[s->gun]; float a = smooth(wp.ads); if (q->scope && a > .96f) return;
@@ -184,7 +185,7 @@ void weapon_draw(void) {
     // The gun goes first, squeezed into the nearest third of the depth range: nothing can poke through it and the world behind it costs nothing.
     if (view.half) p.x *= 1+.5f*(1-a); t3d_viewport_set_area(&gvp, view.x, view.y, view.w, view.h); t3d_viewport_set_perspective(&gvp, (view.half ? 42 : 50)*PI/180, gfx_aspect(), .05f*RU, 3*RU); const float K = .36f; T3DMat4 pr = gvp.matProj; for (int c = 0; c < 4; c++) pr.m[c][2] = K*pr.m[c][2]+(K-1)*pr.m[c][3];
     t3d_viewport_look_at(&gvp, &(T3DVec3){{0, 0, 0}}, &(T3DVec3){{0, 0, -1}}, &(T3DVec3){{0, 1, 0}}); t3d_viewport_set_projection_matrix(&gvp, &pr); t3d_viewport_attach(&gvp);
-    gun_state(l, V3(-.45f, .80f, .40f)); float R[9]; gfx_euler(R, PI+yaw, pitch, roll); vec3 pos = V3(p.x, p.y, -p.z); parts(s->gun, s->oc, R, pos, 1, off, rot, hide, l);
+    gun_state(l, V3(-.45f, .80f, .40f)); float R[9]; gfx_euler(R, PI+yaw, pitch, roll); vec3 pos = V3(p.x, p.y, -p.z); parts(gm_[wp.state == WS_READY && !pl.down ? GM_READY : GM_ANY][s->gun], s->oc, R, pos, 1, off, rot, hide, l);
     vec3 mz = pos; float mo[3] = { 0, q->my, q->mz }; for (int c = 0; c < 3; c++) for (int j = 0; j < 3; j++) mz.v[j] += R[c*3+j]*mo[c]; T3DVec4 o; vec3 e = vmul(mz, RU); t3d_mat4_mul_vec3(&o, &gvp.matCamProj, &e); wp.muzzlex = view.x+(o.v[0]/o.v[3]*.5f+.5f)*view.w; wp.muzzley = view.y+(.5f-o.v[1]/o.v[3]*.5f)*view.h;
     t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0); rdpq_sync_pipe();
 }

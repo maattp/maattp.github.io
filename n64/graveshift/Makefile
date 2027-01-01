@@ -30,7 +30,7 @@ $(GEN)/map.ok: tools/mapgen.py tools/station.py tools/meshlib.py tools/vis.c
 	$(PY) tools/mapgen.py $(GEN)/m $(GEN)/map_gen.h
 	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/m/*.map $(GEN)/m/*.msh
 	@touch $@
-$(GEN)/gun.ok: tools/gungen.py tools/meshlib.py
+$(GEN)/gun.ok: tools/gungen.py tools/gunvis.c tools/meshlib.py
 	@mkdir -p $(GEN)/g $(FS)
 	$(PY) tools/gungen.py $(GEN)/g $(GEN)/gun_gen.h
 	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/g/*.msh

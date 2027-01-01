@@ -45,14 +45,36 @@ static void find_view(void) {
     pvs = NULL; if (pvs_off) return; int x = (int)floorf(cam.pos.x*2), z = (int)floorf(cam.pos.z*2), a = 0, b = nsq; while (a < b) { int m = (a+b)/2; if (sq[m].x < x || (sq[m].x == x && sq[m].z < z)) a = m+1; else b = m; }
     for (; a < nsq && sq[a].x == x && sq[a].z == z; a++) { float h = cam.pos.y-sq[a].y/32.f; if (h > 1.30f && h < 1.95f) { pvs = vrows+sq[a].row*vrow; return; } }
 }
+static float pl4[5][4];       // side planes of a cell's rectangle, and the near side
+static void planes(const Rect *r) {
+    float l = (r->x0-view.x)/view.w*2-1, rr = (r->x1-view.x)/view.w*2-1, t = 1-(r->y0-view.y)/view.h*2, b = 1-(r->y1-view.y)/view.h*2; const T3DMat4 *m = &vp.matCamProj;
+    for (int c = 0; c < 4; c++) { float x = m->m[c][0], y = m->m[c][1], w = m->m[c][3]; pl4[0][c] = x-l*w; pl4[1][c] = rr*w-x; pl4[2][c] = y-b*w; pl4[3][c] = t*w-y; pl4[4][c] = w; }
+}
+static bool box_seen(const int16_t *lo, const int16_t *hi) {
+    const float k = RU/VU; for (int i = 0; i < 5; i++) { const float *p = pl4[i]; if (((p[0] > 0 ? hi[0] : lo[0])*p[0]+(p[1] > 0 ? hi[1] : lo[1])*p[1]+(p[2] > 0 ? hi[2] : lo[2])*p[2])*k+p[3] < 0) return false; } return true;
+}
+// Where each part is and how big its largest triangle is: a part outside the doorway it would be seen through, or made only of specks, costs as
+// much as any other to draw.
+typedef struct { int16_t lo[3], hi[3]; float area; } PartBox; static PartBox *pbox; static float speck;
+static void part_box(PartBox *o, const uint8_t *blob, const Batch *b, int n) {
+    for (int i = 0; i < 3; i++) { o->lo[i] = 32767; o->hi[i] = -32768; } o->area = 0; const T3DVertPacked *v = NULL;
+    for (; n--; b++) {
+        if (b->nv) { v = (const T3DVertPacked *)(blob+b->vert); for (int i = 0; i < b->nv; i++) { const int16_t *p = i & 1 ? v[i>>1].posB : v[i>>1].posA; for (int k = 0; k < 3; k++) { if (p[k] < o->lo[k]) o->lo[k] = p[k]; if (p[k] > o->hi[k]) o->hi[k] = p[k]; } } }
+        const uint16_t *x = (const uint16_t *)(blob+b->idx); int run = 0; for (int i = 0; i < b->ni; i++) { run = x[i] & 0x8000 ? 1 : run+1; if (run < 3) continue; vec3 q[3]; for (int k = 0; k < 3; k++) { int j = x[i-k] & 0x7FFF; const int16_t *p = j & 1 ? v[j>>1].posB : v[j>>1].posA; q[k] = V3(p[0], p[1], p[2]); } vec3 e = vsub(q[1], q[0]), f = vsub(q[2], q[0]), c = V3(e.y*f.z-e.z*f.y, e.z*f.x-e.x*f.z, e.x*f.y-e.y*f.x); o->area = fmaxf(o->area, vlen(c)*.5f); }
+    }
+}
+static bool part_seen(int p) {
+    const PartBox *b = &pbox[p]; if (!box_seen(b->lo, b->hi)) return false; if (b->area > 6000) return true;
+    float e = 0; for (int i = 0; i < 3; i++) { float c = cam.pos.v[i]*VU, d = fmaxf(0, fmaxf(b->lo[i]-c, c-b->hi[i])); e += d*d; } return b->area*speck > e;
+}
 // Moves past parts that are out of sight, or show the camera only their backs: the RSP would transform every vertex just to throw them away.
-static void skip_hidden(const Chunk *q, uint8_t *at) { for (; *at < q->n; ++*at) { int p = q->first+*at, f = lv->face[p].face; if (pvs && !(pvs[p>>3] >> (p & 7) & 1)) continue; if (f == 6) return; float c = cam.pos.v[f >> 1]*VU; if (f & 1 ? c < lv->face[p].at : c > lv->face[p].at) return; } }
+static void skip_hidden(const Chunk *q, uint8_t *at) { for (; *at < q->n; ++*at) { int p = q->first+*at, f = lv->face[p].face; if (pvs && !(pvs[p>>3] >> (p & 7) & 1)) continue; if (f < 6) { float c = cam.pos.v[f >> 1]*VU; if (!(f & 1 ? c < lv->face[p].at : c > lv->face[p].at)) continue; } if (part_seen(p)) return; } }
 
 static uint8_t *mapd; static void flow_free(void); static int nwall;
 static void map_load(void) {
     char fn[32]; sprintf(fn, "rom:/%s.map", lv->file); int sz; uint8_t *d = mapd = asset_load(fn, &sz); uint32_t *h = (uint32_t *)d; nck = h[1]; npart = h[2]; nnode = h[3]; ck = (Chunk *)(d+h[4]); pt = (PartTab *)(d+h[5]); node = (Node *)(d+h[6]); uint8_t *blob = d+h[7]; sq = (Square *)(d+h[8]); vrows = d+h[9]; nsq = h[10]; vrow = h[11];
-    ptris = malloc(npart*2);
-    for (int p = 0; p < npart; p++) { Batch *b = (Batch *)(blob+pt[p].off); ptris[p] = 0; for (int i = 0; i < pt[p].n; i++) { t3d_indexbuffer_convert((int16_t *)(blob+b[i].idx), b[i].ni); ptris[p] += b[i].ni; } }
+    ptris = malloc(npart*2); pbox = malloc(npart*sizeof *pbox);
+    for (int p = 0; p < npart; p++) { Batch *b = (Batch *)(blob+pt[p].off); part_box(&pbox[p], blob, b, pt[p].n); ptris[p] = 0; for (int i = 0; i < pt[p].n; i++) { t3d_indexbuffer_convert((int16_t *)(blob+b[i].idx), b[i].ni); ptris[p] += b[i].ni; } }
     data_cache_hit_writeback_invalidate(d, sz); pblk = malloc(npart*sizeof(void *));
     for (int p = 0; p < npart; p++) pblk[p] = part_record(blob, (Batch *)(blob+pt[p].off), pt[p].n, 0);
     for (int c = 0; c < NCELL; c++) { cfirst[c] = -1; ccount[c] = 0; }
@@ -68,7 +90,7 @@ void world_load(void) {
 }
 void world_use(int level) {
     if (lv == &LEVEL[level]) return; rspq_wait(); for (int p = 0; p < npart; p++) rspq_block_free(pblk[p]);
-    free(pblk); free(ptris); free(glist); free(mapd); flow_free(); nwall = 0; lv = &LEVEL[level]; map_load();
+    free(pblk); free(ptris); free(pbox); free(glist); free(mapd); flow_free(); nwall = 0; lv = &LEVEL[level]; map_load();
 }
 void world_reset(void) { memset(door_open, 0, sizeof door_open); memset(door_bought, 0, sizeof door_bought); }
 
@@ -185,14 +207,6 @@ static void flood(int c, Rect r, int depth, uint32_t path) {
         Rect q; if (portal_rect(p, &r, &q)) flood(o, q, depth+1, path | 1u << o);
     }
 }
-static float pl4[5][4];       // side planes of a cell's rectangle, and the near side
-static void planes(const Rect *r) {
-    float l = (r->x0-view.x)/view.w*2-1, rr = (r->x1-view.x)/view.w*2-1, t = 1-(r->y0-view.y)/view.h*2, b = 1-(r->y1-view.y)/view.h*2; const T3DMat4 *m = &vp.matCamProj;
-    for (int c = 0; c < 4; c++) { float x = m->m[c][0], y = m->m[c][1], w = m->m[c][3]; pl4[0][c] = x-l*w; pl4[1][c] = rr*w-x; pl4[2][c] = y-b*w; pl4[3][c] = t*w-y; pl4[4][c] = w; }
-}
-static bool box_seen(const int16_t *lo, const int16_t *hi) {
-    const float k = RU/VU; for (int i = 0; i < 5; i++) { const float *p = pl4[i]; if (((p[0] > 0 ? hi[0] : lo[0])*p[0]+(p[1] > 0 ? hi[1] : lo[1])*p[1]+(p[2] > 0 ? hi[2] : lo[2])*p[2])*k+p[3] < 0) return false; } return true;
-}
 bool world_visible(vec3 p, float r) {
     int c = cell_at(vadd(p, V3(0, .6f, 0))); if (!vis[c]) return false; float x, y, w; vec3 d = vsub(p, cam.pos); if (vdot(d, d) < 4) return true; if (!gfx_project(p, &x, &y, &w)) return false;
     float s = r/w*view.h*vp.matProj.m[1][1]*.5f+2; const Rect *v = &vr[c]; return x+s > v->x0 && x-s < v->x1 && y+s > v->y0 && y-s < v->y1;
@@ -222,15 +236,35 @@ static bool blocked(const Solid *s, float x, float y, float z) {     // does the
 bool world_hidden(vec3 lo, vec3 hi) {
     for (int i = 0; i < nocc; i++) { int k = 0; for (; k < 8; k++) if (!blocked(occ[i], k & 1 ? hi.x : lo.x, k & 2 ? hi.y : lo.y, k & 4 ? hi.z : lo.z)) break; if (k == 8) return true; } return false;
 }
+// The sky is drawn into a rectangle around where it can be seen from here (16 bytes at the end of the row, see tools/vis.c), not all over the
+// picture: behind a wall it costs as much as in the open.
+static void trim_sky(void) {
+    if (!pvs || !skyseen) return; const uint8_t *s = pvs+vrow-16; const T3DMat4 *m = &vp.matCamProj; float x0 = 1, y0 = 1, x1 = -1, y1 = -1; static float se[17], ce[17];
+    if (!ce[1]) for (int i = 0; i < 17; i++) { float e = (i*5-8)*PI/180; se[i] = sinf(e); ce[i] = cosf(e); }
+    for (int i = 0; i < 16; i++) {
+        int lo = s[i] >> 4, hi = (s[i] & 15)+1; if (lo >= hi) continue; if (lo > 0) lo--; if (hi < 16) hi++; float q[2][12][3]; int n = 8, at = 0;       // a step to spare: the eye is never exactly where the table looked from
+        for (int k = 0; k < 8; k++) { int j = k < 4 ? k : 7-k, e = k < 4 ? lo : hi; float a = (i-.15f+j*1.3f/3)*PI/8, c = e == 16 ? .01f : ce[e], x = fm_sinf(a)*c, y = e == 16 ? 1 : se[e], z = fm_cosf(a)*c; for (int r = 0; r < 3; r++) { int h = r == 2 ? 3 : r; q[0][k][r] = m->m[0][h]*x+m->m[1][h]*y+m->m[2][h]*z; } }
+        for (int p = 0; p < 4 && n; p++) {
+            int o = 0; float (*f)[3] = q[at], (*t)[3] = q[at ^ 1]; const float g = p & 1 ? -1 : 1; const int ax = p >> 1;
+            for (int k = 0; k < n; k++) { const float *a = f[k], *b = f[k+1 < n ? k+1 : 0]; float u = a[2]+g*a[ax], v = b[2]+g*b[ax]; if (u >= 0) { t[o][0] = a[0]; t[o][1] = a[1]; t[o++][2] = a[2]; } if ((u >= 0) != (v >= 0)) { float w = u/(u-v); for (int r = 0; r < 3; r++) t[o][r] = a[r]+(b[r]-a[r])*w; o++; } }
+            n = o; at ^= 1;
+        }
+        for (int k = 0; k < n; k++) { const float *a = q[at][k]; if (a[2] < 1e-6f) continue; float x = a[0]/a[2], y = a[1]/a[2]; x0 = fminf(x0, x); x1 = fmaxf(x1, x); y0 = fminf(y0, y); y1 = fmaxf(y1, y); }
+    }
+    Rect r = { view.x+(x0*.5f+.5f)*view.w-2, view.y+(.5f-y1*.5f)*view.h-2, view.x+(x1*.5f+.5f)*view.w+2, view.y+(.5f-y0*.5f)*view.h+2 };
+    skyr.x0 = fmaxf(skyr.x0, r.x0); skyr.y0 = fmaxf(skyr.y0, r.y0); skyr.x1 = fminf(skyr.x1, r.x1); skyr.y1 = fminf(skyr.y1, r.y1); if (skyr.x1 <= skyr.x0+1 || skyr.y1 <= skyr.y0+1) skyseen = false;
+}
 void world_see(void) {
     if (gm.train) { near_matrix(); memset(vis, 0, sizeof vis); vis[C_YARD] = 1; vr[C_YARD] = skyr = (Rect){ 0, 0, SCRW, SCRH }; norder = nocc = 0; skyseen = true; return; }
     near_matrix(); occluders(); find_view();
     memset(vis, 0, sizeof vis); norder = 0; int c0 = cell_at(cam.pos); Rect FULL = { view.x, view.y, view.x+view.w, view.y+view.h }; if (diag.off & DG_SMALL) FULL = (Rect){ SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4 }; flood(c0, FULL, 0, 1u << c0); skyseen = false; skyr = (Rect){ 1e9f, 1e9f, -1e9f, -1e9f };
     for (int i = 0; i < norder; i++) if (lv->cell[order[i]].sky) { Rect *v = &vr[order[i]]; skyseen = true; skyr.x0 = fminf(skyr.x0, v->x0); skyr.y0 = fminf(skyr.y0, v->y0); skyr.x1 = fmaxf(skyr.x1, v->x1); skyr.y1 = fmaxf(skyr.y1, v->y1); }
+    trim_sky();
 }
 void world_draw(void) {
     if (diag.off & DG_WORLD || gm.train) return;
-    mode_world(); t3d_matrix_push(mworld); bool shade_only = false, close = false;
+    speck = vp.matProj.m[0][0]*vp.matProj.m[1][1]*view.w*view.h*.25f/2;       // pixels to a square unit at distance 1, over the two it takes to be worth drawing
+    MARK(39); mode_world(); t3d_matrix_push(mworld); bool shade_only = false, close = false;
     for (int i = 0; i < norder; i++) {
         int c = order[i]; const Rect *v = &vr[c]; planes(v); if (cfirst[c] < 0) continue; bool any = false; static uint8_t seen[64], at[64], lv[64]; static float ds[64]; int n = 0;
         for (int k = 0; k < ccount[c] && n < 64; k++) { const Chunk *q = &ck[cfirst[c]+k]; if (!box_seen(q->lo, q->hi)) continue; uint8_t a0 = 0; skip_hidden(q, &a0); if (a0 >= q->n) continue; float d = chunk_dist(q); int j = n++; for (; j > 0 && ds[j-1] > d; j--) { ds[j] = ds[j-1]; seen[j] = seen[j-1]; } ds[j] = d; seen[j] = cfirst[c]+k; }   // nearest first, so that it hides what is behind it
@@ -243,6 +277,7 @@ void world_draw(void) {
             else if (!shade_only) { rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_end(); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); shade_only = true; }
             for (int l = 0; l < NLV; l++) { bool bound = false; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (lv[k] != l) continue;
                 while (at[k] < q->n && pt[q->first+at[k]].mat == m) { if (!bound && matspr[m]) { rdpq_sync_pipe(); bind_level(m, l); bound = true; } int p = q->first+at[k]++; rspq_block_run(pblk[p]); stat_tris += ptris[p]; skip_hidden(q, &at[k]); } } }
+            MARK(m);
         }
     }
     t3d_matrix_pop(1); scissor_full();

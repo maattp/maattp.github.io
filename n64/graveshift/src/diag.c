@@ -47,21 +47,53 @@ static const struct { const char *name; vec3 at; float yaw; int off, nz; } RUN[]
     {"NO ZOMBIES", {{16, 0, 17.2f}}, 1.6f, DG_ZOMBIES, 8}, {"NO GUN", {{16, 0, 17.2f}}, 1.6f, DG_GUN, 8}, {"NO EFFECTS", {{16, 0, 17.2f}}, 1.6f, DG_FX, 8}, {"NO HUD", {{16, 0, 17.2f}}, 1.6f, DG_HUD, 8}, {"NO SOUND", {{16, 0, 17.2f}}, 1.6f, DG_SOUND, 8}, {"NO SCENERY", {{16, 0, 17.2f}}, 1.6f, DG_WORLD, 8}, {"SMALL PICTURE", {{16, 0, 17.2f}}, 1.6f, DG_SMALL, 8}, {"ANTIALIASING", {{16, 0, 17.2f}}, 1.6f, DG_AA, 8}, {"TIMED APART", {{16, 0, 17.2f}}, 1.6f, DG_SPLIT, 8},
 };
 #define NRUN ARRAY_LEN(RUN)
-float bench_len = 6.5f;
+float bench_len = 6.5f; int bench_log, bench_row;
+#ifdef TEST_SCENE
+// What each stage of a frame asks of the graphics chip (test ROM, "bench" with flag 512): triangles, the lines they touch and the pixels inside the
+// scissor, before the depth test. An emulator cannot time the chip, but this is what its time is made of.
+void rdpq_debug_install_hook(void (*hook)(void *, uint64_t *, int), void *);
+static struct { float tri, tiny, line, px, load; } rc[PR_N+1]; static int rc_frames; static float rc_sc[4]; static struct { float tri, tiny, none, px; } rm[40], rm0; static char rms[40][8];       // and the map again by material; 39 is what stands in it
+void rc_mark(int m) { sprintf(rms[m], "MAT %d", m); data_cache_hit_writeback(rms[m], 8); rdpq_debug_log_msg(rms[m]); }
+static void rc_hook(void *ctx, uint64_t *c, int n) {
+    (void)ctx; (void)n; int op = c[0]>>56 & 0x3F; typeof(&rc[0]) r = &rc[PR_N];
+    if (op == 0x2D) { rc_sc[0] = (c[0]>>44 & 0xFFF)*.25f; rc_sc[1] = (c[0]>>32 & 0xFFF)*.25f; rc_sc[2] = (c[0]>>12 & 0xFFF)*.25f; rc_sc[3] = (c[0] & 0xFFF)*.25f; }
+    else if (op == 0x33 || op == 0x34 || op == 0x30) r->load++;
+    else if (op == 0x31 && (c[0]>>48 & 0xFF) == 2) { const char *s = (const char *)(0x80000000 | (c[0] & 0x1FFFFFF)); if (!strncmp(s, "MAT ", 4)) { int k = atoi(s+4); rm[k].tri += rm0.tri; rm[k].tiny += rm0.tiny; rm[k].none += rm0.none; rm[k].px += rm0.px; memset(&rm0, 0, sizeof rm0); }
+        if (!strncmp(s, "STAGE ", 6)) { memset(&rm0, 0, sizeof rm0); int k = s[6]-'0'; rc[k].tri += r->tri; rc[k].tiny += r->tiny; rc[k].line += r->line; rc[k].px += r->px; rc[k].load += r->load; memset(r, 0, sizeof *r); if (k == PR_HUD) rc_frames++; } }
+    else if (op >= 8 && op < 16) {
+        #define S14(v) ((int16_t)((v)<<2)/16.f)
+        #define FX(v) ((int32_t)(v)/65536.f)
+        float yl = S14(c[0]>>32), ym = S14(c[0]>>16), yh = S14(c[0]), xl = FX(c[1]>>32), sl = FX(c[1]), xh = FX(c[2]>>32), sh = FX(c[2]), xm = FX(c[3]>>32), sm = FX(c[3]); int y0 = (int)floorf(yh); float px = 0;
+        for (int y = y0 > rc_sc[1] ? y0 : (int)rc_sc[1]; y < rc_sc[3] && y < yl; y++) { float q = y+.5f; if (q < yh || q > yl) continue; float a = xh+(q-y0)*sh, b = q < ym ? xm+(q-y0)*sm : xl+(q-ym)*sl; if (a > b) { float t = a; a = b; b = t; } r->line++; a = fmaxf(a, rc_sc[0]); b = fminf(b, rc_sc[2]); if (b > a) px += b-a; }
+        r->tri++; r->px += px; if (px < 4) r->tiny++; rm0.tri++; rm0.px += px; if (px < 4) rm0.tiny++; if (px <= 0) rm0.none++;
+    }
+}
+static void rc_print(const char *name) {
+    static const char *N[PR_N] = { "sim", "sound", "map", "dead", "gun", "fx", "hud", "sky" }; rspq_wait(); float k = 1.f/(rc_frames ? rc_frames : 1), t[5] = {0};
+    for (int i = 0; i < PR_N; i++) { typeof(&rc[0]) r = &rc[i]; if (r->tri+r->load > 0) debugf("COST %-12s %-5s %5.0f tris %4.0f tiny %6.0f lines %6.1fk px %3.0f loads\n", name, N[i], r->tri*k, r->tiny*k, r->line*k, r->px*k/1000, r->load*k); t[0] += r->tri; t[1] += r->tiny; t[2] += r->line; t[3] += r->px; t[4] += r->load; }
+    for (int i = 0; i < 40; i++) if (rm[i].tri > 0) debugf("CMAT %-12s %-10s %5.0f tris %4.0f tiny %4.0f unseen %6.1fk px\n", name, i == 39 ? "props" : i < M_COUNT ? MATNAME[i] : "?", rm[i].tri*k, rm[i].tiny*k, rm[i].none*k, rm[i].px*k/1000); memset(rm, 0, sizeof rm);
+    debugf("COST %-12s ALL   %5.0f tris %4.0f tiny %6.0f lines %6.1fk px %3.0f loads, %d frames\n", name, t[0]*k, t[1]*k, t[2]*k, t[3]*k/1000, t[4]*k, rc_frames); memset(rc, 0, sizeof rc); rc_frames = 0;
+}
+#else
+#define rc_print(n)
+#endif
 static Stat res[NRUN]; static bool have; bool diag_have(void) { return have; }
 void diag_store(void) { res[diag.run-1] = stat(); }
 void diag_bench(void) {
+#ifdef TEST_SCENE
+    if (bench_log) { rspq_wait(); rdpq_debug_install_hook(rc_hook, NULL); }
+#endif
     memset(res, 0, sizeof res); diag.total = NRUN; bool stop = false;
-    for (int i = 0; i < NRUN && !stop; i++) {
+    for (int i = bench_row; i < NRUN && !stop; i++) {
         srand(7); game_start(); gm.power = true; gm.round = 7; for (int k = 0; k < NDOOR; k++) { door_open[k] = 1; door_bought[k] = 1; } for (int k = 0; k < NWIN; k++) gm.planks[k] = 3; snd_music(RUN[i].off & DG_SOUND ? MUS_NONE : MUS_AMB);
         diag.run = i+1; diag.off = RUN[i].off; diag.label = RUN[i].name; vec3 at = RUN[i].at; at.y = fmaxf(0, floor_at(at.x, .5f, at.z)); pl.pos = at; pl.yaw = RUN[i].yaw; weapon_give(G_HALBERD); flow_update(pl.pos, true); int c0 = cell_at(at);
         // stand the crowd round the player, mostly in front
         for (int k = 0; k < RUN[i].nz; k++) { Zombie *z = zombie_spawn(ZK_WALKER, 1e9f, 1.2f); if (!z) continue; for (int q = 0; q < 40; q++) { float a = RUN[i].yaw+srand1()*(q < 25 ? .7f : 3.1f), r = 3+frand()*9; vec3 p = V3(at.x+fm_sinf(a)*r, at.y, at.z+fm_cosf(a)*r); int n = node_at(p); if (n < 0 || node[n].cell != c0) continue; z->pos = V3(node[n].x/32.f, node[n].y/32.f, node[n].z/32.f); break; } z->state = ZS_WALK; z->think_t = 0; }
         frame_dt(); float t = 0; bool go = false; diag_reset();
         while (t < bench_len && !stop) {
-            gfx_begin(); prof_t = TICKS_READ(); float dt = frame_dt(); t += dt; if (t > .8f && !go) { go = true; diag_mark(); } input_update(dt); if (in.b) stop = true; memset(&in, 0, sizeof in); in.fire = fmodf(t, 1.4f) < .5f && !(diag.off & DG_GUN); wp.slot[wp.cur].mag = 20;
+            gfx_begin(); prof_t = TICKS_READ(); float dt = bench_log ? .2f : frame_dt(); t += dt; if (t > .8f && !go) { go = true; diag_mark(); } input_update(dt); if (in.b) stop = true; memset(&in, 0, sizeof in); in.fire = fmodf(t, 1.4f) < .5f && !(diag.off & DG_GUN); wp.slot[wp.cur].mag = 20;
             game_update(dt); pl.pos = at; pl.vel = V3(0, 0, 0); pl.pitch = 0; pl.yaw = RUN[i].yaw+fm_sinf(t*.95f)*.8f; cam.yaw = pl.yaw; cam.pitch = pl.pitch; PROF(PR_SIM); snd_update(); PROF(PR_SND); game_draw(); if (diag.off & DG_HUD) PROF(PR_HUD); gfx_end();
-        } diag_store(); if (!stop) have = true; const Stat *r = &res[i]; debugf("BENCH build=%d %-16s n=%d ms=%.1f max=%.1f slow=%d cpu=%.1f gpu=%.1f | sim=%.1f snd=%.1f gun=%.1f dead=%.1f map=%.1f sky=%.1f fx=%.1f hud=%.1f tris=%d\n", BUILD, RUN[i].name, r->n, r->ms, r->worst, r->slow, r->cpu, r->gpu, r->sec[0], r->sec[1], r->sec[PR_GUN], r->sec[PR_ZOMBIE], r->sec[PR_WORLD], r->sec[PR_SKY], r->sec[PR_FX], r->sec[PR_HUD], stat_tris);
+        } if (bench_log) rc_print(RUN[i].name); diag_store(); if (!stop) have = true; const Stat *r = &res[i]; debugf("BENCH build=%d %-16s n=%d ms=%.1f max=%.1f slow=%d cpu=%.1f gpu=%.1f | sim=%.1f snd=%.1f gun=%.1f dead=%.1f map=%.1f sky=%.1f fx=%.1f hud=%.1f tris=%d\n", BUILD, RUN[i].name, r->n, r->ms, r->worst, r->slow, r->cpu, r->gpu, r->sec[0], r->sec[1], r->sec[PR_GUN], r->sec[PR_ZOMBIE], r->sec[PR_WORLD], r->sec[PR_SKY], r->sec[PR_FX], r->sec[PR_HUD], stat_tris);
     } diag.run = diag.off = 0; snd_stop_all(); diag_reset();
 }
 const char *diag_system(void) { static char b[64]; int tv = get_tv_type(); sprintf(b, "V%d  %d MB  %s  %s", BUILD, get_memory_size()>>20, tv == 0 ? "PAL" : tv == 1 ? "NTSC" : "MPAL", sv.wide ? "16:9" : "4:3"); return b; }

@@ -1,14 +1,14 @@
 // The dead: one shared set of baked animation frames, walked over the floor field, drawn by pointing the RSP at the right frame.
 #include "game.h"
 Zombie zs[MAXZ];
-static uint8_t *zd; static int16_t *zpts; static uint32_t zoff[2], zstride[2]; static rspq_block_t *zb[2][3]; static sprite_t *tbody[3], *thead[3]; static int ztris[2][3];
+static uint8_t *zd; static int16_t *zpts; static uint32_t zoff[3], zstride[3]; static rspq_block_t *zb[3][3]; static sprite_t *tbody[3], *thead[3]; static int ztris[3][3];
 static const float NATURAL[ZA_COUNT] = { 1.05f, .95f, 3.1f, 4.9f, .85f, 6.2f, 1, 1, 1, 1, 1, 1, 1 };
 typedef struct { uint32_t vert, idx; uint8_t nv, last; uint16_t ni; } __attribute__((packed)) RawBatch;
 
 void zombie_init(void) {
-    int sz; zd = asset_load("rom:/zombie.zmb", &sz); uint32_t *h = (uint32_t *)zd; zpts = (int16_t *)(zd+h[2]); RawBatch *rb = (RawBatch *)(zd+h[3]); uint8_t *ib = zd+h[4]; for (int l = 0; l < 2; l++) { zoff[l] = h[5+l*2]; zstride[l] = h[6+l*2]; }
-    uint16_t *pt = (uint16_t *)(h+9); static Batch tmp[64];
-    for (int i = 0; i < 6; i++) { int a = pt[i*2], n = pt[i*2+1]; ztris[i/3][i % 3] = 0; for (int k = 0; k < n; k++) { RawBatch *r = &rb[a+k]; tmp[k] = (Batch){ r->vert, r->idx, r->nv, r->last, r->ni, 0 }; ztris[i/3][i % 3] += r->ni; t3d_indexbuffer_convert((int16_t *)(ib+r->idx), r->ni); } zb[i/3][i % 3] = part_record(ib, tmp, n, 1); }
+    int sz; zd = asset_load("rom:/zombie.zmb", &sz); uint32_t *h = (uint32_t *)zd; zpts = (int16_t *)(zd+h[2]); RawBatch *rb = (RawBatch *)(zd+h[3]); uint8_t *ib = zd+h[4]; for (int l = 0; l < 3; l++) { zoff[l] = h[5+l*2]; zstride[l] = h[6+l*2]; }
+    uint16_t *pt = (uint16_t *)(h+11); static Batch tmp[64];
+    for (int i = 0; i < 9; i++) { int a = pt[i*2], n = pt[i*2+1]; ztris[i/3][i % 3] = 0; for (int k = 0; k < n; k++) { RawBatch *r = &rb[a+k]; tmp[k] = (Batch){ r->vert, r->idx, r->nv, r->last, r->ni, 0 }; ztris[i/3][i % 3] += r->ni; t3d_indexbuffer_convert((int16_t *)(ib+r->idx), r->ni); } zb[i/3][i % 3] = part_record(ib, tmp, n, 1); }
     data_cache_hit_writeback_invalidate(zd, sz); for (int i = 0; i < 3; i++) { char b[24]; sprintf(b, "zbody%d.ci4", i); tbody[i] = load_spr(b); sprintf(b, "zhead%d.ci4", i); thead[i] = load_spr(b); }
 }
 void zombie_reset(void) { memset(zs, 0, sizeof zs); }
@@ -143,9 +143,9 @@ void zombie_damage(Zombie *z, float dmg, int zone, vec3 at, vec3 dir, int how) {
 static uint8_t seen[MAXZ]; static float zdist[MAXZ];
 void zombie_draw(void) {
     memset(seen, 0, sizeof seen); if (diag.off & DG_ZOMBIES) return; int near = 0, any = 0;
-    for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE) continue; if (!world_visible(vadd(z->pos, V3(0, .9f*z->scale, 0)), 1.1f*z->scale)) continue; { float r = z->state == ZS_DIE || z->crawler || z->kind == ZK_HOUND ? 1.7f : 1.2f*z->scale; if (world_hidden(V3(z->pos.x-r, z->pos.y, z->pos.z-r), V3(z->pos.x+r, z->pos.y+2.3f*z->scale, z->pos.z+r))) continue; } zdist[i] = vlen(vsub(z->pos, cam.pos)); seen[i] = 2; any++; }
+    for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE) continue; if (!world_visible(vadd(z->pos, V3(0, .9f*z->scale, 0)), 1.1f*z->scale)) continue; { float r = z->state == ZS_DIE || z->crawler || z->kind == ZK_HOUND ? 1.7f : 1.2f*z->scale; if (world_hidden(V3(z->pos.x-r, z->pos.y, z->pos.z-r), V3(z->pos.x+r, z->pos.y+2.3f*z->scale, z->pos.z+r))) continue; } zdist[i] = vlen(vsub(z->pos, cam.pos)); seen[i] = zdist[i]*cam.fov/52 > (view.half ? 7 : 9.5f) ? 3 : 2; any++; }
     if (!any) return;
-    for (;;) { int b = -1; float bd = view.half ? 3.5f : 5; for (int i = 0; i < MAXZ; i++) if (seen[i] == 2 && zdist[i] < bd) { bd = zdist[i]; b = i; } if (b < 0 || near++ >= (view.half ? 2 : 3)) break; seen[b] = 1; }       // the nearest few get the full model
+    for (;;) { int b = -1; float bd = view.half ? 3.2f : 4.4f; for (int i = 0; i < MAXZ; i++) if (seen[i] == 2 && zdist[i] < bd) { bd = zdist[i]; b = i; } if (b < 0 || near++ >= (view.half ? 2 : 3)) break; seen[b] = 1; }       // the nearest few get the full model
     mode_lit(V3(1, 1, 1), V3(0, 0, 0)); static T3DMat4FP *mt[MAXZ];
     for (int part = 0; part < 2; part++) for (int p = 0; p < 3; p++) {
         bool bound = false; for (int i = 0; i < MAXZ; i++) {

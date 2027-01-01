@@ -71,7 +71,8 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 | | |
 |---|---|
 | `tools/mapgen.py` with `station.py` `arena.py` `hill.py` | the maps (`twice.py` has the helpers for the two symmetrical battle maps): geometry, baked light, rooms and openings, collision, walking grid |
-| `tools/vis.c` | which parts of the map can be seen from each half-metre square, run by `mapgen.py` |
+| `tools/vis.c` | which parts of the map, and which parts of the sky, can be seen from each half-metre square, run by `mapgen.py` |
+| `tools/gunvis.c` | which triangles of a gun can ever be seen, run by `gungen.py`; it copies the movements in `weapon_draw`, so change both together |
 | `tools/zombiegen.py` `gungen.py` `texgen.py` `audiogen.py` | zombies and their animation, guns, textures and fonts, sounds and music |
 | `src/world.c` | drawing the map room by room, collision, the way to the player |
 | `src/zombie.c` `weapon.c` `player.c` | enemies, guns, movement, controls and aim help |
@@ -82,7 +83,7 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 | `tools/soldiergen.py` | that body: upper half and legs are animated apart and joined at the hips |
 | `src/diag.c` | frame timing, readout, benchmark |
 
-**Visibility table:** a change to `tools/mapgen.py` or `tools/vis.c` rebuilds the map, which takes about 2 minutes. Afterwards run the `hide` mode of
+**Visibility table:** a change to `tools/mapgen.py` or `tools/vis.c` rebuilds the maps, which takes about 4 minutes. Afterwards run the `hide` mode of
 `tools/shoot.sh`: it draws random views with and without the table and reports pictures that differ. Single stray pixels are expected, holes are not.
 
 **Two players:** `pl`, `wp`, `in`, `cam` and `my` always belong to the current player, and `ply(i)` swaps them, so the code that looks after "the player"
@@ -113,8 +114,11 @@ Draw them with `mnear` / `BL_WALL` (see `near_matrix` in `world.c`), or they fli
 round varies from 5 to 80 hits taken, so compare several fights. After a blow the player has half a second in which other zombies cannot hurt them
 (the Stationmaster can); without it a crowd killed from full health in under 0.3 s.
 
-**Measured on the console (v3)**; v4 measured within half a millisecond of it except sound 5.9 and sky 3.6, ms a frame on the platform: 50.6 in all; map 19, zombies 11, sound 8, sky 5, gun 5, effects 3. Drawing a
-quarter of the pixels saves only 13, so the number of things drawn matters more than their size.
+**What a frame costs on the console** (v10 benchmark, one player): the graphics chip is the limit, not the processor. Its time is close to
+**12 microseconds for each triangle drawn plus 0.065 for each pixel**: that gives 35 ms for the platform (34.7 measured), 43.5 for the crowd of 20
+(42.4) and 26 for the hall (28.4). One triangle costs as much as 180 pixels, so leave out specks and parts nobody can see before worrying about size.
+To count both, run `bench` in `tools/shoot.sh` with flag 512 and the first row as y: the log gets `COST` lines for each row and stage, and `CMAT`
+lines for each material of the map.
 
 **Drawing laws**, learned on a real console by Apex 64: every pixel in one RDP cycle, so no hardware mipmaps (`world.c` picks a
 texture size by distance) and no fog together with antialiasing or blending; fill mode only to clear the screen at the start of a frame.

@@ -14,7 +14,7 @@ CELLS = [('HALL', 0, 0, 0, 16, 7, 14, 0), ('PLATFORM', 0, 0, 14.4, 34, 12, 25, 1
 HALL, PLAT, SHED, YARD, CAFE, OFFICE, EXTW, EXTS, EXTE, EXTN, EXTSE = range(11)
 SUN = np.array((-.70, .52, -.40)); SUN = SUN/np.linalg.norm(SUN); SUNC = np.array((1.02, .74, .46))
 SKYC = np.array((.62, .56, .64)); INAMB = {HALL: (.62, .56, .50), CAFE: (.66, .60, .52), OFFICE: (.62, .58, .54), SHED: (.52, .54, .56)}
-solids, portals, doors, windows, lamps, verts, tris, ramps, wallbuys, perks, boxes, spawns, glows = [], [], [], [], [], [], [], [], [], [], [], [], []
+grids = []; sills = []; solids, portals, doors, windows, lamps, verts, tris, ramps, wallbuys, perks, boxes, spawns, glows = [], [], [], [], [], [], [], [], [], [], [], [], []
 W1 = np.array((1., 1, 1))
 
 def solid(x0, y0, z0, x1, y1, z1, walk=False, door=-1): solids.append((x0, y0, z0, x1, y1, z1, walk, door))
@@ -42,12 +42,14 @@ def surf(cell, mat, o, n, ul, vl, tint=W1, holes=(), grid=GRID, scale=None, uv0=
             p = o+r*us[i]+up*vs[j]; uv = (fit[0]+us[i]/ul*(fit[2]-fit[0]), fit[3]-vs[j]/vl*(fit[3]-fit[1])) if fit else ((p@r)*s[0]-ub+uv0[0], -(p@up)*s[1]+vb+uv0[1])
             idx[i, j] = len(verts); verts.append([cell, p, n, uv, np.array(tint, float), emis, 255])
         return idx[i, j]
+    t0 = len(tris); there = set()
     for i in range(len(us)-1):
         for j in range(len(vs)-1):
             cu, cv = (us[i]+us[i+1])/2, (vs[j]+vs[j+1])/2
             if any(h[0] < cu < h[1] and h[2] < cv < h[3] for h in holes): continue
-            a, b, c, d = vv(i, j), vv(i+1, j), vv(i+1, j+1), vv(i, j+1)
+            a, b, c, d = vv(i, j), vv(i+1, j), vv(i+1, j+1), vv(i, j+1); there.add((i, j))
             tris.extend([(M[mat], a, b, c), (M[mat], a, c, d)] if (i+j) % 2 else [(M[mat], a, b, d), (M[mat], b, c, d)])
+    if len(us)+len(vs) > 4: grids.append((t0, len(tris), M[mat], us, vs, idx, there))
 
 def box(cell, x0, y0, z0, x1, y1, z1, mat, tint=W1, top=None, faces='NSEWT', solid_=True, grid=None, fit=None, scale=None, front=None, emis=False):
     """front = (face letter, material, fit) overrides one side"""
@@ -101,10 +103,12 @@ def wall(axis, p0, p1, a0, a1, y0, y1, holes=(), lo=None, hi=None, jamb=('plaste
             surf(c, m, (p0, h[2], h[0]), (0, 0, 1), w, hh, t, grid=None); surf(c, m, (p1, h[2], h[1]), (0, 0, -1), w, hh, t, grid=None)
             surf(c, m, (p1, h[3], h[0]), (0, -1, 0), w, h[1]-h[0], t, grid=None)
             if h[2] > y0+.1: surf(c, m, (p0, h[2], h[0]), (0, 1, 0), w, h[1]-h[0], t, grid=None)
+            else: sills.append((c, p0, h[0], p1, h[1], h[2]))
         else:
             surf(c, m, (h[0], h[2], p1), (1, 0, 0), w, hh, t, grid=None); surf(c, m, (h[1], h[2], p0), (-1, 0, 0), w, hh, t, grid=None)
             surf(c, m, (h[1], h[3], p0), (0, -1, 0), h[1]-h[0], w, t, grid=None)
             if h[2] > y0+.1: surf(c, m, (h[0], h[2], p0), (0, 1, 0), h[1]-h[0], w, t, grid=None)
+            else: sills.append((c, h[0], p0, h[1], p1, h[2]))
 
 def floor(cell, mat, x0, z0, x1, z1, y, tint=W1, grid=GRID, holes=(), under=None, thick=.3, e=.05):
     surf(cell, mat, (x0-e, y, z0-e), (0, 1, 0), x1-x0+2*e, z1-z0+2*e, tint, grid=grid, holes=holes); solid(x0-.2, y-thick, z0-.2, x1+.2, y, z1+.2, True)
@@ -186,9 +190,67 @@ def light(P, N, C, soft=True):
         if not near.any(): continue
         i = np.where(near)[0]; d = v[i]/dist[i, None]; ndl = np.clip((d*N[i]).sum(1)*.8+.2, 0, 1); i2 = i; b = blocked(P[i], d, dist[i]-.35); col[i2] += c*(ndl*(1-dist[i]/r)**1.25*~b*.95)[:, None]
     return col
+def paved(x, y, z):
+    for _, a, b, c in tris:
+        p = [verts[k][1] for k in (a, b, c)]
+        if max(abs(q[1]-y) for q in p) < .03:
+            s = [(p[k-2][0]-p[k][0])*(z-p[k][2])-(p[k-2][2]-p[k][2])*(x-p[k][0]) for k in range(3)]
+            if min(s) >= 0 or max(s) <= 0: return True
+    return False
+for c, x0, z0, x1, z1, y in sills:       # the floors on either side stop at the wall: without this there is a slot to look through in every doorway
+    if c < EXTW and not paved((x0+x1)/2, y, (z0+z1)/2): surf(c, 'concrete', (x0-(.04 if z1-z0 < x1-x0 else -.04), y-.004, z0-(-.04 if z1-z0 < x1-x0 else .04)), (0, 1, 0), x1-x0+(.08 if z1-z0 < x1-x0 else -.08), z1-z0+(-.08 if z1-z0 < x1-x0 else .08), (.9, .85, .8), grid=None); print('doorway floor', CELLS[c][0], round(x0, 1), round(z0, 1), y)
 V = verts; P = np.array([v[1] for v in V]); N = np.array([v[2] for v in V]); C = np.array([v[0] for v in V]); col = light(P, N, C); tint = np.array([v[4] for v in V]); em = np.array([v[5] for v in V])
 rgb = np.where(em[:, None], np.minimum(tint, 1), 1-np.exp(-1.55*col*tint))       # soft shoulder instead of clipping
 rgb = np.clip(rgb*np.where(em, 1, 1.06)[:, None], 0, 1)
+
+# The surfaces are cut into squares only to hold the baked light. A cut that can go without changing the colours by more than this goes: every
+# triangle costs the console as much as 180 pixels. Whole lines only, so that no gaps open up inside a surface.
+TOL, LONG = .07, 6.
+def thin(us, vs, idx, there):
+    """-> the cuts of us and vs that are needed"""
+    U, V_ = list(range(len(us))), list(range(len(vs)))
+    def err(K, k, xs, other, at, cell):
+        a, b, c = K[k-1], K[k], K[k+1]; e = 0
+        if xs[c]-xs[a] > LONG or any(cell(a, o) != cell(b, o) for o in range(len(other)-1)): return 9
+        for o in range(len(other)):
+            for q in range(a+1, c):       # lines dropped earlier count too
+                p = at(a, o), at(q, o), at(c, o)
+                if None in p:
+                    if p[1] is not None: return 9
+                    continue
+                t = (xs[q]-xs[a])/(xs[c]-xs[a]); e = max(e, abs(rgb[p[0]]*(1-t)+rgb[p[2]]*t-rgb[p[1]]).max())
+        return e
+    while True:
+        o = [(err(U, k, us, vs, lambda i, j: idx.get((i, j)), lambda i, j: (i, j) in there), 0, k) for k in range(1, len(U)-1)]+[(err(V_, k, vs, us, lambda j, i: idx.get((i, j)), lambda j, i: (i, j) in there), 1, k) for k in range(1, len(V_)-1)]
+        if not o or min(o)[0] > TOL: return U, V_
+        _, s, k = min(o); del (V_ if s else U)[k]
+# Where a neighbour kept a corner on a shared edge this surface keeps it too, on that edge alone: otherwise pinholes open along the join.
+def fan(pts, xy):
+    """triangles over a convex outline that may have points along its sides"""
+    area = lambda a, b, c: abs((xy[b][0]-xy[a][0])*(xy[c][1]-xy[a][1])-(xy[b][1]-xy[a][1])*(xy[c][0]-xy[a][0])); d2 = lambda a, b: (xy[a][0]-xy[b][0])**2+(xy[a][1]-xy[b][1])**2; pts = list(pts); out = []
+    while len(pts) > 3:
+        best = None
+        for k in range(len(pts)):
+            a, b, c = pts[k-1], pts[k], pts[(k+1) % len(pts)]; rest = pts[:k]+pts[k+1:]
+            if area(a, b, c) < 1e-6 or max(area(rest[0], rest[q], rest[q+1]) for q in range(1, len(rest)-1)) < 1e-6: continue
+            e = d2(a, c)/area(a, b, c); best = min(best, (e, k)) if best else (e, k)
+        k = best[1]; out.append((pts[k-1], pts[k], pts[(k+1) % len(pts)])); del pts[k]
+    return out+[tuple(pts)]
+was, kept = len(tris), [thin(us, vs, idx, there) for _, _, _, us, vs, idx, there in grids]; at = lambda k: (V[k][0], *(round(q*500) for q in P[k])); inside = np.zeros(len(tris), bool)
+for g in grids: inside[g[0]:g[1]] = True
+corner = {at(k)[1:] for t, i in zip(tris, inside) if not i for k in t[1:]}
+for (_, _, _, us, vs, idx, there), (U_, V_) in zip(grids, kept): corner |= {at(idx[i, j])[1:] for i in U_ for j in V_ if (i, j) in idx}
+new, last, joins = [], 0, 0
+for (t0, t1, m, us, vs, idx, there), (U_, V_) in zip(grids, kept):
+    new += tris[last:t0]; last = t1
+    for i, i1 in zip(U_, U_[1:]):
+        for j, j1 in zip(V_, V_[1:]):
+            if (i, j) not in there: continue
+            side = [[(q, j) for q in range(i+1, i1)] if (i, j-1) not in there else [], [(i1, q) for q in range(j+1, j1)] if (i1, j) not in there else [], [(q, j1) for q in range(i1-1, i, -1)] if (i, j1) not in there else [], [(i, q) for q in range(j1-1, j, -1)] if (i-1, j) not in there else []]
+            side = [[c for c in s if c in idx and at(idx[c])[1:] in corner] for s in side]; a, b, c, d = (i, j), (i1, j), (i1, j1), (i, j1); joins += sum(map(len, side))
+            if any(side): new += [(m, *(idx[k] for k in t)) for t in fan([a]+side[0]+[b]+side[1]+[c]+side[2]+[d]+side[3], {(x, y): (us[x], vs[y]) for x in range(i, i1+1) for y in range(j, j1+1)})]
+            else: a, b, c, d = idx[a], idx[b], idx[c], idx[d]; new += [(m, a, b, c), (m, a, c, d)] if (i+j) % 2 else [(m, a, b, d), (m, b, c, d)]
+tris = new+tris[last:]; print('light grid thinned:', was, '->', len(tris), 'triangles,', joins, 'of them to close joins', flush=True)
 
 # ------------------------------------------------------------------ mesh: cell -> chunk -> material and facing
 # Flat parts that all face one way are kept apart with the plane nearest their front, so the game can skip those it sees the back of.
@@ -200,7 +262,7 @@ for m, a, b, c in tris:
     p = [P[i] for i in (a, b, c)]; q = np.cross(p[1]-p[0], p[2]-p[0])
     if np.linalg.norm(q) < 1e-7: continue
     if q@(N[a]+N[b]+N[c]) < 0: b, c = c, b
-    cell = V[a][0]; ce = (p[0]+p[1]+p[2])/3; X = CELLS[cell]; key = (cell, int((ce[0]-X[1])//CX), int((ce[2]-X[3])//CZ)); pt = chunks.setdefault(key, {}).setdefault((m, 6 if m == M['solid'] else facing(np.cross(P[b]-P[a], P[c]-P[a]))), Part(m)); smooth = m == M['solid']
+    cell = V[a][0]; ce = (p[0]+p[1]+p[2])/3; X = CELLS[cell]; key = (cell, int((ce[0]-X[1])//CX), int((ce[2]-X[3])//CZ), int(not ARENA and ce[1] > 4.2)); pt = chunks.setdefault(key, {}).setdefault((m, 6 if m == M['solid'] else facing(np.cross(P[b]-P[a], P[c]-P[a]))), Part(m)); smooth = m == M['solid']
     pt.tri(*[pt.v(P[i]*U, V[i][3], [*(rgb[i]*255), 255], (0, 1, 0)) for i in (a, b, c)])
 blob = Blob(); ct, pt_, pf = [], [], []
 for key in sorted(chunks):
@@ -281,7 +343,7 @@ for key in sorted(chunks):
 here = os.path.dirname(os.path.abspath(__file__)); tmp = sys.argv[1]; exe = tmp+'/../vis_'+NAME
 subprocess.run(['gcc', '-O3', '-march=native', '-ffast-math', '-fopenmp', here+'/vis.c', '-o', exe, '-lm'], check=True)
 with open(exe+'.in', 'wb') as f: f.write(struct.pack('<4i', len(vt), n, len(eyes), len(squares))); f.write(b''.join(struct.pack('<9f2i', *t) for t in vt)); f.write(b''.join(struct.pack('<3fi', *map(float, e[:3]), e[3]) for e in eyes))
-subprocess.run([exe, exe+'.in', exe+'.out'], check=True); rb = (n+31)//32*4; vb = open(exe+'.out', 'rb').read(); rows, rid = {}, []
+subprocess.run([exe, exe+'.in', exe+'.out'], check=True); rb = (n+31)//32*4+16; vb = open(exe+'.out', 'rb').read(); rows, rid = {}, []
 for i in range(len(squares)): rid.append(rows.setdefault(vb[i*rb:i*rb+rb], len(rows)))
 assert len(rows) < 65536; nt = np.array([0]*n); [nt.__setitem__(t[9], nt[t[9]]+1) for t in vt]; bits = np.unpackbits(np.frombuffer(vb, np.uint8).reshape(-1, rb), axis=1, bitorder='little')[:, :n]
 print('seen from', len(squares), 'squares,', len(eyes), 'eyes,', len(rows), 'different views, tris in all directions: mean %d max %d of %d' % ((bits*nt).sum(1).mean(), (bits*nt).sum(1).max(), nt.sum()))

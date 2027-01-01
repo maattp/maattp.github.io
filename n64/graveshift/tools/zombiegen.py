@@ -52,11 +52,11 @@ def tube(m, part, rings, n, uvf, closed=True, cap0=None, cap1=None, phase=0.):
         q = m.v(np.array(cap1[0]), rings[-1][3], cap1[1], rings[-1][5]); [m.tri.append((part, q, prev[i], prev[(i+1) % len(prev)])) for i in range(n)]
 
 def build(lod):
-    m = Mesh(); X = lambda r: (r, 0, 0); Z = lambda r: (0, 0, r); near = lod == 0
+    m = Mesh(); X = lambda r: (r, 0, 0); Z = lambda r: (0, 0, r); near, far = lod == 0, lod == 2       # a triangle costs the console as much as 180 pixels, so none may be small
     # torso: front and back share the ring but not the texture
     T = [(.86, .150, .105, {'pelvis': 1}, 32, .62), (.98, .158, .112, {'pelvis': .8, 'spine': .2}, 29, .78), (1.10, .142, .102, {'spine': .8, 'pelvis': .2}, 24, .86), (1.24, .168, .118, {'spine': .4, 'chest': .6}, 16, .94), (1.38, .196, .122, {'chest': 1}, 8, 1.), (1.475, .165, .095, {'chest': 1}, 2, .96), (1.525, .062, .062, {'chest': .7, 'head': .3}, 0, .7)]
-    if not near: T = [T[0], T[2], T[4], T[6]]
-    n = 4 if near else 3
+    T = [T[0], T[2], T[3], T[4], T[5], T[6]] if near else [T[0], T[4], T[6]] if far else [T[0], T[2], T[4], T[6]]
+    n = 4 if near else 2 if far else 3
     for side in (0, 1):
         prev = None
         for y, rx, rz, w, v, sh in T:
@@ -71,30 +71,31 @@ def build(lod):
     for s, x in (('L', 1), ('R', -1)):
         S = REST['arm'+s]; E = REST['fore'+s]; Hn = REST['hand'+s]; n = 5 if near else 3
         A = [(S+(0, .045, 0), .058, {'arm'+s: .5, 'chest': .5}, 33, .95), (S+(.012*x, -.05, 0), .066, {'arm'+s: .9, 'chest': .1}, 36, .95), (E+(0, .03, 0), .050, {'arm'+s: .6, 'fore'+s: .4}, 46, .9), (E+(0, -.07, 0), .050, {'fore'+s: 1}, 51, .95), (Hn+(0, .02, 0), .034, {'fore'+s: .6, 'hand'+s: .4}, 62, .9)]
-        if not near: A = [A[0], A[2], A[4]]
+        A = [A[0], A[2], A[3], A[4]] if near else [A[0], A[2], A[4]]
+        if far: A[2] = (Hn+(0, -.11, 0), .030, {'hand'+s: 1}, 60, .9)
         tube(m, B_, [(c, X(r), Z(r), w, v, sh) for c, r, w, v, sh in A[::-1]], n, auv)
         w = {'hand'+s: 1}
         if near:
             r0 = [m.v(Hn+np.array(p), w, uv, .9) for p, uv in (((-.018, .03, .042), (21, 46)), ((-.018, .03, -.042), (31, 46)), ((.018, .03, -.042), (31, 46)), ((.018, .03, .042), (21, 46)))]
             r1 = [m.v(Hn+np.array(p), w, uv, 1.) for p, uv in (((-.022, -.08, .05), (21, 53)), ((-.022, -.08, -.05), (31, 53)), ((.022, -.08, -.05), (31, 53)), ((.022, -.08, .05), (21, 53)))]
             for i in range(4): j = (i+1) % 4; m.tri += [(B_, r0[i], r1[j], r1[i]), (B_, r0[i], r0[j], r1[j])]
-            for z in (-.034, .0, .034):
-                a = [m.v(Hn+np.array(p), w, uv, .85) for p, uv in (((-.018, -.075, z-.015), (22, 54)), ((-.018, -.075, z+.015), (30, 54)), ((.02, -.075, z), (26, 54)), ((-.045*x, -.175, z*1.5), (26, 63)))]; m.tri += [(B_, a[0], a[1], a[3]), (B_, a[1], a[2], a[3]), (B_, a[2], a[0], a[3])]
-        else:
+            for z in (-.028, .028):
+                a = [m.v(Hn+np.array(p), w, uv, .85) for p, uv in (((-.018, -.075, z-.022), (22, 54)), ((-.018, -.075, z+.022), (30, 54)), ((.02, -.075, z), (26, 54)), ((-.045*x, -.175, z*1.5), (26, 63)))]; m.tri += [(B_, a[0], a[1], a[3]), (B_, a[1], a[2], a[3]), (B_, a[2], a[0], a[3])]
+        elif not far:
             a = [m.v(Hn+np.array(p), w, uv, .9) for p, uv in (((0, .02, .05), (21, 46)), ((.02, .02, -.05), (31, 46)), ((-.02, .02, -.05), (31, 50)), ((0, -.16, 0), (26, 62)))]; m.tri += [(B_, a[0], a[1], a[3]), (B_, a[1], a[2], a[3]), (B_, a[2], a[0], a[3])]
         # legs and shoes
         Hp, K, F = REST['thigh'+s], REST['shin'+s], REST['foot'+s]; luv = lambda a, v: (48+14*math.sin(a), v)
         G = [(Hp+(0, .06, 0), .082, .100, {'pelvis': .7, 'thigh'+s: .3}, 32, .6), (Hp+(.008*x, -.09, 0), .084, .095, {'thigh'+s: 1}, 37, .85), (K+(0, .06, .005), .060, .066, {'thigh'+s: .75, 'shin'+s: .25}, 44, .9), (K+(0, -.07, -.008), .058, .066, {'shin'+s: 1}, 49, .95), (F+(0, .02, 0), .050, .054, {'shin'+s: .8, 'foot'+s: .2}, 56, .85)]
-        if not near: G = [G[0], G[2], G[4]]
+        G = [G[0], G[2], G[3], G[4]] if near else [G[0], G[2], G[4]]
         tube(m, L_, [(c, X(a), Z(b), w, v, sh) for c, a, b, w, v, sh in G[::-1]], 5 if near else 3, luv)
         w = {'foot'+s: 1}; P = [((-.044, .03, -.06), (34, 58)), ((.044, .03, -.06), (44, 58)), ((.044, .03, .05), (50, 58)), ((-.044, .03, .05), (60, 58)), ((-.046, -.07, -.075), (34, 63)), ((.046, -.07, -.075), (44, 63)), ((.05, -.07, .17), (50, 63)), ((-.05, -.07, .17), (60, 63))]
         q = [m.v(F+np.array(p), w, uv, .9) for p, uv in P]
-        for a, b, c, d in ((3, 2, 6, 7), (2, 1, 5, 6), (0, 3, 7, 4), (1, 0, 4, 5), (0, 1, 2, 3)): m.tri += [(L_, q[a], q[d], q[c]), (L_, q[a], q[c], q[b])]
+        for a, b, c, d in ((3, 2, 6, 7), (2, 1, 5, 6), (0, 3, 7, 4), (1, 0, 4, 5), (0, 1, 2, 3))[:3 if far else 5 if near else 4]: m.tri += [(L_, q[a], q[d], q[c]), (L_, q[a], q[c], q[b])]
     # head: chin to crown
     h = REST['head']; w = {'head': 1}; huv = lambda a, v: (32+a/math.pi*31.5, v)
     R = [(-.055, -.01, .050, .050, 63, .6), (.005, .012, .056, .070, 53, .8), (.055, .018, .070, .088, 44, .95), (.115, .010, .080, .096, 34, .95), (.165, .008, .082, .098, 27, 1.), (.225, -.004, .076, .090, 16, 1.), (.265, -.012, .048, .060, 6, 1.)]
-    if not near: R = [R[0], R[2], R[4], R[6]]
-    tube(m, H_, [(h+(0, y, z), X(a), Z(b), w if y > -.03 else {'head': .5, 'chest': .5}, v, sh) for y, z, a, b, v, sh in R], 8 if near else 5, huv, closed=False, cap1=(h+(0, .282, -.012), (32, 1)))
+    R = [R[0], R[1], R[2], R[3], R[5], R[6]] if near else [R[0], R[3], R[6]] if far else [R[0], R[2], R[4], R[6]]
+    tube(m, H_, [(h+(0, y, z), X(a), Z(b), w if y > -.03 else {'head': .5, 'chest': .5}, v, sh) for y, z, a, b, v, sh in R], 7 if near else 4 if far else 5, huv, closed=False, cap1=(h+(0, .282, -.012), (32, 1)))
     if near:       # brow, nose
         q = [m.v(h+np.array(p), w, uv, 1.) for p, uv in (((-.016, .078, .098), (30, 37)), ((.016, .078, .098), (34, 37)), ((0, .072, .122), (32, 36)), ((0, .125, .102), (32, 30)))]; m.tri += [(H_, q[0], q[2], q[3]), (H_, q[2], q[1], q[3]), (H_, q[0], q[1], q[2])]
     return m
@@ -181,7 +182,7 @@ def normals(P, tri, merge):
     N = N[merge]; return N/np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
 
 def zpoints(R, T): return [T['head']+R['head']@np.array((0, .12, .01)), T['chest']+R['chest']@np.array((0, .12, 0)), T['pelvis'], (T['footL']+T['shinL'])/2, (T['footR']+T['shinR'])/2]
-def main(out, hdr, prev=None, ANIMS=ANIMS, build=build, pre='Z', points=zpoints, tex='zbody0 zhead0'):
+def main(out, hdr, prev=None, ANIMS=ANIMS, build=build, pre='Z', points=zpoints, tex='zbody0 zhead0', nlod=3):
     frames = []; table = []; pts = []
     for name, fr, lp, gr in ANIMS:
         table.append((name, len(frames), len(fr), lp))
@@ -189,7 +190,7 @@ def main(out, hdr, prev=None, ANIMS=ANIMS, build=build, pre='Z', points=zpoints,
             R, T = pose(P, root, bool(gr)); frames.append((R, T))
             pts.append(points(R, T))
     lods = []; blob = bytearray(); info = []
-    for lod in (0, 1):
+    for lod in range(nlod):
         m = build(lod); tri = np.array([t[1:] for t in m.tri]); P0 = np.array(m.p); key = {}; merge = np.array([key.setdefault(tuple(np.round(p, 4)), i) for i, p in enumerate(P0)])
         parts = []; order = []       # vertex order after batching
         for pi_ in range(3):
@@ -225,12 +226,12 @@ def main(out, hdr, prev=None, ANIMS=ANIMS, build=build, pre='Z', points=zpoints,
     open(out, 'wb').write(h+body)
     with open(hdr, 'w') as f:
         f.write('// generated by %sgen.py\nenum { ' % ('zombie' if pre == 'Z' else 'soldier')+', '.join(pre+'A_'+t[0] for t in table)+', '+pre+'A_COUNT };\nstatic const struct { uint16_t first, n; bool loop; } '+pre+'ANIM['+pre+'A_COUNT] = { '+', '.join('{%d,%d,%d}' % t[1:] for t in table)+' };\n')
-    if prev: preview(prev, frames, table, build, tex)
+    if prev: preview(prev, frames, table, build, tex, nlod)
 
-def preview(fn, frames, table, build, tex):
+def preview(fn, frames, table, build, tex, nlod):
     from PIL import Image, ImageDraw
     d = sys.argv[4]; tb, th = tex.split(); tb = np.asarray(Image.open(d+'/'+tb+'.ci4.png').convert('RGB'), float); th = np.asarray(Image.open(d+'/'+th+'.ci4.png').convert('RGB'), float); W, H = 200, 240; ims = []
-    M = [build(0), build(1)]
+    M = [build(k) for k in range(nlod)]
     def shot(m, R, T, yaw):
         P = skin(m, R, T); c, s = math.cos(yaw), math.sin(yaw); Q = np.stack([P[:, 0]*c+P[:, 2]*s, P[:, 1], -P[:, 0]*s+P[:, 2]*c], 1); im = Image.new('RGB', (W, H), (90, 90, 100)); dr = ImageDraw.Draw(im); z = []
         for t in m.tri:
@@ -241,7 +242,7 @@ def preview(fn, frames, table, build, tex):
     for name, first, n, lp in table:
         for k in range(5): R, T = frames[first+int(k*(n-1)/4)]; ims.append(shot(M[0], R, T, .75))
     for y in (0, .8, 1.57, 3.1): ims.append(shot(M[0], *frames[0], y))
-    ims.append(shot(M[1], *frames[0], .5)); cols = 15; sheet = Image.new('RGB', (W*cols, H*((len(ims)+cols-1)//cols)))
+    ims += [shot(q, *frames[f], y) for q in M for f, y in ((0, .5), (0, 1.9), (70, .6))]; cols = 15; sheet = Image.new('RGB', (W*cols, H*((len(ims)+cols-1)//cols)))
     for i, im in enumerate(ims): sheet.paste(im, (i % cols*W, i//cols*H))
     sheet.save(fn)
 if __name__ == '__main__': main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
