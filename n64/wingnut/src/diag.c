@@ -20,7 +20,7 @@ static Stat stat(void) {
     for (int i = 0; i < SEC_N; i++) s.sec[i] = ms_of(sec_us[i]-acc.sec[i])/acc.n;
     return s;
 }
-void diag_reset(void) { clear(); t_prev = 0; if (!(off & OFF_AUTO)) detail = fminf(detail, .6f); t_cpu = t_before = TICKS_READ(); }       // a start line looks down a long straight: begin careful
+void diag_reset(void) { clear(); t_prev = 0; if (!(off & OFF_AUTO)) detail = fminf(detail, .75f); t_cpu = t_before = TICKS_READ(); }       // a start line looks down a long straight: begin careful
 void sec(int s) { if (bench == 2) rspq_wait(); uint32_t t = TICKS_READ(); sec_us[s] += TICKS_DISTANCE(t_sec, t); t_sec = t; }
 void diag_gpu(void) { beg[(g_w-1) & 7] = TICKS_READ(); }          // the first real work for the graphics chip in this frame
 void diag_wait(void) { t_before = TICKS_READ(); }
@@ -29,9 +29,10 @@ void diag_begin(int steps) {
     diag_last = g;
     if (t_prev) { acc.n++; acc.t += ms_of(TICKS_DISTANCE(t_prev, t)); acc.wait += ms_of(TICKS_DISTANCE(t_before, t)); if (steps > 2) acc.miss++; if (m > acc.worst) { acc.worst = m; acc.at = diag_place; } acc.det += detail; acc.tri += stat_tris; }
     t_prev = t;
-    // A frame has 33.3 ms. Long before that the view shortens, and it grows back slowly.
+    // A frame has 33.3 ms. Before that the view shortens, and it grows back slowly. g runs from the start of the frame, so some 5 ms of it are the graphics
+    // chip waiting for the game to move on; and with three pictures a single frame may take twice as long before anything is missed.
     float cpu = ms_of(TICKS_DISTANCE(t_cpu, t_before)); g = fmaxf(g, cpu*1.05f);
-    if (!(off & OFF_AUTO)) { if (g > 27 || steps > 2) detail = fmaxf(0, detail-(g > 30 ? .14f : .05f)); else if (g < 24) detail = fminf(1, detail+.008f); }
+    if (!(off & OFF_AUTO)) { if (g > 30.5f || steps > 2) detail = fmaxf(0, detail-(g > 32 ? .14f : .05f)); else if (g < 28.5f) detail = fminf(1, detail+.01f); }
     t_cpu = t;
     if (!bench && acc.t > 1000) { now = stat(); clear(); }
 }
@@ -54,7 +55,7 @@ void diag_end(void) {
 #define NT 16
 static Stat res[NTRK+NT]; bool bench_have;
 static const struct { const char *name; int off, kind, at, nv; } TEST[NT] = { {"2 PLAYERS", 0, 0, 0, 2}, {"3 PLAYERS", 0, 0, 3, 3}, {"4 PLAYERS", 0, 0, 0, 4}, {"4P NEON", 0, 0, 3, 4}, {"BATTLE", 0, 0, 100, 1}, {"BATTLE 4P", 0, 0, 100, 4}, {"PARTS APART", OFF_AUTO, 5, 0, 1}, {"NO SCENERY", OFF_SCENE | OFF_AUTO, 0, 0, 1},
-    {"NO KARTS", OFF_KARTS | OFF_AUTO, 0, 0, 1}, {"NO HUD, FX", OFF_HUD | OFF_FX | OFF_AUTO, 0, 0, 1}, {"1/4 PICTURE", OFF_FILL | OFF_AUTO, 0, 0, 1}, {"NO SOUND", OFF_SOUND | OFF_AUTO, 0, 0, 1}, {"EMPTY", 0, 1}, {"4 LAYERS", 0, 2}, {"4 LAYERS + Z", 0, 3}, {"1000 TRIS", 0, 4} };
+    {"NO KARTS", OFF_KARTS | OFF_AUTO, 0, 0, 1}, {"NO HUD, FX", OFF_HUD | OFF_FX | OFF_AUTO, 0, 0, 1}, {"1/4 PICTURE", OFF_FILL | OFF_AUTO, 0, 0, 1}, {"FULL VIEW", OFF_AUTO, 0, 0, 1}, {"EMPTY", 0, 1}, {"4 LAYERS", 0, 2}, {"4 LAYERS + Z", 0, 3}, {"1000 TRIS", 0, 4} };
 static const char *b_name; static int b_i;
 static bool each(void) { hud_mode(); fill(0, 184, 320, 199, RGBA32(0, 0, 0, 170)); txt(F_SMALL, 1, 160, 184, CYAN, "BENCHMARK %d / %d   %s     B STOP", b_i+1, NTRK+NT, b_name); joypad_poll(); return !joypad_get_buttons_pressed(JOYPAD_PORT_1).b; }
 static void hardware(int kind) {                  // what this console's graphics chip can do, with no game in the way

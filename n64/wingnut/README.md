@@ -62,7 +62,8 @@ battles, then switches parts of the picture off one by one, about three and a ha
 - **VIEW**: how much of the full detail was used, in percent. When frames get slow the game draws less far and simpler (the governor in `src/diag.c`) rather than late.
 - **Bottom**: the graphics time with one part removed, raw fill and triangle speed, and each part timed apart.
 
-The benchmark moves the karts two steps a frame whatever happens, so every run draws much the same. Emulators do not time the graphics chip like the real one does: only numbers from a real console count.
+The benchmark moves the karts the same distance every frame and, from build 4 on, always starts from the same throw of the dice, so that builds can be compared. (Before that, whether other karts were in front of the camera was luck, and that alone moved a row by milliseconds.)
+GPU is counted from the start of the frame, so it includes the time the graphics chip waits for the game to move on, about 8 ms in the benchmark and less in play; RDP is its real work. FULL VIEW is the first track at full detail with the governor off. Emulators do not time the graphics chip like the real one does: only numbers from a real console count.
 
 ## Building
 
@@ -75,6 +76,7 @@ tools/sim.sh check    # track geometry: tight bends, crossings, clearance
 tools/sim.sh race     # eight drivers race every track at every speed on the PC, same code as the console
 tools/sim.sh battle 0 5
 tools/sim.sh map OUT.png
+tools/cost.sh 5 1 .5    # track, views, detail: what is sent to the graphics chip and how much of it shows, counted on the PC
 tools/shoot.sh OUT "3 103 900 16 4" "12 20" 61    # screenshots from the gopher64 emulator; the script's first lines explain the numbers
 tools/strict.sh OUT wingnut-vN.z64 "30"             # the same from ares, which stops on the maths errors a real console stops on
 ```
@@ -92,10 +94,12 @@ Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/
 - After touching anything a race uses, drive both cups to the podium: `tools/shoot.sh OUT "4 0 1800 528 1" "60 130"` and `"4 1 1800 528 3"`, and look for `CUP DONE` in the log.
   It is the only test that reaches the last lap of a race, the results and the podium; it found a crash nothing else did.
 - The world steps at 60 Hz, twice a frame. A late frame runs more steps, so a slow console never slows the clock.
-- Triangles are what the graphics time goes on: about 3 microseconds each. Karts have four levels of detail, road and scenery two or three, all chosen per view, and the distances shrink with more players.
+- Triangles are what the graphics time goes on, not pixels. Build 3 sent about 3100 a frame to show 700. So the CPU, which idles half the time, now leaves out what cannot show: road and scenery are kept in `Piece`s that know the planes of their triangles (`world.c`), and karts have a list of triangles for each of 8 ways of looking at them, made by `tools/gen.py` with `tools/vis.c`. Neither may change a pixel. `tools/cost.sh` counts triangles by what they belong to and can write a picture.
+- The governor in `diag.c` holds the whole frame under about 30 ms. Going a little over costs nothing by itself: with three pictures a frame may take twice as long now and then before one is missed (build 2 had peaks of 42 ms and no miss).
+- Karts have four levels of detail, road and scenery two or three, all chosen per view, and the distances shrink with more players.
 - One-cycle rendering only: no mipmaps, no two-cycle fog. Haze is the blender and the shade alpha.
 - A full-screen layer costs 1.0 ms without the depth buffer and 3.35 ms with it on a real console; an emulator shows no difference. Sky and ground are drawn without.
-- Modes, textures and meshes are recorded once as blocks.
+- Modes, textures and the sky are recorded once as blocks; pieces and karts are sent directly, since what is sent changes with the camera.
 - A sound channel must not play faster than its limit in `snd_init`, or the console stops.
 - Battle courses are text in `data.c`: heights, ramps and things, and decks above the ground. `arena_h` needs to know how high the one asking is, since a tile with a deck has two floors.
 - Keep text and gauges 20 pixels from the sides and 15 from top and bottom: TVs crop.

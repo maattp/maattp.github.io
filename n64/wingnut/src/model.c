@@ -1,24 +1,25 @@
 // Karts and their drivers, things on the road, shadows. Matrices are worked out once a frame; each view then picks how fine to draw them.
 #include "game.h"
 #define MU (WU/256)
-typedef struct { T3DVertPacked *v; int16_t *ix; rspq_block_t *b; int nt; } Rec;
+typedef struct { T3DVertPacked *v; int16_t *ix; struct Bt { uint16_t v, ix; uint8_t nv, ni; } *b; const Mesh *m; } Rec;         // batches: first corner and index, how many; each way of looking at the mesh has its own, listed in m->s
 static const Mesh *const KM[NBODY][3] = KART_MESH, *const WM[NBODY][2] = WHEEL_MESH, *const HM[NDRV] = HEAD_MESH, *const DM[NDRV][2] = DRV_MESH, *const ZM[8] = HAZ_MESH;
 enum { R_K0, R_K1, R_K2, R_TORSO, R_D1, R_D2, R_HEAD, R_WF, R_WR, R_GLIDER, R_BALLOON, R_TINY, R_N };
 static struct { Rec r[R_N]; int drv, body; } rc[NKART];
 enum { W_HUB, W_GREASE, W_HORNET, W_BARREL, W_KING, W_DRONE, W_HAZ, W_N }; static Rec wr[W_N]; static int haz_theme = -1; static rspq_block_t *cube, *mo_mesh, *tx_cube; static T3DVertPacked *cubev;
-static void unrec(Rec *r) { if (!r->b) return; rspq_block_free(r->b); free_uncached(r->v); free_uncached(r->ix); memset(r, 0, sizeof *r); }
+static void unrec(Rec *r) { if (!r->v) return; free(r->b); free_uncached(r->v); free_uncached(r->ix); memset(r, 0, sizeof *r); }
 static void rec(Rec *r, const Mesh *m, const uint8_t (*pal)[3], float oy, float oz) {
-    unrec(r); int nv = 0, ni = 0; for (int q = 0; q < m->nb; q++) { nv += (m->b[q*4+1]+1) & ~1; ni += (m->b[q*4+3]+7) & ~7; }
-    r->v = malloc_uncached_aligned(16, nv*16); r->ix = malloc_uncached_aligned(16, ni*2+32); r->nt = m->nt; assertf(r->v && r->ix, "model memory"); nv = ni = 0; rspq_block_begin();
-    for (int q = 0; q < m->nb; q++) {
-        const uint16_t *b = m->b+q*4; for (int i = 0; i < b[1]; i++) { const int16_t *c = m->v+(b[0]+i)*5; const uint8_t *k = pal[c[4] & 15]; vert(r->v+nv/2, i, v3(c[0], c[1]+oy*256, c[2]+oz*256), 0, 0, rgba(k[0], k[1], k[2], 255)); T3DVertPacked *v = r->v+nv/2+i/2; if (i & 1) v->normB = c[3]; else v->normA = c[3]; }
-        for (int i = 0; i < b[3]; i++) r->ix[ni+i] = m->i[b[2]+i];
-        t3d_indexbuffer_convert(r->ix+ni, b[3]); t3d_vert_load(r->v+nv/2, 0, (b[1]+1) & ~1); t3d_tri_draw_strip_and_sync(r->ix+ni, b[3]); nv += (b[1]+1) & ~1; ni += (b[3]+7) & ~7;
+    unrec(r); int nv = 0, ni = 0, nb = m->s[m->ways*3]+m->s[m->ways*3+1]; for (int q = 0; q < nb; q++) { nv += (m->b[q*4+1]+1) & ~1; ni += (m->b[q*4+3]+7) & ~7; }
+    r->v = malloc_uncached_aligned(16, nv*16); r->ix = malloc_uncached_aligned(16, ni*2+32); r->b = malloc(nb*sizeof *r->b); r->m = m; assertf(r->v && r->ix && r->b, "model memory"); nv = ni = 0; int dy = lroundf(oy*256), dz = lroundf(oz*256); uint32_t kc[16]; for (int i = 0; i < 16; i++) kc[i] = rgba(pal[i][0], pal[i][1], pal[i][2], 255);
+    for (int q = 0; q < nb; q++) {
+        const uint16_t *b = m->b+q*4; int n = (b[1]+1) & ~1; assertf(b[3] < 256, "strip"); r->b[q] = (struct Bt){ nv/2, ni, n, b[3] };
+        for (int i = 0; i < n; i++) { const int16_t *c = m->v+m->n[b[0]+(i < b[1] ? i : i-1)]*5; T3DVertPacked *v = r->v+nv/2+i/2; int16_t *p = i & 1 ? v->posB : v->posA; p[0] = c[0]; p[1] = c[1]+dy; p[2] = c[2]+dz; if (i & 1) { v->normB = c[3]; v->rgbaB = kc[c[4] & 15]; v->stB[0] = v->stB[1] = 0; } else { v->normA = c[3]; v->rgbaA = kc[c[4] & 15]; v->stA[0] = v->stA[1] = 0; } }
+        for (int i = 0; i < b[3]; i++) r->ix[ni+i] = m->i[b[2]+i]; t3d_indexbuffer_convert(r->ix+ni, b[3]); nv += n; ni += (b[3]+7) & ~7;
     }
-    r->b = rspq_block_end();
 }
+static void run_way(const Rec *r, int w) { const uint16_t *s = r->m->s+w*3; const struct Bt *b = r->b+s[0]; for (int i = 0; i < s[1]; i++, b++) { if (b->nv) t3d_vert_load(r->v+b->v, 0, b->nv); t3d_tri_draw_strip_and_sync(r->ix+b->ix, b->ni); } stat_tris += s[2]; }
+static void run(const Rec *r) { run_way(r, r->m->ways); }
 void racer_look(int s, int d, int b) {
-    if (rc[s].r[0].b && rc[s].drv == d && rc[s].body == b) return; rspq_wait(); rc[s].drv = d; rc[s].body = b; Rec *r = rc[s].r; const KartGeo *g = &KGEO[b]; const uint8_t (*p)[3] = DPAL[d];
+    if (rc[s].r[0].v && rc[s].drv == d && rc[s].body == b) return; rspq_wait(); rc[s].drv = d; rc[s].body = b; Rec *r = rc[s].r; const KartGeo *g = &KGEO[b]; const uint8_t (*p)[3] = DPAL[d];
     for (int i = 0; i < 3; i++) rec(&r[R_K0+i], KM[b][i], p, 0, 0); rec(&r[R_TORSO], &md_torso, p, g->sy, g->sz); rec(&r[R_D1], DM[d][0], p, g->sy, g->sz); rec(&r[R_D2], DM[d][1], p, g->sy, g->sz); rec(&r[R_HEAD], HM[d], p, 0, 0);
     rec(&r[R_WF], WM[b][0], p, 0, 0); rec(&r[R_WR], WM[b][1], p, 0, 0); rec(&r[R_GLIDER], &md_glider, p, 0, 0); static uint8_t bp[16][3]; memcpy(bp, p, 48); if (p[0][0]+p[0][1]+p[0][2] < 200) memcpy(bp[0], p[1], 3); rec(&r[R_BALLOON], &md_balloon, bp, 0, 0); rec(&r[R_TINY], &md_tiny, bp, 0, 0);
 }
@@ -32,7 +33,7 @@ void model_init(void) {
 }
 
 // ---- poses
-static struct { Pose q; T3DMat4FP *m, *head, *w[4], *gl, *bal[3], *held; int hk; V3 c, l, u, f; } ps[NKART+2]; int npose; bool mag_any;
+static struct { Pose q; T3DMat4FP *m, *head, *w[4], *gl, *bal[3], *held; int hk; V3 c, l, u, f, hc, hl, hf, wc[4], wx[4]; } ps[NKART+2]; int npose; bool mag_any;
 static V3 rot2(V3 a, V3 b, float s, float c) { return add(mul(a, c), mul(b, s)); }
 static float wheel[NKART], headt[NKART], glid[NKART], magt[NKART];
 void pose_begin(void) { npose = 0; mag_any = false; }
@@ -44,12 +45,12 @@ void pose_add(const Pose *q) {
     s = fm_sinf(q->lean); c = fm_cosf(q->lean); l = rot2(L, U, s, c); u = rot2(U, L, -s, c); L = l; U = u;                  // leans to the right
     float z = q->scale, k = MU*z; V3 P = q->p, B = mad(P, U, q->mag*.28f); o->c = mad(P, q->up, .7f); o->l = L; o->u = U; o->f = F; if (q->mag > .05f) mag_any = true;
     o->m = gfx_mat(L, mul(U, q->squash), F, B, k); float hs = fm_sinf(-q->steer*.5f), hc = fm_cosf(q->steer*.5f); V3 hp = mad(mad(B, U, (g->sy+.46f)*z*q->squash), F, g->sz*z);
-    o->head = gfx_mat(rot2(L, F, -hs, hc), U, rot2(F, L, hs, hc), hp, k);
+    o->hl = rot2(L, F, -hs, hc); o->hf = rot2(F, L, hs, hc); o->hc = mad(hp, U, .35f); o->head = gfx_mat(o->hl, U, o->hf, hp, k);
     for (int i = 0; i < 4; i++) {
         bool re = i & 2; float sx = i & 1 ? -1 : 1, x = re ? g->rx : g->fx, r = re ? g->rr : g->fr; V3 a = L, fw = F, up = U; if (!re) { float ss = fm_sinf(-q->steer*.42f), cc = fm_cosf(q->steer*.42f); a = rot2(L, F, -ss, cc); fw = rot2(F, L, ss, cc); }
         if (q->mag > .02f) { float t = q->mag*(PI/2)*sx, ss = fm_sinf(t), cc = fm_cosf(t); V3 a2 = rot2(a, up, ss, cc); up = rot2(up, a, -ss, cc); a = a2; }       // wheels lie flat where the road holds you
         float sp = q->spin, ss = fm_sinf(sp), cc = fm_cosf(sp); V3 y = rot2(up, fw, ss, cc), zz = rot2(fw, up, -ss, cc); V3 at = add(add(B, mul(L, sx*(x+q->mag*.1f)*z)), add(mul(U, r*z), mul(F, (re ? g->rz : g->fz)*z)));
-        o->w[i] = gfx_mat(sx > 0 ? a : mul(a, -1), y, sx > 0 ? zz : mul(zz, -1), at, k);
+        if (sx < 0) { a = mul(a, -1); zz = mul(zz, -1); } o->wc[i] = at; o->wx[i] = a; o->w[i] = gfx_mat(a, y, zz, at, k);
     }
     o->gl = q->glide > .02f ? gfx_mat(mul(L, q->glide), mul(U, .4f+.6f*q->glide), F, mad(B, U, .25f), k*1.15f) : NULL; o->held = NULL; o->bal[0] = o->bal[1] = o->bal[2] = NULL;
 }
@@ -68,14 +69,16 @@ void pose_kart(const Kart *k, int slot) {
     if (R.mode == M_BATTLE) for (int i = 0; i < k->balloons && i < 3; i++) { float a = frame_no*.06f+i*2+slot; V3 b = add(add(mad(k->p, o->f, -.55f-.1f*i), mul(o->l, (i-1)*.5f)), v3(fm_sinf(a)*.08f, 2.0f+fm_cosf(a*1.3f)*.07f+(i == 1 ? .25f : 0), 0)); o->bal[i] = gfx_mat(o->l, v3(0, 1, 0), o->f, b, MU*.62f); }
     if (k->resp > 0 && k->resp < 1.5f) { o->held = gfx_mat(o->l, k->up, o->f, mad(k->p, k->up, 2.1f), MU); o->hk = W_DRONE; }
 }
-static void run(const Rec *r) { rspq_block_run(r->b); stat_tris += r->nt; }
+static int around(V3 e, V3 l, V3 u, V3 f) {             // e: from the thing to the camera. One of the 8 ways tools/gen.py prepared, or 8 for all of it
+    float x = dot(e, l), y = dot(e, u), z = dot(e, f), h = sqrtf(x*x+z*z); if (y > 1.03f*h || y < -.21f*h || h < 3.6f) return 8; return (int)(atan2f(x, z)*(4/PI)+8.5f) & 7;
+}
 void kart_draw_all(void) {
-    if (off & OFF_KARTS) return; mode_mesh(); t3d_matrix_push_pos(1); bool tint = false; float a = (nviews > 2 ? .1f : nviews > 1 ? 6.3f : 7+2*detail), b = (nviews > 2 ? 6.5f+5*detail : nviews > 1 ? 8+10*detail : 11+17*detail), c = nviews > 2 ? 7.5f+13*detail : nviews > 1 ? 13+20*detail : 22+30*detail, far = nviews > 2 ? 120 : 260;
+    if (off & OFF_KARTS) return; mode_mesh(); t3d_matrix_push_pos(1); bool tint = false; float a = (nviews > 2 ? .1f : nviews > 1 ? 6.3f : 7+2*detail), b = (nviews > 2 ? 6.5f+3*detail : nviews > 1 ? 8+5*detail : 11+7*detail), c = nviews > 2 ? 7.5f+10*detail : nviews > 1 ? 12+13*detail : 20+18*detail, far = nviews > 2 ? 120 : 260;
     for (int i = 0; i < npose; i++) {
         __typeof__(ps[0]) *o = &ps[i]; const Kart *k = &K[o->q.slot]; float d = len(sub(o->c, CAM.pos)); if (d > far || (d < 3.8f && o->q.slot != rider(vw->id)) || !sphere_seen(o->c, 2.6f)) continue; if (k->resp > 1.5f && !AR && npose == nk) continue; if (o->q.flash < 0) continue;
-        Rec *r = rc[o->q.slot].r; if (o->q.flash > 0) { float h = frame_no*.45f; rdpq_set_prim_color(RGBA32(155+100*fm_sinf(h), 155+100*fm_sinf(h+2), 155+100*fm_sinf(h+4), 255)); tint = true; } else if (tint) { rdpq_set_prim_color(WHITE); tint = false; }
-        t3d_matrix_set(o->m, true); if (d < a) { run(&r[R_K0]); run(&r[R_TORSO]); t3d_matrix_set(o->head, true); run(&r[R_HEAD]); for (int w = 0; w < 4; w++) { t3d_matrix_set(o->w[w], true); run(&r[w & 2 ? R_WR : R_WF]); } }
-        else if (d < b) { run(&r[nviews > 2 && detail < .5f ? R_K2 : R_K1]); run(&r[R_D1]); } else if (d < c) { run(&r[R_K2]); run(&r[R_D2]); } else run(&r[R_TINY]);
+        Rec *r = rc[o->q.slot].r; V3 e = sub(CAM.pos, o->c); int w = around(e, o->l, o->u, o->f); if (o->q.flash > 0) { float h = frame_no*.45f; rdpq_set_prim_color(RGBA32(155+100*fm_sinf(h), 155+100*fm_sinf(h+2), 155+100*fm_sinf(h+4), 255)); tint = true; } else if (tint) { rdpq_set_prim_color(WHITE); tint = false; }
+        t3d_matrix_set(o->m, true); if (d < a) { run_way(&r[R_K0], w); run_way(&r[R_TORSO], w); t3d_matrix_set(o->head, true); run_way(&r[R_HEAD], around(sub(CAM.pos, o->hc), o->hl, o->u, o->hf)); for (int q = 0; q < 4; q++) { t3d_matrix_set(o->w[q], true); run_way(&r[q & 2 ? R_WR : R_WF], dot(sub(CAM.pos, o->wc[q]), o->wx[q]) < 0); } }
+        else if (d < b) { run_way(&r[nviews > 2 && detail < .5f ? R_K2 : R_K1], w); run_way(&r[R_D1], w); } else if (d < c) { run_way(&r[R_K2], w); run_way(&r[R_D2], w); } else run_way(&r[R_TINY], w);
         if (o->gl) { t3d_matrix_set(o->gl, true); run(&r[R_GLIDER]); } if (d < (nviews > 2 ? 32 : 70)) for (int q = 0; q < 3; q++) if (o->bal[q]) { t3d_matrix_set(o->bal[q], true); run(&r[R_BALLOON]); }
         if (o->held && d < 60) { t3d_matrix_set(o->held, true); run(&wr[o->hk]); }
     }
@@ -108,7 +111,7 @@ void things_draw(void) {
         for (int i = 0; i < nnut && n < 16; i++) { V3 d = sub(nut[i], CAM.pos); float q = dot(d, d); if (q > far*far*.7f || dot(d, f) < 1 || !sphere_seen(nut[i], .6f)) continue; if (!v && !(v = gfx_verts(64))) break; for (int k = 0; k < 4; k++) vert(v, n*4+k, mul(add(nut[i], add(mul(r, k & 1 ? 1 : -1), mul(u, k & 2 ? 1 : -1))), WU), k & 1 ? 32 : 0, k & 2 ? 0 : 32, 0xFFFFFFFF); n++; }
         if (n) {
             rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_persp(true); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_antialias(AA_NONE); rdpq_mode_zbuf(true, true); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,TEX0), (0,0,0,TEX0))); rdpq_mode_alphacompare(1); rdpq_mode_end(); rdpq_sync_load(); rdpq_sync_tile(); surface_t s = surface_make_linear((void *)ic_nut, FMT_RGBA16, 32, 32); rdpq_tex_upload(TILE0, &s, NULL);
-            t3d_fog_set_enabled(false); t3d_state_set_drawflags(FL_PLAIN | T3D_FLAG_TEXTURED | T3D_FLAG_DEPTH); t3d_matrix_push(gfx_mat(v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), v3(0, 0, 0), 1)); t3d_vert_load(v, 0, n*4); t3d_quad_draw_unindexed(0, n); t3d_tri_sync(); t3d_matrix_pop(1); stat_tris += n*2;
+            t3d_fog_set_enabled(false); t3d_state_set_drawflags(T3D_FLAG_NO_LIGHT | T3D_FLAG_TEXTURED | T3D_FLAG_DEPTH); t3d_matrix_push(gfx_mat(v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), v3(0, 0, 0), 1)); t3d_vert_load(v, 0, n*4); t3d_quad_draw_unindexed(0, n); t3d_tri_sync(); t3d_matrix_pop(1); stat_tris += n*2;
         }
     }
 }

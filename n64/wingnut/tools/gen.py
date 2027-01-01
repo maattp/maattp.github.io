@@ -370,31 +370,51 @@ import meshlib
 TRI = {}
 
 
-def emit(name, m, scale=256):
+# A mesh is also kept in parts for one way of looking at it each, with only the triangles that can show from there: half of them face away, and many more are
+# hidden inside. The last part is always the whole mesh, for odd angles. AROUND: 8 ways around it. EITHER_SIDE: a wheel from outside and from inside. DEV: how much the angle differs across the mesh when the camera is close.
+import ctypes, os, subprocess, tempfile
+VD = tempfile.mkdtemp(); subprocess.check_call(['gcc', '-O2', '-shared', '-fPIC', '-o', VD+'/vis.so', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vis.c'), '-lm']); VIS = ctypes.CDLL(VD+'/vis.so').vis
+def seen_from(t, hide, dirs, ppm):
+    a = np.array([[p for v_ in q[:3] for p in v_] for q in list(t)+list(hide)], np.float32); d = np.array(dirs, np.float32); o = np.zeros(len(t), np.uint8); p = lambda x: x.ctypes.data_as(ctypes.c_void_p)
+    VIS(p(a), len(a), len(t), p(d), len(d), ctypes.c_float(ppm), p(o)); return o
+D2R = math.pi/180
+def around(dev):
+    for k in range(8): yield [(math.sin(a*D2R)*math.cos(e*D2R), math.sin(e*D2R), math.cos(a*D2R)*math.cos(e*D2R)) for a in np.linspace(k*45-22.5-dev, k*45+22.5+dev, 7) for e in np.linspace(-12-dev, 46+dev, 7)]
+def either_side(dev):
+    for o in (1, -1): yield [(o*math.sin(e*D2R), math.cos(a*D2R)*math.cos(e*D2R), math.sin(a*D2R)*math.cos(e*D2R)) for a in np.linspace(0, 360, 24, False) for e in np.linspace(-dev, 84, 9)]
+
+
+def emit(name, m, scale=256, ways=None, hide=(), ppm=60):
     """Batches of at most 58 corners and their strips. A corner: x y z normal class"""
-    t = [q for q in m.t if np.linalg.norm(np.cross(q[1]-q[0], q[2]-q[0])) > 1e-7]; fn, at = normals(t); P = meshlib.Part(0)
+    t = [q for q in m.t if np.linalg.norm(np.cross(q[1]-q[0], q[2]-q[0])) > 1e-7]; fn, at = normals(t); P = meshlib.Part(0); use = [seen_from(t, hide, d, ppm) for d in ways] if ways else []; ixs = []
     for i, (a, b, c, k) in enumerate(t):
         ix = []
         for p in (a, b, c):
             n = sum((fn[j] for j in at[tuple(np.round(p, 3))] if np.dot(fn[j], fn[i]) > .45), np.zeros(3)); ix.append(P.v(np.array(p)*scale, (0, 0), (k, 0, 0, 255), n))
-        P.tri(*ix)
-    vs, ids, bt = [], [], []
-    for verts, bufs in meshlib.batches(P):
-        for q, b in enumerate(bufs): bt += [len(vs)//5 if q == 0 else 0, len(verts) if q == 0 else 0, len(ids), len(b)]; ids += b
-        for v in verts: vs += [v[0], v[1], v[2], v[9], v[5]]
-    TRI[name] = len(P.tris); arr(f'{name}_v', [v if v < 32768 else v-65536 for v in vs], 'int16_t', 8); arr(f'{name}_i', ids, 'uint16_t', 8); arr(f'{name}_b', bt, 'uint16_t', 8); C.append(f'const Mesh {name} = {{{name}_v, {name}_i, {name}_b, {len(bt)//4}, {len(vs)//5}, {len(P.tris)}}};'); H.append(f'extern const Mesh {name};')
+        ixs.append(ix); P.tri(*ix)
+    vi, ids, bt, sec = [], [], [], []
+    for u in use+[None]:
+        Q = meshlib.Part(0); Q.verts = P.verts; [Q.tri(*x) for i, x in enumerate(ixs) if u is None or u[i]]; sec += [len(bt)//4, 0, len(Q.tris)]
+        for verts, bufs in meshlib.batches(Q):
+            for q, b in enumerate(bufs): bt += [len(vi) if q == 0 else 0, len(verts) if q == 0 else 0, len(ids), len(b)]; ids += b; sec[-2] += 1
+            vi += [P.index[v] for v in verts]
+    vs = [x for v in P.verts for x in (v[0], v[1], v[2], v[9], v[5])]
+    TRI[name] = len(P.tris); arr(f'{name}_v', [v if v < 32768 else v-65536 for v in vs], 'int16_t', 8); arr(f'{name}_n', vi, 'uint16_t', 8); arr(f'{name}_i', ids, 'uint16_t', 8); arr(f'{name}_b', bt, 'uint16_t', 8); arr(f'{name}_s', sec, 'uint16_t', 8); C.append(f'const Mesh {name} = {{{name}_v, {name}_n, {name}_i, {name}_b, {name}_s, {len(sec)//3-1}}};'); H.append(f'extern const Mesh {name};')
+    if use: PART[name] = (len(P.tris), sum(int(u.sum()) for u in use)/len(use))
+PART = {}
 
 
-H.append('typedef struct { const int16_t *v; const uint16_t *i, *b; uint8_t nb; uint16_t nv, nt; } Mesh;        // b: first corner, corners, first index, indices')
+H.append('typedef struct { const int16_t *v; const uint16_t *n, *i, *b, *s; uint8_t ways; } Mesh;        // v: corners; n: which corners go in a batch; b: first of n, how many, first index, indices; s: first batch, batches, triangles of each part')
 W8 = []
+def sitting(seat, q): m = torso(q); return M().add(m, (0, seat[0], seat[1])).t if q < 2 else ()
 for b_ in range(6):
-    for q in range(3): m, W, seat = kart(b_, q); emit(f'md_kart{b_}_{q}', m)
-    emit(f'md_wheelf{b_}', wheel(W[2], W[3], 2)); emit(f'md_wheelr{b_}', wheel(W[6], W[7], 2)); W8.append('{'+', '.join(f'{v}f' for v in W+seat)+'}')
+    for q in range(3): m, W, seat = kart(b_, q); emit(f'md_kart{b_}_{q}', m, ways=around((5, 12, 15)[q]), hide=sitting(seat, q), ppm=(36, 50, 70)[q])
+    emit(f'md_wheelf{b_}', wheel(W[2], W[3], 2), ways=either_side(-1), ppm=90); emit(f'md_wheelr{b_}', wheel(W[6], W[7], 2), ways=either_side(-1), ppm=90); W8.append('{'+', '.join(f'{v}f' for v in W+seat)+'}')
 H.append('typedef struct { float fx, rx, fr, fw, fz, rz, rr, rw, sy, sz; } KartGeo; extern const KartGeo KGEO[6];'); C.append('const KartGeo KGEO[6] = {'+', '.join(W8)+'};')
-emit('md_torso', torso(2))
+emit('md_torso', torso(2), ways=around(16), ppm=70)
 for d_ in range(8):
-    emit(f'md_head{d_}', head(d_, 2))
-    for q in (1, 0): m = torso(q); m.add(head(d_, q), (0, .46, 0)); emit(f'md_drv{d_}_{q}', m)
+    emit(f'md_head{d_}', head(d_, 2), ways=around(7), ppm=90)
+    for q in (1, 0): m = torso(q); m.add(head(d_, q), (0, .46, 0)); emit(f'md_drv{d_}_{q}', m, ways=around((5, 12)[q]), ppm=(40, 60)[q])
 for n_, f_ in (('KART_MESH', lambda: '{'+', '.join('{'+', '.join(f'&md_kart{b}_{q}' for q in (2, 1, 0))+'}' for b in range(6))+'}'), ('WHEEL_MESH', lambda: '{'+', '.join(f'{{&md_wheelf{b}, &md_wheelr{b}}}' for b in range(6))+'}'), ('HEAD_MESH', lambda: '{'+', '.join(f'&md_head{d}' for d in range(8))+'}'), ('DRV_MESH', lambda: '{'+', '.join(f'{{&md_drv{d}_1, &md_drv{d}_0}}' for d in range(8))+'}')): H.append(f'#define {n_} {f_()}')
 cols = lambda d: [d['p'], d['q'], (34, 32, 38), (110, 116, 128), (214, 220, 230), (250, 250, 250), d['a'], d['b'], d['c'], (60, 54, 66), d['suit'], (90, 200, 240), (255, 244, 180), (255, 60, 50), (236, 196, 70), (255, 150, 40)]
 H.append('extern const uint8_t DPAL[9][16][3];'); wp = [(236, 60, 50), (255, 214, 60), (34, 32, 38), (110, 116, 128), (214, 220, 230), (250, 250, 250), (60, 200, 110), (70, 110, 255), (136, 92, 50), (90, 60, 40), (255, 110, 30), (120, 210, 250), (255, 244, 180), (200, 40, 60), (150, 150, 160), (255, 150, 40)]
@@ -412,7 +432,7 @@ def horn(c, big): m = M(); m.ball((0, 0, 0), (.36, .34, .6), c, 7, 5, lambda j, 
 emit('md_hornet', horn(10, False)); emit('md_king', horn(7, True))
 m = M(); m.cyl((0, 0, 0), .5, .6, 'y', 0, 8, capk=4); m.cyl((0, .3, 0), .53, .06, 'y', 1, 8); m.cyl((0, -.3, 0), .53, .06, 'y', 1, 8); emit('md_barrel', m)
 m = M(); m.ball((0, 0, 0), (.42, .54, .42), PAINT, 6, 4); emit('md_balloon', m)
-m = M(); m.box((0, .46, 0), (.5, .2, .9), PAINT); m.box((0, .2, .62), (.72, .2, .2), BLACK); m.box((0, .24, -.6), (.8, .24, .22), BLACK); m.box((0, .7, -.2), (.24, .24, .2), SUIT); m.ball((0, 1.16, -.18), (.36, .36, .34), SKIN, 5, 3); emit('md_tiny', m)      # a kart a long way off
+m = M(); m.box((0, .46, 0), (.5, .2, .9), PAINT); m.box((0, .2, .62), (.72, .2, .2), BLACK); m.box((0, .24, -.6), (.8, .24, .22), BLACK); m.box((0, .7, -.2), (.24, .24, .2), SUIT); m.ball((0, 1.16, -.18), (.36, .36, .34), SKIN, 5, 3); emit('md_tiny', m, ways=around(4), ppm=30)      # a kart a long way off
 m = M(); m.box((0, 0, 0), (.5, .16, .5), 4); [m.cyl((x_, .22, z_), .42, .03, 'y', 3, 6) for x_ in (-.75, .75) for z_ in (-.75, .75)]; [m.box((x_*.5, .05, 0), (.45, .05, .07), 2) for x_ in (-1, 1)]; m.ball((0, -.1, .48), .14, 11, 5, 3); emit('md_drone', m)
 # hazards by theme: cow, crab, tumbleweed, taxi, snowman, boulder, fireball, star
 m = M(); m.ball((0, 1.0, 0), (.95, .5, .5), 5, 7, 5, lambda j, i: 2 if (int(j*5)*3+int(i*7)*5) % 4 == 0 else 5); m.ball((1.05, 1.3, 0), (.34, .28, .25), 5, 6, 4); m.ball((1.34, 1.22, 0), (.14, .16, .2), 12, 5, 3); [m.box((x_*.6, .3, z_*.28), (.1, .32, .09), 2) for x_ in (-1, 1) for z_ in (-1, 1)]; emit('md_haz0', m)
@@ -433,3 +453,4 @@ if len(sys.argv) > 2 and sys.argv[1] == '--sheet':
         im = im.resize((96, 96), Image.NEAREST); X0, Y0 = (4, Y0+100) if X0+100 > 1100 else (X0, Y0); sh.paste(im, (X0, Y0), im if im.mode == 'RGBA' else None); X0 += 100
     sh.save(sys.argv[2])
 open('src/gen.h', 'w').write('\n'.join(H)+'\n'); open('src/gen.c', 'w').write('\n'.join(C)+'\n'); print('triangles', TRI)
+print('parts:', ', '.join(f'{k[3:]} {a}>{b:.0f}' for k, (a, b) in PART.items()))

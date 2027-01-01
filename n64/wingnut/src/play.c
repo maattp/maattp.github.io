@@ -40,7 +40,7 @@ static void steps(int n, const Input *in, bool heard) {
     }
 }
 static void load(const Setup *s) {
-    snd_quiet(); hum0 = s->n-s->nhum; if (s->mode == M_BATTLE) world_load_arena(s->track); else world_load_track(s->track); race_init(s->mode, s->track, s->laps, s->cls, s->e, s->n, TICKS_READ()); for (int i = 0; i < s->n; i++) racer_look(i, s->e[i].drv, s->e[i].body);
+    snd_quiet(); hum0 = s->n-s->nhum; if (s->mode == M_BATTLE) world_load_arena(s->track); else world_load_track(s->track); race_init(s->mode, s->track, s->laps, s->cls, s->e, s->n, bench ? 77 : TICKS_READ()); for (int i = 0; i < s->n; i++) racer_look(i, s->e[i].drv, s->e[i].body);
     cams_reset(); fx_reset(); hud_reset(); diag_reset();
 }
 static void box(int x0, int y0, int x1, int y1) { fill(x0, y0, x1, y1, RGBA32(14, 12, 36, 205)); fill(x0, y0, x1, y0+2, RGBA32(255, 196, 60, 255)); }

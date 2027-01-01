@@ -24,7 +24,12 @@ static const Tx ROAD[8] = {T3(tx_road,0), T3(tx_road,1), T3(tx_road,2), T3(tx_ro
 enum { M_ROAD, M_VERGE, M_WALL, M_CLIFF, M_SOLID, M_PROPS, M_SPEC, M_N };         // drawn in this order, one texture each
 #define ROWS 8
 #define MAXC 90
-typedef struct { V3 c, pc; float r, pr; rspq_block_t *b[M_N][3]; uint16_t nt[M_N][3]; } Chunk;
+// The world is kept in pieces: a few strips that share corners, or a bag of loose quads. Each knows the planes of its triangles, so that the CPU, which
+// has time to spare, can leave out everything that faces away before the graphics chip has to look at it.
+typedef struct { V3 n; float d; } Plane;
+#define NST 5
+typedef struct Piece { struct Piece *next; V3 c; float r; T3DVertPacked *v; Plane *pl; uint8_t *np; int16_t *ix[NST]; uint8_t ni[NST], nt[NST], ns; int16_t nv; } Piece;      // ns 0: loose quads; np: how many planes per strip or quad
+typedef struct { V3 c, pc; float r, pr; Piece *b[M_N][3], *more; rspq_block_t *spec; int nspec; } Chunk;
 static Chunk ch[MAXC]; static int nch;
 #define SIDES 12
 static rspq_block_t *dome[SIDES], *cloud[SIDES], *ground, *ground2, *sun; static rspq_block_t *tx_up[M_N][3], *tx_ground; static rspq_block_t *mo_tex, *mo_shade, *mo_decal, *tx_pad, *tx_chk;
@@ -32,6 +37,10 @@ static void *pool[24]; static int npool; static uint8_t *ar; static int ar_left;
 static void *get(int n) {               // vertex and index memory, freed all together
     n = (n+15) & ~15; if (n > ar_left) { assertf(npool < 24, "world memory"); ar = pool[npool++] = malloc_uncached_aligned(16, ar_left = 65536); assertf(ar, "no memory"); }
     void *p = ar; ar += n; ar_left -= n; return p;
+}
+static void *cpool[12]; static int ncp; static uint8_t *ca; static int ca_left;
+static void *keep(int n) {              // the same for what only the CPU reads
+    n = (n+7) & ~7; if (n > ca_left) { assertf(ncp < 12, "plane memory"); ca = cpool[ncp++] = malloc(ca_left = 65536); assertf(ca, "no memory"); } void *p = ca; ca += n; ca_left -= n; return p;
 }
 static uint32_t rs; static float rn(void) { rs = rs*1664525+1013904223; return (rs>>8)/16777216.f; }
 static uint32_t col(const uint8_t c[3], float k) { return rgba(c[0]*k, c[1]*k, c[2]*k, 255); }
@@ -56,14 +65,47 @@ void mode_blend(bool z, bool tx) {
 }
 
 // ---- strips: rows of corners, drawn between pairs of columns
-#define MAXV 66
-typedef struct { T3DVertPacked *v; int nv, rows, cols; int16_t *ix; int n, nt; } Grid;
-static void grid_begin(Grid *g, int rows, int cols) { g->rows = rows; g->cols = cols; g->nv = rows*cols; g->v = get(((g->nv+1)/2)*32); g->ix = get(2*(rows*cols*3+16)); g->n = g->nt = 0; }
-static void grid_strip(Grid *g, int c0, int c1, const bool *skip) {          // c0 on the left, c1 on the right, seen from the side that shows
-    bool open = false;
-    for (int j = 0; j < g->rows-1; j++) { if (skip && skip[j]) { open = false; continue; } if (!open) { g->ix[g->n] = (j*g->cols+c0) | (g->n ? 0x8000 : 0); g->n++; g->ix[g->n++] = j*g->cols+c1; open = true; } g->ix[g->n++] = (j+1)*g->cols+c0; g->ix[g->n++] = (j+1)*g->cols+c1; g->nt += 2; }
+typedef struct { T3DVertPacked *v; int rows, cols; } Grid;
+static T3DVertPacked gb[40] __attribute__((aligned(16)));
+static void grid_begin(Grid *g, int rows, int cols) { g->rows = rows; g->cols = cols; g->v = gb; assertf(rows*cols <= 80, "grid"); }
+static const int16_t *corner(const T3DVertPacked *v, int i) { return i & 1 ? v[i>>1].posB : v[i>>1].posA; }
+static V3 at_(const T3DVertPacked *v, int i) { const int16_t *p = corner(v, i); return v3(p[0], p[1], p[2]); }
+static void corner_copy(T3DVertPacked *d, int j, const T3DVertPacked *s, int i) {
+    s += i>>1; d += j>>1; const int16_t *p = i & 1 ? s->posB : s->posA, *t = i & 1 ? s->stB : s->stA; int16_t *q = j & 1 ? d->posB : d->posA, *u = j & 1 ? d->stB : d->stA; uint32_t c = i & 1 ? s->rgbaB : s->rgbaA;
+    q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; u[0] = t[0]; u[1] = t[1]; if (j & 1) { d->normB = 0; d->rgbaB = c; } else { d->normA = 0; d->rgbaA = c; }
 }
-static rspq_block_t *grid_end(Grid *g) { if (!g->n) return NULL; assertf(g->nv <= MAXV, "grid %d", g->nv); rspq_block_begin(); t3d_indexbuffer_convert(g->ix, g->n); t3d_vert_load(g->v, 0, (g->nv+1) & ~1); t3d_tri_draw_strip_and_sync(g->ix, g->n); return rspq_block_end(); }
+static int plane(Plane *o, int n, V3 a, V3 b, V3 c) {       // adds one if it is not the same as the last
+    V3 m = cross(sub(b, a), sub(c, a)); float l = len(m); if (l < .5f) return n; m = mul(m, 1/l); float d = dot(m, a)/WU; if (n && dot(o[n-1].n, m) > .9999f && fabsf(o[n-1].d-d) < .02f) return n; o[n] = (Plane){ m, d }; return n+1;
+}
+static void piece_ball(Piece *p) { V3 lo = at_(p->v, 0), hi = lo; for (int i = 1; i < p->nv; i++) { V3 q = at_(p->v, i); lo = v3(fminf(lo.x, q.x), fminf(lo.y, q.y), fminf(lo.z, q.z)); hi = v3(fmaxf(hi.x, q.x), fmaxf(hi.y, q.y), fmaxf(hi.z, q.z)); } p->c = mul(lerp3(lo, hi, .5f), 1/WU); p->r = len(sub(hi, lo))*.5f/WU+.1f; }
+typedef struct { uint8_t l, r; const bool *skip; } Strip;      // between two columns, l on the left seen from the side that shows; rows to leave out
+static void pieces(Piece **to, const Grid *g, int ns, const Strip *st) {       // neighbours that share a column belong in one call
+    for (int lo = 0; lo < g->rows-1;) {
+        int hi = lo+4 < g->rows-2 ? lo+4 : g->rows-1, a = 99, b = -1; for (int k = 0; k < ns; k++) for (int j = lo; j < hi; j++) if (!st[k].skip || !st[k].skip[j]) { if (j < a) a = j; if (j+1 > b) b = j+1; }
+        lo = hi; if (b < 0) continue;
+        Plane tmp[16]; uint8_t map[10]; int nc = 0; memset(map, 255, sizeof map); for (int k = 0; k < ns; k++) { if (map[st[k].l] == 255) map[st[k].l] = nc++; if (map[st[k].r] == 255) map[st[k].r] = nc++; }
+        Piece *p = keep(sizeof *p); memset(p, 0, sizeof *p); p->nv = (b-a+1)*nc; p->v = get(((p->nv+1)/2)*32); p->np = keep(ns); for (int j = a; j <= b; j++) for (int q = 0; q < g->cols; q++) if (map[q] != 255) corner_copy(p->v, (j-a)*nc+map[q], g->v, j*g->cols+q); if (p->nv & 1) corner_copy(p->v, p->nv, p->v, p->nv-1);
+        Plane all[16*NST]; int np = 0;
+        for (int k = 0; k < ns; k++) {
+            int16_t *ix = get((b-a+1)*8+16); int n = 0, nt = 0, m = 0; bool open = false; int l = map[st[k].l], r = map[st[k].r];
+            for (int j = a; j < b; j++) { if (st[k].skip && st[k].skip[j]) { open = false; continue; } int i = (j-a)*nc; if (!open) { ix[n] = (i+l) | (n ? 0x8000 : 0); n++; ix[n++] = i+r; open = true; } ix[n++] = i+nc+l; ix[n++] = i+nc+r; nt += 2; V3 A = at_(p->v, i+l), B = at_(p->v, i+r), C_ = at_(p->v, i+nc+l), D = at_(p->v, i+nc+r); m = plane(tmp, m, A, B, C_); m = plane(tmp, m, B, D, C_); }
+            if (!n || !m) continue; t3d_indexbuffer_convert(ix, n); p->ix[p->ns] = ix; p->ni[p->ns] = n; p->nt[p->ns] = nt; p->np[p->ns++] = m; memcpy(all+np, tmp, m*sizeof(Plane)); np += m;
+        }
+        if (!p->ns) continue; p->pl = keep(np*sizeof(Plane)); memcpy(p->pl, all, np*sizeof(Plane)); piece_ball(p); p->next = *to; *to = p;
+    }
+}
+#define PIECES(m, ...) do { const Strip st_[] = {__VA_ARGS__}; pieces(&c->b[m][lod], &g, sizeof st_/sizeof *st_, st_); } while (0)
+static void soup(Piece **to, const T3DVertPacked *v, int n) {         // loose quads, in the order of the way they face: those that show then lie together
+    if (!n) return; static int16_t od[200]; static float key[200]; static Plane tmp[400]; assertf(n <= 200, "soup"); Piece *p = keep(sizeof *p); memset(p, 0, sizeof *p); p->nv = n*4; p->v = get(n*64); p->np = keep(n); int np = 0;
+    for (int i = 0; i < n; i++) { V3 a = at_(v, i*4), b = at_(v, i*4+1), d = at_(v, i*4+2), e = at_(v, i*4+3), m = add(cross(sub(b, a), sub(d, a)), cross(sub(d, e), sub(b, e))); m = norm(m); key[i] = fabsf(m.y) > .8f ? (m.y > 0 ? 9 : 10) : atan2f(m.x, m.z); int k = i; while (k && key[od[k-1]] > key[i]) { od[k] = od[k-1]; k--; } od[k] = i; }
+    for (int i = 0; i < n; i++) { int q = od[i]*4; for (int k = 0; k < 4; k++) corner_copy(p->v, i*4+k, v, q+k); V3 a = at_(v, q), b = at_(v, q+1), d = at_(v, q+2), e = at_(v, q+3); int m = plane(tmp+np, 0, a, b, d); m = plane(tmp+np, m, e, d, b); p->np[i] = m; np += m; }
+    p->pl = keep(np*sizeof(Plane)+8); memcpy(p->pl, tmp, np*sizeof(Plane)); piece_ball(p); p->next = *to; *to = p;
+}
+
+static void soup_split(Piece **to, const T3DVertPacked *v, int n) {      // in four by where they are, so that half a block can be off the picture
+    static T3DVertPacked q[2*160]; V3 lo = at_(v, 0), hi = lo; for (int i = 0; i < n*4; i++) { V3 p = at_(v, i); lo = v3(fminf(lo.x, p.x), 0, fminf(lo.z, p.z)); hi = v3(fmaxf(hi.x, p.x), 0, fmaxf(hi.z, p.z)); }
+    for (int k = 0; k < 4; k++) { int m = 0; for (int i = 0; i < n; i++) { V3 c = mul(add(at_(v, i*4), at_(v, i*4+3)), .5f); if ((c.x > (lo.x+hi.x)/2)+2*(c.z > (lo.z+hi.z)/2) == k) memcpy(q+2*m++, v+i*2, 64); } soup(to, q, m); }
+}
 
 // ---- free quads in plain colours, for scenery
 #define MAXQ 120
@@ -73,9 +115,7 @@ static void quad(V3 a, V3 b, V3 c, V3 d, uint32_t ca, uint32_t cb, uint32_t cc, 
     for (int i = 0; i < 4; i++) { if (!qn && !i) qlo = qhi = a; qlo = v3(fminf(qlo.x, p[i].x), fminf(qlo.y, p[i].y), fminf(qlo.z, p[i].z)); qhi = v3(fmaxf(qhi.x, p[i].x), fmaxf(qhi.y, p[i].y), fmaxf(qhi.z, p[i].z)); vert(qb, qn*4+i, wu(p[i]), 0, 0, k[i]); }
     qn++;
 }
-static rspq_block_t *quads_end(uint16_t *nt) {
-    if (!qn) return NULL; T3DVertPacked *v = get(qn*64); memcpy(v, qb, qn*64); rspq_block_begin(); for (int i = 0; i < qn; i += 17) { int n = qn-i > 17 ? 17 : qn-i; t3d_vert_load(v+i*2, 0, n*4); t3d_quad_draw_unindexed(0, n); } t3d_tri_sync(); *nt = qn*2; qn = 0; return rspq_block_end();
-}
+static int quads_end(Piece **to) { int n = qn; soup(to, qb, n); qn = 0; return n; }
 static uint32_t dim(uint32_t c, float k) { return rgba((c>>24)*k, (c>>16 & 255)*k, (c>>8 & 255)*k, c & 255); }
 static void block(V3 o, V3 x, V3 y, V3 z, uint32_t lo, uint32_t hi, uint32_t top) {        // o: middle of the base; half extents x, z; full height y
     V3 e[4] = { sub(sub(o, x), z), sub(add(o, x), z), add(add(o, x), z), add(sub(o, x), z) };
@@ -153,27 +193,26 @@ static void chunk_lod(Chunk *c, int rib, int a, int b, int lod) {
     #define EACH for (int j = 0; j < nr; j++) { const Smp *s = &R_->s[row[j]]; float k = shade(s->n), t = (s->s-s0)*4, sink = rib && (in_l[rib][row[j]] || in_r[rib][row[j]] || in_c[rib][row[j]]) ? -.09f : 0, el = s->hw+s->sl, er = s->hw+s->sr; (void)t; (void)k; (void)el; (void)er; bool tun = !ntun[j] || (j && !ntun[j-1]); if (tun) k *= row[j] & 2 ? .95f : .62f; int b_ = j*g.cols; V3 p0 = mad(s->p, s->n, sink);
     #define AT(l, h) wu(mad(mad(p0, s->r, l), s->n, h))
     grid_begin(&g, nr, 2); EACH int f = s->fl | (row[j] ? R_->s[row[j]-1].fl : 0); uint32_t q = f & F_MAG ? rgba(190*k, 150*k, 255*k, 255) : f & F_ICE ? rgba(150*k, 220*k, 255*k, 255) : f & F_MUD ? rgba(170*k, 130*k, 90*k, 255) : rgba(255*k, 255*k, 255*k, 255); uint8_t A = in_a[rib][row[j]]; p0 = s->p; vert(g.v, b_, AT(-s->hw, A & 1 ? -.09f : 0), 0, t, q); vert(g.v, b_+1, AT(s->hw, A & 2 ? -.09f : 0), 128, t, q); }
-    grid_strip(&g, 0, 1, gapr); c->nt[M_ROAD][lod] = g.nt; c->b[M_ROAD][lod] = grid_end(&g);
+    PIECES(M_ROAD, {0, 1, gapr});
     grid_begin(&g, nr, 6); EACH uint32_t q = rgba(th->tint[0]*k, th->tint[1]*k, th->tint[2]*k, 255), d = dim(q, .72f); V3 h = norm(v3(s->r.x, 0, s->r.z)); float hl = mad(s->p, s->r, -el).y-foot, hr = mad(s->p, s->r, er).y-foot;
         int I = row[j]; float ll = !rib && dip[0][I] ? -.25f : 0, lr = !rib && dip[1][I] ? -.25f : 0;       // the verge dips where a side road comes in, so its tarmac shows right up to the kerb
         vert(g.v, b_, AT(-el, ll), -el*4, t, q); vert(g.v, b_+1, AT(-s->hw, ll*.5f), -s->hw*4, t, q); vert(g.v, b_+2, AT(s->hw, lr*.5f), s->hw*4, t, q); vert(g.v, b_+3, AT(er, lr), er*4, t, q);
         V3 l = mad(p0, s->r, -el), r = mad(p0, s->r, er); l = mad(l, h, -2-hl*.55f); l.y = foot; r = mad(r, h, 2+hr*.55f); r.y = foot; vert(g.v, b_+4, wu(l), -el*4-hl*4-8, t, d); vert(g.v, b_+5, wu(r), er*4+hr*4+8, t, d); }
-    grid_strip(&g, 0, 1, nvl); grid_strip(&g, 2, 3, nvr); grid_strip(&g, 4, 0, nsl); grid_strip(&g, 3, 5, nsr); c->nt[M_VERGE][lod] = g.nt; c->b[M_VERGE][lod] = grid_end(&g);
+    PIECES(M_VERGE, {0, 1, nvl}, {4, 0, nsl}); PIECES(M_VERGE, {2, 3, nvr}, {3, 5, nsr});
     if (anyw) { grid_begin(&g, nr, 6); EACH uint32_t q = rgba(255*k, 255*k, 255*k, 255), d = dim(q, .8f); vert(g.v, b_, AT(-el, -.1f), t*.5f, 32, d); vert(g.v, b_+1, AT(-el-.15f, 1.15f), t*.5f, 0, q); vert(g.v, b_+2, AT(-el-.6f, -.3f), t*.5f, 32, d); vert(g.v, b_+3, AT(er, -.1f), t*.5f, 32, d); vert(g.v, b_+4, AT(er+.15f, 1.15f), t*.5f, 0, q); vert(g.v, b_+5, AT(er+.6f, -.3f), t*.5f, 32, d); }
-        grid_strip(&g, 1, 0, nowl); if (!lod) grid_strip(&g, 2, 1, nowl); grid_strip(&g, 3, 4, nowr); if (!lod) grid_strip(&g, 4, 5, nowr); c->nt[M_WALL][lod] = g.nt; c->b[M_WALL][lod] = grid_end(&g); }
+        if (lod) { PIECES(M_WALL, {1, 0, nowl}); PIECES(M_WALL, {3, 4, nowr}); } else { PIECES(M_WALL, {1, 0, nowl}, {2, 1, nowl}); PIECES(M_WALL, {3, 4, nowr}, {4, 5, nowr}); } }
     if (anyc) { grid_begin(&g, nr, 6); EACH float h0 = 11+5*sinf(s->s*.11f)+2.5f*sinf(s->s*.37f), h1 = 11+5*cosf(s->s*.13f)+2.5f*sinf(s->s*.31f+1); uint32_t q = rgba(th->tint[0]*.78f, th->tint[1]*.78f, th->tint[2]*.78f, 255), u = rgba(th->tint[0], th->tint[1], th->tint[2], 255); V3 h = norm(v3(s->r.x, 0, s->r.z)), Y = v3(0, 1, 0), l = mad(p0, s->r, -el), r = mad(p0, s->r, er), lt = mad(mad(l, h, -1.6f), Y, h0), rt = mad(mad(r, h, 1.6f), Y, h1), lf = mad(l, h, -8-h0*.5f), rf = mad(r, h, 8+h1*.5f); lf.y = rf.y = foot;
         vert(g.v, b_, wu(mad(l, Y, -.3f)), t, 0, q); vert(g.v, b_+1, wu(lt), t, h0*4, u); vert(g.v, b_+2, wu(lf), t, h0*8, q); vert(g.v, b_+3, wu(mad(r, Y, -.3f)), t, 0, q); vert(g.v, b_+4, wu(rt), t, h1*4, u); vert(g.v, b_+5, wu(rf), t, h1*8, q); }
-        grid_strip(&g, 1, 0, ncl); grid_strip(&g, 2, 1, ncl); grid_strip(&g, 3, 4, ncr); grid_strip(&g, 4, 5, ncr); c->nt[M_CLIFF][lod] = g.nt; c->b[M_CLIFF][lod] = grid_end(&g); }
+        PIECES(M_CLIFF, {1, 0, ncl}, {2, 1, ncl}); PIECES(M_CLIFF, {3, 4, ncr}, {4, 5, ncr}); }
     else if (anyt) {       // six corners inside, four outside, and a face between them at each end
         static const float ix[6] = {-1, -1, -.55f, .55f, 1, 1}, iy[6] = {-.2f, 4.2f, 7, 7, 4.2f, -.2f}; grid_begin(&g, nr, 6); EACH float q = row[j] & 2 ? 235 : 130; for (int i = 0; i < 6; i++) vert(g.v, b_+i, AT(ix[i]*(ix[i] < 0 ? el : er), iy[i]), t, i*18, rgba(q*(theme_id == 4 ? .8f : 1), q*.94f, q*(theme_id == 4 ? 1 : .84f), 255)); }
-        for (int i = 0; i < 5; i++) grid_strip(&g, i+1, i, ntun); int nt = g.nt; rspq_block_t *in = grid_end(&g);
+        PIECES(M_CLIFF, {1, 0, ntun}, {2, 1, ntun}, {3, 2, ntun}, {4, 3, ntun}, {5, 4, ntun});
         grid_begin(&g, nr, 4); EACH V3 h = norm(v3(s->r.x, 0, s->r.z)); uint32_t q = rgba(th->tint[0], th->tint[1], th->tint[2], 255), d = dim(q, .7f); V3 l = mad(p0, h, -el-9), r = mad(p0, h, er+9); l.y = r.y = foot; vert(g.v, b_, wu(l), t, 0, d); vert(g.v, b_+1, AT(-el*.6f, 10), t, 50, q); vert(g.v, b_+2, AT(er*.6f, 10), t, 90, q); vert(g.v, b_+3, wu(r), t, 140, d); }
-        grid_strip(&g, 0, 1, ntun); grid_strip(&g, 1, 2, ntun); grid_strip(&g, 2, 3, ntun); nt += g.nt; rspq_block_t *ou = grid_end(&g);
-        rspq_block_t *fa[2] = {0}; for (int e = 0; e < 2; e++) { int i = -1; for (int j = 0; j < nr; j++) { bool T0 = R_->s[row[j]].fl & F_TUN, T1 = (row[j] ? R_->s[row[j]-1].fl : 0) & F_TUN; if (e ? !T0 && T1 : T0 && !T1) i = row[j]; } if (i < 0) continue; const Smp *s = &R_->s[i]; float el = s->hw+s->sl, er = s->hw+s->sr; V3 p0 = s->p, h = norm(v3(s->r.x, 0, s->r.z)); static const float ox[6] = {0, -1.25f, -.6f, .6f, 1.25f, 0}, oy[6] = {0, 6.2f, 10, 10, 6.2f, 0};
-            grid_begin(&g, 6, 2); for (int q = 0; q < 6; q++) { V3 o = q == 0 ? mad(p0, h, -el-9) : q == 5 ? mad(p0, h, er+9) : mad(mad(p0, s->r, ox[q]*(ox[q] < 0 ? el : er)), s->n, oy[q]); if (q == 0 || q == 5) o.y = foot; vert(g.v, q*2, AT(ix[q]*(ix[q] < 0 ? el : er), iy[q]), q*22, 0, rgba(200, 196, 190, 255)); vert(g.v, q*2+1, wu(o), q*22, 30, rgba(255, 250, 240, 255)); } if (e) grid_strip(&g, 0, 1, NULL); else grid_strip(&g, 1, 0, NULL); fa[e] = grid_end(&g); nt += 10; }
-        rspq_block_begin(); rspq_block_run(in); rspq_block_run(ou); for (int e = 0; e < 2; e++) if (fa[e]) rspq_block_run(fa[e]); c->b[M_CLIFF][lod] = rspq_block_end(); c->nt[M_CLIFF][lod] = nt; }
+        PIECES(M_CLIFF, {0, 1, ntun}, {1, 2, ntun}, {2, 3, ntun});
+        for (int e = 0; e < 2; e++) { int i = -1; for (int j = 0; j < nr; j++) { bool T0 = R_->s[row[j]].fl & F_TUN, T1 = (row[j] ? R_->s[row[j]-1].fl : 0) & F_TUN; if (e ? !T0 && T1 : T0 && !T1) i = row[j]; } if (i < 0) continue; const Smp *s = &R_->s[i]; float el = s->hw+s->sl, er = s->hw+s->sr; V3 p0 = s->p, h = norm(v3(s->r.x, 0, s->r.z)); static const float ox[6] = {0, -1.25f, -.6f, .6f, 1.25f, 0}, oy[6] = {0, 6.2f, 10, 10, 6.2f, 0};
+            grid_begin(&g, 6, 2); for (int q = 0; q < 6; q++) { V3 o = q == 0 ? mad(p0, h, -el-9) : q == 5 ? mad(p0, h, er+9) : mad(mad(p0, s->r, ox[q]*(ox[q] < 0 ? el : er)), s->n, oy[q]); if (q == 0 || q == 5) o.y = foot; vert(g.v, q*2, AT(ix[q]*(ix[q] < 0 ? el : er), iy[q]), q*22, 0, rgba(200, 196, 190, 255)); vert(g.v, q*2+1, wu(o), q*22, 30, rgba(255, 250, 240, 255)); } if (e) PIECES(M_CLIFF, {0, 1}); else PIECES(M_CLIFF, {1, 0}); } }
     if (anyb) { grid_begin(&g, nr, 4); EACH uint32_t q = theme_id == 7 ? rgba(200, 210, 255, 255) : s->fl & F_MAG ? rgba(150, 90, 230, 255) : theme_id == 1 || theme_id == 5 ? rgba(150, 110, 70, 255) : rgba(140, 136, 150, 255); vert(g.v, b_, AT(-el-.5f, -.1f), 0, 0, q); vert(g.v, b_+1, AT(-el+.6f, -1.3f), 0, 0, dim(q, .55f)); vert(g.v, b_+2, AT(er-.6f, -1.3f), 0, 0, dim(q, .55f)); vert(g.v, b_+3, AT(er+.5f, -.1f), 0, 0, q); }
-        grid_strip(&g, 1, 0, nob); if (lod < 2) grid_strip(&g, 2, 1, nob); grid_strip(&g, 3, 2, nob); c->nt[M_SOLID][lod] = g.nt; c->b[M_SOLID][lod] = grid_end(&g); }
+        if (lod < 2) PIECES(M_SOLID, {1, 0, nob}, {2, 1, nob}, {3, 2, nob}); else { PIECES(M_SOLID, {1, 0, nob}); PIECES(M_SOLID, {3, 2, nob}); } }
 }
 static void chunk_scene(Chunk *c, int rib, int a, int b) {
     const Rib *R_ = &T.r[rib]; qn = 0; rs = a*7919+rib*99991+T.id*104729+17; for (int i = 0; i < 4; i++) rn();
@@ -190,7 +229,7 @@ static void chunk_scene(Chunk *c, int rib, int a, int b) {
             quad(BA(-1.5f, 0), BA(1.5f, 0), BA(-1.5f, 2), BA(1.5f, 2), dk, dk, dk, dk); o = mad(o, s->t, -.07f); float x0 = -d*.6f, x1 = d*.7f, w = .45f; quad(BA(x0-w, .25f), BA(x0+w, .25f), BA(x1-w, 1), BA(x1+w, 1), ye, ye, ye, ye); quad(BA(x1-w, 1), BA(x1+w, 1), BA(x0-w, 1.75f), BA(x0+w, 1.75f), ye, ye, ye, ye); } }
     }
     for (int i = a; i < b; i++) for (int q = 0; q < T.nobj; q++) if (T.o[q].kind == O_RAMP && T.o[q].rib == rib && T.o[q].idx == i) { const Obj *o = &T.o[q]; V3 p[4]; for (int k = 0; k < 4; k++) p[k] = rib_at(rib, o->s+(k & 2 ? 4.2f : 0), o->lat+(k & 1 ? 2.1f : -2.1f), k & 2 ? 1.15f : .02f); V3 l2 = rib_at(rib, o->s+4.2f, o->lat-2.1f, -.1f), r2 = rib_at(rib, o->s+4.2f, o->lat+2.1f, -.1f); uint32_t x = C(60, 150, 255), y = C(190, 240, 255); quad(p[0], p[1], p[2], p[3], x, x, y, y); for (int k = 0; k < 2; k++) { V3 A = lerp3(p[0], p[2], .25f+k*.38f), B = lerp3(p[1], p[3], .25f+k*.38f), D = lerp3(p[0], p[2], .42f+k*.38f), F = lerp3(p[1], p[3], .42f+k*.38f); V3 n = mul(T.r[rib].s[i].n, .06f); quad(add(A, n), add(B, n), add(D, n), add(F, n), C(255, 255, 255), C(255, 255, 255), C(255, 255, 255), C(255, 255, 255)); } quad(l2, p[0], p[2], p[0], x, x, y, x); quad(p[1], r2, p[1], p[3], x, x, x, y); quad(r2, l2, p[3], p[2], dim(x, .6f), dim(x, .6f), dim(y, .6f), dim(y, .6f)); }
-    c->b[M_SOLID][1] = c->b[M_SOLID][1]; static rspq_block_t *near_; uint16_t nn = 0; near_ = quads_end(&nn); c->b[M_PROPS][0] = near_; c->nt[M_PROPS][0] = nn; if (nn) { c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; } V3 lo = qlo, hi = qhi; bool had = nn;
+    int nn = quads_end(&c->b[M_PROPS][0]); if (nn) { c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; } V3 lo = qlo, hi = qhi; bool had = nn;
     uint32_t seed = rs; for (int pass = 0; pass < 2; pass++) { rs = seed; far_ = pass;
     static const uint8_t WANT[8] = {5, 5, 4, 5, 6, 6, 4, 4}; int want = rib ? 2 : WANT[theme_id];
     for (int k = 0; k < want*5 && want && qn < MAXQ-24; k++) {
@@ -199,14 +238,18 @@ static void chunk_scene(Chunk *c, int rib, int a, int b) {
         if (!clear_of_road(o, theme_id == 3 ? 9 : theme_id == 2 ? 7 : 3.5f)) continue;
         V3 q = mul(h, -side); q = fabsf(q.x) > fabsf(q.z) ? v3(q.x > 0 ? 1 : -1, 0, 0) : v3(0, 0, q.z > 0 ? 1 : -1); scene_prop(o, q); want--;
     }
-    nn = 0; c->b[M_PROPS][1+pass] = quads_end(&nn); c->nt[M_PROPS][1+pass] = nn; if (nn && !pass) { if (had) { qlo = v3(fminf(lo.x, qlo.x), fminf(lo.y, qlo.y), fminf(lo.z, qlo.z)); qhi = v3(fmaxf(hi.x, qhi.x), fmaxf(hi.y, qhi.y), fmaxf(hi.z, qhi.z)); } c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; }
-    } far_ = false;
+    nn = qn; if (qn) soup_split(&c->b[M_PROPS][1+pass], qb, qn); qn = 0; if (nn && !pass) { if (had) { qlo = v3(fminf(lo.x, qlo.x), fminf(lo.y, qlo.y), fminf(lo.z, qlo.z)); qhi = v3(fmaxf(hi.x, qhi.x), fmaxf(hi.y, qhi.y), fmaxf(hi.z, qhi.z)); } c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; }
+    }
+    static const uint8_t MORE[8] = {7, 6, 5, 6, 8, 9, 5, 4}; for (int k = 0, want = rib ? 0 : MORE[theme_id]; k < 40 && want && qn < MAXQ-24; k++) {          // a second row behind, always coarse, for when there is time to draw it
+        const Smp *s = &R_->s[a+(int)(rn()*(b-a))]; float side = rn() < .5f ? -1 : 1; V3 h = norm(v3(-s->t.z, 0, s->t.x)), o = mad(s->p, h, side*(s->hw+s->sl+34+rn()*50)); o.y = -.5f; if (!clear_of_road(o, 12)) continue; V3 q = mul(h, -side); q = fabsf(q.x) > fabsf(q.z) ? v3(q.x > 0 ? 1 : -1, 0, 0) : v3(0, 0, q.z > 0 ? 1 : -1); scene_prop(o, q); want--;
+    }
+    if (qn) soup_split(&c->more, qb, qn); qn = 0; far_ = false;
 }
 static void pad_block(Chunk *c, int rib, int a, int b) {
     T3DVertPacked *v = get(64*9); int n = 0, chk = 0;
     for (int q = 0; q < T.nobj && n < 8; q++) { const Obj *o = &T.o[q]; if (o->kind != O_PAD || o->rib != rib || o->idx < a || o->idx >= b) continue; for (int k = 0; k < 4; k++) vert(v, n*4+k, wu(rib_at(rib, o->s+(k & 2 ? 5 : 0), o->lat+(k & 1 ? 2 : -2), .03f)), k & 1 ? 32 : 0, k & 2 ? 48 : 0, 0xFFFFFFFF); n++; }
     if (!rib && a == 0) { const Smp *s = &T.r[0].s[0]; for (int k = 0; k < 4; k++) vert(v, 32+k, wu(mad(mad(mad(s->p, s->r, k & 1 ? s->hw-.9f : -s->hw+.9f), s->t, k & 2 ? 2 : 0), s->n, .03f)), k & 1 ? 128 : 0, k & 2 ? 16 : 0, 0xFFFFFFFF); chk = 1; }
-    if (!n && !chk) return; rspq_block_begin(); if (n) { rspq_block_run(tx_pad); t3d_vert_load(v, 0, n*4); t3d_quad_draw_unindexed(0, n); t3d_tri_sync(); } if (chk) { rspq_block_run(tx_chk); t3d_vert_load(v+16, 0, 4); t3d_quad_draw_unindexed(0, 1); t3d_tri_sync(); } c->b[M_SPEC][0] = rspq_block_end(); c->nt[M_SPEC][0] = (n+chk)*2;
+    if (!n && !chk) return; rspq_block_begin(); if (n) { rspq_block_run(tx_pad); t3d_vert_load(v, 0, n*4); t3d_quad_draw_unindexed(0, n); t3d_tri_sync(); } if (chk) { rspq_block_run(tx_chk); t3d_vert_load(v+16, 0, 4); t3d_quad_draw_unindexed(0, 1); t3d_tri_sync(); } c->spec = rspq_block_end(); c->nspec = (n+chk)*2;
 }
 
 // ---- sky and ground
@@ -235,9 +278,9 @@ static void build_sky(void) {
 static void drop(rspq_block_t **b) { if (*b) { rspq_block_free(*b); *b = NULL; } }
 static int loaded = -1;
 static void clear_world(void) {
-    rspq_wait(); for (int i = 0; i < nch; i++) for (int m = 0; m < M_N; m++) for (int l = 0; l < 3; l++) { if (l && ch[i].b[m][l] == ch[i].b[m][0]) ch[i].b[m][l] = NULL; drop(&ch[i].b[m][l]); }
+    rspq_wait(); for (int i = 0; i < nch; i++) drop(&ch[i].spec);
     for (int i = 0; i < SIDES; i++) drop(&dome[i]), drop(&cloud[i]); drop(&ground); drop(&ground2); drop(&sun); for (int m = 0; m < M_N; m++) for (int l = 0; l < 3; l++) drop(&tx_up[m][l]); drop(&tx_ground);
-    for (int i = 0; i < npool; i++) free_uncached(pool[i]); npool = ar_left = nch = 0; memset(ch, 0, sizeof ch);
+    for (int i = 0; i < npool; i++) free_uncached(pool[i]); for (int i = 0; i < ncp; i++) free(cpool[i]); ncp = ca_left = npool = ar_left = nch = 0; memset(ch, 0, sizeof ch);
     if (!mo_tex) { rspq_block_begin(); mode_tex(true, false); mo_tex = rspq_block_end(); rspq_block_begin(); mode_shade(true); mo_shade = rspq_block_end(); rspq_block_begin(); mode_tex(true, true); mo_decal = rspq_block_end(); rspq_block_begin(); ci4_tex(tx_boost_0, 32, 32, tx_boost_p, 0, false); tx_pad = rspq_block_end(); rspq_block_begin(); ci4_tex(tx_check_0, 32, 32, tx_check_p, 0, false); tx_chk = rspq_block_end(); }
 }
 static void textures(void) {
@@ -266,7 +309,7 @@ void world_load_track(int id) {
         c->c = lerp3(lo, hi, .5f); c->r = len(sub(hi, lo))*.5f+w; c->pc = c->c; for (int l = 0; l < 3; l++) chunk_lod(c, q, i, b, l); chunk_scene(c, q, i, b); pad_block(c, q, i, b);
         if (!q && mark >= i && mark < b) {          // the landmark gets a chunk of its own
             Chunk *m = &ch[nch]; const Smp *s = &T.r[0].s[mark]; V3 h = norm(v3(-s->t.z, 0, s->t.x)), o; bool ok = false; float cl = theme_id == 6 ? 30 : theme_id == 5 || theme_id == 2 ? 17 : 12; for (int k = 0; k < 24 && !ok; k++) { o = mad(s->p, h, (k & 1 ? 1 : -1)*(22+k*3.f)); o.y = -.5f; ok = clear_of_road(o, cl); }
-            if (ok && nch < MAXC) { V3 f = mul(sub(s->p, o), 1); f.y = 0; qn = 0; landmark(o, norm(f)); uint16_t nt = 0; m->b[M_PROPS][1] = quads_end(&nt); m->nt[M_PROPS][1] = nt; m->c = m->pc = lerp3(qlo, qhi, .5f); m->r = m->pr = len(sub(qhi, qlo))*.5f; nch++; }
+            if (ok && nch < MAXC) { V3 f = mul(sub(s->p, o), 1); f.y = 0; qn = 0; landmark(o, norm(f)); quads_end(&m->b[M_PROPS][1]); m->c = m->pc = lerp3(qlo, qhi, .5f); m->r = m->pr = len(sub(qhi, qlo))*.5f; nch++; }
         }
     }
     build_sky(); mini_build(); rspq_flush(); struct mallinfo mi = mallinfo(); debugf("track %d: %d chunks, heap %d K\n", id, nch, mi.uordblks/1024);
@@ -274,7 +317,7 @@ void world_load_track(int id) {
 void world_load_arena(int id) {
     if (loaded == 100+id && AR) { arena_build(id); mini_build(); return; } loaded = 100+id; clear_world(); arena_build(id); theme_id = AR->theme; th = &THEMES[theme_id]; textures();
     for (int cz = 0; cz < 4; cz++) for (int cx = 0; cx < 4; cx++) {
-        Chunk *c = &ch[nch++]; T3DVertPacked *v = get(128*16), *w = get(64*160), *e = get(64*20); int nw = 0, n = 0, ne = 0;
+        Chunk *c = &ch[nch++]; static T3DVertPacked v[2*32], w[2*160]; T3DVertPacked *e = get(64*20); int nw = 0, n = 0, ne = 0;
         for (int j = cz*4; j < cz*4+4; j++) for (int i = cx*4; i < cx*4+4; i++) {
             int t = j*GRID+i; V3 m = arena_mid(t); float h = TILE/2, in = TILE*.498f; char k = AR->k[j][i]; V3 nn; arena_h(m.x, m.z, -99, &nn); float sh = shade(nn)*(.86f+.07f*(AR->h[j][i]-'0')); static const float TINT[5][3] = {{1, 1, 1}, {1, .5f, .44f}, {.46f, .68f, 1}, {.52f, .95f, .5f}, {1, .86f, .38f}}; const float *tn = TINT[AR->tint && AR->h[j][i] > '0' ? 1+(i >= GRID/2)+2*(j >= GRID/2) : 0]; uint32_t q = rgba(255*sh*tn[0], 255*sh*tn[1], 255*sh*tn[2], 255);
             #define CY(ax, az) arena_h(m.x+(ax)*in, m.z+(az)*in, -99, NULL)
@@ -296,19 +339,29 @@ void world_load_arena(int id) {
                 V3 a = mad(c0, s, -h), b = mad(c0, s, h), u = v3(0, -TH, 0); uint32_t f = AR->tint ? rgba(255, 236, 190, 255) : rgba(255, 190, 90, 255); vert(w, nw*4, wu(add(a, u)), 0, 6, f); vert(w, nw*4+1, wu(add(b, u)), 64, 6, f); vert(w, nw*4+2, wu(a), 0, 0, f); vert(w, nw*4+3, wu(b), 64, 0, f); nw++;
             }
         }
-        rspq_block_begin(); for (int a = 0; a < n; a += 16) { int q = n-a > 16 ? 16 : n-a; t3d_vert_load(v+a*2, 0, q*4); t3d_quad_draw_unindexed(0, q); } t3d_tri_sync(); c->b[M_ROAD][0] = rspq_block_end(); c->nt[M_ROAD][0] = n*2; for (int l = 1; l < 3; l++) { c->b[M_ROAD][l] = c->b[M_ROAD][0]; c->nt[M_ROAD][l] = n*2; }
-        if (nw) { rspq_block_begin(); for (int a = 0; a < nw; a += 17) { int q = nw-a > 17 ? 17 : nw-a; t3d_vert_load(w+a*2, 0, q*4); t3d_quad_draw_unindexed(0, q); } t3d_tri_sync(); c->b[M_WALL][0] = rspq_block_end(); for (int l = 0; l < 3; l++) { c->b[M_WALL][l] = c->b[M_WALL][0]; c->nt[M_WALL][l] = nw*2; } }
-        if (ne) { rspq_block_begin(); rspq_block_run(tx_pad); t3d_vert_load(e, 0, ne*4); t3d_quad_draw_unindexed(0, ne); t3d_tri_sync(); c->b[M_SPEC][0] = rspq_block_end(); c->nt[M_SPEC][0] = ne*2; }
+        soup_split(&c->b[M_ROAD][0], v, n); soup_split(&c->b[M_WALL][0], w, nw); for (int l = 1; l < 3; l++) { c->b[M_ROAD][l] = c->b[M_ROAD][0]; c->b[M_WALL][l] = c->b[M_WALL][0]; }
+        if (ne) { rspq_block_begin(); rspq_block_run(tx_pad); t3d_vert_load(e, 0, ne*4); t3d_quad_draw_unindexed(0, ne); t3d_tri_sync(); c->spec = rspq_block_end(); c->nspec = ne*2; }
         c->c = v3((cx-1.5f)*4*TILE, 4, (cz-1.5f)*4*TILE); c->r = 28; rs = cz*77+cx*13+id*991+5; rn(); rn(); rn(); qn = 0; if (cx == 0 || cx == 3 || cz == 0 || cz == 3) for (int k = 0; k < 2; k++) { V3 o = v3((cx-1.5f)*4*TILE, -.5f, (cz-1.5f)*4*TILE), d = norm(v3(cx == 0 ? -1 : cx == 3 ? 1 : 0, 0, cz == 0 ? -1 : cz == 3 ? 1 : 0)); o = add(mad(o, d, 38+rn()*16), v3((rn()-.5f)*24, 0, (rn()-.5f)*24)); if (fabsf(o.x) < 84 && fabsf(o.z) < 84) continue; V3 q = fabsf(d.x) > .5f ? v3(-d.x, 0, 0) : v3(0, 0, -d.z); scene_prop(o, norm(q)); }
-        uint16_t nt = 0; c->b[M_PROPS][1] = quads_end(&nt); c->nt[M_PROPS][1] = nt; if (nt) { c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; }
+        int nt = quads_end(&c->b[M_PROPS][1]); if (nt) { c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; }
     }
     build_sky(); mini_build(); rspq_flush();
 }
 
 static V3 vf, vr, vu; static float tx, ty, kx, ky;
 static inline bool seen(V3 d, float r) { float z = dot(d, vf); return z > -r && fabsf(dot(d, vr)) < z*tx+r*kx && fabsf(dot(d, vu)) < z*ty+r*ky; }         // is a ball in the picture? d is from the camera
+static void piece_draw(const Piece *p) {
+    for (; p; p = p->next) {
+        const V3 e = CAM.pos; if (!seen(sub(p->c, e), p->r)) continue; const Plane *q = p->pl;
+        #define SHOWS(a) (dot((a).n, e) > (a).d)
+        if (p->ns) { bool up = false; for (int k = 0; k < p->ns; k++) { int n = p->np[k], i = 0; while (i < n && !SHOWS(q[i])) i++; q += n; if (i == n) continue; if (!up) { up = true; t3d_vert_load(p->v, 0, (p->nv+1) & ~1); } t3d_tri_draw_strip_and_sync(p->ix[k], p->ni[k]); stat_tris += p->nt[k]; } continue; }
+        int n = p->nv/4, a = -1, b = 0; for (int i = 0; i <= n; i++) {
+            bool on = false; if (i < n) { int m = p->np[i]; on = m && (SHOWS(q[0]) || (m > 1 && SHOWS(q[1]))); q += m; }
+            if (a >= 0 && (i == n || i-b >= 2 || (on && i-a >= 17))) { t3d_vert_load(p->v+a*2, 0, (b-a+1)*4); t3d_quad_draw_unindexed(0, b-a+1); stat_tris += (b-a+1)*2; a = -1; } if (on) { if (a < 0) a = i; b = i; }
+        }
+    }
+}
 void world_draw(void) {
-    V3 X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1), f = norm(sub(CAM.at, CAM.pos)); bool sp = nviews > 1; float far = (nviews > 2 ? mixf(68, 190, detail) : sp ? mixf(100, 250, detail) : mixf(160, 360, detail))*th->far, ls = nviews > 2 ? .4f : sp ? .62f : 1;
+    V3 X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1), f = norm(sub(CAM.at, CAM.pos)); bool sp = nviews > 1; float far = (nviews > 2 ? mixf(68, 190, detail) : sp ? mixf(100, 250, detail) : mixf(180, 420, detail))*th->far, ls = nviews > 2 ? .4f : sp ? .62f : 1;
     if (!(off & OFF_SKY)) {
         rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_SHADE); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); rdpq_mode_zbuf(false, false); rdpq_mode_end(); t3d_fog_set_enabled(false); t3d_state_set_drawflags(FL_PLAIN); t3d_matrix_push(gfx_mat(X, Y, Z, CAM.pos, 1));
         float fh = sqrtf(f.x*f.x+f.z*f.z), lim = fh > .9f && CAM.up.y > .85f ? cosf(fminf(PI, atanf(tanf(CAM.fov*(PI/360))*vw->asp)*1.12f+PI/SIDES+.06f)) : -2;
@@ -318,16 +371,17 @@ void world_draw(void) {
     } else { gfx_full(); gfx_view(vw->id); hud_mode(); fill(vw->x0, vw->y0, vw->x1, vw->y1, RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); rdpq_set_fog_color(RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); }
     sec(SEC_SKY);
     rspq_flush(); vf = f; vr = norm(cross(f, CAM.up)); vu = cross(vr, f); ty = tanf(CAM.fov*(PI/360)); tx = ty*vw->asp; kx = sqrtf(1+tx*tx); ky = sqrtf(1+ty*ty);
-    static struct { float d; int16_t i; uint8_t l, road, prop; } it[MAXC]; int n = 0; float pfar = nviews > 2 ? 8+67*detail : far*(nviews > 1 ? .25f+.42f*detail : .42f+.28f*detail);
+    static struct { float d; int16_t i; uint8_t l, road, prop; } it[MAXC]; int n = 0; float pfar = nviews > 2 ? 8+67*detail : far*(nviews > 1 ? .25f+.42f*detail : .42f+.36f*detail);
     for (int i = 0; i < nch; i++) {
-        Chunk *c = &ch[i]; V3 d = sub(c->c, CAM.pos); float q = sqrtf(dot(d, d)); if (q > far+c->r+40) continue; bool road = q < far+c->r && seen(d, c->r); int prop = 0; if (!(off & OFF_SCENE) && c->pr > 0 && (nviews > 2 ? q-14 : q-c->r) < pfar && seen(sub(c->pc, CAM.pos), c->pr)) prop = (q-c->pr < (nviews > 2 ? -30 : (12+43*detail)*ls) || !c->b[M_PROPS][2] ? 2 : 4) | (q-c->r < 70*ls); if (!road && !prop) continue;
-        float e = fmaxf(0, q-c->r); it[n].d = q; it[n].i = i; it[n].l = e < (12+20*detail)*ls ? 0 : e < (40+55*detail)*ls ? 1 : 2; it[n].road = road; it[n++].prop = prop;
+        Chunk *c = &ch[i]; V3 d = sub(c->c, CAM.pos); float q = sqrtf(dot(d, d)); if (q > far+c->r+40) continue; bool road = q < far+c->r && seen(d, c->r); int prop = 0; if (!(off & OFF_SCENE) && c->pr > 0 && (nviews > 2 ? q-14 : q-c->r) < pfar && seen(sub(c->pc, CAM.pos), c->pr)) prop = (q-c->pr < (nviews > 2 ? -30 : (14+56*detail)*ls) || !c->b[M_PROPS][2] ? 2 : 4) | (q-c->r < 70*ls); if (!road && !prop) continue;
+        float e = fmaxf(0, q-c->r); it[n].d = q; it[n].i = i; it[n].l = e < (12+28*detail)*ls ? 0 : e < (40+75*detail)*ls ? 1 : 2; it[n].road = road; it[n++].prop = prop;
     }
     for (int i = 1; i < n; i++) { __typeof__(it[0]) a = it[i]; int k = i; while (k && it[k-1].d > a.d) { it[k] = it[k-1]; k--; } it[k] = a; }        // near first: what is hidden costs less
     t3d_fog_set_range(far*.45f*WU, far*.97f*WU); T3DMat4FP *m0 = gfx_mat(X, Y, Z, v3(0, 0, 0), 1); t3d_matrix_push(m0); rspq_block_run(mo_tex); t3d_fog_set_enabled(true);
-    for (int m = 0; m < M_SOLID; m++) { int last = -1; for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; int l = it[k].l; if (!it[k].road || !c->b[m][l]) continue; if (l != last) { rspq_block_run(tx_up[m][l]); last = l; } rspq_block_run(c->b[m][l]); stat_tris += c->nt[m][l]; } }
-    rspq_block_run(mo_shade);
-    for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; int l = it[k].l; if (it[k].road && c->b[M_SOLID][l]) { rspq_block_run(c->b[M_SOLID][l]); stat_tris += c->nt[M_SOLID][l]; } if (it[k].prop & 2 && c->b[M_PROPS][1]) { rspq_block_run(c->b[M_PROPS][1]); stat_tris += c->nt[M_PROPS][1]; } if (it[k].prop & 4 && c->b[M_PROPS][2]) { rspq_block_run(c->b[M_PROPS][2]); stat_tris += c->nt[M_PROPS][2]; } if (it[k].prop & 1 && c->b[M_PROPS][0]) { rspq_block_run(c->b[M_PROPS][0]); stat_tris += c->nt[M_PROPS][0]; } }
-    rspq_block_run(mo_decal); for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; if (it[k].road && c->b[M_SPEC][0] && it[k].d < far*.6f) rspq_block_run(c->b[M_SPEC][0]); }
+    for (int m = 0; m < M_SOLID; m++) { int last = -1; for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; int l = it[k].l; if (!it[k].road || !c->b[m][l]) continue; if (l != last) { t3d_tri_sync(); rspq_block_run(tx_up[m][l]); last = l; } piece_draw(c->b[m][l]); } }
+    t3d_tri_sync(); rspq_block_run(mo_shade); bool more = nviews == 1 && !(off & OFF_SCENE) && detail > .4f;
+    for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; if (it[k].road) piece_draw(c->b[M_SOLID][it[k].l]); if (it[k].prop & 2) piece_draw(c->b[M_PROPS][1]); if (it[k].prop & 4) piece_draw(c->b[M_PROPS][2]); if (it[k].prop & 1) piece_draw(c->b[M_PROPS][0]); if (more && it[k].d < pfar) piece_draw(c->more); }
+    t3d_tri_sync();
+    rspq_block_run(mo_decal); for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; if (it[k].road && c->spec && it[k].d < far*.6f) { rspq_block_run(c->spec); stat_tris += c->nspec; } }
     t3d_matrix_pop(1); sec(SEC_TRACK);
 }
