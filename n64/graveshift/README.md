@@ -21,17 +21,18 @@ LA is the A button on the left pad, RB the B button on the right pad, and so on.
 |---|---|---|
 | Move / look | left stick / right stick | C buttons / stick |
 | Aim / fire | **left Z / right Z** | R / Z |
-| Use, buy, reload | RA | A |
-| Swap gun | RB | B |
-| Jump | LA | D up |
-| Crouch, or slide while sprinting | hold LA | D down |
-| Knife | LB | L |
+| Reload | RB | A |
+| Swap gun | RA | B |
+| Use, buy, repair | LB | A |
+| Knife | LA | L |
 | Grenade | right Start | D left |
 | Pause | left Start | Start |
 | Sprint | push the left stick fully forward | walk forward |
 
 With two controllers nothing needs the C buttons, D-pad, L or R: with a hand on each middle grip they are out of reach. Keep it that way.
-The left thumb has to leave the stick for LA and LB, so the player keeps moving for up to a second while one is pressed.
+A left button costs steering for a moment and a right one costs aiming, so each job sits on the hand that is not busy when it is wanted, and
+the more frequent ones are on B, which is easier to hit than A. While LB is held at a window you can turn round, shoot and reload.
+The left thumb leaves the stick for the knife, so the player keeps moving for up to a second while LA is pressed. There is no jump or crouch.
 Port 1 is the left hand; Options > Swap controllers reverses them. In menus A, B and the sticks work on either pad.
 Look speed, aim help and inverted look are in Options too.
 

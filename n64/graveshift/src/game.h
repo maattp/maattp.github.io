@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 5                     // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 6                     // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -138,10 +138,10 @@ void nades_update(float dt); void nades_draw(void);
 // ------------------------------------------------------------------ player.c
 enum { PK_HIDE, PK_HANDS, PK_TAP, PK_WIND, PK_STRIDE, NPERKS };
 typedef struct {
-    vec3 pos, vel; float yaw, pitch, eye, hp, hurt_t, stamina, slide_t, step_d, fall_v, shake, dead_t, revive_t; bool ground, crouch, sprint; float vig, hitdir, hit_t; int perks, nades, points, kills, heads, cell; bool down;
+    vec3 pos, vel; float yaw, pitch, eye, hp, hurt_t, stamina, step_d, fall_v, shake, dead_t, revive_t; bool ground, sprint; float vig, hitdir, hit_t; int perks, nades, points, kills, heads, cell; bool down;
 } Player;
 extern Player pl;
-typedef struct { float mx, my, lx, ly; bool aim, fire, fire_p, reload_p, use, use_p, swap_p, jump_p, crouch_p, nade_p, melee_p, start_p, coast; bool up, dn, lf, rt, a, b; } Input;
+typedef struct { float mx, my, lx, ly; bool aim, fire, fire_p, reload_p, use, use_p, swap_p, nade_p, melee_p, start_p, coast; bool up, dn, lf, rt, a, b; } Input;
 extern Input in; extern bool two_pads;
 void input_update(float dt);
 void input_rumble(float strength, float time);

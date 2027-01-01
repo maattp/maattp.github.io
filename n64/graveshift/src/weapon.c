@@ -57,7 +57,7 @@ static void fire(void) {
     vec3 rt = muzzle();
     if (s->gun == G_STORM) { arc_fire(dmg); return; }
     if (s->gun == G_THUMPER) { for (int i = 0; i < 8; i++) if (!nd[i].on) { nd[i] = (Nade){ rt, vadd(vmul(cam.f, 24), V3(0, 1.6f, 0)), 3, true, true, dmg, 0 }; break; } return; }
-    float spr = (g->spread*(1-wp.ads*(g->pellets > 1 ? .35f : .94f))+wp.bloom*.03f)*(pl.crouch ? .75f : 1); int nh = 0; uint32_t credited = 0;
+    float spr = (g->spread*(1-wp.ads*(g->pellets > 1 ? .35f : .94f))+wp.bloom*.03f); int nh = 0; uint32_t credited = 0;
     for (int p = 0; p < g->pellets; p++) {
         float a = frand()*2*PI, q = sqrtf(frand())*spr*(gfx_aspect() > 1.5f ? 1 : 1); vec3 d = vadd(cam.f, vadd(vmul(cam.r, fm_cosf(a)*q), vmul(cam.u, fm_sinf(a)*q))); d = vmul(d, 1/vlen(d)); vec3 n; float w = raycast(cam.pos, d, 60, &n); ZHit h[6]; int c = zombie_ray(cam.pos, d, w, h, 6), left = g->pen+(s->oc ? 1 : 0); float dm = dmg, end = w;
         for (int i = 0; i < c && left > 0; i++, left--) { Zombie *z = &zs[h[i].z]; vec3 at = vmad(cam.pos, d, h[i].t); float m = h[i].zone == 2 ? g->head : h[i].zone == 0 ? .75f : 1; if (g->pellets > 1) m *= CLAMPF(1.25f-h[i].t/16, .25f, 1.f); fx_blood(at, d, g->pellets > 1 ? .5f : 1); if (!(credited >> h[i].z & 1)) { credited |= 1u << h[i].z; if (z->state != ZS_DIE) game_points(10); } nh = h[i].zone == 2 ? 2 : nh ? nh : 1; zombie_damage(z, dm*m, h[i].zone, at, d, DM_BULLET); dm *= .75f; if (left == 1) end = h[i].t; }

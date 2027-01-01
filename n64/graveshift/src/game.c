@@ -51,8 +51,16 @@ int game_plank_tear(int w, vec3 from) { if (gm.planks[w] <= 0) return 0; int k =
 // ------------------------------------------------------------------ things to press A on
 static float at(vec3 p, float reach) { vec3 v = vsub(p, pl.pos); if (v.y > 2.6f || v.y < -1.0f) return -1; float d = sqrtf(v.x*v.x+v.z*v.z); if (d > reach) return -1; if (d > .7f && (v.x*fm_sinf(pl.yaw)+v.z*fm_cosf(pl.yaw))/d < .35f) return -1; return d; }
 #define SAY(...) snprintf(gm.prompt, sizeof gm.prompt, __VA_ARGS__)
+static vec3 window_spot(int w) { const Window *q = &WIN[w]; return q->xaxis ? V3(q->p-q->sign*.4f, 1, q->mid) : V3(q->mid, 1, q->p-q->sign*.4f); }
+static int mending = -1;
+static void repair(int w, float dt) {
+    SAY("HOLD A  REPAIR"); mending = in.use ? w : -1; if (in.use) { in.reload_p = false; gm.use_t += dt; if (gm.use_t > (pl.perks >> PK_HANDS & 1 ? .4f : .7f)) { gm.use_t = 0; gm.planks[w]++; gm.plank_t[w] = .22f; snd_play(S_HAMMER, .8f); if (gm.repair_pts < 40+10*gm.round) { gm.repair_pts += 10; game_points(10); } } } else gm.use_t = .3f;
+}
 static void use(float dt) {
-    gm.prompt[0] = 0; if (pl.down || gm.over || gm.demo) return; bool free_ = wp.state == WS_READY || wp.state == WS_RAISE || wp.state == WS_RELOAD; float t;
+    gm.prompt[0] = 0; if (pl.down || gm.over || gm.demo) { mending = -1; return; }
+    // Once begun, a repair goes on for as long as the button is held, so the player can look round and shoot meanwhile.
+    if (!in.use) mending = -1; if (mending >= 0 && gm.planks[mending] < 6) { vec3 p = window_spot(mending); if (dist2d(p, pl.pos) < 1.7f && fabsf(pl.pos.y+1-p.y) < 1.5f) { repair(mending, dt); return; } } mending = -1;
+    bool free_ = wp.state == WS_READY || wp.state == WS_RAISE || wp.state == WS_RELOAD; float t;
     for (int i = 0; i < NDOOR; i++) if (!door_bought[i]) { const Door *d = &DOOR[i]; vec3 p = d->xaxis ? V3(d->p, d->y0, CLAMPF(pl.pos.z, d->a0, d->a1)) : V3(CLAMPF(pl.pos.x, d->a0, d->a1), d->y0, d->p); if (at(p, 1.5f) >= 0) { SAY("A  OPEN SHUTTER  %d", d->price); if (in.use_p) { in.reload_p = false; if (pay(d->price)) { door_bought[i] = 1; snd_at(S_DOOR, vadd(p, V3(0, 1.4f, 0)), 1); } } return; } }
     for (int i = 0; i < NWALLBUY; i++) { const WallBuy *w = &WALLBUY[i]; if (at(V3(w->x, w->y, w->z), 1.8f) < 0) continue; Slot *own = NULL; for (int k = 0; k < 2; k++) if (wp.slot[k].gun == w->gun) own = &wp.slot[k]; int price = own ? own->oc ? 4500 : w->price/2 : w->price; if (own && own->reserve >= weapon_reserve(own)) { SAY("%s  FULL", weapon_name(own)); return; }
         SAY("A  %s%s  %d", GUNS[w->gun].name, own ? " AMMO" : "", price); if (in.use_p && free_) { in.reload_p = false; if (pay(price)) { if (own) own->reserve = weapon_reserve(own); else weapon_give(w->gun); } } return; }
@@ -61,7 +69,7 @@ static void use(float dt) {
     if (!gm.power && at((vec3)POWER_POS, 1.8f) >= 0) { SAY("A  TURN ON THE POWER"); if (in.use_p) { in.reload_p = false; gm.power = true; snd_say(S_POWER, 1); hud_banner("POWER RESTORED", COL_YEL); pl.shake = .4f; } return; }
     { const BoxSpot *b = &BOXSPOT[gm.box_at]; if (at(V3(b->x, b->y+.6f, b->z), 1.7f) >= 0 && gm.box_state != 3) { if (gm.box_state == 0) { SAY("A  LOST PROPERTY BOX  950"); if (in.use_p && free_) { in.reload_p = false; if (pay(950)) { gm.box_state = 1; gm.box_t = 0; gm.box_uses++; snd_say(S_BOX, .9f); } } return; } if (gm.box_state == 2) { SAY("A  TAKE %s", GUNS[gm.box_gun].name); if (in.use_p && free_) { in.reload_p = false; weapon_give(gm.box_gun); gm.box_state = 0; } return; } } }
     if (at((vec3)CHARGER_POS, 2.1f) >= 0) { Slot *s = &wp.slot[wp.cur]; if (!gm.power) { SAY("OVERCHARGER  NEEDS POWER"); return; } if (gm.charger_state) return; if (s->oc) { SAY("ALREADY OVERCHARGED"); return; } SAY("A  OVERCHARGE  5000"); if (in.use_p && free_) { in.reload_p = false; if (pay(5000)) { gm.charger_state = 1; gm.charger_t = 0; gm.charger_slot = *s; wp.state = WS_DRINK; wp.t = 0; wp.dur = 3.2f; snd_say(S_CHARGE, 1); } } return; }
-    for (int w = 0; w < NWIN; w++) if (gm.planks[w] < 6) { const Window *q = &WIN[w]; vec3 p = q->xaxis ? V3(q->p-q->sign*.4f, 1, q->mid) : V3(q->mid, 1, q->p-q->sign*.4f); if (at(p, 1.55f) < 0) continue; SAY("HOLD A  REPAIR"); if (in.use) { in.reload_p = false; gm.use_t += dt; if (gm.use_t > (pl.perks >> PK_HANDS & 1 ? .4f : .7f)) { gm.use_t = 0; gm.planks[w]++; gm.plank_t[w] = .22f; snd_play(S_HAMMER, .8f); if (gm.repair_pts < 40+10*gm.round) { gm.repair_pts += 10; game_points(10); } } } else gm.use_t = .3f; return; }
+    for (int w = 0; w < NWIN; w++) if (gm.planks[w] < 6 && at(window_spot(w), 1.55f) >= 0) { repair(w, dt); return; }
     (void)t; gm.use_t = .3f;
 }
 static void machines(float dt) {
@@ -76,7 +84,7 @@ static void machines(float dt) {
     for (int i = 0; i < 6; i++) if (dr[i].on) { dr[i].t -= dt; if (dr[i].t <= 0) dr[i].on = false; else if (!pl.down && dist2d(dr[i].p, pl.pos) < 1.15f && fabsf(dr[i].p.y-pl.pos.y) < 1.4f) { dr[i].on = false; collect(dr[i].kind); } }
 }
 void game_update(float dt) {
-    gm.time += dt; if (gm.over) gm.over_t += dt; if (!gm.demo) { use(dt); player_update(dt); weapon_update(dt); } if (!diag.run && !gm.demo && !gm.over) rounds(dt); machines(dt); nades_update(dt); flow_update(pl.pos, false); zombie_update(dt); fx_update(dt); hud_update(dt);
+    gm.time += dt; if (gm.over) gm.over_t += dt; if (!gm.demo) { { bool rl = in.reload_p; use(dt); if (two_pads) in.reload_p = rl; } player_update(dt); weapon_update(dt); } if (!diag.run && !gm.demo && !gm.over) rounds(dt); machines(dt); nades_update(dt); flow_update(pl.pos, false); zombie_update(dt); fx_update(dt); hud_update(dt);
 }
 
 // ------------------------------------------------------------------ drawing

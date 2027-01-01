@@ -18,8 +18,8 @@ static bool options(void) {        // true: finished
     if (in.up) { s = (s+n-1) % n; snd_play(S_UI, .6f); } if (in.dn) { s = (s+1) % n; snd_play(S_UI, .6f); } if (in.b || in.start_p) { save_write(); snd_play(S_UIOK, .7f); return true; } return false;
 }
 static bool controls(void) {
-    static const char *R[][2] = { {"LEFT STICK", "MOVE"}, {"RIGHT STICK", "LOOK"}, {"LEFT Z", "AIM"}, {"RIGHT Z", "FIRE"}, {"RA", "USE / RELOAD"}, {"RB", "SWAP GUN"}, {"RIGHT START", "GRENADE"}, {"LA", "JUMP"}, {"HOLD LA", "CROUCH / SLIDE"}, {"LB", "KNIFE"}, {"LEFT START", "PAUSE"}, {"LEFT STICK FORWARD", "SPRINT"} };
-    static const char *O[][2] = { {"STICK", "LOOK"}, {"C BUTTONS", "MOVE"}, {"Z", "FIRE"}, {"R", "AIM"}, {"A", "USE / RELOAD"}, {"B", "SWAP GUN"}, {"D UP", "JUMP"}, {"D DOWN", "CROUCH / SLIDE"}, {"L", "KNIFE"}, {"D LEFT", "GRENADE"} };
+    static const char *R[][2] = { {"LEFT STICK", "MOVE"}, {"RIGHT STICK", "LOOK"}, {"LEFT Z", "AIM"}, {"RIGHT Z", "FIRE"}, {"RB", "RELOAD"}, {"RA", "SWAP GUN"}, {"LB", "USE / BUY / REPAIR"}, {"LA", "KNIFE"}, {"RIGHT START", "GRENADE"}, {"LEFT START", "PAUSE"}, {"LEFT STICK FORWARD", "SPRINT"} };
+    static const char *O[][2] = { {"STICK", "LOOK"}, {"C BUTTONS", "MOVE"}, {"Z", "FIRE"}, {"R", "AIM"}, {"A", "USE / RELOAD"}, {"B", "SWAP GUN"}, {"L", "KNIFE"}, {"D LEFT", "GRENADE"} };
     hud_flush(); hud_2d(); fill(48, 18, 272, 224, RGBA32(12, 10, 16, 205)); txt(F_MED, COL_WHITE, 1, 160, 38, two_pads ? "TWO CONTROLLERS" : "ONE CONTROLLER"); int n = two_pads ? ARRAY_LEN(R) : ARRAY_LEN(O); for (int i = 0; i < n; i++) { const char **r = two_pads ? R[i] : O[i]; txt(F_SMALL, COL_YEL, 0, 66, 54+i*12, "%s", r[0]); txt(F_SMALL, COL_WHITE, 2, 254, 54+i*12, "%s", r[1]); }
     txt(F_SMALL, COL_GREY, 1, 160, 206, two_pads ? "L = LEFT PAD   R = RIGHT PAD" : "PLUG IN A SECOND PAD FOR TWO STICKS"); txt(F_SMALL, COL_GREY, 1, 160, 218, "B  BACK"); return in.b || in.start_p || in.a;
 }
