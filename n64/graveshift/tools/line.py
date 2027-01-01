@@ -5,10 +5,11 @@ GRS, GRV, CON = np.array((1.05, 1.02, .9)), np.array((1.12, 1.04, .95)), np.arra
 REDS, BLUS, GRNS, OCH, GREY = np.array((1.5, .55, .38)), np.array((.42, .82, 1.3)), np.array((.62, 1.1, .68)), np.array((1.4, 1.0, .42)), np.array((.95, .95, .98))
 # ---- ground: concrete by the warehouse, gravel round the tracks, grass beyond
 solid(0, -.3, 0, W_, 0, D_, True)
-for z0, z1, m, t in ((0, 20, 'concrete', CON), (20, 41, 'gravel', GRV), (41, 52, 'concrete', CON*.96)): surf(0, m, (0, 0, z0), (0, 1, 0), W_, z1-z0, t, grid=G_, scale=(16, 16))
+# nothing lies on top of anything else: from 30 m up the depth buffer cannot tell 3 cm apart, and the tracks flashed
+for z0, z1, m, t in ((0, 20, 'concrete', CON), (20, 24.75, 'gravel', GRV), (27.25, 35.95, 'gravel', GRV), (38.45, 41, 'gravel', GRV), (41, 47.05, 'concrete', CON*.96)): surf(0, m, (0, 0, z0), (0, 1, 0), W_, z1-z0, t, grid=G_, scale=(16, 16))
 for zc in (26., 37.2):
-    for z in (zc-.75, zc+.69): box(0, 0, 0, z, W_, .12, z+.09, 'metal', (1.3, 1.1, .95), faces='T' if z > zc else 'ST', solid_=False, grid=20)
-    for i in range(6): surf(0, 'planks', (i*10, .03, zc-1.25), (0, 1, 0), 10, 2.5, (.62, .54, .48), grid=None, fit=(0, 0, 192, 64))
+    for z in (zc-.80, zc+.64): box(0, 0, 0, z, W_, .12, z+.16, 'metal', (1.05, .88, .76), faces='T' if z > zc else 'ST', solid_=False, grid=20)
+    for i in range(6): surf(0, 'planks', (i*10, 0, zc-1.25), (0, 1, 0), 10, 2.5, (.62, .54, .48), grid=None, fit=(0, 0, 192, 64))
 # ---- walls: the warehouse behind, works buildings either side
 surf(0, 'brick', (0, 0, 0), (0, 0, 1), W_, 12.5, SAND, grid=12.5)
 for k in (0, 1): surf(0, 'brick', (W_ if k else 0, 0, 0 if k else D_), (-1 if k else 1, 0, 0), D_, 10.5, (RUST, TEAL)[k], grid=10.5)
@@ -73,7 +74,7 @@ DK = np.array((.30, .27, .27))
 def shed(x0, x1, h, d0, d1, mat, t, dh=3.2):
     Z = 47.; surf(0, mat, (x1, 0, Z), (0, 0, -1), x1-x0, h, t, grid=11, holes=((x1-d1, x1-d0, 0, dh),)); solid(x0, 0, Z, d0, h, Z+.4); solid(d1, 0, Z, x1, h, Z+.4); solid(d0, dh, Z, d1, h, Z+.4)
     surf(0, 'corrug', (x0, h, Z), (0, 1, 0), x1-x0, D_-Z, t*.9, grid=10); solid(x0, h-.3, Z, x1, h, D_, True); surf(0, 'solid', (x1, 0, D_-.2), (0, 0, -1), x1-x0, dh+.6, DK*.55, grid=None)
-    surf(0, 'solid', (x0, .012, Z+.05), (0, 1, 0), x1-x0, D_-Z, DK, grid=None)
+    surf(0, 'solid', (x0, 0, Z+.05), (0, 1, 0), x1-x0, D_-Z, DK, grid=None)
     for x, n in ((x0+.02, 1), (x1-.02, -1)): surf(0, 'solid', (x, 0, D_ if n > 0 else Z), (n, 0, 0), D_-Z, dh+.6, DK*.7, grid=None)
     box(0, d0-.2, 0, Z-.06, d0, dh+.2, Z, 'metal', YEL, faces='SEW', solid_=False); box(0, d1, 0, Z-.06, d1+.2, dh+.2, Z, 'metal', YEL, faces='SEW', solid_=False)
 shed(0, 22, 5.6, 9.5, 13, 'corrug', np.array((.95, 1.05, .9))); shed(22, 38, 4.6, 28.2, 31.8, 'brick', W1); shed(38, 60, 5.6, 47, 50.5, 'corrug', np.array((1.15, .95, .8)))

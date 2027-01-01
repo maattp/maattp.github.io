@@ -40,7 +40,7 @@ void gfx_look(void) {
 void gfx_camera(void) {
     gfx_look(); vec3 e = vmul(cam.pos, RU), t = vmad(e, cam.f, RU);
     float f = cam.fov*PI/180; if (view.half) f = 2*atanf(tanf(f/2)*HALFK); t3d_viewport_set_area(&vp, view.x, view.y, view.w, view.h);
-    t3d_viewport_set_perspective(&vp, f, gfx_aspect(), .14f*RU, (gm.line ? 110 : 78)*RU); t3d_viewport_look_at(&vp, &e, &t, &cam.u); t3d_viewport_attach(&vp);
+    t3d_viewport_set_perspective(&vp, f, gfx_aspect(), (gm.line ? .22f : .14f)*RU, (gm.line ? 110 : 78)*RU); t3d_viewport_look_at(&vp, &e, &t, &cam.u); t3d_viewport_attach(&vp);
 }
 bool gfx_project(vec3 p, float *x, float *y, float *w) {
     vec3 q = vmul(p, RU); T3DVec4 o; t3d_mat4_mul_vec3(&o, &vp.matCamProj, &q); *w = o.v[3]/RU; if (o.v[3] < .1f*RU) return false;
