@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include "sim.h"
 
-#define BUILD 3                     // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 4                     // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -54,10 +54,11 @@ Mesh *mesh_load(const char *name);
 void mesh_free(Mesh *m);
 void diag_page(void (*line)(const char *f, ...));      // for the crash page: how far the benchmark came
 #define SV_BENCH sv.star[15]     // the benchmark row that was running, so that it is known after a power cycle; no kitchen uses this star
-void mode_ground(sprite_t *tex, float s, float t, bool behind); void room_keep_begin(void), room_keep_end(void), room_show(bool holes), room_depth(void);     // textured, no depth, shifted by s, t texels
+void mode_ground(sprite_t *tex, float s, float t, bool behind); void room_keep_begin(void), room_keep_end(void), room_show(bool holes), room_depth(void), gfx_all_dirty(void); bool room_around(int i); extern float gfx_reach;     // textured, no depth, shifted by s, t texels
 void mode_solid(void);                                 // baked colours, depth
 void mode_model(void);                                 // lit, tinted by the primitive colour, depth
 void tint(color_t c);
+void quads_begin(void); void bb_quad(vec3 a, vec3 b, vec3 c, vec3 d, color_t col);      // plain coloured four-sided shapes, ended by bb_end
 void bb_begin(int s, bool depth);                       // soft-edged pictures in the world
 void bb_draw(vec3 p, float w, float h, float rot, color_t c);
 void bb_flat(vec3 p, float w, float h, color_t c);     // lying on the floor
@@ -99,6 +100,7 @@ void draw_init(void);
 void level_load(int i); extern int level_cur;
 void draw_reset(void);
 void draw_update(float dt);                     // particles and poses; once per picture
+void draw_room(void);          // first thing in a picture, before the rules and the sound, so that the RDP has work meanwhile; draw_kitchen does it if nobody has
 void draw_kitchen(void);
 void draw_events(void);                         // sounds and sparks for what the last step did
 void draw_chef_show(int who, color_t col, vec3 p, float yaw, float t, float scale, int pose);      // menus. pose: 0 stands, 1 cheers, 2 sad

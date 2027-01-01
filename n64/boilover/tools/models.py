@@ -243,7 +243,9 @@ if __name__ == '__main__':
         LOD[0] = .65
         for pre, g in (('r_', RAW), ('c_', CHOP), ('p_', PLATED), ('', TOOLS)):
             for k, f in g.items(): tot += write(f'{out}/{pre}{k}.msh', light(f()), 2)
+        LOD[0] = .55
         for k in range(8): tot += write(f'{out}/chef{k}.msh', light(chef(k)), 2)
+        LOD[0] = .65
         LOD[0] = 1.
         def icon(n, m, w, h, **kw):      # pixels are 4/3 as wide as high on a 16:9 screen. Dark outline so icons read on any background
             a = shot(m, w-2, h-2, 6, asp=(w-2)*4/3/(h-2), **kw); a = np.pad(a, ((1, 1), (1, 1), (0, 0))); s = a[..., 3] > 110; o = np.zeros_like(s)

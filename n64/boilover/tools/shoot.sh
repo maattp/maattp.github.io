@@ -1,7 +1,7 @@
 #!/bin/bash
 # tools/shoot.sh OUTPREFIX "mode level chefs skip flags seed" "t1 t2 ..." [display] [keyscript]
 #   mode   boot = normal start, run = a whole round with its countdown, play = CPU chefs already "skip" seconds into the round, still = nobody moves, solo, over = the round ends, bench = benchmark (skip = seconds a row), loop = kitchens started and left over and over
-#   flags  1 fps, 2 full readout, 4 RDP validator, 8 4:3, 16 30 fps, 32 crash on purpose, 64 kitchens open with stars, 128 two stoves on fire, 256 pads steer instead of the CPU, 512 room as triangles, 1024 time stands still, 2048 RDP stopped (ares), 4096 failed check, 8192 as after a stopped benchmark
+#   flags  1 fps, 2 full readout, 4 RDP validator, 8 4:3, 16 30 fps, 32 crash on purpose, 64 kitchens open with stars, 128 two stoves on fire, 256 pads steer instead of the CPU, 512 room as triangles, 1024 time stands still, 2048 RDP stopped (ares), 4096 failed check, 8192 as after a stopped benchmark, 16384 check the restored depth
 # Patches the scene into a copy of boilover_test.z64 (make TEST=1) and screenshots gopher64 under Xvfb after t1, t2... seconds. Use a different display for each one run at the same time.
 # keyscript is run with DISPLAY set, for xdotool. Set GOPHER64 to the emulator binary, EMUARGS for extra flags, EMUCFG for a config.json (four pads), SIZE for the window.
 set -e; cd "$(dirname "$0")/.."; O=$1; D=${4:-90}

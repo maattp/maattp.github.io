@@ -57,9 +57,9 @@ static int theme_music(void) { return MUS_DINER+w.lv->theme; }
 int game_run(void) {
     su.demo = false; snd_stop_all(); game_begin(); snd_music(MUS_NONE, false); diag_reset(); frame_dt(); int sel = 0; bool opt = false;
     for (;;) {
-        gfx_begin(RGBA32(0, 0, 0, 0)); float dt = frame_dt(); input_update(); prof_t = TICKS_READ(); if (gm.count <= 0 && w.left > 0) snd_music(theme_music(), w.left < 30);
+        gfx_begin(RGBA32(0, 0, 0, 0)); prof_t = TICKS_READ(); draw_room(); PROF(PR_ROOM); float dt = frame_dt(); input_update(); if (gm.count <= 0 && w.left > 0) snd_music(theme_music(), w.left < 30);
         bool lost = false; for (int i = 0; i < w.nch; i++) if (su.pad[i] >= 0 && !pad[su.pad[i]].on) lost = true; bool was = gm.paused; if (!gm.paused && ((any.start && gm.count <= 0 && w.left > 0) || (lost && gm.count <= 0 && w.left > 0))) { gm.paused = true; sel = 0; snd_play(S_OK, .7f); }
-        snd_duck(gm.paused ? .45f : 1); if (!gm.paused) game_step(dt, true); else draw_update(0); PROF(PR_SIM); snd_update(); PROF(PR_SND); gfx_camera(); draw_kitchen(); if (!(diag.off & DG_HUD)) { hud_game(); if (!gm.paused) banner(); } PROF(PR_HUD); int out = -1;
+        snd_duck(gm.paused ? .45f : 1); if (!gm.paused) game_step(dt, true); else draw_update(0); PROF(PR_SIM); snd_update(); PROF(PR_SND); draw_kitchen(); if (!(diag.off & DG_HUD)) { hud_game(); if (!gm.paused) banner(); } PROF(PR_HUD); int out = -1;
         if (gm.paused && was) {
             if (opt) { if (menu_options()) opt = false; }
             else {

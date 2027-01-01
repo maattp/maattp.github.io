@@ -1,6 +1,6 @@
 # Boilover 64
 
-A co-op kitchen scramble for 1 to 4 players on the Nintendo 64. `boilover-v3.z64` is the finished ROM (the number is the build): run it
+A co-op kitchen scramble for 1 to 4 players on the Nintendo 64. `boilover-v4.z64` is the finished ROM (the number is the build): run it
 in an accurate emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak. NTSC.
 
 ![Screenshots](docs/screens.jpg)
@@ -43,9 +43,10 @@ On a real N64 (NTSC, Expansion Pak, flash cart), four chefs:
 | fps | Diner | Ship | Street | Ice | Lava | Space |
 |---|---|---|---|---|---|---|
 | Build 1 | 40.4 | 41.8 | 37.7 | 42.3 | 38.7 | 36.0 |
+| Build 3 | 59.8 | 59.7 | 59.8 | 58.2 | 49.1 | 46.3 |
 
-Drawing the room took 13.6 ms of every frame, so since Build 2 it is drawn once and kept (`room_keep_begin` in `gfx.c`). Build 2 then
-stopped with a black screen partway through the benchmark on a console, in no emulator; the cause is not proven. Build 3 has not run on a console yet. Ignore SMALL PICTURE in Build 1 results: setting up the camera undid it, so it drew the full picture.
+Since Build 2 the room is drawn once and kept (`room_keep_begin` in `gfx.c`); ROOM THE OLD WAY still gives 36.4 in Build 3. Build 2 stopped with a black screen partway through the benchmark; Build 3 finished it.
+In Build 3 the RDP idled while the CPU did rules and sound (NO ROOM: 10.8 ms of work in a 19.1 ms picture), so Build 4 sends the room first. Build 4 has not run on a console yet. Emulators charge little or nothing for pixels.
 The rules always run at 60 steps a second, so a slow frame never slows the game.
 
 ## Rules for changes
@@ -53,6 +54,8 @@ The rules always run at 60 steps a second, so a slow frame never slows the game.
 - **Everything from `n64/apex64` and its relatives applies:** one cycle per pixel, no fill mode, no waiting for the RDP inside a frame, no lens under 30 degrees, no flat thing exactly on another.
 - **The room is only what the camera can see.** `tools/thin.py` leaves out every triangle hidden in all positions of the moving parts. So the camera must not move, turn or zoom; change `camera()` in `tools/levels.py` and rebuild instead.
 - **Each picture starts with `rdpq_fence`.** Build 1 waited for the RDP there, because clearing the depth does; Build 2 did not, and is the build that stopped. Don't remove it without a run on a console.
+- **Send the room first** (`draw_room`), before the rules and the sound, and send its tiles live, not as recorded blocks: a change of block makes the RSP wait for the RDP, and the sound waits with it.
+- **Depth is only put back where something was drawn.** `gfx_push` marks the tiles a model can reach, `gfx_reach` being its radius (.8; cars 2.1). After adding anything larger run `play` in every kitchen with flag 16384: it must say 0 pixels wrong.
 - **The error pages are ours** (`crash.c`, through `--wrap`). libdragon's begin by closing the display, which went wrong once the pictures had moved to the upper 4 MB, so a hang showed only black. Flags 2048 and 4096 in `tools/shoot.sh` bring them up. The benchmark also saves its row, and the title page names it after a power cycle.
 - **Run every ROM in ares too** (`tools/strict.sh`), with the benchmark at full length, and keep `-ftrapping-math`.
 - **The room is a picture.** Floor, counters and scenery that stand still are drawn once per kitchen into a picture with its depth; both are copied in at the start of a frame. Nothing in them can be animated: whatever moves belongs in a group of its own or in `draw.c`. Flat things on the floor test the depth, so counters hide them. To check a change, compare `still` scenes with flags 1024 and 1536 in `tools/shoot.sh`: they must match to the pixel.
