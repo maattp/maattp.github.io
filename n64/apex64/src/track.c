@@ -131,6 +131,7 @@ static void build_map(void) {
     for (int i = 0; i < MAPW*MAPW; i++) { float d = ds[i]/64.f, in = CLAMPF(1.35f-d, 0, 1), out = CLAMPF(2.5f-d, 0, 1); im[i] = ds[i] == 255 ? 0 : (int)(in*15)<<4 | (int)(fmaxf(in, out*.62f)*15); }
 }
 
+static void record_all(void);
 void track_load(int id) {
     const TrackInfo *t = &TRACKS[id]; char b[64]; int sz;
     trk.inf = t; trk.id = id;
@@ -148,6 +149,7 @@ void track_load(int id) {
     build_sky(t); build_map();
     mworld = malloc_uncached(sizeof(T3DMat4FP)); mfar = malloc_uncached(sizeof(T3DMat4FP)*NFAR*FBS*2); memset(lodnow, 9, sizeof lodnow);
     float I[9] = {1,0,0, 0,1,0, 0,0,1}; gfx_mat_trs(mworld, I, (vec3){{0,0,0}}, .5f);
+    record_all();
 }
 
 void track_free(void) {
@@ -155,6 +157,26 @@ void track_free(void) {
     for (int m = 0; m < M_COUNT; m++) if (tex[m]) { sprite_free(tex[m]); tex[m] = NULL; }
     sprite_free(spr_cloud); free(blob); free(pan);
     free_uncached(cloudtex); free_uncached(dome); free_uncached(panv); free_uncached(cloudv); free_uncached(seav); free_uncached(mworld); free_uncached(mfar); free_uncached(mapimg);
+}
+
+// Every list is recorded while loading. Recording one in the middle of a picture, when a direction or a material first came into view,
+// meant allocating and writing memory while both chips were drawing.
+static void record_sky(void) {
+    for (int i = 0; i < OCT; i++) {
+        if (!domeblk[i]) { rspq_block_begin(); t3d_vert_load(dome+i*12, 0, 24);
+            static const uint8_t row[5][2] = { {0, 3}, {3, 6}, {6, 9}, {9, 18}, {12, 15} };
+            for (int e = 0; e < 5; e++) for (int k = 0; k < 2; k++) { int a = row[e][0]+k, b = row[e][1]+k; t3d_tri_draw(a, b, a+1); t3d_tri_draw(a+1, b, b+1); } t3d_tri_sync(); domeblk[i] = rspq_block_end(); }
+        if (!midblk[i]) { rspq_block_begin(); t3d_vert_load(dome+i*12+9, 0, 6); for (int k = 0; k < 2; k++) { t3d_tri_draw(k, k+3, k+1); t3d_tri_draw(k+1, k+3, k+4); } t3d_tri_sync(); midblk[i] = rspq_block_end(); }
+        if (!cldblk[i]) { rspq_block_begin(); t3d_vert_load(cloudv+i*6, 0, 12); for (int e = 0; e < 3; e += 2) for (int k = 0; k < 2; k++) { int a = e*3+k, b = a+3; t3d_tri_draw(a, b, a+1); t3d_tri_draw(a+1, b, b+1); } t3d_tri_sync(); cldblk[i] = rspq_block_end(); }
+    }
+    for (int i = 0; i < 32; i++) {
+        uint8_t *p = pan+i*2080; if (!((uint32_t *)p)[0] && !((uint32_t *)p)[1]) continue;
+        if (!panblk[i]) {
+            rspq_block_begin(); surface_t sf = surface_make_linear(p+32+panrow[i]*32, FMT_CI4, 64, 64-panrow[i]);
+            rdpq_tex_upload(TILE0, &sf, NULL); rdpq_tex_upload_tlut((uint16_t *)p, 0, 16);
+            t3d_vert_load(panv+i*2, 0, 4); t3d_quad_draw_unindexed(0, 1); t3d_tri_sync(); panblk[i] = rspq_block_end();
+        }
+    }
 }
 
 void track_draw_sky(void) {
@@ -179,9 +201,6 @@ void track_draw_sky(void) {
     bool see[OCT]; float lo = fm_cosf(fminf(PI, half+PI/8+.10f+fabsf(cam.roll)*.5f)), steep = fabsf(cam.target.y-cam.pos.y)/l;
     for (int i = 0; i < OCT; i++) { float a = (i*2+1)*2*PI/16; see[i] = steep > .5f || fm_sinf(a)*fx+fm_cosf(a)*fz > lo; }
     for (int i = 0; i < OCT; i++) if (see[i]) {
-        if (!domeblk[i]) { rspq_block_begin(); t3d_vert_load(dome+i*12, 0, 24);
-            static const uint8_t row[5][2] = { {0, 3}, {3, 6}, {6, 9}, {9, 18}, {12, 15} };
-            for (int e = 0; e < 5; e++) for (int k = 0; k < 2; k++) { int a = row[e][0]+k, b = row[e][1]+k; t3d_tri_draw(a, b, a+1); t3d_tri_draw(a+1, b, b+1); } t3d_tri_sync(); domeblk[i] = rspq_block_end(); }
         rspq_block_run(domeblk[i]);
     }
     // clouds or stars
@@ -191,13 +210,11 @@ void track_draw_sky(void) {
     rdpq_tex_upload(TILE0, &cs, &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE });
     t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_NO_LIGHT | T3D_FLAG_TEXTURED);
     for (int i = 0; i < OCT; i++) if (see[i]) {
-        if (!midblk[i]) { rspq_block_begin(); t3d_vert_load(dome+i*12+9, 0, 6); for (int k = 0; k < 2; k++) { t3d_tri_draw(k, k+3, k+1); t3d_tri_draw(k+1, k+3, k+4); } t3d_tri_sync(); midblk[i] = rspq_block_end(); }
         rspq_block_run(midblk[i]);
     }
     rdpq_sync_pipe();
     rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (TEX0,0,SHADE,0))); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_end();
     for (int i = 0; i < OCT; i++) if (see[i]) {
-        if (!cldblk[i]) { rspq_block_begin(); t3d_vert_load(cloudv+i*6, 0, 12); for (int e = 0; e < 3; e += 2) for (int k = 0; k < 2; k++) { int a = e*3+k, b = a+3; t3d_tri_draw(a, b, a+1); t3d_tri_draw(a+1, b, b+1); } t3d_tri_sync(); cldblk[i] = rspq_block_end(); }
         rspq_block_run(cldblk[i]);
     }
     // sun or moon
@@ -223,12 +240,7 @@ void track_draw_sky(void) {
     for (int i = 0; i < 32; i++) {
         float a = -(i+.5f)*2*PI/32;
         if (fm_sinf(a)*fx+fm_cosf(a)*fz < lim) continue;
-        uint8_t *p = pan+i*2080; if (!((uint32_t *)p)[0] && !((uint32_t *)p)[1]) continue;
-        if (!panblk[i]) {
-            rspq_block_begin(); surface_t sf = surface_make_linear(p+32+panrow[i]*32, FMT_CI4, 64, 64-panrow[i]);
-            rdpq_tex_upload(TILE0, &sf, NULL); rdpq_tex_upload_tlut((uint16_t *)p, 0, 16);
-            t3d_vert_load(panv+i*2, 0, 4); t3d_quad_draw_unindexed(0, 1); t3d_tri_sync(); panblk[i] = rspq_block_end();
-        }
+        if (!panblk[i]) continue;                            // nothing but sky there
         rspq_block_run(panblk[i]);
     }
     t3d_matrix_pop(1);
@@ -263,8 +275,8 @@ static int mat_key(int m, int lvl, bool fog) {
     if (m == M_BLDG0 || m == M_BLDG1) lvl--;                      // keep the windows
     return CLAMPF(lvl, 0, levels[m])+(fog && m != M_GLOW && m != M_START ? 4 : 0);
 }
-static void set_mat(int m, int key) {
-    rspq_block_t **mb = &matblk[key][m]; if (*mb) { rspq_block_run(*mb); return; }
+static void record_mat(int m, int key) {
+    rspq_block_t **mb = &matblk[key][m]; if (*mb) return;
     bool fog = key & 4; int lvl = key & 3;
     rspq_block_begin();
     rdpq_sync_pipe();
@@ -289,7 +301,12 @@ static void set_mat(int m, int key) {
     }
     t3d_state_set_drawflags((tex[m] ? T3D_FLAG_TEXTURED : 0) | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_NO_LIGHT | (m == M_TREE || m == M_LINE ? 0 : T3D_FLAG_CULL_BACK));
     t3d_fog_set_enabled(fog);
-    *mb = rspq_block_end(); rspq_block_run(*mb);
+    *mb = rspq_block_end();
+}
+static void set_mat(int m, int key) { record_mat(m, key); rspq_block_run(matblk[key][m]); gfx_fresh(); }
+static void record_all(void) {
+    record_sky();
+    for (int m = 0; m < M_COUNT; m++) if (tex[m] || m == M_SOLID) for (int l = 0; l <= levels[m]; l++) for (int fog = 0; fog < 2; fog++) record_mat(m, mat_key(m, l+(m == M_BLDG0 || m == M_BLDG1), fog));
 }
 
 // What can be seen from each section was worked out beforehand (tools/pvs.c), for eyes between the walls and .7 to 2.9 m up.

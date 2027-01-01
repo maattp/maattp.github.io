@@ -115,13 +115,19 @@ void gfx_fix_parts(void *base, const PartTab *t, int n) {
     }
 }
 
+// libdragon hands the RDP its commands in two buffers. Ours are larger than the 64K it was made for, so that the RSP seldom waits, but
+// an unbroken run longer than that is something nobody has tried on a console: break them up well before.
+#define RUN_TRIS 240
+static int run_tris;
+void gfx_fresh(void) { run_tris = 0; }
+void gfx_cut(void) { rspq_write(0, 9, 0, 0, 0); run_tris = 0; }      // RSPQ_CMD_RDP_SET_BUFFER with nothing: on to the next buffer
 void gfx_draw_part(void *base, const PartTab *t) {
     const Batch *b = (const Batch *)((uint8_t *)base+t->off);
     for (int i = 0; i < t->n; i++, b++) {
         if (b->nv) t3d_vert_load((T3DVertPacked *)((uint8_t *)base+b->vert), 0, b->nv);
         int16_t *ix = (int16_t *)((uint8_t *)base+b->idx);
         if (b->last) t3d_tri_draw_strip_and_sync(ix, b->ni); else t3d_tri_draw_strip(ix, b->ni);
-        stat_tris += b->ni;
+        stat_tris += b->ni; run_tris += b->ni; if (b->last && run_tris > RUN_TRIS) gfx_cut();
     }
 }
 

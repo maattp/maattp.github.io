@@ -1,6 +1,6 @@
 # Apex 64
 
-A Gran Turismo-style racing game for the Nintendo 64. `apex64-v12.z64` is the finished ROM (the number is the build): run it in an accurate
+A Gran Turismo-style racing game for the Nintendo 64. `apex64-v13.z64` is the finished ROM (the number is the build): run it in an accurate
 emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak.
 
 ![Screenshots](docs/screens.jpg)
@@ -41,6 +41,12 @@ because it charges nothing for drawing pixels.
 
 **Crashes:** libdragon's crash screen frees the display's pictures; ours are not from malloc, so `surface_free` is wrapped (`gfx.c`), or the
 screen stays black. The mixer stops the game when a channel is asked for more than its limit in `snd_init`, so `loop` in `audio.c` clamps.
+
+**The RDP hang at Sauble Beach** (Builds 11 and 12 on a console, off the road at the first corner): the registers in the photograph put it in
+a run of about 68 KB of commands that was followed by a skyline panel, so near the end of one picture or the start of the next. The exact
+command is not known, and no emulator hangs there. Build 13 is a precaution, not a proven cure: runs are cut well below 64 KB (`gfx_cut`),
+and sky and material lists are recorded in `track_load` and no longer while drawing. `crash.c` adds a page before libdragon's crash
+screen with the last commands the RDP had read.
 
 **Visibility:** `tools/pvs.c` works out at build time which materials of which sections can be seen from each section of road, and the game
 skips the rest, hidden rivals included (`pvs_find` in `track.c`). It copies the fog distances, detail limits and camera height range from the

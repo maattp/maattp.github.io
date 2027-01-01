@@ -13,13 +13,14 @@ N64_MKDFS_ROOT := build/fs_test
 endif
 BUILD_NO := $(shell sed -n 's/^.define BUILD \([0-9]*\).*/\1/p' src/game.h)
 # the crash screen would free our pictures, see gfx.c
-N64_LDFLAGS += --wrap surface_free
+# and says too little about a stuck RDP, see crash.c
+N64_LDFLAGS += --wrap surface_free --wrap __rsp_crash
 ROM := apex64$(if $(TEST),_test,-v$(BUILD_NO))
 PY := python3
 FONT := /usr/share/fonts/opentype/inter
 GEN := build/gen
 FS := filesystem
-SRC := $(wildcard src/*.c)
+SRC := $(filter-out src/crash.c,$(wildcard src/*.c)) src/crash.c    # last, so that it does not move the code that runs every frame
 
 all: $(ROM).z64
 

@@ -56,6 +56,8 @@ T3DMat4FP *gfx_mat(void);                   // per-frame matrix
 T3DVertPacked *gfx_verts(int n);            // per-frame vertices (n even)
 void gfx_fix_parts(void *base, const PartTab *t, int n);
 void gfx_draw_part(void *base, const PartTab *t);
+void gfx_cut(void);          // the RDP goes on in the next buffer
+void gfx_fresh(void);        // a list of its own was just run, which does the same
 void gfx_mat_trs(T3DMat4FP *m, const float R[9], vec3 pos, float s);
 sprite_t *load_spr(const char *name);
 bool gfx_project(vec3 p, float *x, float *y, float *w);
@@ -243,7 +245,7 @@ void save_write(void);
 void menu_run(void);
 
 // ------------------------------------------------------------------ diag.c
-#define BUILD 12                                      // shown in the readout: bump with every ROM that is released
+#define BUILD 13                                      // shown in the readout: bump with every ROM that is released
 enum { DG_SKY = 1, DG_TREES = 2, DG_HUD = 4, DG_FILL = 8, DG_SPLIT = 16, DG_REFLECT = 32, DG_GROUND = 64, DG_NARROW = 128 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
 typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ things switched off
 extern Diag diag; extern uint32_t prof_t, prof_acc[16]; extern float prof_us[16];
