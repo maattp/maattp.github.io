@@ -22,5 +22,5 @@ extern const uint8_t fp_big[77824];
 extern const uint8_t fg_big[320];
 enum { big_H = 42, big_PAGES = 19, big_OL = 2, big_W = 64 };
 typedef struct { int16_t p[4][3]; int8_t n[3]; uint8_t c[3]; } CarQuad;      // millimetres; colour 255,0,255 is the paint
-enum { CAR_BODY = 121, CAR_TREAD = 6, CAR_FACE = 3 };
-extern const CarQuad car_quads[133];
+enum { CAR_BODY = 121, CAR_TREAD = 6, CAR_FACE = 3, CAR_FAR = 48 };
+extern const CarQuad car_quads[181];

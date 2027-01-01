@@ -50,7 +50,7 @@ Title screen > BENCHMARK. It drives ten of the tracks by itself and then switche
 - **CPU, GPU, MAX**: milliseconds per frame. There are 16.7 to spend. MAX is the slowest frame, AT M is where on the track.
 - **VIEW**: how much of the full view distance was used, in percent. When frames get close to the limit the game shortens the view
   and simplifies distant road rather than drop a frame, so a low number means "held 60 by drawing less".
-- **Bottom half**: one part removed at a time, plus raw fill and triangle speed. 2 PLAYERS is the split screen on the first track, in the layout chosen in OPTIONS. The blue line is PARTS APART, which
+- **Bottom half**: one part removed at a time, plus raw fill and triangle speed. The top table's 2P rows are the split screen, in the layout chosen in OPTIONS. The blue line is PARTS APART, which
   makes the graphics chip finish each part before the next; that is slower in total, but shows what each part costs.
 
 Emulators do not time the graphics chip like the real one does. Numbers from a real console are the only ones that count.
@@ -58,8 +58,9 @@ Emulators do not time the graphics chip like the real one does. Numbers from a r
 ## Status
 
 The autopilot finishes all twenty tracks, on the PC and with the console's own arithmetic in the gopher64 emulator.
-Build 1 ran on a real console: 58.4 to 59.8 fps, but only by cutting the view distance to almost nothing. Builds 2 to 5 have a new renderer for that;
-it is **not yet measured on a real N64**.
+On a real console: build 1 ran at 58.4 to 59.8 fps with almost no view distance. Build 5, with the world painted without a depth buffer, **missed no frame on ten tracks**
+at 12.0 to 12.8 ms of graphics time, with the view at 7 to 54%. Build 6 lets the view grow up to 14.2 ms and draws distant cars simply; **not yet measured**.
+One car costs about 3 ms. Two players at full view took 21 ms in build 5.
 
 ## Building
 

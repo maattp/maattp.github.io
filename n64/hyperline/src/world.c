@@ -283,7 +283,7 @@ typedef struct { float d; int16_t type, i; } Item;       // type 0 road, 1 objec
 static V3 vf, vr, vu; static float tx, ty, kx, ky;
 static inline bool seen(V3 d, float r) { float z = dot(d, vf); return z > -r && fabsf(dot(d, vr)) < z*tx+r*kx && fabsf(dot(d, vu)) < z*ty+r*ky; }
 void world_draw(void) {
-    V3 X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1), f = norm(sub(cam.at, cam.pos)); float far = split ? mixf(150, 420, detail) : mixf(230, 620, detail), ls = split ? sv.side ? .8f : .6f : 1;        // half the picture: things look smaller
+    V3 X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1), f = norm(sub(cam.at, cam.pos)); float far = split ? mixf(120, 420, detail) : mixf(230, 620, detail), ls = split ? sv.side ? .8f : .6f : 1;        // half the picture: things look smaller
     if (!split) world_clear();
     sec(SEC_CLEAR);
     // sky: only the sides in view, nothing behind it is cleared first

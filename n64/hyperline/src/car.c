@@ -1,8 +1,9 @@
 // The car, its shadow, and sparks, smoke and flames.
 #include "game.h"
-#define NQ (CAR_BODY+CAR_TREAD+CAR_FACE*2)
+#define NFAR (CAR_BODY+CAR_TREAD+CAR_FACE*2)   // first quad of the far-away car
+#define NQ (NFAR+CAR_FAR)
 #define CU 64.0f                // model units per metre
-static T3DVertPacked *model[3]; static rspq_block_t *body[3], *wheel[3][2];
+static T3DVertPacked *model[3]; static rspq_block_t *body[3], *far_car[3], *wheel[3][2];
 
 const uint8_t PAINT[NPAINT][3] = { {235, 30, 44}, {30, 110, 255}, {40, 190, 80}, {255, 140, 20}, {150, 60, 230}, {250, 250, 250}, {30, 30, 40}, {255, 200, 40} };
 const char *const PAINTN[NPAINT] = { "RED", "BLUE", "GREEN", "ORANGE", "VIOLET", "WHITE", "BLACK", "GOLD" };
@@ -20,6 +21,7 @@ void car_init(void) {
             for (int j = 0; j < 4; j++) { const int16_t *p = q->p[o[j]]; vert(model[k], i*4+j, v3(p[0]*CU/1000, p[1]*CU/1000, p[2]*CU/1000), 0, 0, rgba(c[0], c[1], c[2], 255)); T3DVertPacked *v = &model[k][(i*4+j)>>1]; if (j & 1) v->normB = nn; else v->normA = nn; }
         }
         rspq_block_begin(); for (int i = 0; i < CAR_BODY; i += 17) { int n = CAR_BODY-i > 17 ? 17 : CAR_BODY-i; t3d_vert_load(model[k]+i*2, 0, n*4); t3d_quad_draw_unindexed(0, n); } t3d_tri_sync(); body[k] = rspq_block_end();
+        rspq_block_begin(); for (int i = 0; i < CAR_FAR; i += 16) { int n = CAR_FAR-i > 16 ? 16 : CAR_FAR-i; t3d_vert_load(model[k]+(NFAR+i)*2, 0, n*4); t3d_quad_draw_unindexed(0, n); } t3d_tri_sync(); far_car[k] = rspq_block_end();
         for (int s = 0; s < 2; s++) { rspq_block_begin(); t3d_vert_load(model[k]+CAR_BODY*2, 0, CAR_TREAD*4); t3d_vert_load(model[k]+(CAR_BODY+CAR_TREAD+s*CAR_FACE)*2, CAR_TREAD*4, CAR_FACE*4); t3d_quad_draw_unindexed(0, CAR_TREAD+CAR_FACE); t3d_tri_sync(); wheel[k][s] = rspq_block_end(); }
     }
     car_paint(sv.paint);
@@ -36,6 +38,8 @@ void car_draw(const Pose *p, int look, float alpha) {
     t3d_light_set_ambient(amb); t3d_light_set_directional(0, sn, &d); t3d_light_set_count(1); t3d_fog_set_enabled(false);
     t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_CULL_BACK | (!gh || zworld ? T3D_FLAG_DEPTH : 0));
     V3 l = cross(p->n, p->f), n = rot(p->n, p->f, fm_sinf(p->lean), fm_cosf(p->lean)), l2 = cross(n, p->f), f = rot(p->f, l2, fm_sinf(p->pitch), fm_cosf(p->pitch)); n = cross(f, l2);
+    V3 to = sub(p->p, cam.pos); float near = split ? 12 : 16;
+    if (dot(to, to) > near*near) { t3d_matrix_push(gfx_mat(l2, n, f, p->p, s)); rspq_block_run(far_car[look]); stat_tris += CAR_FAR*2; t3d_matrix_pop(1); return; }     // a car costs 3 ms on a console, and from here nobody can tell
     t3d_matrix_push(gfx_mat(l2, n, f, p->p, s)); rspq_block_run(body[look]); stat_tris += CAR_BODY*2;
     for (int i = 0; i < 4; i++) {
         bool rear = i & 2; float sx = i & 1 ? -1 : 1, z = rear ? -1.48f : 1.52f, fat = rear ? 1.55f : 1.05f, big = rear ? 1.18f : 1, st = i & 2 ? 0 : p->steer*-.38f; V3 o = add(add(p->p, mul(l, sx*(rear ? .84f : .86f))), add(mul(p->f, z), mul(p->n, .385f*big)));
