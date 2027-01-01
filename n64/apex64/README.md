@@ -27,8 +27,10 @@ Benchmark on a real N64 (NTSC, Expansion Pak, flash cart), six cars, limited by 
 | Build 5 | 23.0 | 19.8 | 19.1 | 18.3 |
 | Build 8 | 25.3 | 22.0 | 21.6 | 20.8 |
 | Build 9 | 27.2 | 23.0 | 23.1 | 22.0 |
+| Build 10 | 27.0 | 22.4 | 23.2 | 22.0 |
 
-Build 9 also: Lake Louise 25.8, Seattle 22.5, Sauble Beach 23.6, two players at Hartfield 24.1 (Build 8: 24.2, 21.4, 22.9, 22.6).
+Build 10 also: Lake Louise 25.2, Seattle 22.5, Sauble Beach 23.5, two players at Hartfield 23.7 (Build 9: 25.8, 22.5, 23.6, 24.1).
+Build 10 draws the ground that was missing from the hillsides, which is what it lost at the Alps and Lake Louise.
 In Build 9 at Hartfield (36.6 ms) the sky is worth 2.8, trees 2.6, instruments 1.8, reflections 1.6, five rivals 5.2.
 What one thing was worth in Build 8, in ms of graphics chip per frame at Hartfield (39.2 in all; 30 fps needs under 33): sky 5.0, instruments 3.3,
 reflections 2.0, 256 wide picture 1.9, ground colour 1.4, second depth buffer nothing, five rivals 6.6. Drawing only a quarter of
