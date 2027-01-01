@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 12                    // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 13                    // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 extern struct View { int x, y, w, h; bool half; } view;     // the part of the screen being drawn: all of it with one player
@@ -238,7 +238,7 @@ void duo_step(float dt); void duo_draw_fx(void); void hud_name(int i, const char
 void coop_player(float dt); void coop_down(void); void coop_round(void); bool coop_help(void); void coop_hud(void); void duo_draw(void);
 void body_load(void); void body_free(void); void hud_gun(float rx, float by); void hud_low(float cx, float y); bool duo_ray(int i, vec3 o, vec3 d, float maxt, float *t, int *zone); bool capsule(vec3 o, vec3 d, vec3 a, vec3 b, float r, float *t);
 // ------------------------------------------------------------------ duel.c: one against one
-void duel_run(void); void duel_begin(void); void duel_update(float dt); int duel_menu(void); void duel_hud(void); void duel_draw(void); void duel_draw_fx(void); void duel_set(int style, int arena, int goal, int foe); void duel_stat(void);
+void duel_run(void); void duel_begin(void); void duel_update(float dt); int duel_menu(void); void duel_hud(void); void duel_draw(void); void duel_draw_fx(void); void duel_set(int style, int arena, int goal, int foe); void duel_keep(bool back); void duel_stat(void);
 bool duel_bot(void); bool duel_aim(vec3 *p); float duel_flare(int i);        // there is a computer opponent and one view; where to aim at the other one; 0..1: shield just hit
 bool duel_ray(int shooter, vec3 o, vec3 d, float maxt, float *t, int *zone); void duel_fired(void); int duel_hit(int gun, int zone, vec3 at, vec3 d, float t); bool duel_arc(vec3 from, float wall); bool duel_melee(void); void duel_blast(vec3 p, float r, float dmg);
 // ------------------------------------------------------------------ train.c
@@ -297,7 +297,7 @@ void menu_title(void); bool hud_row(int i, int sel, float y, const char *l, cons
 int menu_pause(void);                           // draws and runs one frame of the pause menu: 0 stay, 1 resume, 2 quit
 void menu_over(void);
 void flyby_camera(float t);
-enum { DG_ZOMBIES = 1, DG_GUN = 2, DG_FX = 4, DG_HUD = 8, DG_WORLD = 16, DG_AA = 32, DG_SMALL = 64, DG_SOUND = 128, DG_SPLIT = 256 };
+enum { DG_ZOMBIES = 1, DG_GUN = 2, DG_FX = 4, DG_HUD = 8, DG_WORLD = 16, DG_AA = 32, DG_SMALL = 64, DG_SOUND = 128, DG_SPLIT = 256, DG_FLAT = 512 };
 typedef struct { int run, total, off; const char *label; } Diag;
 extern Diag diag;
 enum { PR_SIM, PR_SND, PR_WORLD, PR_ZOMBIE, PR_GUN, PR_FX, PR_HUD, PR_SKY, PR_N };

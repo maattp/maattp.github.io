@@ -50,7 +50,7 @@ static void scope(void) {
 }
 void hud_draw(void) {
     if (diag.off & DG_HUD) return; hud_2d(); const Slot *s = &wp.slot[wp.cur]; const GunSpec *g = &GUNS[s->gun]; float cx = view.x+view.w/2, cy = view.y+view.h/2, kx = xk()*.75f, zk = view.half ? HALFK : 1;
-    bool sc = gun_scope(s->gun) && wp.ads > .97f;     if (pl.vig > .03f && !(diag.off & DG_FX)) { sprite_mode(RGBA32(190, 20, 10, (int)(CLAMPF(pl.vig, 0, 1)*200)), true); rdpq_sprite_upload(TILE0, spr[SP_VIG], NULL); rdpq_texture_rectangle_scaled(TILE0, view.x, view.y, view.x+view.w, view.y+view.h, 0, 0, 32, 32); }
+    bool sc = gun_scope(s->gun) && wp.ads > .97f;     if (pl.vig > .03f && !(diag.off & DG_FX)) { sprite_mode(RGBA32(190, 20, 10, (int)(CLAMPF(pl.vig, 0, 1)*200)), true); rdpq_sprite_upload(TILE0, spr[SP_VIG], NULL); float t = (int)(view.h*.30f), b = (int)(view.h*.24f); rdpq_texture_rectangle_scaled(TILE0, view.x, view.y, view.x+view.w, view.y+t, 0, 0, 32, 32); rdpq_texture_rectangle_scaled(TILE0, view.x, view.y+view.h-b, view.x+view.w, view.y+view.h, 0, 31, 32, 0); }       // top and bottom only: the middle stays clear, and a full picture of see-through pixels costs 4 ms
     if (sc) scope();
     // sights
     if (!pl.down || my.last) {

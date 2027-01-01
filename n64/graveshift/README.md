@@ -51,8 +51,8 @@ Look speed, aim help and inverted look are in Options too.
 
 - **Options > Show FPS:** FPS shows the average over the last second. Full adds CPU, GPU and RDP milliseconds, where the CPU's
   time went, triangles, the area and memory.
-- **Benchmark** on the title screen runs for about a minute and a half: four areas, a crowd of 20, then the platform again with
-  one thing switched off per run. The results page is meant to be photographed. MAX is the longest frame in ms. RDP and USE come from
+- **Benchmark** on the title screen runs for about two minutes: four areas, a crowd of 20, three split-screen scenes (co-op and both battle
+  maps), then the platform again with one thing switched off per run. FLAT SCENERY is the map without textures. The results page is meant to be photographed. MAX is the longest frame in ms. RDP and USE come from
   hardware counters that emulators leave at 0.
 
 If the game stops with a text screen, photograph that too: it names the line at fault.
@@ -102,6 +102,10 @@ player 2 having been drawn (`gfx_look` works out where they aim). Test with `due
 **Comparing benchmarks:** frames wait for the TV, so a change of half a millisecond can show up as 1.5 ms or as nothing, and two builds that do the same
 work differ by up to 5% in a row. Compare `cpu=` and its parts as well as `ms=`, and do not trust one build: a debug print was once enough to hide or make
 a "slowdown". Sound costs 1.5 to 3 ms of processor time.
+
+**What the graphics chip costs** (real N64, v11 benchmark, `USE`): about 6 ms a frame, plus 12.3 µs a triangle, plus 0.058 µs a pixel drawn or hidden.
+That gives eight one-player scenes to within 2 ms; split screen has not been checked. `bench` with flag 512 in `tools/shoot.sh` counts both. Tiny triangles
+cost too, so anything that can be far away needs a light version: guns have a flat outline (`gunNf.msh`) for more than 10 m.
 
 **Crashes on the console** (open): v3 crashed twice on a real N64, never in the emulator: on the results page after some minutes, and
 right after Start (PC and RA both 0). The cause is unproven. v4 removes two suspects, compressed sound (unpacked through a buffer on the

@@ -12,7 +12,7 @@ BODY, MAG, SLIDE, RARM, LARM, NGROUP = 0, 1, 2, 3, 4, 5
 GUN = (74, 78, 86); DARK = (46, 48, 54); STEEL = (132, 136, 142); WOOD = (146, 88, 46); WOOD2 = (110, 62, 32); TAN = (168, 142, 98); GREEN = (84, 98, 62); GLOVE = (92, 70, 50); SLEEVE = (58, 74, 104); BLACK = (30, 31, 36); BRASS = (206, 160, 74)
 
 class Gun:
-    def __init__(s): s.parts = {}; s.sil = []; s.g = BODY; s.m = METAL; s.xf = None
+    def __init__(s): s.parts = {}; s.sil = []; s.col = []; s.g = BODY; s.m = METAL; s.xf = None
     def P(s): return s.parts.setdefault((s.g, s.m), Part(s.g*4+s.m))
     def vert(s, p, n, c, k=1.):
         p, n = np.array(p, float), np.array(n, float)
@@ -26,7 +26,7 @@ class Gun:
         """Extrude a side outline [(z, y)...] (counter-clockwise seen from the right, +x) to width w with chamfered edges."""
         q = np.array(prof, float); n = len(q); area = sum(q[i][0]*q[(i+1) % n][1]-q[(i+1) % n][0]*q[i][1] for i in range(n))
         if area < 0: q = q[::-1]
-        if sil and s.g not in (RARM, LARM): s.sil.append(q)
+        if sil and s.g not in (RARM, LARM): s.sil.append(q); s.col.append(col)
         e = np.roll(q, -1, 0)-q; e /= np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-9); on = np.stack([e[:, 1], -e[:, 0]], 1)
         y0, y1 = q[:, 1].min(), q[:, 1].max(); sh = lambda y: shade+(1-shade)*(y-y0)/max(1e-6, y1-y0)
         ins = np.empty_like(q)
@@ -45,7 +45,7 @@ class Gun:
     def box(s, z0, z1, y0, y1, w, col, b=.003, x=0., **k): s.ext([(z0, y0), (z1, y0), (z1, y1), (z0, y1)], w, col, b if min(z1-z0, y1-y0, w) > .013 else 0, x, **k)
     def cyl(s, z0, z1, y, r, col, n=8, x=0., r1=None, cap=True, bore=False, sil=True):
         r1 = r if r1 is None else r1
-        if sil and s.g not in (RARM, LARM): s.sil.append(np.array([(z0, y-r), (z1, y-r1), (z1, y+r1), (z0, y+r)]))
+        if sil and s.g not in (RARM, LARM): s.sil.append(np.array([(z0, y-r), (z1, y-r1), (z1, y+r1), (z0, y+r)])); s.col.append(col)
         A = [2*math.pi*(i+.5)/n for i in range(n)]; f = lambda z, rr, k=1.: [s.vert((x+math.cos(a)*rr, y+math.sin(a)*rr, z), (math.cos(a), math.sin(a), 0), col, k*(.8+.2*math.sin(a))) for a in A]
         a, b = f(z0, r), f(z1, r1)
         for i in range(n): j = (i+1) % n; s.tri(a[i], b[j], b[i]) if 0 else (s.tri(a[i], b[j], a[j]), s.tri(a[i], b[i], b[j]))
@@ -179,6 +179,13 @@ def write(g, fn, keep):
         p = q; tab.append((gr*4+m,)+blob.part(p)[1:])
     base = 16+8*len(tab); base = (base+15)//16*16; h = struct.pack('>4sIII', b'MSH1', len(tab), base, 0)+b''.join(struct.pack('>HHI', *t) for t in tab)
     open(fn, 'wb').write(h.ljust(base, b'\0')+blob.data); return blob.tris
+def far(g):
+    """The gun as it looks from across a map: its four largest outlines, flat, seen from either side"""
+    area = lambda q: abs(sum(q[i-1][0]*q[i][1]-q[i][0]*q[i-1][1] for i in range(len(q))))/2; h = Gun(); o = sorted(range(len(g.sil)), key=lambda i: -area(g.sil[i]))[:4]
+    for i in o:
+        q = g.sil[i]; q = q if sum(q[k-1][0]*q[k][1]-q[k][0]*q[k-1][1] for k in range(len(q))) > 0 else q[::-1]
+        for s in (-1, 1): f = [h.vert((s*.006, y, z), (s, 0, 0), g.col[i]) for z, y in q]; [h.tri(*(f[k] for k in t)) for t in ears(q)]
+    return h
 def icon(g, fn):
     q = np.concatenate(g.sil); z0, z1, y0, y1 = q[:, 0].min(), q[:, 0].max(), q[:, 1].min(), q[:, 1].max(); s = 8; k = min(60*s/(z1-z0), 28*s/(y1-y0)); im = Image.new('L', (64*s, 32*s), 0); d = ImageDraw.Draw(im)
     for p in g.sil: d.polygon([(32*s-(z-(z0+z1)/2)*k, 16*s-(y-(y0+y1)/2)*k) for z, y in p], fill=255)
@@ -191,5 +198,6 @@ if __name__ == '__main__':
     for i, f in enumerate(GUNS): g = Gun(); r = f(g); made.append((g, r, seen(g, i, r, spec[i], tmp+'/gunvis', tmp)))
     for i, (g, r, (T, job, fn)) in enumerate(made):
         f = GUNS[i]; assert job.wait() == 0; best = np.fromfile(fn, '<i4').reshape(3, -1); icon(g, f'{out}/icon{i}.i4.png'); n = [write(g, f'{out}/gun{i}{s}.msh', {t for t, b in zip(T, best[k]) if b >= least}) for k, (s, least) in enumerate((('', 3), ('a', 3), ('w', 8)))]; print(f.__name__, len(T), '->', *n, end='; ')
+        h = far(g); print('far', write(h, f'{out}/gun{i}f.msh', {(k, t) for k, p in h.parts.items() for t in p.tris}), end='; ')
         H.append('  { %.4ff, %.4ff, %.4ff, %.4ff, %.4ff, %.3ff, %d, %d },   // %s\n' % (*r['muzzle'], r['sight'], *r['eject'], r.get('dotz', 0), r.get('dot', 0), r.get('scope', 0), f.__name__))
     print(); open(sys.argv[2], 'w').writelines(H+['};\n'])

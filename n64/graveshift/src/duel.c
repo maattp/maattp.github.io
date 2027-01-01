@@ -122,7 +122,7 @@ static void items(float dt) {
 static void items_step(float dt) {
     for (int i = 0; i < ARRAY_LEN(it); i++) { Item *q = &it[i]; if (i >= (int)NPLACE) { if (q->on && (q->life -= dt) <= 0) q->on = false; continue; } if (q->on || q->t <= 0) continue; q->t -= dt; if (q->t <= 0) { q->on = true; snd_at(S_DROP, q->p, .6f); } }
 }
-static bool near_view(const Item *q) { return q->on && vlen(vsub(q->p, cam.pos)) < 32*52/cam.fov && world_visible(vadd(q->p, V3(0, .7f, 0)), .7f); }
+static bool near_view(const Item *q) { return q->on && vlen(vsub(q->p, cam.pos)) < 32*52/cam.fov && world_visible(vadd(q->p, V3(0, .7f, 0)), .7f) && !world_hidden(V3(q->p.x-.6f, q->p.y, q->p.z-.6f), V3(q->p.x+.6f, q->p.y+1.2f, q->p.z+.6f)); }
 void duel_draw(void) { for (int i = 0; i < ARRAY_LEN(it); i++) if (it[i].kind == IT_GUN && near_view(&it[i])) { if (it[i].life > 0 && it[i].life < 4 && frame_no & 4) continue; weapon_draw_world(it[i].gun, vadd(it[i].p, V3(0, i < (int)NPLACE ? .75f+.05f*fm_sinf(gm.time*2+i) : .25f, 0)), i < (int)NPLACE ? gm.time*1.4f+i : i, 1.3f, false); } }
 void duel_draw_fx(void) {
     bool any = false; for (int i = 0; i < ARRAY_LEN(it); i++) if (near_view(&it[i])) { const Item *q = &it[i]; if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bool big = q->kind == IT_SHIELD; bb_draw(vadd(q->p, V3(0, .75f, 0)), big ? 1.1f : .8f, big ? 1.1f : .5f, 0, big ? RGBA32(70, 170, 255, 200) : q->kind ? RGBA32(120, 255, 120, 110) : i < (int)NPLACE && PLACE[i].every > 45 ? RGBA32(255, 120, 60, 130) : RGBA32(255, 220, 130, 70)); }
@@ -222,6 +222,7 @@ int duel_menu(void) {     // 0 stay, 1 go, 2 back
     if (in.b) return 2; if (in.start_p || (in.a && q > 3)) { if (q == 5) return 2; if (!ok) { snd_play(S_DENY, .5f); return 0; } snd_play(S_UIOK, .8f); return 1; } return 0;
 }
 void duel_set(int s, int a, int g, int f) { style = s; arena = a; goal = g; foe = f; }
+void duel_keep(bool back) { static int k[4]; if (back) duel_set(k[0], k[1], k[2], k[3]); else { k[0] = style; k[1] = arena; k[2] = goal; k[3] = foe; } }        // the choices in the menu, while the benchmark makes its own
 void duel_stat(void) { for (int i = 0; i < 2; i++) if (plr(i)->pos.y < -5) debugf("FELL OUT %d\n", i+1); debugf("DUEL t=%.0f %d:%d deaths %d:%d acc %d%%:%d%% heads %d:%d best %d:%d\n", gm.time, mn[0].kills, mn[1].kills, mn[0].deaths, mn[1].deaths, mn[0].hits*100/(mn[0].shots+1), mn[1].hits*100/(mn[1].shots+1), mn[0].heads, mn[1].heads, mn[0].best, mn[1].best);
     for (int i = 0; i < 2; i++) { const Player *p = plr(i); const Weapon *w = i == me ? &wp : &other[i].wp; const Brain *b = &br[i]; const Input *q = i == me ? &in : &other[i].in; debugf("  P%d %.1f %.1f %.1f yaw %.2f pitch %.2f hp %.0f sh %.0f down %d gun %d %d/%d state %d see %.1f lost %.1f goal %.1f,%.1f,%.1f t %.1f in %.1f,%.1f fire %d\n", i+1, p->pos.x, p->pos.y, p->pos.z, p->yaw, p->pitch, p->hp, mn[i].sh, p->down, w->slot[w->cur].gun, w->slot[w->cur].mag, w->slot[w->cur].reserve, w->state, b->see, b->lost, b->goal.x, b->goal.y, b->goal.z, b->goal_t, q->mx, q->my, q->fire); }
 }

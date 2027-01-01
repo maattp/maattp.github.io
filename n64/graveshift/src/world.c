@@ -284,7 +284,7 @@ void world_see(void) {
 }
 void world_draw(void) {
     if (diag.off & DG_WORLD || gm.train) return;
-    speck = vp.matProj.m[0][0]*vp.matProj.m[1][1]*view.w*view.h*.25f/2;       // pixels to a square unit at distance 1, over the two it takes to be worth drawing
+    speck = vp.matProj.m[0][0]*vp.matProj.m[1][1]*view.w*view.h*.25f/(view.half ? 12 : 4);       // pixels to a square unit at distance 1, over what it takes to be worth drawing
     MARK(39); mode_world(); t3d_matrix_push(mworld); bool shade_only = false, close = false;
     for (int i = 0; i < norder; i++) {
         int c = order[i]; const Rect *v = &vr[c]; planes(v); if (cfirst[c] < 0) continue; bool any = false; static uint8_t seen[64], at[64], lv[64]; static float ds[64]; int n = 0;
@@ -294,10 +294,10 @@ void world_draw(void) {
             int m = 999; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (at[k] < q->n && pt[q->first+at[k]].mat < m) m = pt[q->first+at[k]].mat; }
             if (m == 999) break; if (!any) { rdpq_set_scissor(v->x0, v->y0, v->x1, v->y1); any = true; }
             if (on_wall(m) != close) { close = !close; t3d_matrix_pop(1); t3d_matrix_push(close ? mnear : mworld); }
-            if (matspr[m]) { if (shade_only) { rdpq_sync_pipe(); rdpq_mode_combiner(CB_WORLD); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); shade_only = false; } }
+            bool tex = matspr[m] && !(diag.off & DG_FLAT); if (tex) { if (shade_only) { rdpq_sync_pipe(); rdpq_mode_combiner(CB_WORLD); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); shade_only = false; } }
             else if (!shade_only) { rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_end(); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); shade_only = true; }
             for (int l = 0; l < NLV; l++) { bool bound = false; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (lv[k] != l) continue;
-                while (at[k] < q->n && pt[q->first+at[k]].mat == m) { if (!bound && matspr[m]) { rdpq_sync_pipe(); bind_level(m, l); bound = true; } int p = q->first+at[k]++; rspq_block_run(pblk[p]); stat_tris += ptris[p]; skip_hidden(q, &at[k]); } } }
+                while (at[k] < q->n && pt[q->first+at[k]].mat == m) { if (!bound && tex) { rdpq_sync_pipe(); bind_level(m, l); bound = true; } int p = q->first+at[k]++; rspq_block_run(pblk[p]); stat_tris += ptris[p]; skip_hidden(q, &at[k]); } } }
             MARK(m);
         }
     }

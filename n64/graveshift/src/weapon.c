@@ -16,14 +16,14 @@ const GunSpec GUNS[NGUN] = {
     { "ARC-9 STORM", "TEMPEST", 1600, 150, 2.6f, .010f, 1.6f, 42, .22f, .93f, 1.0f, 10, 60, 1, 1, 0, 0, 1, {.125f, -.165f, .28f} },
     { "THUMPER", "EARTHSHAKER", 1000, 130, 3.0f, .015f, 2.4f, 44, .24f, .90f, 1.0f, 6, 42, 1, 1, 0, 0, 1, {.125f, -.165f, .28f} },
 };
-Weapon wp; static Mesh *gm_[3][NGUN];       // without the triangles nobody can see (tools/gunvis.c): held ready, in any movement, out in the world
-enum { GM_READY, GM_ANY, GM_WORLD }; static T3DViewport gvp;
+Weapon wp; static Mesh *gm_[4][NGUN];       // without the triangles nobody can see (tools/gunvis.c): held ready, in any movement, out in the world; and flat outlines for the far side of a map
+enum { GM_READY, GM_ANY, GM_WORLD, GM_FAR }; static T3DViewport gvp;
 typedef struct { vec3 p, v; float t; bool on, shell; float dmg, spin; int own; } Nade; static Nade nd[8];
 
 int weapon_mag(const Slot *s) { int m = GUNS[s->gun].mag; return s->oc ? m+(m+1)/2 : m; }
 int weapon_reserve(const Slot *s) { int m = GUNS[s->gun].reserve; return s->oc ? m*3/2 : m; }
 const char *weapon_name(const Slot *s) { return s->oc ? GUNS[s->gun].oc : GUNS[s->gun].name; }
-void weapon_init(void) { for (int i = 0; i < NGUN*3; i++) { char b[16]; sprintf(b, "gun%d%s", i % NGUN, (const char *[]){ "", "a", "w" }[i/NGUN]); gm_[i/NGUN][i % NGUN] = mesh_load(b); } gvp = t3d_viewport_create_buffered(FBS*4); t3d_viewport_set_area(&gvp, 0, 0, SCRW, SCRH); }
+void weapon_init(void) { for (int i = 0; i < NGUN*4; i++) { char b[16]; sprintf(b, "gun%d%s", i % NGUN, (const char *[]){ "", "a", "w", "f" }[i/NGUN]); gm_[i/NGUN][i % NGUN] = mesh_load(b); } gvp = t3d_viewport_create_buffered(FBS*4); t3d_viewport_set_area(&gvp, 0, 0, SCRW, SCRH); }
 void nades_reset(void) { memset(nd, 0, sizeof nd); }
 void weapon_reset(void) { memset(&wp, 0, sizeof wp); wp.slot[0] = (Slot){ G_KESTREL, GUNS[0].mag, 40, false }; wp.slot[1].gun = -1; wp.state = WS_RAISE; wp.dur = .5f; }
 static Slot *cur(void) { return &wp.slot[wp.cur]; }
@@ -146,16 +146,17 @@ static void parts(const Mesh *m, bool oc, const float R0[9], vec3 p0, float scal
     }
     if (mt) t3d_matrix_pop(1);
 }
+static const Mesh *world_gun(int gun, vec3 p) { vec3 v = vsub(p, cam.pos); return gm_[vdot(v, v) > sqf(10*52/cam.fov) ? GM_FAR : GM_WORLD][gun]; }
 static void gun_state(vec3 l, vec3 dir) {
     rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,PRIM,SHADE), (0,0,0,1))); rdpq_mode_blender(0); rdpq_mode_fog(0); rdpq_mode_zbuf(true, true); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(sv.aa ? AA_REDUCED : AA_NONE); rdpq_mode_alphacompare(0); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_tlut(TLUT_NONE); rdpq_mode_end();
     rdpq_sprite_upload(TILE0, spr[SP_CHROME], &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE }); t3d_fog_set_enabled(false); t3d_state_set_vertex_fx(T3D_VERTEX_FX_SPHERICAL_UV, 32, 32); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK);
     uint8_t d[4] = { CLAMPF(l.x*190, 0, 255), CLAMPF(l.y*176, 0, 255), CLAMPF(l.z*156, 0, 255), 255 }; t3d_light_set_directional(0, d, &(T3DVec3){{dir.x, dir.y, dir.z}}); t3d_light_set_count(1);
 }
 void weapon_draw_world(int gun, vec3 pos, float yaw, float scale, bool oc) {
-    vec3 l = vadd(node_light(pos), V3(.25f, .25f, .25f)); gun_state(l, V3(-.4f, .8f, -.3f)); float R[9]; gfx_rot_y(R, yaw); parts(gm_[GM_WORLD][gun], oc, R, pos, scale, NULL, NULL, 0x18, l); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0);
+    vec3 l = vadd(node_light(pos), V3(.25f, .25f, .25f)); gun_state(l, V3(-.4f, .8f, -.3f)); float R[9]; gfx_rot_y(R, yaw); parts(world_gun(gun, pos), oc, R, pos, scale, NULL, NULL, 0x18, l); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0);
 }
 vec3 weapon_draw_held(int gun, bool oc, vec3 pos, const float R[9], float scale, vec3 l) {
-    gun_state(l, V3(-.4f, .8f, -.3f)); parts(gm_[GM_WORLD][gun], oc, R, pos, scale, NULL, NULL, 0x18, l); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0); const GunGeo *q = &GUNGEO[gun]; return V3(pos.x+(R[3]*q->my+R[6]*q->mz)*scale, pos.y+(R[4]*q->my+R[7]*q->mz)*scale, pos.z+(R[5]*q->my+R[8]*q->mz)*scale);
+    gun_state(l, V3(-.4f, .8f, -.3f)); parts(world_gun(gun, pos), oc, R, pos, scale, NULL, NULL, 0x18, l); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0); const GunGeo *q = &GUNGEO[gun]; return V3(pos.x+(R[3]*q->my+R[6]*q->mz)*scale, pos.y+(R[4]*q->my+R[7]*q->mz)*scale, pos.z+(R[5]*q->my+R[8]*q->mz)*scale);
 }
 void weapon_draw(void) {
     if (diag.off & DG_GUN) return; Slot *s = cur(); if (s->gun < 0) return; const GunSpec *g = &GUNS[s->gun]; const GunGeo *q = &GUNGEO[s->gun]; float a = smooth(wp.ads); if (q->scope && a > .96f) return;
