@@ -7,7 +7,7 @@ LIBDRAGON_PREVIEW := 2
 BUILD_DIR := build$(if $(TEST),_test,)
 include $(N64_INST)/include/n64.mk
 include $(T3D_INST)/t3d.mk
-N64_CFLAGS += -std=gnu2x -O2 -ffast-math -Wno-error -Wno-misleading-indentation
+N64_CFLAGS += -std=gnu2x -O2 -ffast-math -ftrapping-math -Wno-error -Wno-misleading-indentation
 VER := $(shell sed -n 's/^.define BUILD \([0-9]*\).*/\1/p' src/game.h)
 ROM := wingnut$(if $(TEST),_test,-v$(VER))
 FS := build/fs$(if $(TEST),_test,)

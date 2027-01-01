@@ -76,6 +76,7 @@ tools/sim.sh race     # eight drivers race every track at every speed on the PC,
 tools/sim.sh battle 0 5
 tools/sim.sh map OUT.png
 tools/shoot.sh OUT "3 103 900 16 4" "12 20" 61    # screenshots from the gopher64 emulator; the script's first lines explain the numbers
+tools/strict.sh OUT wingnut-vN.z64 "30"             # the same from ares, which stops on the maths errors a real console stops on
 ```
 
 Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/gen.py`, and all music and sounds are composed and synthesized in `tools/audiogen.py`.
@@ -84,6 +85,7 @@ Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/
 
 - Bump `BUILD` in `src/game.h` with every ROM handed out; it names the file and is printed on the title and the benchmark page. Commit the new ROM,
   `git rm` the old one, and update the link in the PR.
+- gopher64 lets a division by zero pass; a console stops. Build 1 crashed at power-on that way. So boot every ROM in ares (`tools/strict.sh`) before handing it over, and keep `-ftrapping-math`: without it the compiler divides ahead of the check.
 - After touching `data.c`, `track.c`, `kart.c`, `items.c`, `ai.c` or `race.c` run `tools/sim.sh check`, `race` and `battle 0 5`. Those files know nothing of libdragon, on purpose.
 - After touching anything a race uses, drive both cups to the podium: `tools/shoot.sh OUT "4 0 1800 528 1" "60 130"` and `"4 1 1800 528 3"`, and look for `CUP DONE` in the log.
   It is the only test that reaches the last lap of a race, the results and the podium; it found a crash nothing else did.

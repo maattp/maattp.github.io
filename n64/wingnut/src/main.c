@@ -13,6 +13,9 @@ static void test_run(void) {
 }
 #endif
 int main(void) {
+#ifndef TEST_SCENE
+    C1_WRITE_FCR31(C1_FCR31() & ~(C1_ENABLE_DIV_BY_0 | C1_ENABLE_OVERFLOW | C1_ENABLE_INVALID_OP));        // a player's game goes on after a stray division by zero; the test ROM stops, so that it gets found
+#endif
     debug_init_emulog(); crash_init(); dfs_init(DFS_DEFAULT_LOCATION); joypad_init(); timer_init(); save_load(); gfx_init(); snd_init(); model_init();
 #ifdef TEST_SCENE
     test_run();
