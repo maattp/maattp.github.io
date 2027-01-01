@@ -14,4 +14,4 @@ if [ "$1" = opt ]; then
     set -- laps
 fi
 [ -f src/lines.c ] || F=-DNOLINES
-$CC $F tools/sim.c src/track.c src/phys.c -o $B/sim -lm && $B/sim "$@"
+$CC -Wno-overflow $F tools/sim.c src/track.c src/phys.c -o $B/sim -lm && $B/sim "$@"

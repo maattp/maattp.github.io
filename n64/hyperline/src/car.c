@@ -22,12 +22,12 @@ static V3 rot(V3 v, V3 a, float s, float c) { return add(mul(v, c), mul(cross(a,
 void car_draw(const Pose *p, int look, float alpha) {
     if (off & OFF_CARS) return;
     bool gh = alpha < 1; const float s = WU/CU;
-    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); rdpq_mode_zbuf(true, !gh);
+    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); rdpq_mode_zbuf(!gh || zworld, !gh);
     if (gh) { rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,PRIM))); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_set_prim_color(RGBA32(255, 255, 255, (int)(alpha*255))); } else rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
     rdpq_mode_end();
     uint8_t amb[4] = {th->amb[0], th->amb[1], th->amb[2], 255}, sn[4] = {th->sun[0], th->sun[1], th->sun[2], 255}; T3DVec3 d = {{th->sund[0], th->sund[1], th->sund[2]}}; t3d_vec3_norm(&d);
     t3d_light_set_ambient(amb); t3d_light_set_directional(0, sn, &d); t3d_light_set_count(1); t3d_fog_set_enabled(false);
-    t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK);
+    t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_CULL_BACK | (!gh || zworld ? T3D_FLAG_DEPTH : 0));
     V3 l = cross(p->n, p->f), n = rot(p->n, p->f, fm_sinf(p->lean), fm_cosf(p->lean)), l2 = cross(n, p->f), f = rot(p->f, l2, fm_sinf(p->pitch), fm_cosf(p->pitch)); n = cross(f, l2);
     t3d_matrix_push(gfx_mat(l2, n, f, p->p, s)); rspq_block_run(body[look]); stat_tris += CAR_BODY*2;
     for (int i = 0; i < 4; i++) {
@@ -39,16 +39,16 @@ void car_draw(const Pose *p, int look, float alpha) {
 }
 
 // ---- soft pictures: shadow, smoke, sparks, flames
-static void soft(const uint8_t *px, bool decal) {
-    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_persp(true); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_zbuf(true, false); rdpq_mode_zmode(decal ? ZMODE_DECAL : ZMODE_STANDARD);
+static void soft(const uint8_t *px) {
+    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_persp(true); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_zbuf(false, false);
     rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (TEX0,0,SHADE,0))); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_end();
-    tex(px, 32, 32, FMT_I4, false); t3d_fog_set_enabled(false); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_TEXTURED | T3D_FLAG_DEPTH | T3D_FLAG_NO_LIGHT);
+    tex(px, 32, 32, FMT_I4, false); t3d_fog_set_enabled(false); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_TEXTURED | T3D_FLAG_NO_LIGHT);
 }
 #define ORG V3 org = v3(floorf(cam.pos.x), floorf(cam.pos.y), floorf(cam.pos.z)); t3d_matrix_push(gfx_mat(v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), org, WU/64))   // finer units near the camera
 #define NEAR(q) mul(sub(q, org), 64)
 void shadow_draw(const Pose *p, float h) {      // p sits on the surface below the car
     if (off & OFF_CARS || h > 25) return;
-    ORG; soft(tx_shadow, true); V3 l = cross(p->n, p->f); float a = 190*(1-h/25), z = 1+h*.03f; T3DVertPacked *v = gfx_verts(4);
+    ORG; soft(tx_shadow); V3 l = cross(p->n, p->f); float a = 190*(1-h/25), z = 1+h*.03f; T3DVertPacked *v = gfx_verts(4);
     for (int i = 0; i < 4; i++) vert(v, i, NEAR(mad(add(add(p->p, mul(l, i & 1 ? 1.25f*z : -1.25f*z)), mul(p->f, i & 2 ? 2.7f*z : -2.7f*z)), p->n, .03f)), i & 1 ? 32 : 0, i & 2 ? 32 : 0, rgba(0, 0, 10, a));
     t3d_vert_load(v, 0, 4); t3d_quad_draw_unindexed(0, 1); t3d_tri_sync(); t3d_matrix_pop(1);
 }
@@ -67,5 +67,5 @@ void fx_draw(void) {
         n++;
     }
     if (!n) return;
-    t3d_matrix_push(gfx_mat(v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), org, WU/64)); soft(tx_glow, false); t3d_vert_load(v, 0, n*4); t3d_quad_draw_unindexed(0, n); t3d_tri_sync(); t3d_matrix_pop(1); stat_tris += n*2;
+    t3d_matrix_push(gfx_mat(v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), org, WU/64)); soft(tx_glow); t3d_vert_load(v, 0, n*4); t3d_quad_draw_unindexed(0, n); t3d_tri_sync(); t3d_matrix_pop(1); stat_tris += n*2;
 }

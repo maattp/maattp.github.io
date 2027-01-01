@@ -1,7 +1,7 @@
 // A run: countdown, driving, gates, ghosts, the result.
 #include "game.h"
 extern float diag_place; extern void diag_reset(void);
-static Car me, ghostcar; static Ghost rec, best; static V3 cdir, cup; static float lean, pitch, shake; static uint16_t split[10];
+static Car me, ghostcar; static Ghost rec, best; static V3 cdir, cup; static float lean, pitch, shake; static uint16_t split[8];
 static int8_t s8(float x) { return lroundf(clampf(x, -1, 1)*127); }
 static void oct(V3 v, int8_t o[2]) { float k = 1/(fabsf(v.x)+fabsf(v.y)+fabsf(v.z)), a = v.x*k, b = v.z*k; if (v.y < 0) { float c = (1-fabsf(b))*(a < 0 ? -1 : 1), d = (1-fabsf(a))*(b < 0 ? -1 : 1); a = c; b = d; } o[0] = s8(a); o[1] = s8(b); }
 static V3 unoct(const int8_t o[2]) { float a = o[0]/127.f, b = o[1]/127.f, y = 1-fabsf(a)-fabsf(b); if (y < 0) { float c = (1-fabsf(b))*(a < 0 ? -1 : 1), d = (1-fabsf(a))*(b < 0 ? -1 : 1); a = c; b = d; } return norm(v3(a, y, b)); }
@@ -25,7 +25,7 @@ static Pose pose(const Car *c) {      // where the road curves up, lift the car 
 static void cam_snap(const Car *c) { cdir = c->f; cup = c->n; }
 static void cam_step(const Car *c) {
     float sp = len(c->v); V3 d = c->f; if (sp > 6) d = norm(add(mul(c->f, .55f), mul(c->v, .45f/sp)));
-    cdir = norm(lerp3(cdir, d, .17f)); cup = norm(lerp3(cup, c->gnd ? c->n : norm(lerp3(c->n, v3(0, 1, 0), .3f)), c->gnd ? .15f : .06f));
+    cdir = norm(lerp3(cdir, d, .21f)); cup = norm(lerp3(cup, c->gnd ? c->n : norm(lerp3(c->n, v3(0, 1, 0), .3f)), c->gnd ? .15f : .06f));
 }
 static void cam_set(const Car *c, int view) {
     float sp = len(c->v), k = clampf(sp/110, 0, 1); V3 u = norm(mad(cup, cdir, -dot(cup, cdir)));
@@ -46,9 +46,10 @@ static void car_fx(const Car *c, const Input *in, int ev) {
 
 // everything in the world for one frame
 static void draw(int view, const Pose *gh, int look, const Pose *gh2) {
-    diag_gpu(); cam_set(&me, view); gfx_camera(); if (off & OFF_FILL) rdpq_set_scissor(80, 60, 240, 180);
+    diag_gpu(); cam_set(&me, view); gfx_camera();
+    Pose p = pose(&me); p.lean = lean; p.pitch = pitch; world_car(view != 1 && !(off & OFF_CARS) ? &p : NULL);
+    const Pose *g[2] = {gh, gh2}; int lk[2] = {look, 2}; for (int i = 0; i < 2; i++) if (g[i]) { V3 d = sub(g[i]->p, cam.pos); float q = dot(d, d); if (q < 200*200 && q > 9 && sphere_seen(g[i]->p, 3)) world_ghost(g[i], lk[i], clampf((sqrtf(q)-4)/14, .12f, .5f)); }
     world_draw();
-    Pose p = pose(&me); p.lean = lean; p.pitch = pitch;
     if (view != 1) {
         const Smp *a = &T.s[me.idx], *b = a+1; Pose s = p; float h = 0;
         if (!me.gnd) {          // the shadow falls on the road below, or on the ground
@@ -58,31 +59,40 @@ static void draw(int view, const Pose *gh, int look, const Pose *gh2) {
         shadow_draw(&s, h); car_draw(&p, 0, 1);
     }
     fx_draw();
-    const Pose *g[2] = {gh, gh2}; int lk[2] = {look, 2}; for (int i = 0; i < 2; i++) if (g[i]) { V3 d = sub(g[i]->p, cam.pos); float q = dot(d, d); if (q < 200*200 && q > 9 && sphere_seen(g[i]->p, 3)) car_draw(g[i], lk[i], clampf((sqrtf(q)-4)/14, .12f, .5f)); }
     if (off & OFF_FILL) rdpq_set_scissor(0, 0, SCRW, SCRH);
     diag_place = car_s(&me)-T.s[T.start].s; sec(SEC_CAR);
 }
 static const color_t MEDC[5] = { {214,130,70,255}, {200,206,222,255}, {255,206,60,255}, {90,240,170,255}, {120,126,144,255} }; static const char *MEDN[4] = {"BRONZE", "SILVER", "GOLD", "AUTHOR"};
 static int medal_of(int t, int ms) { int m = -1; for (int i = 0; i < 4; i++) if (ms > 0 && ms <= medal_ms(t, i)) m = i; return m; }
-static void hud(int track, int ms, float dtime, int dval, bool wrong) {
+static void hud(int track, int ms, float dtime, int dval, bool wrong, const char *vs) {
     char b[24]; hud_mode(); fmt_time(b, ms > 0 ? ms : 1);
     fill(118, 12, 202, 39, RGBA32(6, 8, 20, 150)); txt(F_NUM, 1, 160, 14, WHITE, "%s", b);
     int k = lroundf(len(me.v)*3.6f); txt(F_NUM, 2, 288, 201, me.boost > 0 ? YEL : WHITE, "%d", k); txt(F_SMALL, 0, 291, 211, GREY, "KMH");
     txt(F_SMALL, 0, 18, 212, GREY, "GATE %d/%d", me.cp, T.ncp);
-    if (dtime > 0 && dval != 0x7fffffff) { color_t c = dval <= 0 ? RGBA32(30, 90, 220, 220) : RGBA32(200, 40, 40, 220); fill(126, 44, 194, 64, c); int a = abs(dval); txt(F_MED, 1, 160, 45, WHITE, "%c%d.%03d", dval <= 0 ? '-' : '+', a/1000, a % 1000); }
-    if (wrong) { fill(84, 74, 236, 104, RGBA32(6, 8, 20, 170)); txt(F_SMALL, 1, 160, 76, WHITE, "C-DOWN  BACK TO THE LAST GATE"); txt(F_SMALL, 1, 160, 88, WHITE, "L  START AGAIN"); }
+    if (dtime > 0 && dval == 0x7ffffffe) { fill(98, 44, 222, 64, RGBA32(30, 90, 220, 220)); txt(F_MED, 1, 160, 45, WHITE, "AHEAD OF %s", vs); }        // the ghost is not here yet
+    else if (dtime > 0 && dval != 0x7fffffff) { color_t c = dval <= 0 ? RGBA32(30, 90, 220, 220) : RGBA32(200, 40, 40, 220); fill(126, 44, 194, 76, c); int a = abs(dval); txt(F_MED, 1, 160, 45, WHITE, "%c%d.%03d", dval <= 0 ? '-' : '+', a/1000, a % 1000); txt(F_SMALL, 1, 160, 64, WHITE, "%s", vs); }
+    if (wrong) { fill(90, 82, 230, 108, RGBA32(200, 30, 40, 220)); txt(F_MED, 1, 160, 85, WHITE, "OFF THE TRACK"); }
+}
+
+// The medal ghost drives the author's line at the pace of the next medal, so there is always somebody just ahead worth catching.
+static Pose blend(const Pose *a, const Pose *b, float t) { Pose q = *b; q.p = lerp3(a->p, b->p, t); q.f = norm(lerp3(a->f, b->f, t)); q.n = norm(lerp3(a->n, b->n, t)); q.n = norm(mad(q.n, q.f, -dot(q.n, q.f))); return q; }
+static void ghost_step(int track, float pace, float *frac, Pose *g0, Pose *g1, uint16_t *gsp) {
+    if (ghostcar.done) return;
+    if (!ghostcar.steps && *frac == 0) *g0 = *g1 = pose(&ghostcar);
+    for (*frac += pace; *frac >= 1; *frac -= 1) { Input g = car_auto(&ghostcar, &LINES[track]); *g0 = *g1; if (car_step(&ghostcar, &g) & EV_CP) gsp[ghostcar.cp-1] = ghostcar.steps*(5/3.f)/pace; *g1 = pose(&ghostcar); }
 }
 
 bool test_auto; int test_skip;           // test ROM: the autopilot takes the wheel; steps to drive before the first picture
 int race_play(int track) {
-    static Spawn sp; world_load(track); ghost_load(track, &best); snd_music(1+(track & 1)); int view = 0; char b[24], b2[24];
+    world_load(track); ghost_load(track, &best); snd_music(1+(track & 1)); int view = 0; char b[24], b2[24];
 restart:
     car_reset(&me); car_reset(&ghostcar); cam_snap(&me); fx_reset(); shake = lean = pitch = 0; gfx_resync(); diag_reset();
-    int count = -72, dval = 0x7fffffff, sel = 0, lost = 0; float dtime = 0, over = 0; bool have = false, paused = false, stored = false; int old = sv.best[track], newms = 0; Input in = {0};
+    int count = -54, dval = 0x7fffffff, sel = 0, lost = 0; float dtime = 0, over = 0; const char *vs = ""; bool paused = false, stored = false; int old = sv.best[track], newms = 0, goal = medal_of(track, old) < 3 ? medal_of(track, old)+1 : 3; float pace = (float)medal_ms(track, 3)/medal_ms(track, goal), frac = 0; Pose g0 = {0}, g1 = {0}; uint16_t gsp[8] = {0}; Input in = {0};
     if (test_skip) { for (count = 0; count < test_skip; count++) { record(me.steps); in = car_auto(&me, &LINES[track]); if (car_step(&me, &in) & EV_CP) split[me.cp-1] = me.steps*5/3; cam_step(&me); } ghostcar = me; test_skip = 0; }
     for (;;) {
         int st = gfx_begin(); snd_update(); sec(SEC_SND); joypad_poll(); joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1), hl = joypad_get_buttons_held(JOYPAD_PORT_1); joypad_inputs_t ji = joypad_get_inputs(JOYPAD_PORT_1);
-        float ax = clampf(ji.stick_x/72.f, -1, 1); ax = fabsf(ax) < .08f ? 0 : (ax-(ax > 0 ? .08f : -.08f))/.92f; ax = ax*(.55f+.45f*fabsf(ax)); if (hl.d_left) ax = -1; if (hl.d_right) ax = 1;
+        float ax = clampf(ji.stick_x/60.f, -1, 1); ax = fabsf(ax) < .08f ? 0 : (ax-(ax > 0 ? .08f : -.08f))/.92f; ax = ax*(.7f+.3f*fabsf(ax));      // worn sticks stop at 60 or so
+        if (hl.d_left) ax = -1; if (hl.d_right) ax = 1;
         if (pr.start && !me.done) { paused = !paused; sel = 0; snd_play(S_OK, .6f); if (paused) snd_quiet(); }
         if (paused) {
             int mv = (pr.d_down || joypad_get_axis_pressed(JOYPAD_PORT_1, JOYPAD_AXIS_STICK_Y) < 0)-(pr.d_up || joypad_get_axis_pressed(JOYPAD_PORT_1, JOYPAD_AXIS_STICK_Y) > 0); if (mv) { sel = (sel+mv+3) % 3; snd_play(S_MOVE, .6f); }
@@ -91,26 +101,24 @@ restart:
             if (pr.c_up) view ^= 1;
             if (pr.l && (!me.done || over > .5f)) { draw(view, NULL, 0, NULL); gfx_end(); goto restart; }
             in = (Input){ ax, hl.a || hl.r, hl.b, hl.z }; if (test_auto && !me.done) in = car_auto(&me, &LINES[track]); if (me.done) { in = car_auto(&me, &LINES[track]); in.gas = false; in.brake = len(me.v) > 2; }
-            if (pr.c_down && !me.done) { if (have) { me.p = sp.p; me.v = sp.v; me.f = sp.f; me.n = sp.n; me.idx = sp.idx; me.gnd = me.road = true; me.drift = false; me.yaw = me.boost = me.air = 0; cam_snap(&me); snd_play(S_BACK, .8f); } else if (count >= 0) { draw(view, NULL, 0, NULL); gfx_end(); goto restart; } }
             for (int k = 0; k < st; k++) {
-                if (count < 0) { if (count == -72 || count == -48 || count == -24) snd_play(S_BEEP, .7f); if (++count == 0) snd_play(S_GO, .8f); cam_step(&me); continue; }
-                count++; if (!me.done) record(me.steps);
-                int ev = car_step(&me, &in); if (!ghostcar.done && sv.ghost & 1) { Input g = car_auto(&ghostcar, &LINES[track]); car_step(&ghostcar, &g); }
+                if (count < 0) { if (count == -54 || count == -36 || count == -18) snd_play(S_BEEP, .7f); if (++count == 0) snd_play(S_GO, .8f); cam_step(&me); continue; }
+                count++; if (!me.done && !me.lost) record(me.steps);
+                int ev = car_step(&me, &in); ghost_step(track, pace, &frac, &g0, &g1, gsp);
                 car_fx(&me, &in, ev); fx_step(); cam_step(&me);
-                if (ev & EV_CP) { sp = (Spawn){ me.p, me.v, me.f, me.n, me.idx }; have = me.gnd; if (!me.gnd) { const Smp *s = &T.s[T.cp[me.cp-1]]; sp = (Spawn){ s->p, mul(s->t, len(me.v)), s->t, s->n, T.cp[me.cp-1] }; have = true; }
-                    int ms = me.steps*50/3; split[me.cp-1] = ms/10 > 65535 ? 65535 : ms/10; snd_play(S_GATE, .8f); dtime = 1.8f; dval = old ? ms-sv.split[track][me.cp-1]*10 : 0x7fffffff; }
+                if (ev & EV_CP) { int ms = me.steps*50/3; split[me.cp-1] = ms/10 > 65535 ? 65535 : ms/10; snd_play(S_GATE, .8f); dtime = 1.8f; dval = old ? ms-sv.split[track][me.cp-1]*10 : gsp[me.cp-1] ? ms-gsp[me.cp-1]*10 : -1; vs = old ? "YOUR BEST" : MEDN[goal]; if (!old && !gsp[me.cp-1]) dval = 0x7ffffffe; }
                 if (ev & EV_BOOST) snd_play(S_BOOST, .8f); if (ev & EV_LAND && me.land > .15f) snd_play(S_LAND, .3f+me.land*.6f); if (ev & EV_WALL) snd_play(S_HIT, .7f);
                 if (ev & EV_FIN) { newms = lroundf(me.fin*1000); record(0x40000000/rec.stride*rec.stride); snd_play(medal_of(track, newms) > medal_of(track, old) ? S_MEDAL : S_FINISH, .9f); }
-                lost = me.gnd && !me.road && !me.done ? lost+1 : 0; if (dtime > 0) dtime -= DT; if (me.done) over += DT;
+                if (ev & EV_OFF) { snd_play(S_HIT, .9f); snd_play(S_BACK, .8f); } if (me.lost) lost++; if (dtime > 0) dtime -= DT; if (me.done) over += DT;
             }
             if (count > 0) snd_car(&me, in.gas); else snd_car(&me, hl.a);
         }
         sec(SEC_SIM);
-        Pose gp, gb; bool a = sv.ghost & 1 && count > 0 && !ghostcar.done && !me.done, bb = sv.ghost & 2 && count > 0 && !me.done && replay(&best, me.steps, &gb); if (a) gp = pose(&ghostcar);
+        Pose gp, gb; bool a = sv.ghost & 1 && count > 0 && !ghostcar.done && !me.done, bb = sv.ghost & 2 && count > 0 && !me.done && replay(&best, me.steps, &gb); if (a) gp = blend(&g0, &g1, frac);
         draw(view, a ? &gp : NULL, 1, bb ? &gb : NULL);
         if (!(me.done && over > .8f) && !paused) {
-            hud(track, me.done ? newms : lroundf(me.steps*DT*1000), dtime, dval, lost > 100);
-            if (count < 0) { txt(F_BIG, 1, 160, 70, WHITE, "%d", 1+(-count-1)/24); txt(F_SMALL, 1, 160, 120, GREY, "%s", TRACKS[track].name); } else if (count < 40) txt(F_BIG, 1, 160, 70, GREEN, "GO!");
+            hud(track, me.done ? newms : lroundf(me.steps*DT*1000), dtime, dval, me.lost, vs);
+            if (count < 0) { txt(F_BIG, 1, 160, 70, WHITE, "%d", 1+(-count-1)/18); txt(F_SMALL, 1, 160, 120, GREY, "%s", TRACKS[track].name); txt(F_SMALL, 1, 160, 133, MEDC[goal], "%s  %s", MEDN[goal], fmt_time(b, medal_ms(track, goal))); if (track == 5) txt(F_SMALL, 1, 160, 148, WHITE, "HOLD GAS, TAP B IN A BEND: DRIFT"); } else if (count < 40) txt(F_BIG, 1, 160, 70, GREEN, "GO!");
         }
         if (paused) { hud_mode(); fill(96, 62, 224, 160, RGBA32(6, 8, 20, 200)); txt(F_MED, 1, 160, 68, CYAN, "PAUSED"); static const char *o[] = {"CONTINUE", "START AGAIN", "LEAVE"}; for (int i = 0; i < 3; i++) txt(F_MED, 1, 160, 92+i*21, i == sel ? YEL : GREY, "%s", o[i]); }
         if (me.done && over > .8f) {
@@ -122,8 +130,8 @@ restart:
             if (m < 3) txt(F_SMALL, 1, 160, 131, MEDC[nx], "%s: %s", MEDN[nx], fmt_time(b2, medal_ms(track, nx))); else txt(F_SMALL, 1, 160, 131, MEDC[3], "FASTER THAN THE AUTHOR'S %s", fmt_time(b2, medal_ms(track, 3)));
             txt(F_MED, 1, 160, 148, YEL, "A  AGAIN"); txt(F_SMALL, 0, 82, 172, WHITE, "B  TRACKS"); if (track < NTRK-1) txt(F_SMALL, 2, 238, 172, WHITE, "Z  NEXT TRACK");
         }
-        sec(SEC_HUD); gfx_end();
-        if (me.done && over > .8f) { if (pr.a) { ghost_load(track, &best); goto restart; } if (pr.b || pr.start) { snd_quiet(); return R_MENU; } if (pr.z && track < NTRK-1) { snd_quiet(); return R_NEXT; } }
+        sec(SEC_HUD); gfx_end(); if (lost > 34) goto restart;               // off the track: straight back to the start
+        if (me.done && over > .8f) { if (pr.a || pr.l) { ghost_load(track, &best); goto restart; } if (pr.b || pr.start) { snd_quiet(); return R_MENU; } if (pr.z && track < NTRK-1) { snd_quiet(); return R_NEXT; } }
     }
 }
 
@@ -136,7 +144,12 @@ void show_run(int track, float secs, int mul_, bool (*each)(void)) {
         for (int k = 0; k < st*mul_; k++, n++) { in = car_auto(&me, &LINES[track]); int ev = car_step(&me, &in); if (mul_ > 1 && n > 60) { Input g = car_auto(&ghostcar, &LINES[track]); car_step(&ghostcar, &g); } car_fx(&me, &in, ev); fx_step(); cam_step(&me); }
         if (mul_ > 1 || bench) snd_car(&me, in.gas); sec(SEC_SIM);
         Pose g = pose(&ghostcar); draw(0, bench ? &g : NULL, 1, NULL);
-        if (bench && !(off & OFF_HUD)) hud(track, lroundf(me.steps*DT*1000), 1, -1234, false); bool go = each(); sec(SEC_HUD); gfx_end(); if (!go) break;
+        if (bench && !(off & OFF_HUD)) hud(track, lroundf(me.steps*DT*1000), 1, -1234, false, "GOLD"); bool go = each(); sec(SEC_HUD); gfx_end(); if (!go) break;
     }
     snd_quiet();
+}
+
+bool test_end; void test_place(int track, int steps, bool first) {
+    if (first) { world_load(track); car_reset(&me); cam_snap(&me); fx_reset(); shake = lean = pitch = 0; detail = 1; off = OFF_AUTO | OFF_CARS; }
+    for (int k = 0; k < steps; k++) { Input in = car_auto(&me, &LINES[track]); car_step(&me, &in); cam_step(&me); } test_end = me.done; shake = 0; draw(0, NULL, 0, NULL);
 }

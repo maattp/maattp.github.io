@@ -9,12 +9,13 @@ static T3DMat4FP *mats; static T3DVertPacked *dyn; static int nmat, nvert, fi;
 static volatile int vis_n; static int vis_done;
 static void on_vi(void) { vis_n++; }
 
+static void letters_init(void);
 void gfx_init(void) {
     display_init(RESOLUTION_320x240, DEPTH_16_BPP, FBS, GAMMA_NONE, FILTERS_RESAMPLE);
     rdpq_init(); t3d_init((T3DInitParams){});
     vp = t3d_viewport_create_buffered(FBS);
     mats = malloc_uncached(sizeof(T3DMat4FP)*NMAT*FBS); dyn = malloc_uncached(sizeof(T3DVertPacked)*NVERT/2*FBS);
-    register_VI_handler(on_vi);
+    register_VI_handler(on_vi); letters_init();
 }
 void gfx_resync(void) { vis_done = vis_n; }
 
@@ -53,24 +54,31 @@ bool sphere_seen(V3 p, float r) { T3DVec3 q = {{p.x*WU, p.y*WU, p.z*WU}}; return
 // ---- letters
 static const struct { const uint8_t *px, *g; int h, pages, ol, w; } FN[] = {
     {fp_small, fg_small, small_H, small_PAGES, small_OL, small_W}, {fp_med, fg_med, med_H, med_PAGES, med_OL, med_W}, {fp_num, fg_num, num_H, num_PAGES, num_OL, num_W}, {fp_big, fg_big, big_H, big_PAGES, big_OL, big_W} };
-static int cur;                 // what the graphics chip is set up for: 0 nothing, 1 flat, 2 letters
-void hud_mode(void) { rdpq_sync_pipe(); rdpq_set_mode_standard(); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); cur = 0; }
+// Letters are collected and drawn together, so each picture page is sent to the graphics chip once.
+#define NGL 900
+static struct { int16_t x, y; uint8_t f, k, s, t, w; uint32_t c; } gl[NGL]; static int ngl; static bool flat;
+static rspq_block_t *up[4][24];
+static void letters_init(void) {        // recorded: working out an upload costs the CPU more than doing it
+    for (int f = 0; f < 4; f++) for (int k = 0; k < FN[f].pages; k++) { surface_t s = surface_make_linear((void *)(FN[f].px+k*4096), FMT_IA8, FN[f].w, 4096/FN[f].w); rspq_block_begin(); rdpq_sync_load(); rdpq_sync_tile(); rdpq_tex_upload(TILE0, &s, NULL); up[f][k] = rspq_block_end(); }
+}
+void txt_flush(void) {
+    if (!ngl) return; uint32_t need[4] = {0}, c = 0; for (int i = 0; i < ngl; i++) need[gl[i].f] |= 1u<<gl[i].k;
+    rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,PRIM,0), (TEX0,0,PRIM,0))); flat = false; bool first = true;
+    for (int f = 0; f < 4; f++) for (int k = 0; k < FN[f].pages; k++) if (need[f]>>k & 1) {
+        rspq_block_run(up[f][k]);
+        for (int i = 0; i < ngl; i++) if (gl[i].f == f && gl[i].k == k) { if (first || gl[i].c != c) { first = false; c = gl[i].c; rdpq_set_prim_color(color_from_packed32(c)); } rdpq_texture_rectangle(TILE0, gl[i].x, gl[i].y, gl[i].x+gl[i].w, gl[i].y+FN[f].h, gl[i].s, gl[i].t); }
+    }
+    ngl = 0;
+}
+void hud_mode(void) { txt_flush(); rdpq_sync_pipe(); rdpq_set_mode_standard(); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); flat = false; }
 void fill(int x0, int y0, int x1, int y1, color_t c) {
-    if (cur != 1) { rdpq_mode_combiner(RDPQ_COMBINER_FLAT); cur = 1; }
+    if (!flat) { rdpq_mode_combiner(RDPQ_COMBINER_FLAT); flat = true; }
     rdpq_set_prim_color(c); rdpq_fill_rectangle(x0, y0, x1, y1);
 }
-void txt(int f, int al, int x, int y, color_t c, const char *fmt, ...) {
-    char b[80]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
-    if (cur != 2) { rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,PRIM,0), (TEX0,0,PRIM,0))); cur = 2; }
-    rdpq_set_prim_color(c);
-    int w = 0; uint32_t pages = 0;
-    for (char *p = b; *p; p++) { if (*p >= 'a') *p -= 32; const uint8_t *g = FN[f].g+(*p-32)*5; w += g[4]; if (g[0] < 32) pages |= 1u<<g[0]; }
+void txt(int f, int al, int x, int y, color_t c, const char *fmt, ...) {        // lands on top of every fill() up to the next hud_mode()
+    char b[80]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); int w = 0; uint32_t pc = color_to_packed32(c);
+    for (char *p = b; *p; p++) { if (*p >= 'a') *p -= 32; w += FN[f].g[(*p-32)*5+4]; }
     x -= FN[f].ol; if (al) x -= al == 1 ? w/2 : w;
-    for (int k = 0; k < FN[f].pages; k++) if (pages>>k & 1) {
-        static rspq_block_t *up[4][24];      // recorded: working out an upload costs the CPU more than doing it
-        if (!up[f][k]) { surface_t s = surface_make_linear((void *)(FN[f].px+k*4096), FMT_IA8, FN[f].w, 4096/FN[f].w); rspq_block_begin(); rdpq_sync_load(); rdpq_sync_tile(); rdpq_tex_upload(TILE0, &s, NULL); up[f][k] = rspq_block_end(); }
-        rspq_block_run(up[f][k]);
-        int q = x; for (char *p = b; *p; p++) { const uint8_t *g = FN[f].g+(*p-32)*5; if (g[0] == k) rdpq_texture_rectangle(TILE0, q, y, q+g[3], y+FN[f].h, g[1], g[2]); q += g[4]; }
-    }
+    for (char *p = b; *p; p++) { const uint8_t *g = FN[f].g+(*p-32)*5; if (g[0] < 32 && ngl < NGL) { gl[ngl].x = x; gl[ngl].y = y; gl[ngl].f = f; gl[ngl].k = g[0]; gl[ngl].s = g[1]; gl[ngl].t = g[2]; gl[ngl].w = g[3]; gl[ngl++].c = pc; } x += g[4]; }
 }
 char *fmt_time(char *b, int ms) { if (ms <= 0) return strcpy(b, "--.---"); if (ms < 60000) sprintf(b, "%d.%03d", ms/1000, ms % 1000); else sprintf(b, "%d:%02d.%03d", ms/60000, ms/1000 % 60, ms % 1000); return b; }

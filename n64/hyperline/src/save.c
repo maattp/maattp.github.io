@@ -2,9 +2,10 @@
 #include "game.h"
 Save sv; bool sv_ok;
 #define MAGIC (0x48590000 | PHYS_VER)
-#define GOFF(t) (512+(t)*3200)
-_Static_assert(sizeof(Save) <= 512, "save"); _Static_assert(sizeof(Ghost) <= 3200 && GOFF(NTRK) <= 32768, "ghost");
-static uint8_t buf[3200] __attribute__((aligned(16)));
+#define GOFF(t) (512+(t)*GSZ)
+#define GSZ 2144
+_Static_assert(sizeof(Save) <= 512, "save"); _Static_assert(sizeof(Ghost) <= GSZ && GOFF(NTRK) <= 32768, "ghost");
+static uint8_t buf[GSZ] __attribute__((aligned(16)));
 void save_load(void) {
     sram_init(); sram_read(buf, 0, 512); memcpy(&sv, buf, sizeof sv);
     if (sv.magic != MAGIC) {

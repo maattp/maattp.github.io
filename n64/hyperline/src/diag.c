@@ -44,14 +44,16 @@ void diag_end(void) {
             ROW(GREY, "TRI %d  VIEW %d%%", (int)s->tri, (int)(s->det*100)); ROW(GREY, "RAM %d / %dK", mi.uordblks/1024, get_memory_size()/1024); ROW(GREY, "AT %d M  BUILD %d", (int)diag_place, BUILD);
         }
     }
-    rdpq_detach_cb(frame_done, (void *)rdpq_get_attached());
+    txt_flush(); rdpq_detach_cb(frame_done, (void *)rdpq_get_attached());
 }
 
 // ---- benchmark. Tracks run at three times the speed of play, so every metre is drawn in a short time.
-static Stat res[NTRK+10]; bool bench_have;
-static const struct { const char *name; int off, kind; } TEST[10] = { {"NO GROUND", OFF_GROUND}, {"NO SCENERY", OFF_SCENE}, {"NO CARS", OFF_CARS}, {"PARTS APART", 0, 5}, {"NO SOUND", OFF_SOUND}, {"1/4 PICTURE", OFF_FILL}, {"EMPTY", 0, 1}, {"4 LAYERS", 0, 2}, {"4 LAYERS + Z", 0, 3}, {"1000 TRIANGLES", 0, 4} };
+#define NB 10                   // tracks that take part: one page has to hold them
+static const uint8_t BT[NB] = {0, 1, 3, 5, 6, 7, 9, 11, 12, 14};
+static Stat res[NB+10]; bool bench_have;
+static const struct { const char *name; int off, kind; } TEST[10] = { {"NO GROUND", OFF_GROUND}, {"NO SCENERY", OFF_SCENE}, {"NO CARS", OFF_CARS}, {"PARTS APART", 0, 5}, {"EVERYTHING", 0}, {"1/4 PICTURE", OFF_FILL}, {"EMPTY", 0, 1}, {"4 LAYERS", 0, 2}, {"4 LAYERS + Z", 0, 3}, {"1000 TRIANGLES", 0, 4} };
 static const char *b_name; static int b_i;
-static bool each(void) { hud_mode(); fill(0, 184, 320, 199, RGBA32(0, 0, 0, 170)); txt(F_SMALL, 1, 160, 184, CYAN, "BENCHMARK %d / %d   %s     B STOP", b_i+1, NTRK+10, b_name); joypad_poll(); return !joypad_get_buttons_pressed(JOYPAD_PORT_1).b; }
+static bool each(void) { hud_mode(); fill(0, 184, 320, 199, RGBA32(0, 0, 0, 170)); txt(F_SMALL, 1, 160, 184, CYAN, "BENCHMARK %d / %d   %s     B STOP", b_i+1, NB+10, b_name); joypad_poll(); return !joypad_get_buttons_pressed(JOYPAD_PORT_1).b; }
 static void hardware(int kind) {                  // what this console's graphics chip can do, with no game in the way
     T3DVertPacked *v = malloc_uncached_aligned(16, 64*16); for (int i = 0; i < 16; i++) for (int q = 0; q < 4; q++) vert(v, i*4+q, v3((i % 4-1.5f)*8+(q & 1 ? 2 : -2), (i/4-1.5f)*8+(q & 2 ? 2 : -2), 0), 0, 0, 0x40A0FFFF);
     for (int f = 0; f < 100; f++) {
@@ -72,9 +74,9 @@ static void hardware(int kind) {                  // what this console's graphic
 int bench_from;             // test ROM: start at a later step
 void bench_run(void) {
     memset(res, 0, sizeof res); bench = 1; bool go = true;
-    for (b_i = bench_from; b_i < NTRK+10 && go; b_i++) {
-        const int t = b_i-NTRK; detail = 1; off = t < 0 ? 0 : TEST[t].off | OFF_AUTO; b_name = t < 0 ? TRACKS[b_i].name : TEST[t].name;
-        bench = t >= 0 && TEST[t].kind == 5 ? 2 : 1; if (t >= 0 && TEST[t].kind && TEST[t].kind < 5) hardware(TEST[t].kind); else { diag_reset(); show_run(t < 0 ? b_i : 0, t < 0 ? 40 : 14, 3, each); go = !joypad_get_buttons_pressed(JOYPAD_PORT_1).b; }
+    for (b_i = bench_from; b_i < NB+10 && go; b_i++) {
+        const int t = b_i-NB; detail = 1; off = t < 0 ? 0 : TEST[t].off | OFF_AUTO; b_name = t < 0 ? TRACKS[BT[b_i]].name : TEST[t].name;
+        bench = t >= 0 && TEST[t].kind == 5 ? 2 : 1; if (t >= 0 && TEST[t].kind && TEST[t].kind < 5) hardware(TEST[t].kind); else { diag_reset(); show_run(t < 0 ? BT[b_i] : 0, t < 0 ? 40 : 14, 3, each); go = !joypad_get_buttons_pressed(JOYPAD_PORT_1).b; }
         res[b_i] = stat(); const Stat *s = &res[b_i]; bench_have = true;
         debugf("BENCH build=%d %-15s n=%d fps=%.1f miss=%d cpu=%.1f gpu=%.1f worst=%.1f at=%.0f pipe=%.1f busy=%.1f view=%.2f tri=%.0f sim=%.2f snd=%.2f sky=%.2f track=%.2f car=%.2f hud=%.2f clear=%.2f ground=%.2f scene=%.2f\n", BUILD, b_name, s->n, 1000/fmaxf(s->ms, 1), s->miss, s->cpu, s->gpu, s->worst, s->at, s->pipe, s->busy, s->det, s->tri, s->sec[SEC_SIM], s->sec[SEC_SND], s->sec[SEC_SKY], s->sec[SEC_TRACK], s->sec[SEC_CAR], s->sec[SEC_HUD], s->sec[SEC_CLEAR], s->sec[SEC_GROUND], s->sec[SEC_SCENE]);
     }
@@ -84,11 +86,11 @@ void bench_page(void) {
     static const char *col[] = {"FPS", "MISS", "CPU", "GPU", "MAX", "AT M", "RDP", "TRI", "VIEW"}; static const int cx[] = {106, 132, 156, 180, 210, 234, 256, 280, 308};
     fill(0, 0, 320, 240, RGBA32(8, 10, 18, 255)); int tv = get_tv_type(); txt(F_SMALL, 0, 12, 10, CYAN, "HYPERLINE BUILD %d  %dMB  %s", BUILD, get_memory_size()>>20, tv == 0 ? "PAL" : tv == 1 ? "NTSC" : "MPAL"); txt(F_SMALL, 2, 308, 10, YEL, "PHOTOGRAPH THIS PAGE");
     for (int k = 0; k < 9; k++) txt(F_SMALL, 2, cx[k], 23, GREY, "%s", col[k]);
-    for (int i = 0; i < NTRK; i++) {
-        const Stat *s = &res[i]; int y = 35+i*11; txt(F_SMALL, 0, 12, y, WHITE, "%s", TRACKS[i].name); if (!s->n) continue; float v[] = {1000/s->ms, s->miss, s->cpu, s->gpu, s->worst, s->at, s->pipe, s->tri, s->det*100};
+    for (int i = 0; i < NB; i++) {
+        const Stat *s = &res[i]; int y = 35+i*11; txt(F_SMALL, 0, 12, y, WHITE, "%s", TRACKS[BT[i]].name); if (!s->n) continue; float v[] = {1000/s->ms, s->miss, s->cpu, s->gpu, s->worst, s->at, s->pipe, s->tri, s->det*100};
         for (int k = 0; k < 9; k++) txt(F_SMALL, 2, cx[k], y, k ? WHITE : s->miss ? RED : GREEN, k == 1 || k == 5 || k > 6 ? "%.0f" : "%.1f", v[k]);
     }
     txt(F_SMALL, 0, 12, 149, GREY, "TEST"); txt(F_SMALL, 2, 126, 149, GREY, "GPU"); txt(F_SMALL, 2, 152, 149, GREY, "RDP"); txt(F_SMALL, 0, 168, 149, GREY, "TEST"); txt(F_SMALL, 2, 282, 149, GREY, "GPU"); txt(F_SMALL, 2, 308, 149, GREY, "RDP");
-    for (int i = 0; i < 10; i++) { const Stat *s = &res[NTRK+i]; int x = i > 4 ? 156 : 0, y = 160+(i % 5)*11; txt(F_SMALL, 0, 12+x, y, WHITE, "%s", TEST[i].name); if (s->n) { txt(F_SMALL, 2, 126+x, y, WHITE, "%.1f", s->gpu); txt(F_SMALL, 2, 152+x, y, WHITE, "%.1f", s->pipe); } }
-    const float *c = res[NTRK+3].sec; txt(F_SMALL, 1, 160, 217, CYAN, "SIM %.1f SND %.1f CLR %.1f SKY %.1f GND %.1f RD %.1f SCN %.1f CAR %.1f", c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]);
+    for (int i = 0; i < 10; i++) { const Stat *s = &res[NB+i]; int x = i > 4 ? 156 : 0, y = 160+(i % 5)*11; txt(F_SMALL, 0, 12+x, y, WHITE, "%s", TEST[i].name); if (s->n) { txt(F_SMALL, 2, 126+x, y, WHITE, "%.1f", s->gpu); txt(F_SMALL, 2, 152+x, y, WHITE, "%.1f", s->pipe); } }
+    const float *c = res[NB+3].sec; txt(F_SMALL, 1, 160, 217, CYAN, "SND %.1f CLR %.1f SKY %.1f GND %.1f WORLD %.1f CAR %.1f HUD %.1f", c[1], c[2], c[3], c[4], c[5]+c[6], c[7], c[8]);
 }

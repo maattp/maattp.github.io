@@ -27,7 +27,7 @@ static bool tracks(void) {
     return true;
 }
 static bool options(void) {
-    static const char *o[] = {"SCREEN", "MUSIC", "EFFECTS", "GHOSTS", "SHOW FRAME RATE", "BENCHMARK RESULTS"}, *g[] = {"OFF", "AUTHOR", "YOUR BEST", "BOTH"}, *r[] = {"OFF", "FPS", "FULL"}; sel = (sel+my+6) % 6;
+    static const char *o[] = {"SCREEN", "MUSIC", "EFFECTS", "GHOSTS", "SHOW FRAME RATE", "BENCHMARK RESULTS"}, *g[] = {"OFF", "MEDAL", "YOUR BEST", "BOTH"}, *r[] = {"OFF", "FPS", "FULL"}; sel = (sel+my+6) % 6;
     if (mx) { if (sel == 0) sv.wide ^= 1; if (sel == 1) sv.music = clampf(sv.music+mx, 0, 10); if (sel == 2) sv.sfx = clampf(sv.sfx+mx, 0, 10); if (sel == 3) sv.ghost = (sv.ghost+mx+4) % 4; if (sel == 4) sv.readout = (sv.readout+mx+3) % 3; snd_music(0); }
     fill(40, 30, 280, 206, RGBA32(6, 8, 20, 190)); txt(F_MED, 1, 160, 36, CYAN, "OPTIONS");
     for (int i = 0; i < 6; i++) { int y = 66+i*21; color_t c = i == sel ? YEL : WHITE; txt(F_SMALL, 0, 56, y, c, "%s", o[i]); if (i == 0) txt(F_SMALL, 2, 264, y, c, sv.wide ? "16:9" : "4:3"); else if (i < 3) txt(F_SMALL, 2, 264, y, c, "%d", i == 1 ? sv.music : sv.sfx); else if (i < 5) txt(F_SMALL, 2, 264, y, c, "%s", i == 3 ? g[sv.ghost & 3] : r[sv.readout % 3]); else txt(F_SMALL, 2, 264, y, c, bench_have ? "A" : "NOT RUN YET"); }
@@ -36,11 +36,16 @@ static bool options(void) {
 }
 extern bool diag_hide;
 static bool each(void) {
-    keys(); hud_mode(); int p = page; diag_hide = p == P_OPT || p == P_RESULT; bool r = p == P_TITLE ? title() : p == P_TRACK ? tracks() : p == P_OPT ? options() : (bench_page(), !(pr.b && (page = P_OPT, 1)) || true); return r;
+    keys(); hud_mode(); int p = page; diag_hide = p == P_OPT || p == P_RESULT; bool r = p == P_TITLE ? title() : p == P_TRACK ? tracks() : p == P_OPT ? options() : false; return r && page != P_RESULT;
 }
 void menu_run(void) {
     track = sv.track % NTRK;
     for (;;) {
+        if (page == P_RESULT) {         // a page of its own, with no world behind it: together they took so long that the music ran dry
+            snd_quiet(); snd_music(0); diag_hide = true; gfx_resync();
+            while (page == P_RESULT) { gfx_begin(); snd_update(); keys(); diag_gpu(); hud_mode(); bench_page(); gfx_end(); if (pr.b || pr.a || pr.start) page = P_OPT; }
+            gfx_resync();
+        }
         want = W_NONE; snd_music(0); show_run(track, 120, 1, each);
         if (want == W_BENCH) { bench_run(); page = P_RESULT; }
         if (want == W_RACE) { sv.track = track; save_store(); while (race_play(track) == R_NEXT) track++; page = P_TRACK; }

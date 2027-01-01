@@ -5,7 +5,7 @@
 #include <t3d/t3dmath.h>
 #include "core.h"
 #include "gen.h"
-#define BUILD 1
+#define BUILD 2
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -27,7 +27,7 @@ void vert(T3DVertPacked *b, int i, V3 p, float s, float t, uint32_t rgba);  // p
 uint32_t rgba(float r, float g, float b, float a);
 bool sphere_seen(V3 p, float r);
 enum { F_SMALL, F_MED, F_NUM, F_BIG };
-void hud_mode(void);
+void hud_mode(void); void txt_flush(void);
 void fill(int x0, int y0, int x1, int y1, color_t c);
 void txt(int font, int align, int x, int y, color_t c, const char *fmt, ...) __attribute__((format(printf, 6, 7)));     // align 0 left, 1 middle, 2 right
 #define WHITE RGBA32(255, 255, 255, 255)
@@ -39,16 +39,16 @@ void txt(int font, int align, int x, int y, color_t c, const char *fmt, ...) __a
 char *fmt_time(char *b, int ms);
 
 // ---- world.c
+typedef struct { V3 p, f, n; float steer, spin, lean, pitch; } Pose;
 typedef struct { uint8_t sky[3], mid[3], fog[3], hill[3], hill2[3], gnd0[3], gnd1[3], tar0[3], tar1[3], line[3], panel[3], panel2[3], amb[3], sun[3]; float sund[3]; uint32_t sunc; } Theme;
 extern const Theme THEMES[4]; extern const Theme *th;
 void world_load(int track);
-void world_draw(void);
+void world_draw(void); void world_ghost(const Pose *p, int look, float alpha); void world_car(const Pose *p); extern bool zworld;
 void tex(const uint8_t *px, int w, int h, tex_format_t f, bool rep);
 void ramp(uint16_t *pal, const uint8_t a[3], const uint8_t b[3], int n);
 extern int stat_tris;
 
 // ---- car.c
-typedef struct { V3 p, f, n; float steer, spin, lean, pitch; } Pose;
 void car_init(void);
 void car_draw(const Pose *p, int look, float alpha);        // look 0 player, 1 author, 2 best run
 void shadow_draw(const Pose *p, float h);
@@ -61,9 +61,9 @@ void show_run(int track, float secs, int steps_mul, bool (*each)(void));       /
 
 // ---- save.c
 typedef struct { int16_t p[3]; int8_t f[2], n[2]; } GSmp;
-#define GMAX 318
+#define GMAX 212
 typedef struct { uint16_t n, stride; GSmp s[GMAX]; } Ghost;
-typedef struct { uint32_t magic; uint8_t wide, music, sfx, ghost, readout, track, pad[2]; int32_t best[NTRK]; uint16_t split[NTRK][10]; } Save;
+typedef struct { uint32_t magic; uint8_t wide, music, sfx, ghost, readout, track, pad[2]; int32_t best[NTRK]; uint16_t split[NTRK][8]; } Save;
 extern Save sv; extern bool sv_ok;
 void save_load(void); void save_store(void); void ghost_load(int track, Ghost *g); void ghost_store(int track, const Ghost *g);
 

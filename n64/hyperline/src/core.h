@@ -7,7 +7,7 @@
 
 #define PI 3.14159265f
 #define DT (1/60.0f)
-#define PHYS_VER 1              // bump when a change makes old times unfair: it wipes saved times and ghosts
+#define PHYS_VER 2              // bump when a change makes old times unfair: it wipes saved times and ghosts
 typedef struct { float x, y, z; } V3;
 static inline V3 v3(float x, float y, float z) { return (V3){x, y, z}; }
 static inline V3 add(V3 a, V3 b) { return (V3){a.x+b.x, a.y+b.y, a.z+b.z}; }
@@ -24,16 +24,17 @@ static inline float mixf(float a, float b, float t) { return a+(b-a)*t; }
 static inline float smooth(float t) { t = clampf(t, 0, 1); return t*t*(3-2*t); }
 
 // ---- tracks
-#define NTRK 10
+#define NTRK 15
 #define MAXS 1000               // samples per track
 enum { F_WL = 1, F_WR = 2, F_BOOST = 4, F_GAP = 8, F_CP = 16, F_ICE = 32, F_MAG = 64, F_FIN = 128, F_W = 3 };
-typedef struct { uint8_t op; int16_t len, yaw, pitch, roll, w; float dy; uint8_t fl; int16_t shift; } Seg;
+typedef struct { uint8_t op; int16_t len, yaw, pitch, roll, w; float dy; uint8_t fl; int16_t shift; int8_t ob; } Seg;       // ob: a block across the left half (-1), the right half (1) or the middle (2)
 typedef struct { const char *name; uint8_t theme, stars; float y0; const Seg *seg; int nseg; } TrackDef;
-typedef struct { V3 p, r, n, t; float hw, s; uint8_t fl, pad[7]; } Smp;       // road centre, right, up, along; the interval i..i+1 has flags fl
+typedef struct { V3 p, r, n, t; float hw, s; uint8_t fl; int8_t ob, pad[2]; } Smp;       // road centre, right, up, along; the interval i..i+1 has flags fl
 extern const TrackDef TRACKS[NTRK];
 typedef struct { int id, n, ncp, cp[10], start, fin; float len; Smp s[MAXS]; float vlim[MAXS]; } Track;
 extern Track T;
 void track_build(int id);
+static inline void ob_span(const Smp *s, float *lo, float *hi) { *lo = s->ob == 1 ? .5f : s->ob == 2 ? -s->hw*.38f : -s->hw; *hi = s->ob == -1 ? -.5f : s->ob == 2 ? s->hw*.38f : s->hw; }
 
 // ---- racing lines for the autopilot, made by tools/sim.sh opt
 #define NCTL 128
@@ -46,12 +47,11 @@ int medal_ms(int track, int medal);         // 0 bronze 1 silver 2 gold 3 author
 // ---- car
 typedef struct { float steer; bool gas, brake, drift; } Input;
 typedef struct {
-    V3 p, v, f, n; int idx; float t, lat, h, yaw, slip, air, land, scrape, boost, steer, spin;
-    bool gnd, road, drift, done; int cp; int steps; float fin;       // fin: finishing time in seconds, between two steps
+    V3 p, v, f, n; int idx; float t, lat, h, yaw, slip, air, land, scrape, dtime, boost, steer, spin;
+    bool gnd, road, drift, done, lost; int cp; int steps; float fin;       // fin: finishing time in seconds, between two steps
 } Car;
-typedef struct { V3 p, v, f, n; int idx; } Spawn;
 void car_reset(Car *c);
 int car_step(Car *c, const Input *in);      // returns EV_ flags
-enum { EV_CP = 1, EV_FIN = 2, EV_LAND = 4, EV_WALL = 8, EV_BOOST = 16, EV_JUMP = 32 };
+enum { EV_CP = 1, EV_FIN = 2, EV_LAND = 4, EV_WALL = 8, EV_BOOST = 16, EV_JUMP = 32, EV_OFF = 64 };
 Input car_auto(const Car *c, const Line *l);
 static inline float car_s(const Car *c) { return T.s[c->idx].s+c->t*(T.s[c->idx+1].s-T.s[c->idx].s); }
