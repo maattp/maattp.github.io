@@ -521,13 +521,17 @@ def dial(name, red_from, mx):
         d.line([(c0+math.cos(a)*(R-4), c0+math.sin(a)*(R-4)), (c0+math.cos(a)*r1, c0+math.sin(a)*r1)], fill=cl, width=11 if m else 7)
         if m:
             d.text((c0+math.cos(a)*(R-100), c0+math.sin(a)*(R-100)), str(k//2), font=f, fill=cl, anchor='mm')
-    im.resize((W, W), Image.BOX).save(f'{OUT}/{name}.rgba16.png') if 0 else None
-    q = np.asarray(im.resize((W, W), Image.BOX), float)
-    Image.fromarray(np.uint8(q), 'RGBA').save(f'{OUT}/{name}.rgba32.png')
-    Image.fromarray(np.uint8(np.asarray(im.resize((W*3//4, W), Image.BOX), float)), 'RGBA').save(f'{OUT}/w{name}.rgba32.png')      # squeezed for 16:9
+    # brightness and opacity only (the colours come from hud.c), and the red zone apart, as a mask over the same part of every dial
+    for pre, w in (('', W), ('w', W*3//4)):                          # w: squeezed for 16:9
+        q = np.asarray(im.convert('RGBa').resize((w, W), Image.BOX), float); al = q[..., 3]; r, g = q[..., 0], q[..., 1]
+        m = np.clip((r-g)/190, 0, 1)*255                             # red shows as red minus green
+        k = (slice(24, 64), slice(w*6//10, w)); rest = m.copy(); rest[k] = 0; assert rest.max() < 20, rest.max()
+        lum = np.clip((g-12*al/255)/np.maximum(al, 1)*255/(245-12), 0, 1)*255; lum = np.where(m > 20, 0, lum)
+        Image.fromarray(np.uint8(np.stack([np.round(lum/17)*17, np.round(al/17)*17], -1)), 'LA').save(f'{OUT}/{pre}tach{name}.ia8.png')
+        gray(f'{pre}red{name}.i4', m[k])
 
 
-dial('tach8', 7, 8); dial('tach9', 8, 9); dial('tach10', 9, 10)
+dial(8, 7, 8); dial(9, 8, 9); dial(10, 9, 10)
 
 # logo --------------------------------------------------------------
 im = Image.new('RGBA', (2400, 640), (0, 0, 0, 0)); d = ImageDraw.Draw(im)

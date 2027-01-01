@@ -255,8 +255,9 @@ restart:
         } else draw_world(0, visible);
         PROF(3); snd_update(); PROF(1); if (split || diag.off & (DG_FILL | DG_NARROW)) rdpq_set_scissor(0, 0, SCRW, SCRH); hud_2d(); if (!split) track_flare();
         if (split) {
-            fill(0, SCRH/2-1, SCRW, SCRH/2+1, RGBA32(0, 0, 0, 255)); track_minimap(44, SCRH/2);
+            fill(0, SCRH/2-1, SCRW, SCRH/2+1, RGBA32(0, 0, 0, 255)); hud_tex(RGBA32(255, 255, 255, 255)); track_minimap(44, SCRH/2); hud_flat(RGBA32(0, 0, 0, 255)); track_minimap_dots(44, SCRH/2); txt_hold();
             for (int i = 0; i < 2; i++) { Phys *p = &rc[i].p; set_view(i, true); bool wrong = phase == 2 && !rc[i].done && p->u > 4 && fm_cosf(p->yaw)*p->sf.fz+fm_sinf(p->yaw)*p->sf.fx < -.3f; static const char *n[] = {"3", "2", "1"}; hud_split(&rc[i], S->laps, wrong || phase == 1 ? 1 : msgt[i], wrong ? "WRONG WAY" : phase == 1 ? n[pt < 3 ? (int)pt : 2] : msg[i]); }
+            txt_flush();
         } else        if (phase == 0) {
             slant(-20, 178, 214, 214, 22, RGBA32(10, 10, 16, 190)); slant(-20, 214, 236, 217, 2, RGBA32(222, 28, 30, 255)); txt(F_MED, ST_WHITE, 0, 18, 194, "%s", S->title ? S->title : trk.inf->name); txt(F_SMALL, ST_GREY, 0, 18, 207, "%s  %.2f km  %d %s", S->title ? trk.inf->name : trk.inf->place, trk.inf->len_km, trial ? 0 : S->laps, trial ? "TIME TRIAL" : "LAPS"); }
         else if (attract) { if (((int)(clock*1.6f)) & 1) txt(F_MED, ST_WHITE, 1, 160, 216, "PRESS START"); static sprite_t *logo; if (!logo) logo = load_spr("logo.rgba32"); rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); float k = fminf(1, clock*2.5f); rdpq_sprite_blit(logo, 160-112*HX-(1-k)*300, 22, &(rdpq_blitparms_t){ .scale_x = HX }); txt(F_SMALL, ST_WHITE, 1, 160, 108, "THE 64-BIT DRIVING SIMULATOR"); }

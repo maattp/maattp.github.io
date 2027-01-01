@@ -1,6 +1,6 @@
 # Apex 64
 
-A Gran Turismo-style racing game for the Nintendo 64. `apex64-v8.z64` is the finished ROM (the number is the build): run it in an accurate
+A Gran Turismo-style racing game for the Nintendo 64. `apex64-v9.z64` is the finished ROM (the number is the build): run it in an accurate
 emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak.
 
 ![Screenshots](docs/screens.jpg)
@@ -46,8 +46,8 @@ Options > Diagnostics. The readout setting is saved and works in every screen.
 - **Readout: FPS** shows the average over the last second and its longest frame. **Full** adds:
   CPU and GPU ms per frame (GPU is the whole graphics chip, RSP and RDP), RDP ms drawing / RDP ms occupied, where the CPU's
   time went, triangles, memory, and the place on the circuit. DRAW and HUD include time spent waiting for the graphics chip.
-- **Benchmark** drives itself for about four minutes: each circuit, then Hartfield again with one thing changed per run, then two players
-  (ONE Z BUFFER is how Build 5 cleared it), then once with every part timed apart. The results page is meant to be photographed. SLOW is the share of frames over 40 ms.
+- **Benchmark** drives itself for about four minutes: each circuit, then Hartfield again with one thing changed per run, then two players,
+  then once with every part timed apart. The results page is meant to be photographed. SLOW is the share of frames over 40 ms.
   RDP and BUSY come from hardware counters that emulators usually leave at 0.
 
 If the game stops with a text screen (assertion, exception, RSP crash), photograph that too: it names the line at fault.
@@ -58,6 +58,11 @@ An emulator shows none of these going wrong.
 
 - **One cycle per pixel everywhere.** rdpq silently switches to two cycles, half the fill rate, for any mipmap mode and for its
   own fog. So each chunk of track uses the texture size its distance calls for (`mat_key`), and fog is a plain blend with the fog colour.
+- **Blending reads the picture back, so it costs about double.** The main band of clouds is mixed with the sky in the combiner, in
+  one opaque pass (`build_sky`); only where clouds fade are they blended over it. Hill pictures are drawn no higher than their hills, and the
+  flat ground under everything starts where the sky ends. It cannot go: hairline gaps between pieces of track show it now and then.
+- **Instruments are drawn in three steps**: pictures, plain shapes, text. Between `txt_hold` and `txt_flush` text is only collected, then drawn
+  one letter sheet at a time in one mode. Left to itself libdragon sets the mode, loads the sheet and draws a clear box for every label.
 - **No fill mode during a frame.** Flat rectangles are drawn in the standard mode. Build 3 used fill mode for the ground
   and the map markers, and is the build that hung.
 - **Nothing may wait.** CPU, RSP and RDP are meant to work side by side, up to a frame apart. `rdpq_clear_z` makes the RSP wait for

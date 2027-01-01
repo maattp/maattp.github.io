@@ -25,7 +25,7 @@ const TrackInfo TRACKS[NTRACKS] = {
     C(206,222,232), C(44,110,196), C(122,180,226), C(222,232,236), C(112,122,72), 180, 580,
     {.45f,.48f,.55f}, {.98f,.91f,.76f}, C(50,62,76), C(255,252,240), .66f },
 };
-static void *blob, *mesh; static uint8_t *pan;
+static void *blob, *mesh; static uint8_t *pan, panrow[32];
 static sprite_t *tex[M_COUNT]; static sprite_t *spr_cloud;
 static T3DVertPacked *dome, *panv, *cloudv, *seav; static uint16_t *mapimg; static float mapk;
 #define NFAR 12
@@ -46,13 +46,18 @@ static uint32_t mixc(color_t a, color_t b, float t) {
 #define DR 400.0f
 #define OCT 8                                             // the dome is drawn in eighths, only those in view
 static int levels[M_COUNT];                          // smaller sizes that come with each texture
-static rspq_block_t *panblk[32], *matblk[8][M_COUNT], *domeblk[OCT], *cldblk[OCT];
+static rspq_block_t *panblk[32], *matblk[8][M_COUNT], *domeblk[OCT], *cldblk[OCT], *midblk[OCT];
 static void drop(rspq_block_t **b) { if (*b) { rspq_block_free(*b); *b = NULL; } }
 static vec3 sph(float az, float el, float r) { return (vec3){{fm_sinf(az)*fm_cosf(el)*r, fm_sinf(el)*r, fm_cosf(az)*fm_cosf(el)*r}}; }
 #define NEL 7
+static uint8_t *cloudtex; static color_t cloudc;
+#define CLU(j, e) (trk.inf->theme == 3 ? (j)*64 : fm_sinf((j)*2*PI/16+.55f)/tanf(e)*52)
+#define CLV(j, e) (trk.inf->theme == 3 ? ((e) < .3f ? 50 : 100) : fm_cosf((j)*2*PI/16+.55f)/tanf(e)*52)
+// Clouds fade in between elevations .10 and .20 and out above .42. In between they are as thick as they get, so there sky and clouds
+// are one opaque pass instead of a sky with clouds blended over it: blending reads the picture back and costs twice as much.
 static void build_sky(const TrackInfo *t) {
     static const float el[NEL] = { -1.5f, -.10f, -.012f, .02f, .12f, .42f, 1.5f };
-    dome = malloc_uncached(sizeof(T3DVertPacked)*9*OCT);     // 3 columns by 6 rows each; what lies below is a plain fill
+    dome = malloc_uncached(sizeof(T3DVertPacked)*12*OCT);    // 3 columns by 6 rows each and two for the cloudy band; what lies below is a plain fill
     vec3 sun = trk.sun; float saz = fm_atan2f(sun.x, sun.z);
     for (int e = 1; e < NEL; e++) for (int i = 0; i < OCT*3; i++) {
         float az = (i/3*2+i % 3)*2*PI/16;
@@ -64,20 +69,31 @@ static void build_sky(const TrackInfo *t) {
             case 3: tmp = color_from_packed32(mixc(t->sky2, warm, near)); c = color_to_packed32(tmp); break;
             case 4: tmp = color_from_packed32(mixc(t->sky2, t->sky1, .55f)); c = mixc(tmp, warm, near*.8f); break;
             case 5: tmp = color_from_packed32(mixc(t->sky1, t->sky0, .45f)); c = mixc(tmp, warm, near*.25f); break; default: c = mixc(t->sky0, t->sky0, 0); }
-        quad_vert(dome+i/3*9, (e-1)*3+i % 3, sph(az, el[e], DR), 0, 0, c);
+        quad_vert(dome+i/3*12, (e-1)*3+i % 3, sph(az, el[e], DR), 0, 0, c);
+        if (e == 5) {                                       // the cloudy band: its lower edge lies on the face from .12 to .42
+            tmp = color_from_packed32(mixc(t->sky2, t->sky1, .55f)); uint32_t cl = mixc(tmp, warm, near*.8f); vec3 a = sph(az, .12f, DR), b = sph(az, .42f, DR), m;
+            float k = (tanf(.20f)*fm_cosf(.12f)-fm_sinf(.12f))/(fm_sinf(.42f)-fm_sinf(.12f)-tanf(.20f)*(fm_cosf(.42f)-fm_cosf(.12f)));
+            for (int q = 0; q < 3; q++) m.v[q] = lerpf(a.v[q], b.v[q], k);
+            uint32_t cm = mixc(color_from_packed32(cl), color_from_packed32(c), k); int j = i/3*2+i % 3;
+            quad_vert(dome+i/3*12, 18+i % 3, m, CLU(j, .20f), CLV(j, .20f), cm); quad_vert(dome+i/3*12, 21+i % 3, b, CLU(j, .42f), CLV(j, .42f), c);
+        }
     }
     panv = malloc_uncached(sizeof(T3DVertPacked)*2*32);
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < 32; i++) {                          // only as high as the hills in it: the rest of each picture is empty
+        uint8_t *px = pan+i*2080+32; int r = 0; while (r < 62*32 && !px[r]) r++; panrow[i] = r/32 > 0 ? r/32-1 : 0; float hi = 64-panrow[i]-.5f;
         float a0 = -i*2*PI/32, a1 = -(i+1)*2*PI/32, e0 = -.018f, e1 = e0+2*PI/32;
         uint32_t w = 0xFFFFFFFF;
-        quad_vert(panv, i*4+0, sph(a0, e0, DR), 0, 63.5f, w); quad_vert(panv, i*4+1, sph(a1, e0, DR), 64, 63.5f, w);
-        quad_vert(panv, i*4+2, sph(a0, e1, DR), 0, 0, w); quad_vert(panv, i*4+3, sph(a1, e1, DR), 64, 0, w);
+        vec3 b0 = sph(a0, e0, DR), b1 = sph(a1, e0, DR), t0 = sph(a0, e1, DR), t1 = sph(a1, e1, DR); t3d_vec3_lerp(&t0, &b0, &t0, hi/63.5f); t3d_vec3_lerp(&t1, &b1, &t1, hi/63.5f);
+        quad_vert(panv, i*4+0, b0, 0, hi, w); quad_vert(panv, i*4+1, b1, 64, hi, w); quad_vert(panv, i*4+2, t0, 0, 0, w); quad_vert(panv, i*4+3, t1, 64, 0, w);
     }
     cloudv = malloc_uncached(sizeof(T3DVertPacked)*6*OCT);
     color_t cc = t->theme == 2 ? RGBA32(255, 186, 150, 200) : t->theme == 3 ? RGBA32(210, 220, 255, 230) : RGBA32(255, 255, 255, 235);
+    // how thick the clouds are goes into the texture itself
+    surface_t cs = sprite_get_pixels(spr_cloud); cloudc = cc; int nb = cs.stride*cs.height; cloudtex = malloc_uncached(nb);
+    for (int i = 0; i < nb; i++) { int v = ((uint8_t *)cs.buffer)[i]; cloudtex[i] = ((v>>4)*cc.a+127)/255<<4 | ((v & 15)*cc.a+127)/255; }
     for (int i = 0; i < OCT*12; i++) {
         int e = i % 12/3, j = i/12*2+i % 3; static const float ce[4] = { .10f, .20f, .42f, 1.0f }; float az = j*2*PI/16;
-        color_t q = cc; if (e == 0 || e == 3) q.a = t->theme == 3 ? 120 : 0;
+        color_t q = cc; q.a = e == 0 || e == 3 ? t->theme == 3 ? 133 : 0 : 255;
         quad_vert(cloudv+i/12*6, i % 12, sph(az, ce[e], DR), t->theme == 3 ? j*64 : fm_sinf(az+.55f)/tanf(ce[e])*52, t->theme == 3 ? e*50 : fm_cosf(az+.55f)/tanf(ce[e])*52, color_to_packed32(q));
     }
     if (trk.h->w1 > trk.h->w0) {                          // a lake or a bay: a sheet of six by six points that stays where it is
@@ -135,10 +151,10 @@ void track_load(int id) {
 }
 
 void track_free(void) {
-    rspq_wait(); for (int i = 0; i < OCT; i++) { drop(&domeblk[i]); drop(&cldblk[i]); } for (int i = 0; i < 32; i++) drop(&panblk[i]); for (int i = 0; i < M_COUNT; i++) for (int g = 0; g < 8; g++) drop(&matblk[g][i]);
+    rspq_wait(); for (int i = 0; i < OCT; i++) { drop(&domeblk[i]); drop(&cldblk[i]); drop(&midblk[i]); } for (int i = 0; i < 32; i++) drop(&panblk[i]); for (int i = 0; i < M_COUNT; i++) for (int g = 0; g < 8; g++) drop(&matblk[g][i]);
     for (int m = 0; m < M_COUNT; m++) if (tex[m]) { sprite_free(tex[m]); tex[m] = NULL; }
     sprite_free(spr_cloud); free(blob); free(pan);
-    free_uncached(dome); free_uncached(panv); free_uncached(cloudv); free_uncached(seav); free_uncached(mworld); free_uncached(mfar); free_uncached(mapimg);
+    free_uncached(cloudtex); free_uncached(dome); free_uncached(panv); free_uncached(cloudv); free_uncached(seav); free_uncached(mworld); free_uncached(mfar); free_uncached(mapimg);
 }
 
 void track_draw_sky(void) {
@@ -149,8 +165,10 @@ void track_draw_sky(void) {
     float fx = cam.target.x-cam.pos.x, fz = cam.target.z-cam.pos.z, l = sqrtf(fx*fx+fz*fz)+1e-4f; fx /= l; fz /= l;
     float half = atanf(tanf(cam.fov*(PI/360))*SCRW/view.h/HX);
     // everything under the horizon, in one flat rectangle: most of it is about to be covered by the track
-    vec3 hz = {{cam.pos.x+fx*300, cam.pos.y, cam.pos.z+fz*300}}; float hzx, hzy, hzw; int y0 = gfx_project(hz, &hzx, &hzy, &hzw) ? CLAMPF(hzy-14, view.y, view.y+view.h) : view.y;
-    if (y0 < view.y+view.h && !(diag.off & DG_GROUND)) { rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_set_prim_color(t->ground); rdpq_fill_rectangle(0, y0, SCRW, view.y+view.h); }
+    // It starts where the dome ends, at elevation -.10, and an open sea covers all of it.
+    bool open = t->sea.a && trk.h->w1 <= trk.h->w0;
+    vec3 hz = {{cam.pos.x+fx*300, cam.pos.y-300*.1003f, cam.pos.z+fz*300}}; float hzx, hzy, hzw; int y0 = gfx_project(hz, &hzx, &hzy, &hzw) ? CLAMPF(hzy-4-fabsf(cam.roll)*200, view.y, view.y+view.h) : view.y;
+    if (!open && y0 < view.y+view.h && !(diag.off & DG_GROUND)) { rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_set_prim_color(t->ground); rdpq_fill_rectangle(0, y0, SCRW, view.y+view.h); }
     t3d_matrix_push(m);
     rdpq_sync_pipe();
     rdpq_mode_begin();
@@ -161,16 +179,25 @@ void track_draw_sky(void) {
     bool see[OCT]; float lo = fm_cosf(fminf(PI, half+PI/8+.10f+fabsf(cam.roll)*.5f)), steep = fabsf(cam.target.y-cam.pos.y)/l;
     for (int i = 0; i < OCT; i++) { float a = (i*2+1)*2*PI/16; see[i] = steep > .5f || fm_sinf(a)*fx+fm_cosf(a)*fz > lo; }
     for (int i = 0; i < OCT; i++) if (see[i]) {
-        if (!domeblk[i]) { rspq_block_begin(); t3d_vert_load(dome+i*9, 0, 18); for (int e = 0; e < 5; e++) for (int k = 0; k < 2; k++) { int a = e*3+k, b = a+3; t3d_tri_draw(a, b, a+1); t3d_tri_draw(a+1, b, b+1); } t3d_tri_sync(); domeblk[i] = rspq_block_end(); }
+        if (!domeblk[i]) { rspq_block_begin(); t3d_vert_load(dome+i*12, 0, 24);
+            static const uint8_t row[5][2] = { {0, 3}, {3, 6}, {6, 9}, {9, 18}, {12, 15} };
+            for (int e = 0; e < 5; e++) for (int k = 0; k < 2; k++) { int a = row[e][0]+k, b = row[e][1]+k; t3d_tri_draw(a, b, a+1); t3d_tri_draw(a+1, b, b+1); } t3d_tri_sync(); domeblk[i] = rspq_block_end(); }
         rspq_block_run(domeblk[i]);
     }
     // clouds or stars
     rdpq_sync_pipe();
-    rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (TEX0,0,SHADE,0))); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_end();
-    rdpq_sprite_upload(TILE0, spr_cloud, &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE });
+    rdpq_mode_combiner(RDPQ_COMBINER1((PRIM,SHADE,TEX0,SHADE), (0,0,0,1))); rdpq_set_prim_color(cloudc);
+    surface_t cs = surface_make_linear(cloudtex, FMT_I4, spr_cloud->width, spr_cloud->height);
+    rdpq_tex_upload(TILE0, &cs, &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE });
     t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_NO_LIGHT | T3D_FLAG_TEXTURED);
     for (int i = 0; i < OCT; i++) if (see[i]) {
-        if (!cldblk[i]) { rspq_block_begin(); t3d_vert_load(cloudv+i*6, 0, 12); for (int e = 0; e < 3; e++) for (int k = 0; k < 2; k++) { int a = e*3+k, b = a+3; t3d_tri_draw(a, b, a+1); t3d_tri_draw(a+1, b, b+1); } t3d_tri_sync(); cldblk[i] = rspq_block_end(); }
+        if (!midblk[i]) { rspq_block_begin(); t3d_vert_load(dome+i*12+9, 0, 6); for (int k = 0; k < 2; k++) { t3d_tri_draw(k, k+3, k+1); t3d_tri_draw(k+1, k+3, k+4); } t3d_tri_sync(); midblk[i] = rspq_block_end(); }
+        rspq_block_run(midblk[i]);
+    }
+    rdpq_sync_pipe();
+    rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (TEX0,0,SHADE,0))); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_end();
+    for (int i = 0; i < OCT; i++) if (see[i]) {
+        if (!cldblk[i]) { rspq_block_begin(); t3d_vert_load(cloudv+i*6, 0, 12); for (int e = 0; e < 3; e += 2) for (int k = 0; k < 2; k++) { int a = e*3+k, b = a+3; t3d_tri_draw(a, b, a+1); t3d_tri_draw(a+1, b, b+1); } t3d_tri_sync(); cldblk[i] = rspq_block_end(); }
         rspq_block_run(cldblk[i]);
     }
     // sun or moon
@@ -198,7 +225,7 @@ void track_draw_sky(void) {
         if (fm_sinf(a)*fx+fm_cosf(a)*fz < lim) continue;
         uint8_t *p = pan+i*2080; if (!((uint32_t *)p)[0] && !((uint32_t *)p)[1]) continue;
         if (!panblk[i]) {
-            rspq_block_begin(); surface_t sf = surface_make_linear(p+32, FMT_CI4, 64, 64);
+            rspq_block_begin(); surface_t sf = surface_make_linear(p+32+panrow[i]*32, FMT_CI4, 64, 64-panrow[i]);
             rdpq_tex_upload(TILE0, &sf, NULL); rdpq_tex_upload_tlut((uint16_t *)p, 0, 16);
             t3d_vert_load(panv+i*2, 0, 4); t3d_quad_draw_unindexed(0, 1); t3d_tri_sync(); panblk[i] = rspq_block_end();
         }
@@ -300,6 +327,7 @@ void track_draw(void) {
             Chunk *c = &trk.c[vis[i].c]; int l = vis[i].lod; PartTab *p = (PartTab *)((uint8_t *)blob+c->o[l]), *e = p+c->n[l];
             for (; p < e && ni < 1000; p++) {
                 if (p->mat == M_START) { if (!up) line = p; continue; }
+                if (diag.off & DG_TREES && (p->mat == M_TREE || p->mat == M_LINE)) continue;
                 int b = p->mat*8+mat_key(p->mat, vis[i].lvl, vis[i].fog); item[ni].p = p; item[ni].next = -1; item[ni].m = mi;
                 if (head[b] < 0) head[b] = ni; else item[tail[b]].next = ni;
                 tail[b] = ni++;
@@ -338,12 +366,12 @@ void track_flare(void) {
 
 void track_minimap(int x, int y) {
     surface_t s = surface_make_linear(mapimg, FMT_IA8, MAPW, MAPW);
-    rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
     rdpq_tex_blit(&s, x-MAPW/2, y-MAPW/2, NULL);
+}
+void track_minimap_dots(int x, int y) {
     #define PX(v) (x-(v)*mapk*HX)
     #define PY(v) (y-(v)*mapk)
     float sx = PX(trk.s[0].x), sy = PY(trk.s[0].z);
-    rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
     #define BOX(c, x0, y0, x1, y1) (rdpq_set_prim_color(c), rdpq_fill_rectangle((int)(x0), (int)(y0), (int)(x1), (int)(y1)))
     BOX(RGBA32(220, 30, 30, 255), sx-3, sy, sx+4, sy+1);
     for (int i = nrc-1; i >= 0; i--) {

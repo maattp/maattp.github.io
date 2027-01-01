@@ -45,7 +45,7 @@ void diag_end(void) {
         const Stat *s = &now; hud_2d(); float fps = 1000/fmaxf(1, s->ms); int st = fps > 28.5f ? ST_GREEN : fps > 22 ? ST_YEL : ST_RED;
         if (sv.opt_diag == 1) { fill(118, 8, 202, 22, RGBA32(0, 0, 0, 150)); txt(F_SMALL, st, 1, 160, 19, "%.1f FPS  %.0f MS", fps, s->worst); }
         else {
-            heap_stats_t h; sys_get_heap_stats(&h); int y = 56; fill(6, y-10, 112, y+89, RGBA32(0, 0, 0, 165));
+            heap_stats_t h; sys_get_heap_stats(&h); int y = 56; fill(6, y-10, 112, y+89, RGBA32(0, 0, 0, 165)); txt_hold();
 #define ROW(c, ...) txt(F_SMALL, c, 0, 11, y, __VA_ARGS__), y += 11
             ROW(st, "%.1f FPS   MAX %.0f", fps, s->worst);
             ROW(ST_WHITE, "CPU %.1f  GPU %.1f", s->cpu, s->gpu);
@@ -55,7 +55,7 @@ void diag_end(void) {
             ROW(ST_GREY, "TRI %d", stat_tris);
             ROW(ST_GREY, "RAM %d / %dK", h.used/1024, h.total/1024);
             if (diag.race) ROW(ST_GREY, "%.8s  %d M", trk.inf->name, (int)(rc[0].p.tp.s/50)*50);
-            ROW(ST_GREY, "BUILD %d", BUILD);
+            ROW(ST_GREY, "BUILD %d", BUILD); txt_flush();
         }
     }
 }
@@ -65,7 +65,7 @@ void diag_show(void) { rdpq_detach_cb(frame_done, (void *)rdpq_get_attached()); 
 // Every circuit as shipped, then the first one again with one thing switched off at a time: the row that gains most is what is slow.
 static const struct { const char *name; int track, off, cars, players; } RUN[] = {
     {"HARTFIELD", 0, 0, 6}, {"ALPS", 1, 0, 6}, {"COAST", 2, 0, 6}, {"CITY", 3, 0, 6}, {"LAKE LOUISE", 4, 0, 6}, {"SEATTLE", 5, 0, 6}, {"SAUBLE BEACH", 6, 0, 6},
-    {"NO SKY", 0, DG_SKY, 6}, {"NO GROUND COLOUR", 0, DG_GROUND, 6}, {"NO REFLECTIONS", 0, DG_REFLECT, 6}, {"ONE Z BUFFER", 0, DG_ZWAIT, 6}, {"NO INSTRUMENTS", 0, DG_HUD, 6}, {"256 WIDE PICTURE", 0, DG_NARROW, 6}, {"QUARTER PICTURE", 0, DG_FILL, 6}, {"ONE CAR", 0, 0, 1}, {"TWO PLAYERS", 0, 0, 2, 2}, {"PARTS TIMED APART", 0, DG_SPLIT, 6},
+    {"NO SKY", 0, DG_SKY, 6}, {"NO GROUND COLOUR", 0, DG_GROUND, 6}, {"NO REFLECTIONS", 0, DG_REFLECT, 6}, {"NO TREES", 0, DG_TREES, 6}, {"NO INSTRUMENTS", 0, DG_HUD, 6}, {"256 WIDE PICTURE", 0, DG_NARROW, 6}, {"QUARTER PICTURE", 0, DG_FILL, 6}, {"ONE CAR", 0, 0, 1}, {"TWO PLAYERS", 0, 0, 2, 2}, {"PARTS TIMED APART", 0, DG_SPLIT, 6},
 };
 #define NRUN ARRAY_LEN(RUN)
 static Stat res[NRUN]; static bool have;

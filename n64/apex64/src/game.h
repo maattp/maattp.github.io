@@ -108,7 +108,8 @@ typedef struct { float y, slope, bank, fx, fz, rx, rz, w, wl, wr, light; int fla
 void track_surf(const TPos *p, Surf *o);
 float track_height(const Surf *s, float d);
 void track_point(float s, float d, float dy, vec3 *out, float *heading);
-void track_minimap(int x, int y);
+void track_minimap(int x, int y);                       // the picture, in the instruments' mode
+void track_minimap_dots(int x, int y);                  // start line and cars, in flat mode
 
 // ------------------------------------------------------------------ car.c
 #include "cars_gen.h"
@@ -205,7 +206,8 @@ void fill(int x0, int y0, int x1, int y1, color_t c);
 void slant(float x0, float y0, float x1, float y1, float k, color_t c);
 void hud_race(const Racer *me, int laps, int mode, int best_ms, float msg_t, const char *msg);
 void hud_split(const Racer *me, int laps, float msg_t, const char *msg);      // half a screen: the current view
-void hud_2d(void);
+void hud_2d(void), hud_flat(color_t c), hud_tex(color_t c);
+void txt_hold(void), txt_flush(void);                  // in between, txt() only collects: everything is then drawn sheet by sheet
 
 // ------------------------------------------------------------------ audio.c
 enum { SFX_MOVE, SFX_OK, SFX_BACK, SFX_BEEP, SFX_GO, SFX_HIT, SFX_SHIFT, SFX_BLOW, SFX_CASH, SFX_COUNT };
@@ -240,9 +242,9 @@ void save_write(void);
 void menu_run(void);
 
 // ------------------------------------------------------------------ diag.c
-#define BUILD 8                                       // shown in the readout: bump with every ROM that is released
-enum { DG_SKY = 1, DG_ZWAIT = 2, DG_HUD = 4, DG_FILL = 8, DG_SPLIT = 16, DG_REFLECT = 32, DG_GROUND = 64, DG_NARROW = 128 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
-typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ things switched off or back to how Build 5 did them
+#define BUILD 9                                       // shown in the readout: bump with every ROM that is released
+enum { DG_SKY = 1, DG_TREES = 2, DG_HUD = 4, DG_FILL = 8, DG_SPLIT = 16, DG_REFLECT = 32, DG_GROUND = 64, DG_NARROW = 128 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
+typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ things switched off
 extern Diag diag; extern uint32_t prof_t, prof_acc[16]; extern float prof_us[16];
 void diag_reset(void);
 void diag_wait(void);
