@@ -1,6 +1,6 @@
 # Apex 64
 
-A Gran Turismo-style racing game for the Nintendo 64. `apex64-v10.z64` is the finished ROM (the number is the build): run it in an accurate
+A Gran Turismo-style racing game for the Nintendo 64. `apex64-v11.z64` is the finished ROM (the number is the build): run it in an accurate
 emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak.
 
 ![Screenshots](docs/screens.jpg)
@@ -38,6 +38,9 @@ the picture still takes 33.7, so pixels alone are not the limit: set-up and tria
 
 Build 3 hung the graphics chip during the benchmark; Build 4 has completed it once. The gopher64 emulator shows 29-30 fps
 because it charges nothing for drawing pixels.
+
+**Crashes:** libdragon's crash screen frees the display's pictures; ours are not from malloc, so `surface_free` is wrapped (`gfx.c`), or the
+screen stays black. The mixer stops the game when a channel is asked for more than its limit in `snd_init`, so `loop` in `audio.c` clamps.
 
 **Memory:** the upper 4 MB holds three pictures and two depth buffers, each picture in a megabyte of its own, and the replay (`gfx.c`).
 
@@ -97,6 +100,7 @@ the two must agree on the size, so never apply just one.
     export N64_INST=/opt/libdragon T3D_INST=/path/to/tiny3d
     make -j4              # apex64-vN.z64, N being BUILD in src/game.h
     make TEST=1           # apex64_test.z64, boots into a scene chosen by tools/shoot.sh
+    tools/sim.sh fuzz     # a maniac driving every car on every track: revs and positions must stay in range
     tools/sim.sh laps     # physics and AI on the PC: every car round every track in under a second
 
 To add a circuit: a theme and control points in `trackgen.py` (landmarks in `landmarks()`), panorama, facades and reflection map in

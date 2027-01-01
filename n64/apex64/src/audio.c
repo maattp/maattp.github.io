@@ -36,7 +36,7 @@ static bool live[CH_N];
 static void loop(int c, wav64_t *w, float l, float r, float f) {
     if (l < .012f && r < .012f) { if (live[c]) { mixer_ch_stop(c); live[c] = false; } return; }
     if (!live[c]) { wav64_play(w, c); live[c] = true; }
-    mixer_ch_set_vol(c, l, r); if (f > 0) mixer_ch_set_freq(c, f);
+    mixer_ch_set_vol(c, l, r); if (f > 0) mixer_ch_set_freq(c, fminf(f, c < CH_SKID ? 62000 : c == CH_SKID ? 32000 : 22050));      // the mixer stops the game if asked for more than snd_init allowed
 }
 
 void snd_engine_start(int e, int r, bool two) {
@@ -61,7 +61,7 @@ void snd_engine(float rpm, float thr, float vol, float red) {
 }
 void snd_rival(float rpm, float thr, float vol, float pan) {
     if (!eng) return; float k = sv.opt_sfx/10.f*vol*(.5f+.5f*thr);
-    loop(CH_RIV, &riv, k*(1-pan), fminf(1, k*(1+pan)), 22050*pitch(rpm)/BAND[1]);
+    loop(CH_RIV, &riv, fminf(1, k*(1-pan)), fminf(1, k*(1+pan)), 22050*pitch(rpm)/BAND[1]);
 }
 // One channel for the whole engine: it changes recording where snd_engine would blend two.
 void snd_second(float rpm, float thr, float vol, float red) {

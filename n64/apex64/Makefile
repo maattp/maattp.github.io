@@ -12,6 +12,8 @@ N64_CFLAGS += -DTEST_SCENE
 N64_MKDFS_ROOT := build/fs_test
 endif
 BUILD_NO := $(shell sed -n 's/^.define BUILD \([0-9]*\).*/\1/p' src/game.h)
+# the crash screen would free our pictures, see gfx.c
+N64_LDFLAGS += --wrap surface_free
 ROM := apex64$(if $(TEST),_test,-v$(BUILD_NO))
 PY := python3
 FONT := /usr/share/fonts/opentype/inter

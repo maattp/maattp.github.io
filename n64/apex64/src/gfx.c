@@ -54,6 +54,10 @@ static void move_pictures(void) {
     }
     for (int i = 0; i < FBS; i++) assertf(slot[i] && !low[i], "picture %d", i);
 }
+// libdragon's crash screen closes the display, which frees the pictures. These did not come from malloc, and freeing them was a second
+// crash that left the screen black. display_get marks them as owned every time, so catch the call itself (--wrap in the Makefile).
+void __real_surface_free(surface_t *s);
+void __wrap_surface_free(surface_t *s) { if (PhysicalAddr(s->buffer) >= PhysicalAddr((void *)HIGH)) s->flags &= ~SURFACE_FLAGS_OWNEDBUFFER; __real_surface_free(s); }
 void gfx_wait(void) { if (!fb) { diag_wait(); fb = display_get(); diag_begin(); } }
 
 // Clears by RSP, like rdpq_clear_z, which first waits for the RDP to finish the whole previous frame. With two depth buffers there

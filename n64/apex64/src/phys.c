@@ -102,7 +102,7 @@ void phys_step(Phys *p, const Ctrl *c, float DT) {
         if (want_g != p->gear) { p->gear = want_g; p->shift_t = .18f; gr = ratio(p, p->gear); }
     }
     // engine and clutch
-    float target = fmaxf(axle, 900);
+    float target = CLAMPF(axle, 900, sp->redline*1.06f);      // sliding backwards at speed would spin the engine to twice its limit: the clutch gives
     if (axle < 3600 && thr > .05f && abs(p->gear) == 1) target = fmaxf(axle, 1200+thr*2900);
     p->rpm += (target-p->rpm)*fminf(1, DT*(p->shift_t > 0 ? 9 : 26));
     float et = 0; float tc = thr;

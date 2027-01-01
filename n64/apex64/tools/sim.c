@@ -38,7 +38,26 @@ static void feel(void) {
         printf("\n");
     }
 }
+// sim fuzz: a maniac at the wheel, in every car on every track. Nothing may leave the sane range: the sound mixer stops the game if
+// asked for a pitch over its limit, and a number that is not one spreads to the matrices.
+static bool bad(float f) { union { float f; uint32_t i; } u = { f }; return (u.i>>23 & 255) > 127+24; }
+static int fuzz(int secs) {
+    int fails = 0; float top = 0;
+    for (int t = 0; t < NTRACKS; t++) { load(t); for (int c = 0; c < NCARS; c++) for (int m = 0; m < 4; m++) {
+        Phys p; Ctrl k = {0}; srand(t*100+c*10+m); phys_init(&p, c, (Tune){m, m, m, m}, 50, 0); p.autobox = m != 1; p.assist = m != 2; p.tcs = p.abs = m < 2; float left = 0, hi = 0, hg = 0, hu = 0, away = 0;
+        for (int i = 0; i < secs*120; i++) {
+            if ((left -= STEP) < 0) { left = .1f+frandf()*2.5f; int r = rand() % 10; k.throttle = r < 7; k.brake = r == 7 || r == 8 || r == 3; k.handbrake = rand() % 6 == 0; k.steer = rand() % 3 ? frandf()*2-1 : rand() % 2 ? 1 : -1; if (rand() % 3 == 0) k.steer = 0; }
+            k.shift = p.autobox ? 0 : rand() % 90 == 0 ? rand() % 2*2-1 : 0;
+            if (i % (120*12) == 0) { float V = 20+frandf()*50, h = p.yaw = frandf()*6.28f-3.14f; h = atan2f(p.sf.fx, p.sf.fz); p.vx = V*sinf(h); p.vz = V*cosf(h); p.r = (frandf()-.5f)*4; p.gear = 2+rand() % 4; for (int q = 0; q < 4; q++) p.w[q] = V/p.g->tyre; }      // a spin at racing speed
+            phys_step(&p, &k, STEP); phys_pose(&p); if (p.rpm > hi) { hi = p.rpm; hg = p.gear; hu = p.u; }
+            if (fabsf(p.tp.d) > away) away = fabsf(p.tp.d);
+            if (bad(p.x) || bad(p.z) || bad(p.rpm) || bad(p.yaw) || bad(p.pitch) || bad(p.roll) || bad(p.pose.pos.y) || bad(p.pose.skid) || bad(p.w[0]) || bad(p.w[3]) || p.rpm > 1.35f*p.sp->redline) { if (fails++ < 12) printf("%s %s %d: after %.0f s rpm %.0f (redline %.0f) gear %d u %.1f v %.1f x %.1f d %.1f\n", F[t], CARS[c].id, m, i*STEP, p.rpm, p.sp->redline, p.gear, p.u, p.v, p.x, p.tp.d); break; }
+        }
+        top = fmaxf(top, hi/p.sp->redline); if (!t && m < 2) printf("%-8s redline %5.0f top revs %5.0f in gear %.0f at %.0f m/s\n", CARS[c].id, p.sp->redline, hi, hg, hu); } }
+    printf("fuzz: %d runs out of range, highest revs %.2f of the redline\n", fails, top); return fails > 0;
+}
 int main(int n, char **a) {
+    if (n > 1 && !strcmp(a[1], "fuzz")) return fuzz(n > 2 ? atoi(a[2]) : 600);
     if (n > 1 && !strcmp(a[1], "feel")) { feel(); return 0; }
     if (n > 1 && !strcmp(a[1], "race")) {
         int car = atoi(a[3]); load(atoi(a[2])); nrc = 6; race_ms = 0; for (int i = 0; i < 6; i++) put(i, (car+i) % NCARS, -12-(i ? i-1 : 5)*8.5f, (i ? i-1 : 5) & 1 ? 2.3f : -2.3f, atof(a[4])*(1-.012f*i), (Tune){0});
