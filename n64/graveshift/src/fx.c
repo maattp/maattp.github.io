@@ -39,7 +39,7 @@ void fx_update(float dt) {
 }
 static void marks(Mark *m, int spr_) {
     bool any = false; for (int i = 0; i < NM; i++) {
-        Mark *q = &m[i]; if (q->t <= 0) continue; vec3 d = vsub(q->p, cam.pos); if (vdot(d, cam.f) < 0 || vdot(d, d) > fminf(400, q->s*(view.half ? 1100 : 2200)) || !world_visible(q->p, q->s)) continue; if (!any) { bb_begin(spr_, BL_WALL); any = true; }
+        Mark *q = &m[i]; if (q->t <= 0) continue; vec3 d = vsub(q->p, cam.pos); if (vdot(d, cam.f) < 0 || vdot(d, q->n) > 0 || vdot(d, d) > fminf(400, q->s*(view.half ? 1100 : 2200)) || !world_visible(q->p, q->s)) continue; if (!any) { bb_begin(spr_, BL_WALL); any = true; }
         vec3 u = fabsf(q->n.y) > .5f ? V3(1, 0, 0) : V3(0, 1, 0), r = V3(u.y*q->n.z-u.z*q->n.y, u.z*q->n.x-u.x*q->n.z, u.x*q->n.y-u.y*q->n.x); float c = fm_cosf(q->rot)*q->s, s = fm_sinf(q->rot)*q->s; vec3 a = vadd(vmul(u, c), vmul(r, s)), b = vsub(vmul(r, c), vmul(u, s)), o = vmad(q->p, q->n, .012f); color_t k = fade(q->c, fminf(1, q->t*.5f)); bb_quad(vadd(vsub(o, b), a), vadd(vadd(o, b), a), vsub(vsub(o, b), a), vsub(vadd(o, b), a), k);
     } if (any) bb_end();
 }
