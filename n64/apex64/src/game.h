@@ -11,7 +11,8 @@
 #define FBS 3
 #define WU 16.0f                    // render units per metre
 #define NCARS 8
-#define NTRACKS 4
+#define NTRACKS 7
+#define NEVENTS 11
 #define MAXRACE 6
 #define STEP (1.0f/120.0f)
 #define ARRAY_LEN(a) ((int)(sizeof(a)/sizeof((a)[0])))
@@ -44,7 +45,7 @@ extern int stat_tris; extern bool gfx_mirror; extern float HX;     // HX: horizo
 extern sprite_t *spr_smoke, *spr_glow, *spr_shadow, *spr_flare, *spr_ghost, *spr_beam;
 
 void gfx_init(void);
-void gfx_wait(void); void gfx_clear_z(void); void *gfx_spare(size_t *bytes);                        // waits for a free frame buffer; call before reading the controller
+void gfx_wait(void); void gfx_clear_z(void); float gfx_sun_seen(float x, float y); void *gfx_spare(size_t *bytes);                        // waits for a free frame buffer; call before reading the controller
 void gfx_begin(void);                       // attach, new frame
 void gfx_camera(const Camera *c); extern vec3 gfx_eye;           // sets up vp with fog range of the theme
 void gfx_end(void);
@@ -69,14 +70,14 @@ void bb_end(void);
 #define TF_GRAVELR 16
 typedef struct { float x, y, z; int16_t rx, rz, bank; uint8_t w, light; uint16_t wl, wr; int16_t o, k; uint16_t flags; } Sample;
 
-typedef struct { float x, y, z, r; uint16_t n[3], pad; uint32_t o[3], pad2[3]; } Chunk;       // three levels of detail; 48 bytes, so the vertices after it stay aligned for DMA
+typedef struct { float x, y, z, r; uint16_t n[3], pad; uint32_t o[3]; float base; uint32_t pad2[2]; } Chunk;       // base: height of the road there; three levels of detail; 48 bytes, so the vertices after it stay aligned for DMA
 typedef struct { float x, y, z; uint16_t at, pad; } TvCam;
-typedef struct { char magic[4]; uint16_t ns, nc; float ds, len; uint32_t smp, cams, ncams, pad; float sun[3], pad2[3]; } TrackHdr;
+typedef struct { char magic[4]; uint16_t ns, nc; float ds, len; uint32_t smp, cams, ncams; float w0, sun[3], w1, w2, w3; } TrackHdr;      // w: the water lies in x w0..w1, z w2..w3; all zero if it goes all the way round
 
 typedef struct {
     const char *name, *file, *place, *desc; int laps; float len_km;
-    int theme;                       // 0 park 1 alp 2 coast 3 city
-    const char *tree, *line, *b0, *b1, *road;
+    int theme;                       // 0 park 1 alp 2 coast 3 city at night 4 city by day
+    const char *tree, *line, *b0, *b1, *road; int look; color_t sea;             // look: number of the panorama and reflection pictures; sea: alpha 0 if there is none
     color_t fog, sky0, sky1, sky2, ground; float fog0, fog1;
     float amb[3], sun[3];
     color_t envlo, envhi; float refl;
@@ -220,10 +221,12 @@ typedef struct {
     uint8_t paint[NCARS]; Tune tune[NCARS];
     uint8_t cup[8];                                   // best finishing place per event
     uint8_t opt_diag, opt_wide;                         // were padding, always 0 in older saves
-    int best[NTRACKS]; uint8_t bestcar[NTRACKS];
+    int best[4]; uint8_t bestcar[4];                    // the circuits of the first releases; use save_best()
     uint16_t wins, races; uint32_t check;
 } Save;
+typedef struct { uint32_t magic; int best[NTRACKS-4]; uint8_t bestcar[NTRACKS-4], cup[NEVENTS-8], pad[6]; uint32_t check; } SaveMore;
 extern Save sv;
+int *save_best(int track); uint8_t *save_bestcar(int track), *save_cup(int event);
 void save_load(void);
 void save_write(void);
 
@@ -231,8 +234,8 @@ void save_write(void);
 void menu_run(void);
 
 // ------------------------------------------------------------------ diag.c
-#define BUILD 6                                       // shown in the readout: bump with every ROM that is released
-enum { DG_SKY = 1, DG_ZWAIT = 2, DG_HUD = 4, DG_FILL = 8, DG_SPLIT = 16 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
+#define BUILD 7                                       // shown in the readout: bump with every ROM that is released
+enum { DG_SKY = 1, DG_ZWAIT = 2, DG_HUD = 4, DG_FILL = 8, DG_SPLIT = 16, DG_REFLECT = 32, DG_GROUND = 64, DG_NARROW = 128 };   // SPLIT is not a saving: it finishes each part before starting the next, to time them apart
 typedef struct { int run, total, off; bool race; const char *label; } Diag;      // run > 0: benchmark in progress; off: DG_ things switched off or back to how Build 5 did them
 extern Diag diag; extern uint32_t prof_t, prof_acc[16]; extern float prof_us[16];
 void diag_reset(void);

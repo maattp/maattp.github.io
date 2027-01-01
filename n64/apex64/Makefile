@@ -29,14 +29,14 @@ $(GEN)/cars.ok: tools/cargen.py tools/meshlib.py
 $(GEN)/tracks.ok: tools/trackgen.py tools/meshlib.py
 	@mkdir -p $(GEN)/trk $(FS)
 	$(PY) tools/trackgen.py --maps $(GEN)/maps_gen.h
-	$(PY) -c "import subprocess,sys; p=[subprocess.Popen(['$(PY)','tools/trackgen.py','$(GEN)/trk',str(i)]) for i in range(4)]; sys.exit(sum(q.wait() for q in p))"
+	$(PY) -c "import subprocess,sys; p=[subprocess.Popen(['$(PY)','tools/trackgen.py','$(GEN)/trk',str(i)]) for i in range(7)]; sys.exit(sum(q.wait() for q in p))"
 	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/trk/*.trk
 	@touch $@
 $(GEN)/tex.ok: tools/texgen.py
 	@mkdir -p $(GEN)/tex $(FS)
 	rm -f $(FS)/*.sprite
 	$(PY) tools/texgen.py $(GEN)/tex
-	cd $(GEN)/tex && for f in road.i4 roadcity.i4 grass.i4 dirt.i4 wall.i4 rock.i4 water.i4 curb.ci4 crowd.ci4 bldg0.ci4 bldg1.ci4 bldg2.ci4 bldg3.ci4 garage.ci4; do $(N64_MKSPRITE) -c 1 -m BOX -o ../../../$(FS) $$f.png || exit 1; done
+	cd $(GEN)/tex && for f in road.i4 roadcity.i4 grass.i4 dirt.i4 wall.i4 rock.i4 water.i4 curb.ci4 crowd.ci4 bldg0.ci4 bldg1.ci4 bldg2.ci4 bldg3.ci4 bldg4.ci4 bldg5.ci4 bldg6.ci4 bldg7.ci4 bldg8.ci4 garage.ci4; do $(N64_MKSPRITE) -c 1 -m BOX -o ../../../$(FS) $$f.png || exit 1; done
 	cd $(GEN)/tex && for f in *.png; do [ -f ../../../$(FS)/$${f%.png}.sprite ] || $(N64_MKSPRITE) -c 1 -o ../../../$(FS) $$f || exit 1; done
 	cp $(GEN)/tex/*.pan $(FS)/
 	@touch $@

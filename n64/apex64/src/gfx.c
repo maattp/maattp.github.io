@@ -58,8 +58,14 @@ void gfx_wait(void) { if (!fb) { diag_wait(); fb = display_get(); diag_begin(); 
 // Clears by RSP, like rdpq_clear_z, which first waits for the RDP to finish the whole previous frame. With two depth buffers there
 // is nothing to wait for: of three pictures one is free and one is on screen, so the frame before last is finished.
 static surface_t *zbuf(void) { return &zb[diag.off & DG_ZWAIT ? 0 : frame_no & 1]; }
+static int sun[2] = {-1, -1}; static float sun_seen;
+float gfx_sun_seen(float x, float y) { sun[zbuf()-zb] = (int)y*SCRW+(int)x; return sun_seen; }       // share of the sun in view; x, y at least 3 inside the picture
 void gfx_clear_z(void) {
     static uint8_t tmp[1280] __attribute__((aligned(16))); static_assert(FB_BYTES % 4096 == 2048 && FB_BYTES % 2048 == 0);
+    // what is about to be wiped is the finished picture of two frames ago: see there whether anything hid the sun
+    int q = zbuf()-zb; volatile uint16_t *z = zb[q].buffer; sun_seen = 0;
+    if (sun[q] >= 0) for (int k = 0; k < 5; k++) { static const int o[5] = {0, -3, 3, -3*SCRW, 3*SCRW}; sun_seen += z[sun[q]+o[k]] >= 0xFFF0 ? .2f : 0; }
+    sun[q] = -1;
     if (diag.off & DG_ZWAIT) { rdpq_clear_z(ZBUF_MAX); return; }
     rspq_write(RDPQ_OVL_ID, RDPQ_CMD_CLEAR_ZBUFFER, PhysicalAddr(zbuf()->buffer), (FB_BYTES/2048-1)<<12 | 2047, PhysicalAddr(tmp), ZBUF_MAX);
 }

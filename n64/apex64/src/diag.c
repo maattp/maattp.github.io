@@ -62,10 +62,10 @@ void diag_end(void) {
 void diag_show(void) { rdpq_detach_cb(frame_done, (void *)rdpq_get_attached()); }
 
 // ------------------------------------------------------------------ benchmark
-// Four circuits as shipped, then the first one again with one thing switched off at a time: the row that gains most is what is slow.
+// Every circuit as shipped, then the first one again with one thing switched off at a time: the row that gains most is what is slow.
 static const struct { const char *name; int track, off, cars; } RUN[] = {
-    {"HARTFIELD", 0, 0, 6}, {"ALPS", 1, 0, 6}, {"COAST", 2, 0, 6}, {"CITY", 3, 0, 6},
-    {"NO SKY", 0, DG_SKY, 6}, {"ONE Z BUFFER", 0, DG_ZWAIT, 6}, {"NO INSTRUMENTS", 0, DG_HUD, 6}, {"QUARTER PICTURE", 0, DG_FILL, 6}, {"ONE CAR", 0, 0, 1}, {"PARTS TIMED APART", 0, DG_SPLIT, 6},
+    {"HARTFIELD", 0, 0, 6}, {"ALPS", 1, 0, 6}, {"COAST", 2, 0, 6}, {"CITY", 3, 0, 6}, {"LAKE LOUISE", 4, 0, 6}, {"SEATTLE", 5, 0, 6}, {"SAUBLE BEACH", 6, 0, 6},
+    {"NO SKY", 0, DG_SKY, 6}, {"NO GROUND COLOUR", 0, DG_GROUND, 6}, {"NO REFLECTIONS", 0, DG_REFLECT, 6}, {"ONE Z BUFFER", 0, DG_ZWAIT, 6}, {"NO INSTRUMENTS", 0, DG_HUD, 6}, {"256 WIDE PICTURE", 0, DG_NARROW, 6}, {"QUARTER PICTURE", 0, DG_FILL, 6}, {"ONE CAR", 0, 0, 1}, {"PARTS TIMED APART", 0, DG_SPLIT, 6},
 };
 #define NRUN ARRAY_LEN(RUN)
 static Stat res[NRUN]; static bool have;
@@ -92,12 +92,12 @@ void diag_results(void) {
     gfx_begin(); hud_2d(); fill(0, 0, 320, 240, RGBA32(10, 11, 16, 255)); txt(F_MED, ST_WHITE, 0, 14, 26, "BENCHMARK"); txt(F_SMALL, ST_GREY, 2, 308, 25, "%s", diag_system());
     for (int k = 0; k < 7; k++) txt(F_SMALL, ST_CYAN, 2, cx[k], 44, "%s", col[k]);
     for (int i = 0; i < NRUN; i++) {
-        const Stat *s = &res[i]; int y = 59+i*13+(i > 3 ? 5 : 0); txt(F_SMALL, ST_WHITE, 0, 14, y, "%s", RUN[i].name); if (!s->n) { txt(F_SMALL, ST_GREY, 2, cx[0], y, "-"); continue; }
+        const Stat *s = &res[i]; int y = 55+i*9+(i >= NTRACKS ? 4 : 0); txt(F_SMALL, ST_WHITE, 0, 14, y, "%s", RUN[i].name); if (!s->n) { txt(F_SMALL, ST_GREY, 2, cx[0], y, "-"); continue; }
         float f = 1000/s->ms, v[] = {f, s->worst, s->slow*100.f/s->n, s->cpu, s->gpu, s->pipe, s->busy};
         for (int k = 0; k < 7; k++) txt(F_SMALL, k ? ST_WHITE : f > 28.5f ? ST_GREEN : f > 22 ? ST_YEL : ST_RED, 2, cx[k], y, k == 1 ? "%.0f" : k == 2 ? "%.0f%%" : "%.1f", v[k]);
     }
     const float *c = res[NRUN-1].sec; if (res[NRUN-1].n) {
-        txt(F_SMALL, ST_GREY, 0, 14, 196, "sim %.1f   sound %.1f   sky %.1f   track %.1f   shadows %.1f", c[0], c[1], c[6], c[7], c[8]);
-        txt(F_SMALL, ST_GREY, 0, 14, 207, "cars %.1f   smoke %.1f   lamps %.1f   hud %.1f   end %.1f", c[9], c[10], c[3], c[4], c[5]); }
-    txt(F_SMALL, ST_YEL, 1, 160, 223, "Photograph this page.  Times in ms.  B  BACK"); snd_update(); gfx_end();
+        txt(F_SMALL, ST_GREY, 0, 14, 206, "sim %.1f   sound %.1f   sky %.1f   track %.1f   shadows %.1f", c[0], c[1], c[6], c[7], c[8]);
+        txt(F_SMALL, ST_GREY, 0, 14, 215, "cars %.1f   smoke %.1f   lamps %.1f   hud %.1f   end %.1f", c[9], c[10], c[3], c[4], c[5]); }
+    txt(F_SMALL, ST_YEL, 1, 160, 227, "Photograph this page.  Times in ms.  B  BACK"); snd_update(); gfx_end();
 }

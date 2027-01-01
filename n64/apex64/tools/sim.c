@@ -4,14 +4,14 @@
 // build/sim race T CAR SKILL   a six car race on track T
 #include "game.h"
 Racer rc[MAXRACE]; int nrc, race_ms;
-static const char *F[] = {"hartfield", "pineridge", "solara", "neonbay"};
+static const char *F[] = {"hartfield", "pineridge", "solara", "neonbay", "louise", "seattle", "sauble"}; static const int TH[] = {0, 1, 2, 3, 1, 4, 0};
 static TrackInfo inf;
 static uint32_t s4(const void *p) { const uint8_t *b = p; return b[0]<<24 | b[1]<<16 | b[2]<<8 | b[3]; }
 static uint16_t s2(const void *p) { const uint8_t *b = p; return b[0]<<8 | b[1]; }
 static float sf(const void *p) { union { uint32_t i; float f; } u = { s4(p) }; return u.f; }
 static void load(int id) {
     char b[80]; sprintf(b, "build/gen/trk/%s.trk", F[id]); FILE *f = fopen(b, "rb"); static uint8_t d[2<<20]; if (fread(d, 1, sizeof d, f) < 100) exit(1); fclose(f);
-    trk.ns = s2(d+4); trk.ds = sf(d+8); trk.len = sf(d+12); const uint8_t *q = d+s4(d+16); free(trk.s); trk.s = calloc(trk.ns, sizeof(Sample)); inf.theme = id; trk.inf = &inf;
+    trk.ns = s2(d+4); trk.ds = sf(d+8); trk.len = sf(d+12); const uint8_t *q = d+s4(d+16); free(trk.s); trk.s = calloc(trk.ns, sizeof(Sample)); inf.theme = TH[id]; trk.inf = &inf;
     for (int i = 0; i < trk.ns; i++, q += 32) { Sample *s = &trk.s[i]; s->x = sf(q); s->y = sf(q+4); s->z = sf(q+8); s->rx = s2(q+12); s->rz = s2(q+14); s->bank = s2(q+16); s->w = q[18]; s->light = q[19]; s->wl = s2(q+20); s->wr = s2(q+22); s->o = s2(q+24); s->k = s2(q+26); s->flags = s2(q+28); }
 }
 static void put(int i, int car, float s, float d, float skill, Tune t) { Racer *r = &rc[i]; free(r->prof); memset(r, 0, sizeof *r); r->car = car; phys_init(&r->p, car, t, s, d); r->lap = -1; r->ai = true; r->prog = r->p.tp.s-trk.len; build_profile(r, skill); }
@@ -46,5 +46,5 @@ int main(int n, char **a) {
         for (int i = 0; i < 6; i++) printf("%-7s lap %d prog %6.0f best %.2f top %.0f off %.1fs slide %.1fs hits %d\n", CARS[rc[i].car].id, rc[i].lap, rc[i].prog, rc[i].best/1000.f, st[i].top, st[i].off, st[i].spin, st[i].hits);
         return 0;
     }
-    for (int t = 0; t < 4; t++) { load(t); printf("%s\n", F[t]); for (int c = 0; c < NCARS; c++) for (int m = 0; m < 1+(c == 5); m++) { nrc = 1; race_ms = 0; memset(st, 0, sizeof st); put(0, c, -90, 0, .92f, m ? (Tune){3, 3, 3, 3} : (Tune){0}); while (rc[0].lap < 2 && race_ms < 400000) step(1/30.f); printf("  %-7s%s best %6.2f top %3.0f lat %.1f off %.1fs slide %.1fs hits %d %s\n", CARS[c].id, m ? "+" : " ", rc[0].best/1000.f, st[0].top, st[0].latmax, st[0].off, st[0].spin, st[0].hits, rc[0].lap < 2 ? "DNF" : ""); } }
+    for (int t = 0; t < NTRACKS; t++) { load(t); printf("%s\n", F[t]); for (int c = 0; c < NCARS; c++) for (int m = 0; m < 1+(c == 5); m++) { nrc = 1; race_ms = 0; memset(st, 0, sizeof st); put(0, c, -90, 0, .92f, m ? (Tune){3, 3, 3, 3} : (Tune){0}); while (rc[0].lap < 2 && race_ms < 400000) step(1/30.f); printf("  %-7s%s best %6.2f top %3.0f lat %.1f off %.1fs slide %.1fs hits %d %s\n", CARS[c].id, m ? "+" : " ", rc[0].best/1000.f, st[0].top, st[0].latmax, st[0].off, st[0].spin, st[0].hits, rc[0].lap < 2 ? "DNF" : ""); } }
 }

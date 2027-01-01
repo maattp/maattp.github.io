@@ -6,7 +6,7 @@ static const float RAMP[8] = { .20f, .38f, .54f, .68f, .80f, .90f, 1.0f, 1.14f }
 static const uint8_t FIXED[7][3] = { {10,10,13}, {24,31,42}, {66,84,104}, {122,124,130}, {238,240,244}, {206,18,22}, {246,146,20} };
 
 static CarModel models[NCARS];
-static sprite_t *env[5];
+static sprite_t *env[8];
 static int env_theme; static float env_scroll;
 
 CarModel *car_model(int id) {
@@ -49,7 +49,7 @@ void car_look_init(CarLook *l, int car, uint32_t paint) {
 
 void car_look_free(CarLook *l) { look_drop(l); if (l->pal) { free_uncached(l->pal); free_uncached(l->palw); l->pal = l->palw = NULL; } }
 
-void car_env(int theme, float scroll) {
+void car_env(int theme, float scroll) {                 // theme: TrackInfo.look, or 4 for the showroom
     if (!env[theme]) { char b[16]; sprintf(b, "env%d.ia16", theme); env[theme] = load_spr(b); }
     env_theme = theme; env_scroll = scroll-32*floorf(scroll/32);
 }
@@ -124,7 +124,7 @@ void car_draw(const CarLook *l, const CarPose *p, int lod, bool reflect, const u
         T3DMat4FP *wm = gfx_mat(); gfx_mat_trs(wm, W, q, WU/256);
         t3d_matrix_push(wm); gfx_draw_part(m->mesh, &m->parts[wheel]); t3d_matrix_pop(1);
     }
-    if (reflect) {
+    if (reflect && !(diag.off & DG_REFLECT)) {
         // sky and horizon sliding over the paint: spherical mapping, strength in vertex alpha
         const TrackInfo *t = trk.inf; float k = .35f+.65f*p->light;
         color_t hi = env_theme == 4 ? RGBA32(255,255,255,255) : t->envhi, lo = env_theme == 4 ? RGBA32(30,34,44,255) : t->envlo;

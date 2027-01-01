@@ -220,6 +220,40 @@ sign('ad2', (206, 26, 28), (250, 250, 250), 'VELOX')
 sign('ad3', (16, 18, 22), (80, 220, 230), 'NEURA', stripe=(28, 44, 64))
 sign('ad4', (246, 196, 24), (20, 20, 24), 'APEX64')
 sign('ad5', (14, 96, 66), (244, 244, 236), 'POLKA', 'OIL')
+
+
+def sauble():
+    """The sign on the sand at Sauble Beach, Ontario: a wire grid under a falling arch, red letters, sky behind. Two halves of 64x64."""
+    W, H, S = 1350, 390, 2                                   # units of the drawing; the texture squeezes it to 128x64
+    a = Image.new('L', (W*S, H*S)); f0 = lambda n, z: ImageFont.truetype(n, z)
+    def put(txt, font, x0, x1, y0, y1, slope=0.):
+        f = f0(font, 400); b = f.getbbox(txt); m = Image.new('L', (b[2]-b[0], b[3]-b[1])); ImageDraw.Draw(m).text((-b[0], -b[1]), txt, font=f, fill=255)
+        m = m.resize((int((x1-x0)*S), int((y1-y0)*S)), Image.LANCZOS); a.paste(255, (int(x0*S), int((y0+slope*x0)*S)), m)
+    it = '/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf'
+    put('Welcome', it, 200, 640, 22, 158); put('to', it, 672, 776, 64, 158)
+    x = 104
+    for c, w in (('S', 102), ('A', 84), ('U', 80), ('B', 78), ('L', 62), ('E', 66), (' ', 60), ('B', 92), ('E', 62), ('A', 76), ('C', 76), ('H', 76)):
+        big = w > 90
+        if c != ' ': put(c, FB, x, x+w, 166 if c == 'S' else 184 if big else 206, 318 if not big else 322, .012)
+        x += w+8
+    al = np.asarray(a.resize((128, 64), Image.BOX), float); al = al > np.where(np.arange(64)[:, None] < 27, 86, 96)
+    g = Image.new('L', (128, 64)); d = ImageDraw.Draw(g); X = lambda v: v*127/W; Y = lambda v: v*63/H
+    top = lambda v: 8+(max(0, v-380)/970)**1.62*330; bot = lambda v: 366-26*math.sin(v/W*math.pi)+14*v/W; left = lambda y: 66-66*(1-min(1, max(0, y-70)/300))**2
+    for v in range(104, 1340, 78): d.line([(X(v), Y(top(v))), (X(v), Y(bot(v)))], fill=1)
+    for y in range(78, 360, 76):
+        r = max(v for v in range(0, 1350, 6) if top(v) < y); d.line([(X(left(y)), Y(y)), (X(r), Y(y))], fill=1)
+    q = [(X(v), Y(top(v))) for v in range(0, 1351, 15)]
+    for o in (0, 1): d.line([(x_, y_+o) for x_, y_ in q], fill=2)
+    for o in (0, 1): d.line([(X(v), Y(bot(v))-o) for v in range(0, 1351, 15)], fill=2)
+    d.line([(X(left(y)), Y(y)) for y in range(70, 370, 10)], fill=2)
+    near = np.zeros_like(al)
+    for v, u in ((0, 1), (0, -1), (1, 0), (-1, 0)): near |= np.roll(al, (v, u), (0, 1))
+    g = np.asarray(g).copy(); g[near & (g == 1)] = 0             # keeps the wires off the letters, which are only a few pixels wide
+    c = np.where(al[..., None], np.array((196, 18, 38.)), np.where(g[..., None] == 2, 22., 52.)); k = np.where(al | (g > 0), 255, 0)
+    for i in (0, 1): ci4(f'sauble{i}', c[:, i*64:i*64+64], k[:, i*64:i*64+64], False)
+
+
+sauble()
 # corner chevrons and checkers
 im = Image.new('RGB', (512, 256), (235, 235, 235)); d = ImageDraw.Draw(im)
 for q in range(-1, 3):
@@ -252,6 +286,17 @@ facade('bldg0', (232, 214, 184), (62, 78, 92), [(96, 116, 130), (44, 56, 68)], 4
 facade('bldg1', (214, 142, 104), (56, 62, 74), [(98, 108, 118), (250, 214, 140)], 4, 4, 3, (240, 210, 176), shutters=(240, 226, 200))
 facade('bldg2', (20, 24, 40), (30, 38, 62), [(250, 214, 130), (255, 236, 176), (150, 200, 244), (226, 160, 80)], 8, 8, 4, night=True)
 facade('bldg3', (36, 26, 44), (26, 28, 48), [(120, 220, 246), (244, 250, 255), (90, 140, 230), (250, 190, 110)], 6, 10, 5, (16, 14, 26), night=True)
+facade('bldg4', (150, 176, 190), (66, 104, 128), [(112, 156, 178), (176, 206, 216), (48, 80, 104)], 8, 8, 6, (120, 146, 160))
+facade('bldg5', (168, 92, 70), (52, 58, 66), [(112, 128, 136), (226, 206, 160)], 5, 5, 7, (214, 196, 170))
+facade('bldg6', (238, 222, 184), (66, 76, 84), [(120, 132, 138), (255, 226, 150)], 6, 6, 8, (222, 204, 164))
+lg = 150+(tnoise(64, 64, 5, 44, 3, .6)-.5)*60; yy6, xx6 = np.mgrid[0:64, 0:64]
+lg = lg*(.62+.38*np.sin((yy6 % 8+.5)/8*np.pi)); lg3 = lg[..., None]*np.array((1.05, .70, .42))
+lg3[18:46, 18:46] = (236, 226, 204); lg3[21:43, 21:43] = (70, 84, 96); lg3[31:33, 21:43] = lg3[21:43, 31:33] = (236, 226, 204)
+ci4('bldg7', lg3, dither=False)
+cb = np.full((64, 64, 3), 236.); cb[(yy6 % 5) == 4] = 196                 # clapboard cottage: a door and two windows
+cb[20:42, 5:19] = cb[20:42, 45:59] = 250; cb[22:40, 7:17] = cb[22:40, 47:57] = (84, 108, 126); cb[30:32, 7:17] = cb[30:32, 47:57] = 250
+cb[20:64, 25:39] = 250; cb[22:64, 27:37] = (54, 104, 130); cb[25:40, 30:34] = (170, 200, 210)
+ci4('bldg8', cb, dither=False)
 gar = np.zeros((64, 64, 3)); gar[:] = (206, 208, 212)
 gar[22:60, 5:59] = 58; gar[24:60:4, 7:57] = 78; gar[0:9] = (190, 30, 30); gar[9:12] = 240; gar[60:] = 120
 ci4('garage', gar, dither=False)
@@ -310,6 +355,12 @@ def night(c, x, v):
 
 
 env('env3', (10, 12, 30), (36, 40, 78), (120, 110, 150), (22, 22, 32), (8, 8, 12), None, night)
+
+
+env('env5', (40, 96, 184), (190, 220, 242), (255, 255, 255), (48, 92, 88), (22, 34, 30), (.62, .20, (1, .97, .90)))
+env('env6', (70, 110, 164), (236, 218, 196), (255, 244, 222), (74, 80, 88), (28, 32, 38), (.30, .30, (1, .88, .68)))
+
+env('env7', (44, 104, 190), (206, 224, 238), (255, 255, 255), (150, 138, 104), (60, 54, 42), (.34, .26, (1, .95, .84)))
 
 
 def studio(c, x, v):
@@ -402,6 +453,57 @@ def skyline(c, a):
 
 
 panorama('pan3', [(3+10*e(9, 24), (30, 30, 60), (18, 18, 40), .2, None, 9)], (52, 48, 96), 4, skyline)
+
+# Lake Louise: the glacier stands at the far end of the lake, straight ahead on the run from the start (x = 0, which wraps)
+az = (np.arange(2048)+1024) % 2048-1024.                 # px from straight ahead, + to the right
+bump = lambda at, w, p=2.: np.exp(-np.abs(((np.arange(2048)-at+1024) % 2048-1024)/w)**p)
+back = 15+40*np.clip(e(31, 15)*1.5-.40, 0, 1)
+vic = bump(0, 190, 4)*(47+12*(e(32, 40)-.5)*2)+bump(-40, 46)*6
+flank = bump(-250, 105)*56+bump(262, 118)*52+bump(-420, 80)*34+bump(455, 90)*38
+flank *= .80+.40*e(33, 50)
+snowl = 26-20*bump(0, 150, 4)+14*bump(-250, 110)+12*bump(262, 120)
+
+
+def glacier(c, a):
+    y_, x_ = np.mgrid[0:64, 0:2048]; u = 63-y_; n = tnoise(2048, 64, 160, 61, 4, .7, 5); v = az[None, :]
+    lip = 35+4*np.sin(v*.07)+(n-.5)*12                       # the hanging glacier ends in an ice cliff over dark rock
+    m = (a > 0) & (np.abs(v) < 165) & (u < vic[None, :]) & (u > lip)
+    c[m] = (np.array((244, 248, 253))-np.clip((n-.42)*2.2, 0, 1)[..., None]*np.array((120, 84, 40)))[m]
+    m = (np.abs(v) < 165) & (u <= lip) & (u > lip-3) & (a > 0); c[m] = (150, 196, 222)
+    fan = (np.abs(v) < 95-u*1.2) & (u > 7) & (u < 22+6*(n-.5)) & (flank[None, :] < u); c[fan] = (c*.45+np.array((226, 234, 242))*.55)[fan]
+    return c, a
+
+
+panorama('pan5', [(back, (168, 168, 178), (84, 100, 136), .34, 22, 21), (vic, (150, 150, 160), (70, 84, 116), .16, snowl[None, :], 22),
+                  (flank, (128, 126, 128), (58, 68, 92), .12, 24+snowl[None, :]*.5, 23), (3+15*e(34, 26), (62, 92, 70), (30, 54, 54), .22, None, 24), (2+8*e(35, 120, 4, .8), (42, 74, 48), (20, 42, 34), .08, None, 25)], (200, 218, 234), 5, glacier)
+
+# Seattle: the Olympics across the bay to the west (x = 1536), Rainier to the south-south-east (x = 900), towers inland
+west = bump(1536, 400, 4); east = np.clip(1-west*1.2, 0, 1)
+
+
+def seattle(c, a):
+    y_, x_ = np.mgrid[0:64, 0:2048]; u = 63-y_; r = np.random.default_rng(77)
+    h = np.maximum(50*np.exp(-np.abs((x_[0]-900)/92.)**1.25), 0); h = np.minimum(h, 45+1.5*np.sin(x_[0]*.3)); n = tnoise(2048, 64, 120, 78, 4, .7, 5)
+    m = (u < h[None, :]) & (h[None, :] > 3) & (np.abs(x_-900) < 290)
+    s = np.clip(.5+(900-x_)/150.+(n-.5)*1.4, 0, 1); q = col(s, (160, 176, 208), (255, 250, 240))
+    rk = (n > .56) & (u < 34); q = np.where(rk[..., None], col(s, (104, 118, 150), (156, 150, 158)), q)
+    f = np.clip(1-u/17., 0, 1)[..., None]; q = q*(1-f)+np.array((206, 212, 222))*f
+    low = (u < 9+7*e(41, 30)[None, :]) & (a > 0); m &= ~low; c[m] = q[m]; a[m] = 255
+    for lay, (k, hm, tint) in enumerate(((60, 42, (150, 166, 184)), (60, 30, (116, 134, 152)))):
+        for i in range(k):
+            w = int(r.integers(12, 30)); x0 = int(r.integers(60, 560)) if i % 3 else int(r.integers(1100, 1180)) % 2048
+            hh = int(8+hm*r.random()**1.6*np.exp(-((x0-300)/210.)**2)); xs = np.arange(x0, x0+w) % 2048; f = np.array(tint)*(.86+.3*r.random())*np.array([(1, 1, 1), (1.06, 1, .92), (.9, 1, 1.06)][int(r.integers(3))])
+            c[63-hh:, xs] = f; a[63-hh:, xs] = 255; c[63-hh:, xs[-w//4:]] = f*.80
+            for wy in range(63-hh+2, 62, 3): c[wy, xs[1:-1]] = np.where(r.random((w-2, 1)) < .7, c[wy, xs[1:-1]]*.84, c[wy, xs[1:-1]]*1.12)
+    return c, a
+
+
+panorama('pan6', [((7+32*np.clip(e(42, 26)*1.6-.35, 0, 1))*west, (196, 190, 200), (118, 128, 164), .36, 15, 41), ((6+14*e(43, 40))*east, (132, 148, 168), (100, 120, 150), .42, None, 42),
+                  (2+5*e(44, 60), (88, 112, 96), (58, 82, 84), .30, None, 43)], (216, 214, 214), 6, seattle)
+
+# Sauble Beach: nothing but lake to the west, a far headland to the north, pine woods inland
+land = np.clip(1.1-bump(1470, 470, 2.6)*1.5, 0, 1)
+panorama('pan7', [((2+4*e(51, 30))*np.clip(bump(1850, 150, 2)+land, 0, 1), (150, 176, 190), (124, 152, 174), .45, None, 51), ((5+9*e(52, 60, 4, .7))*land, (98, 126, 82), (58, 88, 66), .28, None, 52), ((2+8*e(53, 130, 4, .8))*land, (66, 98, 54), (36, 64, 40), .10, None, 53)], (208, 222, 230), 7)
 
 # ------------------------------------------------------------------ HUD
 S = 8; W = 80

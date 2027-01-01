@@ -1,16 +1,17 @@
 # Apex 64
 
-A Gran Turismo-style racing game for the Nintendo 64. `apex64-v6.z64` is the finished ROM (the number is the build): run it in an accurate
+A Gran Turismo-style racing game for the Nintendo 64. `apex64-v7.z64` is the finished ROM (the number is the build): run it in an accurate
 emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak.
 
 ![Screenshots](docs/screens.jpg)
 
-- 8 original cars, 4 circuits (park, alps, coast at sunset, city at night), 6 cars on track
-- Career with a dealership, tuning shop and 8 events; single race; time trial; replays with TV cameras
+- 8 original cars, 7 circuits (park, alps, coast at sunset, city at night, Lake Louise, Seattle, Sauble Beach), 6 cars on track
+- Career with a dealership, tuning shop and 11 events; single race; time trial; replays with TV cameras
 - Four-tyre combined-slip physics at 120 Hz, load transfer, FF/FR/MR/4WD, turbo lag, ABS/TCS/stability aids
 
 **Saves** go to the cartridge's EEPROM, so no memory card is needed. If a flash cart does not detect it, set the save type to
 EEPROM 4K; some older ones only write it to the SD card when Reset is pressed.
+Records for the newer circuits and events sit at byte 384, outside eepfs, so saves from older builds still load (`save.c`).
 
 **Controls:** stick or D-pad steer, A gas, B brake/reverse, Z handbrake, L/R shift (manual), C-up camera, C-down look back,
 C-left put the car back on the road, Start pause.
@@ -39,7 +40,7 @@ Options > Diagnostics. The readout setting is saved and works in every screen.
 - **Readout: FPS** shows the average over the last second and its longest frame. **Full** adds:
   CPU and GPU ms per frame (GPU is the whole graphics chip, RSP and RDP), RDP ms drawing / RDP ms occupied, where the CPU's
   time went, triangles, memory, and the place on the circuit. DRAW and HUD include time spent waiting for the graphics chip.
-- **Benchmark** drives itself for about two minutes: each circuit, then Hartfield again with one thing changed per run
+- **Benchmark** drives itself for about three and a half minutes: each circuit, then Hartfield again with one thing changed per run
   (ONE Z BUFFER is how Build 5 cleared it), then once with every part timed apart. The results page is meant to be photographed. SLOW is the share of frames over 40 ms.
   RDP and BUSY come from hardware counters that emulators usually leave at 0.
 
@@ -61,7 +62,7 @@ An emulator shows none of these going wrong.
   one, as up to Build 4, they cost up to 4 ms more.
 - **Pieces are not free either**: splitting the track finer, to skip what is off screen, cost as much as it saved.
 - **Cars are sent in groups that can be seen** from the camera's direction and distance (`facing` in `tools/cargen.py`).
-- **No lens narrower than 22 degrees.** The zoom multiplies coordinates, and large pieces of road overflow 16 bits and vanish.
+- **No lens narrower than 30 degrees.** The zoom multiplies coordinates, and large pieces of road overflow 16 bits and vanish.
 - To compare two versions, use `osd` 2: the clock then advances by the same step every frame, so both draw identical pictures,
   and the log gets a `MEAN` line with microseconds per part (order: `PROF` numbers).
 - To check, run a test scene with `osd` 4 (libdragon's RDP validator) and log a frame with `rdpq_debug_log`.
@@ -76,6 +77,9 @@ the two must agree on the size, so never apply just one.
     make -j4              # apex64-vN.z64, N being BUILD in src/game.h
     make TEST=1           # apex64_test.z64, boots into a scene chosen by tools/shoot.sh
     tools/sim.sh laps     # physics and AI on the PC: every car round every track in under a second
+
+To add a circuit: a theme and control points in `trackgen.py` (landmarks in `landmarks()`), panorama, facades and reflection map in
+`texgen.py`, a row in `TRACKS` (`track.c`, `look` picks the textures), `NTRACKS`, and a row in `tools/sim.c`.
 
 There are no binary assets: `tools/` generates every car, circuit, texture, sound and song.
 

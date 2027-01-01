@@ -3,18 +3,27 @@
 
 #define C(r,g,b) {r,g,b,255}
 const TrackInfo TRACKS[NTRACKS] = {
-  { "HARTFIELD PARK", "hartfield", "ENGLAND", "Flat-out straights and big stops.", 3, 2.85f, 0, "tree0.ci4", "line0.ci4", "bldg0.ci4", "bldg1.ci4", "road.i4",
+  { "HARTFIELD PARK", "hartfield", "ENGLAND", "Flat-out straights and big stops.", 3, 2.85f, 0, "tree0.ci4", "line0.ci4", "bldg0.ci4", "bldg1.ci4", "road.i4", 0, {0},
     C(188,210,228), C(40,92,180), C(112,160,216), C(200,220,234), C(96,118,70), 180, 560,
     {.42f,.47f,.55f}, {.92f,.88f,.80f}, C(40,52,70), C(255,255,255), .62f },
-  { "PINE RIDGE", "pineridge", "SWITZERLAND", "Narrow, fast and up in the clouds.", 2, 3.42f, 1, "tree1.ci4", "line1.ci4", "bldg0.ci4", "bldg1.ci4", "road.i4",
+  { "PINE RIDGE", "pineridge", "SWITZERLAND", "Narrow, fast and up in the clouds.", 2, 3.42f, 1, "tree1.ci4", "line1.ci4", "bldg0.ci4", "bldg1.ci4", "road.i4", 1, {0},
     C(200,214,228), C(52,100,176), C(130,172,214), C(214,226,236), C(74,96,66), 150, 520,
     {.42f,.47f,.56f}, {.94f,.88f,.77f}, C(38,54,64), C(255,255,252), .60f },
-  { "COSTA SOLARA", "solara", "MEDITERRANEAN", "Sunset streets above the sea.", 3, 2.95f, 2, "tree2.ci4", "line0.ci4", "bldg0.ci4", "bldg1.ci4", "road.i4",
+  { "COSTA SOLARA", "solara", "MEDITERRANEAN", "Sunset streets above the sea.", 3, 2.95f, 2, "tree2.ci4", "line0.ci4", "bldg0.ci4", "bldg1.ci4", "road.i4", 2, C(62,84,118),
     C(244,176,128), C(58,62,128), C(190,112,128), C(255,190,116), C(150,110,96), 200, 640,
     {.50f,.42f,.52f}, {1.0f,.72f,.46f}, C(70,42,60), C(255,226,176), .66f },
-  { "NEON BAY", "neonbay", "JAPAN", "Midnight expressway. Walls everywhere.", 3, 2.89f, 3, "tree2.ci4", "line0.ci4", "bldg2.ci4", "bldg3.ci4", "roadcity.i4",
+  { "NEON BAY", "neonbay", "JAPAN", "Midnight expressway. Walls everywhere.", 3, 2.89f, 3, "tree2.ci4", "line0.ci4", "bldg2.ci4", "bldg3.ci4", "roadcity.i4", 3, {0},
     C(34,32,64), C(5,6,18), C(16,17,44), C(52,46,88), C(22,22,40), 150, 480,
     {.46f,.46f,.58f}, {.34f,.32f,.40f}, C(22,20,54), C(226,240,255), .85f },
+  { "LAKE LOUISE", "louise", "ALBERTA, CANADA", "Round the lake below the glacier.", 3, 2.89f, 1, "tree1.ci4", "line1.ci4", "bldg6.ci4", "bldg7.ci4", "road.i4", 5, C(22,98,114),
+    C(198,216,234), C(30,88,182), C(104,164,222), C(206,226,242), C(74,98,66), 170, 560,
+    {.43f,.48f,.58f}, {.94f,.90f,.80f}, C(34,60,74), C(255,255,255), .66f },
+  { "EMERALD CITY", "seattle", "SEATTLE, USA", "Waterfront, Needle, downtown, tunnel.", 3, 3.06f, 4, "tree1.ci4", "line0.ci4", "bldg4.ci4", "bldg5.ci4", "roadcity.i4", 6, C(44,74,98),
+    C(212,212,214), C(54,98,160), C(138,172,206), C(240,220,194), C(126,130,132), 200, 620,
+    {.46f,.48f,.56f}, {.98f,.84f,.64f}, C(44,54,70), C(255,244,224), .70f },
+  { "SAUBLE BEACH", "sauble", "ONTARIO, CANADA", "Miles of sand, then the pines.", 3, 3.35f, 0, "tree1.ci4", "line0.ci4", "bldg8.ci4", "bldg7.ci4", "road.i4", 7, C(30,78,128),
+    C(206,222,232), C(44,110,196), C(122,180,226), C(222,232,236), C(112,122,72), 180, 580,
+    {.45f,.48f,.55f}, {.98f,.91f,.76f}, C(50,62,76), C(255,252,240), .66f },
 };
 static void *blob, *mesh; static uint8_t *pan;
 static sprite_t *tex[M_COUNT]; static sprite_t *spr_cloud;
@@ -25,7 +34,7 @@ static T3DMat4FP *mworld, *mfar; static uint8_t lodnow[256]; static int ffar;
 static const char *mat_file(int m, const TrackInfo *t) {
     static const char *f[M_COUNT] = { 0, "curb.ci4", "grass.i4", "dirt.i4", "wall.i4", "rail.ci4", "rock.i4", "water.i4", "crowd.ci4", 0, 0, 0,
         "checker.ci4", "chevron.ci4", "ad0.ci4", "ad1.ci4", "ad2.ci4", "ad3.ci4", "ad4.ci4", "ad5.ci4", "garage.ci4", 0, 0, "glow.ia8", "checker.ci4" };
-    switch (m) { case M_ROAD: return t->road; case M_BLDG0: return t->b0; case M_BLDG1: return t->b1; case M_LINE: return t->line; case M_TREE: return t->tree; }
+    switch (m) { case M_ROAD: return t->road; case M_BLDG0: return t->b0; case M_BLDG1: return t->b1; case M_LINE: return t->line; case M_TREE: return t->tree; case M_ROCK: if (t->look == 7) return "sauble0.ci4"; break; case M_AD5: if (t->look == 7) return "sauble1.ci4"; }
     return f[m];
 }
 
@@ -71,13 +80,22 @@ static void build_sky(const TrackInfo *t) {
         color_t q = cc; if (e == 0 || e == 3) q.a = t->theme == 3 ? 120 : 0;
         quad_vert(cloudv+i/12*6, i % 12, sph(az, ce[e], DR), t->theme == 3 ? j*64 : fm_sinf(az+.55f)/tanf(ce[e])*52, t->theme == 3 ? e*50 : fm_cosf(az+.55f)/tanf(ce[e])*52, color_to_packed32(q));
     }
-    // sea: concentric rings, texture scrolled by the camera position
+    if (trk.h->w1 > trk.h->w0) {                          // a lake or a bay: a sheet of six by six points that stays where it is
+        seav = malloc_uncached(sizeof(T3DVertPacked)*18);
+        for (int i = 0; i < 36; i++) {
+            vec3 p = {{CLAMPF(lerpf(trk.h->w0, trk.h->w1, i % 6/5.f), -1000, 1000), 0, CLAMPF(lerpf(trk.h->w2, trk.h->w3, i/6/5.f), -1000, 1000)}};
+            color_t w = t->look == 7 && i % 6 == 0 ? RGBA32(84, 132, 120, 255) : t->sea;          // the sandbars off the beach
+            quad_vert(seav, i, p, p.x*.9f, p.z*.9f, mixc(w, t->fog, CLAMPF((sqrtf(p.x*p.x+p.z*p.z)-420)/800, 0, .6f)));
+        }
+        return;
+    }
+    // open sea: concentric rings, texture scrolled by the camera position
     seav = malloc_uncached(sizeof(T3DVertPacked)*(17*2+2));
     static const float sr[4] = { 0, 60, 230, 900 };
     for (int i = 0; i < 17*4; i++) {
         int e = i/17; float az = (i % 17)*2*PI/16; vec3 p = {{fm_sinf(az)*sr[e], 0, fm_cosf(az)*sr[e]}};
         float near = fmaxf(0, fm_cosf(az-saz)); near = near*near*near*near;
-        color_t deep = RGBA32(62, 84, 118, 255), hot = RGBA32(255, 196, 128, 255);
+        color_t deep = t->sea, hot = RGBA32(255, 196, 128, 255);
         color_t q = color_from_packed32(mixc(deep, hot, near*.9f)); if (e == 3) q = color_from_packed32(mixc(q, t->fog, .75f));
         quad_vert(seav, i, p, p.x*.9f, p.z*.9f, color_to_packed32(q));
     }
@@ -110,7 +128,7 @@ void track_load(int id) {
     data_cache_hit_writeback_invalidate(blob, sz);
     for (int m = 0; m < M_COUNT; m++) { const char *f = mat_file(m, t); tex[m] = f ? load_spr(f) : NULL; levels[m] = 0; while (f && levels[m] < 3 && sprite_get_lod_pixels(tex[m], levels[m]+1).buffer) levels[m]++; }
     spr_cloud = load_spr(t->theme == 3 ? "stars.i4" : "clouds.i4");
-    sprintf(b, "rom:/pan%d.pan", t->theme); pan = asset_load(b, &sz); data_cache_hit_writeback_invalidate(pan, sz);
+    sprintf(b, "rom:/pan%d.pan", t->look); pan = asset_load(b, &sz); data_cache_hit_writeback_invalidate(pan, sz);
     build_sky(t); build_map();
     mworld = malloc_uncached(sizeof(T3DMat4FP)); mfar = malloc_uncached(sizeof(T3DMat4FP)*NFAR*FBS); memset(lodnow, 9, sizeof lodnow);
     float I[9] = {1,0,0, 0,1,0, 0,0,1}; gfx_mat_trs(mworld, I, (vec3){{0,0,0}}, .5f);
@@ -132,7 +150,7 @@ void track_draw_sky(void) {
     float half = atanf(tanf(cam.fov*(PI/360))*SCRW/SCRH/HX);
     // everything under the horizon, in one flat rectangle: most of it is about to be covered by the track
     vec3 hz = {{cam.pos.x+fx*300, cam.pos.y, cam.pos.z+fz*300}}; float hzx, hzy, hzw; int y0 = gfx_project(hz, &hzx, &hzy, &hzw) ? CLAMPF(hzy-14, 0, SCRH) : 0;
-    if (y0 < SCRH) { rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_set_prim_color(t->ground); rdpq_fill_rectangle(0, y0, SCRW, SCRH); }
+    if (y0 < SCRH && !(diag.off & DG_GROUND)) { rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_set_prim_color(t->ground); rdpq_fill_rectangle(0, y0, SCRW, SCRH); }
     t3d_matrix_push(m);
     rdpq_sync_pipe();
     rdpq_mode_begin();
@@ -187,15 +205,19 @@ void track_draw_sky(void) {
         rspq_block_run(panblk[i]);
     }
     t3d_matrix_pop(1);
-    if (t->theme == 2) {                                    // the sea sits at height zero, under everything else
-        T3DMat4FP *s = gfx_mat(); gfx_mat_trs(s, I, (vec3){{cam.pos.x, 0, cam.pos.z}}, .5f);
+    if (t->sea.a) {                                         // the sea sits at height zero, under everything else
+        T3DMat4FP *s = gfx_mat(); bool sheet = trk.h->w1 > trk.h->w0; gfx_mat_trs(s, I, sheet ? (vec3){{0, 0, 0}} : (vec3){{cam.pos.x, 0, cam.pos.z}}, .5f);
         t3d_matrix_push(s); rdpq_sync_pipe();
         rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,SHADE), (0,0,0,1))); rdpq_mode_alphacompare(0); rdpq_mode_tlut(TLUT_NONE); rdpq_mode_end();
         int wl = levels[M_WATER] ? 1 : 0; surface_t ws = wl ? sprite_get_lod_pixels(tex[M_WATER], 1) : sprite_get_pixels(tex[M_WATER]);
         rdpq_tex_upload(TILE0, &ws, &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE, .s.scale_log = wl, .t.scale_log = wl });
         t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_NO_LIGHT | T3D_FLAG_TEXTURED);
-        t3d_state_set_vertex_fx(T3D_VERTEX_FX_UV_OFFSET, (int)(cam.pos.x*.9f*32) & 2047, ((int)(cam.pos.z*.9f*32)+frame_no*12) & 2047);
-        for (int e = 0; e < 3; e++) {
+        t3d_state_set_vertex_fx(T3D_VERTEX_FX_UV_OFFSET, sheet ? 0 : (int)(cam.pos.x*.9f*32) & 2047, ((sheet ? 0 : (int)(cam.pos.z*.9f*32))+frame_no*(sheet ? 5 : 12)) & 2047);
+        if (sheet) {
+            t3d_vert_load(seav, 0, 36);
+            for (int i = 0; i < 25; i++) { int a = i/5*6+i % 5, b = a+6; t3d_tri_draw(a, b, a+1); t3d_tri_draw(a+1, b, b+1); }
+            t3d_tri_sync();
+        } else for (int e = 0; e < 3; e++) {
             t3d_vert_load(seav+(e*17)/2, 0, 36); int o = (e*17) & 1;
             for (int i = 0; i < 16; i++) { int a = o+i, b = a+17; t3d_tri_draw(a, b, a+1); t3d_tri_draw(a+1, b, b+1); }
             t3d_tri_sync();
@@ -205,7 +227,7 @@ void track_draw_sky(void) {
     }
 }
 
-static bool is_cut(int m) { return m == M_RAIL || m == M_LINE || m == M_TREE; }
+static bool is_cut(int m) { return m == M_RAIL || m == M_LINE || m == M_TREE || (trk.inf->look == 7 && (m == M_ROCK || m == M_AD5)); }        // the letters of the Sauble Beach sign
 
 // Everything here must stay in one-cycle mode: two cycles halve the console's fill rate, and an emulator does not show it.
 // So no hardware mipmaps (they always take two): each chunk uses the texture size its distance calls for. And fog is a plain
@@ -272,7 +294,7 @@ void track_draw(void) {
             if ((vis[i].rise < 1) != up) continue;
             int mi = -1;
             if (up && nu < NFAR) {
-                float k = vis[i].rise, y = trk.s[vis[i].c*trk.ns/trk.h->nc].y, R[9] = {1,0,0, 0,k,0, 0,0,1}; mi = nu++; mup[mi] = &mfar[ffar*NFAR+mi];
+                float k = vis[i].rise, y = trk.c[vis[i].c].base, R[9] = {1,0,0, 0,k,0, 0,0,1}; mi = nu++; mup[mi] = &mfar[ffar*NFAR+mi];
                 gfx_mat_trs(mup[mi], R, (vec3){{0, y*(1-k), 0}}, .5f);
             }
             Chunk *c = &trk.c[vis[i].c]; int l = vis[i].lod; PartTab *p = (PartTab *)((uint8_t *)blob+c->o[l]), *e = p+c->n[l];
@@ -301,12 +323,7 @@ void track_flare(void) {
     if (trk.inf->theme == 3) return;
     vec3 s = {{cam.pos.x+trk.sun.x*500, cam.pos.y+trk.sun.y*500, cam.pos.z+trk.sun.z*500}}; float x, y, w; static float vis;
     float want = 0;
-    if (gfx_project(s, &x, &y, &w) && x > 2 && y > 2 && x < SCRW-3 && y < SCRH-3) {
-        // last frame's depth buffer tells whether something hides the sun
-        volatile uint16_t *z = (uint16_t *)UncachedAddr(display_get_zbuf()->buffer); int hit = 0;
-        for (int k = 0; k < 5; k++) { static const int8_t ox[5] = {0,-3,3,0,0}, oy[5] = {0,0,0,-3,3}; hit += z[((int)y+oy[k])*SCRW+(int)x+ox[k]] >= 0xFFF0; }
-        want = hit/5.0f;
-    }
+    if (gfx_project(s, &x, &y, &w) && x >= 3 && y >= 3 && x < SCRW-3 && y < SCRH-3) want = gfx_sun_seen(x, y);
     vis += (want-vis)*.35f; if (vis < .03f || want == 0) return;
     rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,PRIM), (TEX0,0,PRIM,0))); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
     float cx = SCRW/2-x, cy = SCRH/2-y;

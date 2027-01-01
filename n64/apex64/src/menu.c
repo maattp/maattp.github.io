@@ -2,7 +2,7 @@
 #include "game.h"
 #include "maps_gen.h"
 typedef struct { const char *name, *info; int track, laps, maxr; float skill; int prize[3]; uint8_t riv[5]; } Event;
-static const Event EV[8] = {
+static const Event EV[NEVENTS] = {
   { "SUNDAY CUP", "First steps. Any slow car.", 0, 2, 300, .76f, {5000, 2500, 1200}, {0, 1, 0, 0, 1} },
   { "DAWN PASS SPRINT", "Early start, thin air.", 1, 1, 320, .80f, {7000, 3500, 1500}, {1, 0, 1, 2, 1} },
   { "RIVIERA CLUBMAN", "Sports coupes by the sea.", 2, 2, 345, .84f, {10000, 5000, 2000}, {2, 1, 2, 2, 1} },
@@ -11,6 +11,9 @@ static const Event EV[8] = {
   { "MUSCLE & MACHINES", "Power against precision.", 0, 3, 460, .92f, {28000, 12000, 5000}, {4, 5, 4, 6, 4} },
   { "SUPERCAR SOLARA", "Exotics only, realistically.", 2, 3, 560, .95f, {40000, 18000, 8000}, {6, 6, 5, 6, 6} },
   { "APEX GRAND FINAL", "Prototypes under neon.", 3, 5, 999, .97f, {90000, 40000, 15000}, {7, 7, 6, 7, 7} },
+  { "LAKE LOUISE CLASSIC", "Invitational. Once round is not enough.", 4, 3, 360, .86f, {14000, 6500, 2800}, {2, 3, 5, 2, 3} },
+  { "EMERALD CITY GP", "Invitational. Over the hill and under it.", 5, 3, 520, .93f, {32000, 14000, 6000}, {6, 5, 4, 6, 5} },
+  { "SAUBLE SUMMER CUP", "Invitational. Mind the sand.", 6, 3, 420, .89f, {20000, 9000, 4000}, {4, 3, 5, 2, 4} },
 };
 static const uint8_t RIVALS[NCARS][5] = { {1,0,2,1,0}, {0,2,1,2,0}, {1,3,2,1,3}, {5,2,4,3,5}, {5,3,4,5,3}, {3,4,6,5,4}, {5,6,4,6,5}, {7,6,7,7,6} };
 static const char *DRV[] = { "FF", "FR", "MR", "4WD" };
@@ -100,7 +103,7 @@ static bool pick_track(int *t, int *laps, int *diff, bool trial) {
         poll(); if (dy) row = (row+dy+(trial ? 1 : 3)) % (trial ? 1 : 3); if (dx) { if (row == 0) *t = (*t+dx+NTRACKS) % NTRACKS; if (row == 1) *laps = CLAMPF(*laps+dx, 1, 9); if (row == 2) *diff = (*diff+dx+3) % 3; }
         if (pr.b) return false; if (pr.a || pr.start) return true;
         const TrackInfo *i = &TRACKS[*t]; stage(1.6f, 10.5f); head(trial ? "TIME TRIAL" : "SELECT COURSE", NULL); fill(176, 50, 306, 206, RGBA32(8, 8, 14, 170)); minimap(*t, 241, 122, .52f); txt(F_MED, ST_WHITE, 1, 241, 194, "%s", i->name); txt(F_SMALL, ST_GREY, 1, 241, 64, "%s   %.2f km", i->place, i->len_km);
-        item(0, row, 66, "COURSE", "< >"); if (!trial) { sprintf(b, "%d", *laps); item(1, row, 66, "LAPS", b); item(2, row, 66, "RIVALS", D[*diff]); } fmt_time(b, sv.best[*t]); txt(F_SMALL, ST_GREY, 0, 18, 146, "COURSE RECORD"); txt(F_MED, ST_YEL, 0, 18, 162, "%s", b); if (sv.best[*t]) txt(F_SMALL, ST_GREY, 0, 18, 174, "%s", CARS[sv.bestcar[*t]].name); foot(i->desc); gfx_end();
+        item(0, row, 66, "COURSE", "< >"); if (!trial) { sprintf(b, "%d", *laps); item(1, row, 66, "LAPS", b); item(2, row, 66, "RIVALS", D[*diff]); } fmt_time(b, *save_best(*t)); txt(F_SMALL, ST_GREY, 0, 18, 146, "COURSE RECORD"); txt(F_MED, ST_YEL, 0, 18, 162, "%s", b); if (*save_best(*t)) txt(F_SMALL, ST_GREY, 0, 18, 174, "%s", CARS[*save_bestcar(*t)].name); foot(i->desc); gfx_end();
     }
 }
 
@@ -153,12 +156,14 @@ static void garage(void) { for (;;) { poll(); if (pr.b) return; if (dx) do sv.cu
 
 static void events(void) {
     static int s; for (;;) {
-        poll(); if (dy) s = (s+dy+8) % 8; if (pr.b) return; const Event *e = &EV[s]; int open = 1; for (int i = 0; i < 8; i++) if (sv.cup[i] && sv.cup[i] <= 3) open = i+2; bool lock = s >= open; int rate = phys_rating(sv.cur, sv.tune[sv.cur]); bool fit = rate <= e->maxr;
+        poll(); if (dy) s = (s+dy+NEVENTS) % NEVENTS; if (pr.b) return; const Event *e = &EV[s]; int open = 1; for (int i = 0; i < 8; i++) if (sv.cup[i] && sv.cup[i] <= 3) open = i+2;
+        #define SHUT(k) ((k) < 8 && (k) >= open)                     // the invitationals are always open
+        bool lock = SHUT(s); int rate = phys_rating(sv.cur, sv.tune[sv.cur]); bool fit = rate <= e->maxr;
         if (pr.a && !lock && fit) {
             RaceSetup r = { .mode = MODE_CAREER, .track = e->track, .laps = e->laps, .car = sv.cur, .ncars = 6, .paint = CARS[sv.cur].paint[sv.paint[sv.cur]], .tune = sv.tune[sv.cur], .skill = e->skill, .title = e->name }; for (int i = 0; i < 5; i++) r.rivals[i] = e->riv[i]; RaceResult q; go(&r, &q); ensure_car();
-            if (!q.quit) { sv.races++; if (q.pos == 1) sv.wins++; if (!sv.cup[s] || q.pos < sv.cup[s]) sv.cup[s] = q.pos; int pz = q.pos <= 3 ? e->prize[q.pos-1] : 500; sv.credits += pz; if (sv.credits > 9999999) sv.credits = 9999999; save_write(); char a[32], b[48]; sprintf(a, "Cr %d", pz); sprintf(b, "%s: finished %d%s", e->name, q.pos, q.pos == 1 ? "st" : q.pos == 2 ? "nd" : q.pos == 3 ? "rd" : "th"); notice(a, b); } continue;
+            if (!q.quit) { sv.races++; if (q.pos == 1) sv.wins++; uint8_t *cup = save_cup(s); if (!*cup || q.pos < *cup) *cup = q.pos; int pz = q.pos <= 3 ? e->prize[q.pos-1] : 500; sv.credits += pz; if (sv.credits > 9999999) sv.credits = 9999999; save_write(); char a[32], b[48]; sprintf(a, "Cr %d", pz); sprintf(b, "%s: finished %d%s", e->name, q.pos, q.pos == 1 ? "st" : q.pos == 2 ? "nd" : q.pos == 3 ? "rd" : "th"); notice(a, b); } continue;
         }
-        ensure_car(); stage(2.2f, 11.5f); head("RACE EVENTS", NULL); credits(); int o = s < 3 ? 0 : s > 4 ? 2 : s-2; for (int i = 0; i < 6; i++) { int k = i+o; int y = 46+i*20; bool on = k == s; slant(-20, y, 158, y+18, 9, on ? RGBA32(250, 250, 252, 235) : RGBA32(12, 12, 18, 180)); static const uint32_t med[] = {0x44444Cff, 0xFFCE30ff, 0xD0D4DCff, 0xC88040ff}; int cp = sv.cup[k] > 3 ? 0 : sv.cup[k]; fill(8, y+5, 16, y+13, color_from_packed32(med[cp])); txt(F_SMALL, on ? ST_DARK : k >= open ? ST_GREY : ST_WHITE, 0, 24, y+12, "%s", EV[k].name); }
+        ensure_car(); stage(2.2f, 11.5f); head("RACE EVENTS", NULL); credits(); int o = CLAMPF(s-2, 0, NEVENTS-6); for (int i = 0; i < 6; i++) { int k = i+o; int y = 46+i*20; bool on = k == s; slant(-20, y, 158, y+18, 9, on ? RGBA32(250, 250, 252, 235) : RGBA32(12, 12, 18, 180)); static const uint32_t med[] = {0x44444Cff, 0xFFCE30ff, 0xD0D4DCff, 0xC88040ff}; int cp = *save_cup(k) > 3 ? 0 : *save_cup(k); fill(8, y+5, 16, y+13, color_from_packed32(med[cp])); txt(F_SMALL, on ? ST_DARK : SHUT(k) ? ST_GREY : ST_WHITE, 0, 24, y+12, "%s", EV[k].name); }
         fill(182, 46, 308, 214, RGBA32(8, 8, 14, 175)); minimap(e->track, 245, 92, .34f); txt(F_SMALL, ST_WHITE, 1, 245, 142, "%s", TRACKS[e->track].name); txt(F_SMALL, ST_GREY, 1, 245, 153, "%d LAP%s", e->laps, e->laps > 1 ? "S" : ""); for (int i = 0; i < 3; i++) txt(F_SMALL, i ? ST_GREY : ST_YEL, 0, 196, 168+i*10, "%d.  Cr %d", i+1, e->prize[i]); if (e->maxr < 999) txt(F_SMALL, fit ? ST_GREEN : ST_RED, 0, 196, 204, "RATING %d / %d", rate, e->maxr); else txt(F_SMALL, ST_GREEN, 0, 196, 204, "OPEN CLASS");
         foot(lock ? "LOCKED - finish top 3 in the previous event" : !fit ? "YOUR CAR IS TOO FAST FOR THIS EVENT" : e->info); gfx_end();
     }
@@ -167,14 +172,14 @@ static void events(void) {
 static void career(void) {
     int s = 0; if (!sv.owned) { notice("Cr 10,000", "Welcome. Buy your first car and win some races."); while (!sv.owned) dealer(); }
     for (;;) { poll(); if (dy) s = (s+dy+4) % 4; if (pr.b) return; if (pr.a || pr.start) { if (s == 0) events(); else if (s == 1) dealer(); else if (s == 2) garage(); else tuning(); continue; }
-        ensure_car(); stage(-1.4f, 9); static const char *n[] = {"RACE EVENTS", "DEALERSHIP", "GARAGE", "TUNE SHOP"}; head("CAREER", NULL); credits(); for (int i = 0; i < 4; i++) item(i, s, 62, n[i], NULL); int gold = 0; for (int i = 0; i < 8; i++) gold += sv.cup[i] == 1; stats(sv.cur, sv.tune[sv.cur], 14, 168); carname(sv.cur, 176); txt(F_SMALL, ST_GREY, 0, 20, 52, "WINS %d   RACES %d   GOLD %d/8", sv.wins, sv.races, gold); foot("A  SELECT      B  BACK"); gfx_end(); }
+        ensure_car(); stage(-1.4f, 9); static const char *n[] = {"RACE EVENTS", "DEALERSHIP", "GARAGE", "TUNE SHOP"}; head("CAREER", NULL); credits(); for (int i = 0; i < 4; i++) item(i, s, 62, n[i], NULL); int gold = 0; for (int i = 0; i < NEVENTS; i++) gold += *save_cup(i) == 1; stats(sv.cur, sv.tune[sv.cur], 14, 168); carname(sv.cur, 176); txt(F_SMALL, ST_GREY, 0, 20, 52, "WINS %d   RACES %d   GOLD %d/%d", sv.wins, sv.races, gold, NEVENTS); foot("A  SELECT      B  BACK"); gfx_end(); }
 }
 
 void menu_run(void) {
     static int car = 5, paint, track, laps = 3, diff = 1; int s = 0; float idle = 0; sprite_t *logo = load_spr("logo.rgba32");
     RaceSetup at = { .mode = MODE_ATTRACT, .laps = 99, .ncars = 6, .skill = .93f }; int demo = 0;
     for (;;) {
-        static const uint8_t dc[4][6] = {{6,5,6,4,5,6}, {3,5,3,2,5,3}, {6,2,6,5,4,6}, {5,6,3,5,6,5}}; at.track = demo; at.car = dc[demo][0]; at.paint = CARS[at.car].paint[0]; for (int i = 0; i < 5; i++) at.rivals[i] = dc[demo][i+1]; demo = (demo+1) % NTRACKS;
+        static const uint8_t dc[NTRACKS][6] = {{6,5,6,4,5,6}, {3,5,3,2,5,3}, {6,2,6,5,4,6}, {5,6,3,5,6,5}, {5,6,3,5,2,6}, {6,4,5,6,3,5}, {4,2,5,6,4,3}}; at.track = demo; at.car = dc[demo][0]; at.paint = CARS[at.car].paint[0]; for (int i = 0; i < 5; i++) at.rivals[i] = dc[demo][i+1]; demo = (demo+1) % NTRACKS;
         RaceResult r; snd_music(-1); r = race_run(&at); show_car = -1; if (!r.quit) continue; snd_music(0); idle = 0;
         while (idle < 45) {
             poll(); idle = dx || dy || pr.raw ? 0 : idle+1/30.f; if (dy) s = (s+dy+4) % 4; if (pr.b) break;

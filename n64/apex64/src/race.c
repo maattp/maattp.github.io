@@ -51,13 +51,13 @@ static void tv_cam(const CarPose *o, float s, bool cut) {
         float sy, cy; fm_sincosf(o->yaw+2.55f, &sy, &cy); cam.pos = (vec3){{o->pos.x+sy*4.4f, o->pos.y+.75f, o->pos.z+cy*4.4f}}; cam.target = at; cam.target.y -= .1f; cam.fov = 46; cam.roll = 0; aim = at; return;
     }
     TvCam *c = &trk.cams[best]; cam.pos = (vec3){{c->x, c->y, c->z}}; if (nw) aim = at; else t3d_vec3_lerp(&aim, &aim, &at, .45f);
-    cam.target = aim; float d = t3d_vec3_distance(&cam.pos, &at); cam.fov = CLAMPF(520/(d+1), 22, 58); cam.roll = 0;       // no narrower: the zoom multiplies coordinates, and big road pieces overflow the RSP's 16 bits and vanish
+    cam.target = aim; float d = t3d_vec3_distance(&cam.pos, &at); cam.fov = CLAMPF(520/(d+1), 30, 58); cam.roll = 0;       // no narrower: the zoom multiplies coordinates, and big road pieces overflow the RSP's 16 bits and vanish
 }
 
 // ------------------------------------------------------------------ drawing
 static void draw_world(bool me_visible) {
     const TrackInfo *t = trk.inf; bool night = t->theme == 3; uint8_t am[4], su[4]; for (int i = 0; i < 3; i++) { am[i] = t->amb[i]*255; su[i] = fminf(255, t->sun[i]*255); } am[3] = su[3] = 255;
-    gfx_camera(&cam); if (diag.off & DG_FILL) rdpq_set_scissor(80, 60, 240, 180); if (!(diag.off & DG_SKY)) track_draw_sky(); PROF(6); track_draw(); PROF(7);
+    gfx_camera(&cam); if (diag.off & DG_FILL) rdpq_set_scissor(80, 60, 240, 180); if (diag.off & DG_NARROW) rdpq_set_scissor(32, 0, 288, 240); if (!(diag.off & DG_SKY)) track_draw_sky(); PROF(6); track_draw(); PROF(7);
     // shadows, headlight pools and skids share the track's coordinates
     float I[9] = {1,0,0, 0,1,0, 0,0,1}; T3DMat4FP *m = gfx_mat(); gfx_mat_trs(m, I, (vec3){{0,0,0}}, .5f);
     float ds[MAXRACE]; int ord[MAXRACE]; bool vis[MAXRACE];
@@ -83,7 +83,7 @@ static void draw_world(bool me_visible) {
     for (int i = 0; i < nrc; i++) if (vis[i] && ds[i] < 160) { if (i == 0 && ds[0] < 13) rdpq_mode_zbuf(false, false); else if (i == 1) rdpq_mode_zbuf(true, false);   // nothing can hide the shadow of the car being followed
         car_shadow(&rc[i].look, &rc[i].p.pose, night ? 150 : 185); }
     t3d_matrix_pop(1); t3d_fog_set_enabled(true); PROF(8);
-    for (int k = 0; k < nrc; k++) { int i = ord[k]; if (!vis[i]) continue; int lod = i ? ds[i] < 5.5f ? 0 : ds[i] < 17 ? 1 : 2 : ds[i] < 11 ? 0 : ds[i] < 30 ? 1 : 2; car_env(t->theme, -rc[i].p.tp.s*2.2f-rc[i].p.pose.yaw*10); car_draw(&rc[i].look, &rc[i].p.pose, lod, i == 0 && ds[i] < 17, am, su, ds[i] > t->fog0, ds[i] < 48); }
+    for (int k = 0; k < nrc; k++) { int i = ord[k]; if (!vis[i]) continue; int lod = i ? ds[i] < 5.5f ? 0 : ds[i] < 17 ? 1 : 2 : ds[i] < 11 ? 0 : ds[i] < 30 ? 1 : 2; car_env(t->look, -rc[i].p.tp.s*2.2f-rc[i].p.pose.yaw*10); car_draw(&rc[i].look, &rc[i].p.pose, lod, i == 0 && ds[i] < 17, am, su, ds[i] > t->fog0, ds[i] < 48); }
     PROF(9); t3d_fog_set_enabled(false); t3d_matrix_push(m); fx_draw(); PROF(10);
     bb_begin(spr_glow, false); for (int i = 0; i < nrc; i++) if (vis[i] && ds[i] < 190) car_lights(&rc[i].look, &rc[i].p.pose, night || rc[i].p.pose.light < .9f, false); bb_end();
     t3d_matrix_pop(1);
@@ -133,7 +133,7 @@ restart:
     if (!rec) { size_t n; rec = gfx_spare(&n); caprec = n/sizeof(Rec); }
     int cap = caprec; nrec = 0; rect = 0; rec_fin = 0; caprec = cap/nrc;
     snd_engine_start(CARS[rc[0].car].engine, CARS[rc[nrc > 1 ? 1 : 0].car].engine); snd_music(attract ? 1+S->track % 2 : 1+(S->track & 1));
-    int phase = attract || test_phase || diag.run ? 2 : 0, look = diag.run ? 0 : sv.opt_cam, menu = 0, best = S->mode == MODE_TRIAL ? sv.best[S->track] : 0; float pt = 0, msgt = 0, fin_t = 0, fade = 1, clock = 0, rt = 0; const char *msg = NULL; bool paused = false, done = false; int beep = 0;
+    int phase = attract || test_phase || diag.run ? 2 : 0, look = diag.run ? 0 : sv.opt_cam, menu = 0, best = S->mode == MODE_TRIAL ? *save_best(S->track) : 0; float pt = 0, msgt = 0, fin_t = 0, fade = 1, clock = 0, rt = 0; const char *msg = NULL; bool paused = false, done = false; int beep = 0;
     cam_yaw = rc[0].p.yaw; cam_h = 0; uint32_t t0 = TICKS_READ(); float stick = 0; bool again = false; int replay = 0; for (int i = 0; i < nrc; i++) order[i] = i;
     if (attract || diag.run) for (int i = 0; i < nrc; i++) { Phys *p = &rc[i].p; for (int k = 0; k < 4; k++) p->w[k] = 25/p->g->tyre; p->vx = 25*p->sf.fx; p->vz = 25*p->sf.fz; p->gear = 2; }
     bool marked = false; diag.race = true; diag_reset();
@@ -184,7 +184,7 @@ restart:
                         float np = r->lap*trk.len+p->tp.s, jump = np-r->prog; if (jump < -trk.len*.5f) { r->lap++; } else if (jump > trk.len*.5f) r->lap--; else goto same;
                         if (np < r->prog && r->lap >= 0) {
                             if (r->lap > 0 && race_ms > r->lap_start+8000) { r->last = race_ms-r->lap_start; if (!r->best || r->last < r->best) r->best = r->last;
-                                if (!i && !attract) { if (trial && (!best || r->last < best)) { best = r->last; sv.best[S->track] = best; sv.bestcar[S->track] = me->car; save_write(); res.newbest = true; msg = "NEW RECORD"; msgt = 2.5f; snd_sfx(SFX_CASH, 1); } else if (r->lap == S->laps-1 && !trial) { msg = "FINAL LAP"; msgt = 2; snd_sfx(SFX_GO, .7f); } } }
+                                if (!i && !attract) { if (trial && (!best || r->last < best)) { best = r->last; *save_best(S->track) = best; *save_bestcar(S->track) = me->car; save_write(); res.newbest = true; msg = "NEW RECORD"; msgt = 2.5f; snd_sfx(SFX_CASH, 1); } else if (r->lap == S->laps-1 && !trial) { msg = "FINAL LAP"; msgt = 2; snd_sfx(SFX_GO, .7f); } } }
                             r->lap_start = race_ms; if (r->lap == 0 && trial && !i) { msg = "TIME ATTACK"; msgt = 1.6f; }
                         }
                         same: r->prog = r->lap*trk.len+p->tp.s;
@@ -221,7 +221,7 @@ restart:
         if (nrc > 1) { float x, y, w; vec3 q = rc[nr].p.pose.pos; float pan = gfx_project(q, &x, &y, &w) ? CLAMPF((x-160)/200, -.7f, .7f) : 0; snd_rival(rc[nr].p.rpm, rc[nr].p.pose.throttle, quiet*CLAMPF(1-nd/60, 0, 1)*.6f, pan); }
         snd_loops(paused || phase == 0 ? 0 : quiet*CLAMPF(o->skid*1.2f, 0, 1), quiet*sp, paused ? 0 : quiet*mp->rough*CLAMPF(fabsf(mp->u)/20, 0, 1)); snd_update(); PROF(1);
         // picture
-        gfx_begin(); PROF(2); gfx_clear_z(); draw_world(visible); PROF(3); snd_update(); PROF(1); if (diag.off & DG_FILL) rdpq_set_scissor(0, 0, SCRW, SCRH); hud_2d(); track_flare();
+        gfx_begin(); PROF(2); gfx_clear_z(); draw_world(visible); PROF(3); snd_update(); PROF(1); if (diag.off & (DG_FILL | DG_NARROW)) rdpq_set_scissor(0, 0, SCRW, SCRH); hud_2d(); track_flare();
         if (phase == 0) {
             slant(-20, 178, 214, 214, 22, RGBA32(10, 10, 16, 190)); slant(-20, 214, 236, 217, 2, RGBA32(222, 28, 30, 255)); txt(F_MED, ST_WHITE, 0, 18, 194, "%s", S->title ? S->title : trk.inf->name); txt(F_SMALL, ST_GREY, 0, 18, 207, "%s  %.2f km  %d %s", S->title ? trk.inf->name : trk.inf->place, trk.inf->len_km, trial ? 0 : S->laps, trial ? "TIME TRIAL" : "LAPS"); }
         else if (attract) { if (((int)(clock*1.6f)) & 1) txt(F_MED, ST_WHITE, 1, 160, 216, "PRESS START"); static sprite_t *logo; if (!logo) logo = load_spr("logo.rgba32"); rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); float k = fminf(1, clock*2.5f); rdpq_sprite_blit(logo, 160-112*HX-(1-k)*300, 22, &(rdpq_blitparms_t){ .scale_x = HX }); txt(F_SMALL, ST_WHITE, 1, 160, 108, "THE 64-BIT DRIVING SIMULATOR"); }
