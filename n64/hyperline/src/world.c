@@ -252,10 +252,10 @@ void world_car(const Pose *p) {          // where on the screen the depth buffer
     V3 l = cross(p->n, p->f), f = norm(sub(cam.at, cam.pos)); float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
     for (int i = 0; i < 8; i++) {
         V3 q = mad(mad(mad(p->p, l, i & 1 ? 1.4f : -1.4f), p->n, i & 2 ? 1.65f : -.3f), p->f, i & 4 ? 2.9f : -2.9f); T3DVec3 a = {{q.x*WU, q.y*WU, q.z*WU}}, o;
-        if (dot(sub(q, cam.pos), f) < 1) { x0 = 0; y0 = view_y0; x1 = SCRW; y1 = view_y1; break; }
+        if (dot(sub(q, cam.pos), f) < 1) { x0 = view_x0; y0 = view_y0; x1 = view_x1; y1 = view_y1; break; }
         t3d_viewport_calc_viewspace_pos(&vp, &o, &a); x0 = fminf(x0, o.v[0]); x1 = fmaxf(x1, o.v[0]); y0 = fminf(y0, o.v[1]); y1 = fmaxf(y1, o.v[1]);
     }
-    zr[nzr].x0 = clampf(x0-4, 0, SCRW); zr[nzr].y0 = clampf(y0-4, view_y0, view_y1); zr[nzr].x1 = clampf(x1+5, 0, SCRW); zr[nzr].y1 = clampf(y1+5, view_y0, view_y1); if (zr[nzr].x1 > zr[nzr].x0 && zr[nzr].y1 > zr[nzr].y0) nzr++;
+    zr[nzr].x0 = clampf(x0-4, view_x0, view_x1); zr[nzr].y0 = clampf(y0-4, view_y0, view_y1); zr[nzr].x1 = clampf(x1+5, view_x0, view_x1); zr[nzr].y1 = clampf(y1+5, view_y0, view_y1); if (zr[nzr].x1 > zr[nzr].x0 && zr[nzr].y1 > zr[nzr].y0) nzr++;
 }
 void world_clear(void) {             // the only fill-mode drawing, before anything else in the frame
     if (zworld) { zr[0].x0 = zr[0].y0 = 0; zr[0].x1 = SCRW; zr[0].y1 = SCRH; nzr = 1; } if (!nzr) return;
@@ -283,7 +283,7 @@ typedef struct { float d; int16_t type, i; } Item;       // type 0 road, 1 objec
 static V3 vf, vr, vu; static float tx, ty, kx, ky;
 static inline bool seen(V3 d, float r) { float z = dot(d, vf); return z > -r && fabsf(dot(d, vr)) < z*tx+r*kx && fabsf(dot(d, vu)) < z*ty+r*ky; }
 void world_draw(void) {
-    V3 X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1), f = norm(sub(cam.at, cam.pos)); float far = split ? mixf(150, 420, detail) : mixf(230, 620, detail), ls = split ? .6f : 1;        // half the picture: things look half as big
+    V3 X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1), f = norm(sub(cam.at, cam.pos)); float far = split ? mixf(150, 420, detail) : mixf(230, 620, detail), ls = split ? sv.side ? .8f : .6f : 1;        // half the picture: things look smaller
     if (!split) world_clear();
     sec(SEC_CLEAR);
     // sky: only the sides in view, nothing behind it is cleared first

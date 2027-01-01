@@ -40,11 +40,13 @@ static bool cups(void) {
     return true;
 }
 static bool options(void) {
-    static const char *o[] = {"SCREEN", "MUSIC", "EFFECTS", "GHOSTS", "SHOW FRAME RATE", "BENCHMARK RESULTS"}, *g[] = {"OFF", "MEDAL", "YOUR BEST", "BOTH"}, *r[] = {"OFF", "FPS", "FULL"}; sel = (sel+my+6) % 6;
-    if (mx) { if (sel == 0) sv.wide ^= 1; if (sel == 1) sv.music = clampf(sv.music+mx, 0, 10); if (sel == 2) sv.sfx = clampf(sv.sfx+mx, 0, 10); if (sel == 3) sv.ghost = (sv.ghost+mx+4) % 4; if (sel == 4) sv.readout = (sv.readout+mx+3) % 3; snd_music(0); }
-    fill(40, 30, 280, 206, RGBA32(6, 8, 20, 190)); txt(F_MED, 1, 160, 36, CYAN, "OPTIONS");
-    for (int i = 0; i < 6; i++) { int y = 66+i*21; color_t c = i == sel ? YEL : WHITE; txt(F_SMALL, 0, 56, y, c, "%s", o[i]); if (i == 0) txt(F_SMALL, 2, 264, y, c, sv.wide ? "16:9" : "4:3"); else if (i < 3) txt(F_SMALL, 2, 264, y, c, "%d", i == 1 ? sv.music : sv.sfx); else if (i < 5) txt(F_SMALL, 2, 264, y, c, "%s", i == 3 ? g[sv.ghost & 3] : r[sv.readout % 3]); else txt(F_SMALL, 2, 264, y, c, bench_have ? "A" : "NOT RUN YET"); }
-    if (sel == 5 && pr.a && bench_have) page = P_RESULT; else if (pr.b || pr.start) { page = P_TITLE; sel = 3; save_store(); }
+    enum { O_SCREEN, O_SPLIT, O_MUSIC, O_SFX, O_GHOST, O_FPS, O_BENCH, O_N };
+    static const char *o[] = {"SCREEN", "2 PLAYER SPLIT", "MUSIC", "EFFECTS", "GHOSTS", "SHOW FRAME RATE", "BENCHMARK RESULTS"}, *g[] = {"OFF", "MEDAL", "YOUR BEST", "BOTH"}, *r[] = {"OFF", "FPS", "FULL"}; sel = (sel+my+O_N) % O_N;
+    if (mx) { if (sel == O_SCREEN) sv.wide ^= 1; if (sel == O_SPLIT) sv.side ^= 1; if (sel == O_MUSIC) sv.music = clampf(sv.music+mx, 0, 10); if (sel == O_SFX) sv.sfx = clampf(sv.sfx+mx, 0, 10); if (sel == O_GHOST) sv.ghost = (sv.ghost+mx+4) % 4; if (sel == O_FPS) sv.readout = (sv.readout+mx+3) % 3; snd_music(0); }
+    fill(40, 30, 280, 212, RGBA32(6, 8, 20, 190)); txt(F_MED, 1, 160, 36, CYAN, "OPTIONS"); char n[8];
+    for (int i = 0; i < O_N; i++) { sprintf(n, "%d", i == O_MUSIC ? sv.music : sv.sfx); const char *v = i == O_SCREEN ? sv.wide ? "16:9" : "4:3" : i == O_SPLIT ? sv.side ? "SIDE BY SIDE" : "TOP AND BOTTOM" : i == O_GHOST ? g[sv.ghost & 3] : i == O_FPS ? r[sv.readout % 3] : i == O_BENCH ? bench_have ? "A" : "NOT RUN YET" : n;
+        int y = 64+i*20; color_t c = i == sel ? YEL : WHITE; txt(F_SMALL, 0, 56, y, c, "%s", o[i]); txt(F_SMALL, 2, 264, y, c, "%s", v); }
+    if (sel == O_BENCH && pr.a && bench_have) page = P_RESULT; else if (pr.b || pr.start) { page = P_TITLE; sel = 3; save_store(); }
     return true;
 }
 extern bool diag_hide;

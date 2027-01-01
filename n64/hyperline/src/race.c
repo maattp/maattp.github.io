@@ -34,7 +34,7 @@ static void cam_step(const Car *c) {
 static void cam_set(const Car *c, int view) {
     float sp = len(c->v), k = clampf(sp/110, 0, 1); V3 u = norm(mad(EYE.cup, EYE.cdir, -dot(EYE.cup, EYE.cdir)));
     if (view == 1) { cam.pos = mad(mad(c->p, c->n, 1.25f), c->f, .2f); cam.at = mad(cam.pos, c->f, 10); cam.up = c->n; cam.fov = 58+k*16; return; }
-    cam.pos = mad(mad(c->p, EYE.cdir, -(5.7f+k*.8f)), u, 2.4f); cam.at = mad(mad(c->p, EYE.cdir, 7), u, 1.05f); cam.up = u; cam.fov = 52+k*20+c->boost*6; if (split) { cam.pos = mad(mad(cam.pos, EYE.cdir, -1.3f), u, .35f); cam.at = mad(cam.at, u, -.75f); } if (split) cam.fov = atanf(tanf(cam.fov*(PI/360))*.62f)*(360/PI);      // half as high, so not twice as wide
+    cam.pos = mad(mad(c->p, EYE.cdir, -(5.7f+k*.8f)), u, 2.4f); cam.at = mad(mad(c->p, EYE.cdir, 7), u, 1.05f); cam.up = u; cam.fov = 52+k*20+c->boost*6; if (split && !sv.side) { cam.pos = mad(mad(cam.pos, EYE.cdir, -1.3f), u, .35f); cam.at = mad(cam.at, u, -.75f); } if (split) cam.fov = atanf(tanf(cam.fov*(PI/360))*(sv.side ? 1.25f : .62f))*(360/PI);      // half as high, so not twice as wide; or half as wide, so a little higher
     if (cam.pos.y < .5f) cam.pos.y = .5f;
     if (EYE.shake > .02f) { cam.pos = mad(cam.pos, u, fm_sinf(frame_no*1.9f)*EYE.shake*.18f); }
 }
@@ -207,12 +207,12 @@ restart:
             if (win < 0 && ((cars[0].done && cars[1].done) || tail > 480)) { win = front(&cars[1]) > front(&cars[0]); duel_wins[win]++; snd_play(S_FINISH, .9f); }
         }
         if (!paused) { const Car *c = len(cars[1].v) > len(cars[0].v) ? &cars[1] : &cars[0]; snd_car(c, count > 0); }
-        sec(SEC_SIM); draw2(); hud_mode(); fill(0, 119, 320, 121, RGBA32(6, 8, 20, 255));
+        sec(SEC_SIM); draw2(); hud_mode(); bool sd = sv.side; if (sd) fill(159, 0, 161, 240, RGBA32(6, 8, 20, 255)); else fill(0, 119, 320, 121, RGBA32(6, 8, 20, 255));
         bool lead = front(&cars[1]) > front(&cars[0]);
-        for (int i = 0; i < 2; i++) { const Car *c = &cars[i]; int y = i*121; txt(F_NUM, 2, 288, y+88, c->boost > 0 ? YEL : WHITE, "%d", (int)lroundf(len(c->v)*3.6f)); txt(F_SMALL, 0, 291, y+98, GREY, "KMH"); txt(F_SMALL, 0, 18, y+99, GREY, "GATE %d/%d", c->cp, T.ncp); if (count > 60) txt(F_MED, 0, 18, y+12-i*4, lead == i ? YEL : WHITE, lead == i ? "1ST" : "2ND");
-            if (c->lost) { fill(90, y+46, 230, y+70, RGBA32(200, 30, 40, 220)); txt(F_MED, 1, 160, y+48, WHITE, "OFF THE TRACK"); } else if (c->done && win < 0) { fill(100, y+46, 220, y+70, RGBA32(30, 90, 220, 220)); txt(F_MED, 1, 160, y+48, WHITE, "FINISH %s", fmt_time(b, lroundf(c->fin*1000))); } }
+        for (int i = 0; i < 2; i++) { const Car *c = &cars[i]; int y = sd ? 0 : i*121, x0 = sd ? i*154 : 0, xr = sd && !i ? 150 : 313, yb = sd ? 113 : y, mx = sd ? 80+i*160 : 160; txt(F_NUM, 2, xr-25, yb+88, c->boost > 0 ? YEL : WHITE, "%d", (int)lroundf(len(c->v)*3.6f)); txt(F_SMALL, 0, xr-22, yb+98, GREY, "KMH"); txt(F_SMALL, 0, x0+18, yb+99, GREY, "GATE %d/%d", c->cp, T.ncp); if (count > 60) txt(F_MED, sd && i ? 2 : 0, sd && i ? 302 : 18, sd ? 12 : y+12-i*4, lead == i ? YEL : WHITE, lead == i ? "1ST" : "2ND");
+            if (c->lost) { fill(mx-62, y+46, mx+62, y+70, RGBA32(200, 30, 40, 220)); txt(F_MED, 1, mx, y+48, WHITE, "OFF THE TRACK"); } else if (c->done && win < 0) { fill(mx-62, y+46, mx+62, y+70, RGBA32(30, 90, 220, 220)); txt(F_MED, 1, mx, y+48, WHITE, "FINISH %s", fmt_time(b, lroundf(c->fin*1000))); } }
         fill(124, 8, 196, 27, RGBA32(6, 8, 20, 150)); txt(F_MED, 1, 160, 8, WHITE, "%s", fmt_time(b, clock ? clock*50/3 : 1));
-        if (count < 0) for (int i = 0; i < 2; i++) txt(F_BIG, 1, 160, 26+i*112, WHITE, "%d", 1+(-count-1)/18); else if (count < 40) for (int i = 0; i < 2; i++) txt(F_BIG, 1, 160, 26+i*112, GREEN, "GO!");
+        if (count < 0) for (int i = 0; i < 2; i++) txt(F_BIG, 1, sd ? 80+i*160 : 160, sd ? 70 : 26+i*112, WHITE, "%d", 1+(-count-1)/18); else if (count < 40) for (int i = 0; i < 2; i++) txt(F_BIG, 1, sd ? 80+i*160 : 160, sd ? 70 : 26+i*112, GREEN, "GO!");
         if (paused) { hud_mode(); fill(96, 62, 224, 160, RGBA32(6, 8, 20, 220)); txt(F_MED, 1, 160, 68, CYAN, "PAUSED"); static const char *o[] = {"CONTINUE", "START AGAIN", "LEAVE"}; for (int i = 0; i < 3; i++) txt(F_MED, 1, 160, 92+i*21, i == sel ? YEL : GREY, "%s", o[i]); }
         if (win >= 0) {
             hud_mode(); fill(70, 56, 250, 186, RGBA32(6, 8, 20, 225)); txt(F_SMALL, 1, 160, 61, GREY, "%s", TRACKS[track].name); txt(F_MED, 1, 160, 75, YEL, "PLAYER %d WINS", win+1);

@@ -5,7 +5,7 @@
 #include <t3d/t3dmath.h>
 #include "core.h"
 #include "gen.h"
-#define BUILD 3
+#define BUILD 4
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -15,8 +15,8 @@
 // ---- gfx.c
 extern T3DViewport *vpp;
 #define vp (*vpp)
-extern float asp; extern int view_y0, view_y1; extern bool split;      // the part of the screen being drawn: all of it, or half for each of two players
-void gfx_view(int v);           // 0 everything, 1 top half, 2 bottom half
+extern float asp; extern int view_x0, view_x1, view_y0, view_y1; extern bool split;      // the part of the screen being drawn: all of it, or half for each of two players
+void gfx_view(int v);           // 0 everything, 1 top or left half, 2 bottom or right half (sv.side)
 void gfx_look(void); void gfx_attach(void);
 extern int frame_no; extern float detail;       // detail 0..1 shrinks the view before a frame can be missed
 typedef struct { V3 pos, at, up; float fov; } Camera;
@@ -75,7 +75,7 @@ void show_run(int track, float secs, int steps_mul, bool (*each)(void));       /
 typedef struct { int16_t p[3]; int8_t f[2], n[2]; } GSmp;
 #define GMAX 159
 typedef struct { uint16_t n, stride; GSmp s[GMAX]; } Ghost;
-typedef struct { uint32_t magic; uint8_t wide, music, sfx, ghost, readout, track, paint, pad; int32_t best[NTRK], cup[NCUP]; uint16_t split[NTRK][5]; } Save;
+typedef struct { uint32_t magic; uint8_t wide, music, sfx, ghost, readout, track, paint, side; int32_t best[NTRK], cup[NCUP]; uint16_t split[NTRK][5]; } Save;
 extern Save sv; extern bool sv_ok;
 void save_load(void); void save_store(void); void ghost_load(int track, Ghost *g); void ghost_store(int track, const Ghost *g);
 
