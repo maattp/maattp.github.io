@@ -15,16 +15,16 @@ void input_update(float dt) {
     #define H(k) (hl.k || hr.k)
     if (two_pads) {
         in.mx = a.x; in.my = a.y; in.lx = b.x; in.ly = b.y; in.aim = hl.z; in.fire = hr.z; in.fire_p = pR.z;
-        // Each job sits on the hand that is not busy when it is wanted: a left button costs steering, a right one costs aiming. B is easier to hit than A.
+        // Each job sits on the hand that is not busy when it is wanted: a left button costs steering, a right one costs aiming. B is easier to hit than A on the right pad, A on the left.
         // Only what a thumb or finger reaches with a hand on each middle grip: the sticks, Z, A, B and, at a stretch, Start.
-        in.use = hl.b; in.use_p = pL.b; in.melee_p = pL.a; in.reload_p = pR.b; in.swap_p = pR.a; in.nade_p = pR.start;
+        in.use = hl.a; in.use_p = pL.a; in.melee_p = pL.b; in.reload_p = pR.b; in.swap_p = pR.a; in.nade_p = pR.start;
         // The left thumb has to leave the stick for the knife, so the walk carries on as it was until the thumb is back.
         float m = sqrtf(a.x*a.x+a.y*a.y), k = sqrtf(my.keep.x*my.keep.x+my.keep.y*my.keep.y); my.age += dt;
-        if (!my.coast && m > .4f && (m > k-.1f || my.age > .2f)) { my.keep = a; my.age = 0; } if (pL.a && my.age < .3f) { my.coast = true; my.ct = 0; }
-        if (my.coast) { my.ct += dt; if (my.ct > 1.1f || m > .5f && my.ct > .15f || (!hl.a && my.ct > .35f)) { my.coast = false; my.age = 9; } else { in.mx = my.keep.x; in.my = my.keep.y; in.coast = true; } }
-    } else {                          // one pad: stick looks, C buttons walk
-        in.lx = b.x; in.ly = b.y; in.mx = (hr.c_right ? 1 : 0)-(hr.c_left ? 1 : 0); in.my = (hr.c_up ? 1 : 0)-(hr.c_down ? 1 : 0); if (in.mx != 0 && in.my != 0) { in.mx *= .75f; in.my *= .75f; } in.aim = hr.r; in.fire = hr.z; in.fire_p = pR.z;
-        in.use = hr.a; in.use_p = in.reload_p = pR.a; in.swap_p = pR.b; in.melee_p = pR.l; in.nade_p = pR.d_left;
+        if (!my.coast && m > .4f && (m > k-.1f || my.age > .2f)) { my.keep = a; my.age = 0; } if (pL.b && my.age < .3f) { my.coast = true; my.ct = 0; }
+        if (my.coast) { my.ct += dt; if (my.ct > 1.1f || m > .5f && my.ct > .15f || (!hl.b && my.ct > .35f)) { my.coast = false; my.age = 9; } else { in.mx = my.keep.x; in.my = my.keep.y; in.coast = true; } }
+    } else {                          // one pad, held by the left and middle grips: the left hand has the D-pad and L, the right one the stick and Z, and reaches over for A, B and C
+        in.lx = b.x; in.ly = b.y; in.mx = (hr.d_right ? 1 : 0)-(hr.d_left ? 1 : 0); in.my = (hr.d_up ? 1 : 0)-(hr.d_down ? 1 : 0); if (in.mx != 0 && in.my != 0) { in.mx *= .75f; in.my *= .75f; } in.aim = hr.l; in.fire = hr.z; in.fire_p = pR.z;
+        in.use = hr.a; in.use_p = in.reload_p = pR.a; in.swap_p = pR.b; in.melee_p = pR.c_down; in.nade_p = pR.c_left;
     }
     in.start_p = pL.start; in.a = P(a) || (two_pads && pR.start); in.b = P(b);
     int d = a.y > .5f || b.y > .5f || H(d_up) ? 1 : a.y < -.5f || b.y < -.5f || H(d_down) ? 2 : a.x < -.5f || b.x < -.5f || H(d_left) ? 3 : a.x > .5f || b.x > .5f || H(d_right) ? 4 : 0; my.rep -= dt;

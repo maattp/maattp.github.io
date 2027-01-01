@@ -18,19 +18,23 @@ static bool pay(int n) { if (pl.points < n) { snd_play(S_DENY, .4f); return fals
 // ------------------------------------------------------------------ rounds
 static float round_hp(int r) { float h = r < 10 ? 50+100*r : 950; for (int i = 10; i <= r; i++) h *= 1.1f; return h; }
 static int round_count(int r) { static const int C[] = { 6, 8, 13, 18, 24, 27, 28, 28, 29, 33 }; return r <= 10 ? C[r-1] : (int)(.09f*r*r-.0029f*r+23.96f); }
-static int hunt_no(void) { int h = (gm.round-5)/6; return h > 4 ? 4 : h; }      // 0 for the first hound round: each hunt is a bigger, faster pack
+static int hunt_no(void) { int h = (gm.round-5)/6; return h > 4 ? 4 : h; }      // 0 for the first hound round: each hunt has more hounds, and faster ones
 static void next_round(void) {
-    gm.round++; gm.special = gm.round >= 5 && (gm.round-5) % 6 == 0; gm.boss_due = gm.round >= 8 && gm.round % 4 == 0; gm.total = gm.left = gm.special ? 8+4*hunt_no() : round_count(gm.round); if (gm.players > 1) gm.total = gm.left = gm.total*4/3; gm.spawned = gm.drops = gm.repair_pts = 0; gm.spawn_t = 2.5f; gm.intro_t = 3.5f; gm.alive_cap = gm.special ? 3+hunt_no() : gm.round < 3 ? 8 : gm.round < 6 ? 12 : gm.round < 9 ? 15 : gm.round < 12 ? 18 : 20; if (gm.players > 1) { coop_round(); if (gm.alive_cap > 16) gm.alive_cap = 16; } else pl.nades = pl.nades+2 > 4 ? 4 : pl.nades+2;
+    gm.round++; gm.special = gm.round >= 5 && (gm.round-5) % 6 == 0; gm.boss_due = gm.round >= 8 && gm.round % 4 == 0; gm.total = gm.left = gm.special ? 12+5*hunt_no() : round_count(gm.round); if (gm.players > 1) gm.total = gm.left = gm.total*4/3; gm.spawned = gm.drops = gm.repair_pts = 0; gm.spawn_t = 2.5f; gm.intro_t = 3.5f; gm.hounds = gm.special ? 4+2*hunt_no() : 0; gm.alive_cap = gm.special ? 6+2*hunt_no() : gm.round < 3 ? 8 : gm.round < 6 ? 12 : gm.round < 9 ? 15 : gm.round < 12 ? 18 : 20; if (gm.players > 1) { coop_round(); if (gm.alive_cap > 16) gm.alive_cap = 16; } else pl.nades = pl.nades+2 > 4 ? 4 : pl.nades+2;
     if (gm.special) { hud_banner("THE HUNT", COL_RED); snd_say(S_SIREN, .8f); snd_music(MUS_HUNT); } else { char b[24]; sprintf(b, "ROUND %d", gm.round); hud_banner(gm.round == 1 ? "THE SHIFT BEGINS" : b, COL_RED); snd_say(gm.round == 1 ? S_VSHIFT : S_START, .9f); }
 }
 static void spawn_one(void) {
-    int r = gm.round; if (gm.special) { if (zombie_spawn(ZK_HOUND, 70+round_hp(r)*.12f, 4.4f+.3f*hunt_no()+frand()*.5f)) gm.spawned++; return; }
+    int r = gm.round; if (gm.special) {       // hounds a few at a time among slow bodies, so that there is always something else to shoot
+        int h = hunt_no(), out = 0; for (int i = 0; i < MAXZ; i++) if (zs[i].state != ZS_FREE && zs[i].state != ZS_DIE && zs[i].kind == ZK_HOUND) out++;
+        if (gm.hounds > 0 && out < 2+(h+1)/2 && gm.spawned > 1 && frand() < .5f) { if (zombie_spawn(ZK_HOUND, 70+round_hp(r)*.12f, 4.2f+.3f*h+frand()*.5f)) { gm.hounds--; gm.spawned++; } return; }
+        if (gm.total-gm.spawned > gm.hounds) { if (zombie_spawn(ZK_WALKER, round_hp(r)*.8f, frand() < .15f*h ? 2.3f+frand()*.7f : .95f+frand()*.5f)) gm.spawned++; } return;
+    }
     if (gm.boss_due && gm.spawned > gm.total/3) { if (zombie_spawn(ZK_BOSS, round_hp(r)*8, 2.3f+r*.04f)) { gm.boss_due = false; gm.left++; gm.total++; gm.spawned++; hud_banner("THE STATIONMASTER", COL_CYAN); } return; }
     float f = frand(), run = CLAMPF((r-3)*.17f, 0, 1), spr = CLAMPF((r-7)*.11f, 0, .8f), sp = f < spr ? 4.1f+frand()*.7f : f < run ? 2.5f+frand()*1.0f : .95f+frand()*.45f+fminf(.4f, r*.05f); if (zombie_spawn(ZK_WALKER, round_hp(r), sp)) gm.spawned++;
 }
 static void rounds(float dt) {
     gm.intro_t -= dt; if (gm.inter_t > 0) { gm.inter_t -= dt; if (gm.inter_t <= 0) next_round(); return; } int alive = zombie_alive();
-    gm.spawn_t -= dt; if (gm.spawned < gm.total && alive < gm.alive_cap && gm.spawn_t <= 0) { spawn_one(); gm.spawn_t = gm.special ? 1.9f-.2f*hunt_no() : fmaxf(.35f, 2.1f*powf(.92f, gm.round-1)); }
+    gm.spawn_t -= dt; if (gm.spawned < gm.total && alive < gm.alive_cap && gm.spawn_t <= 0) { spawn_one(); gm.spawn_t = gm.special ? 1.5f-.15f*hunt_no() : fmaxf(.35f, 2.1f*powf(.92f, gm.round-1)); }
     if (gm.spawned >= gm.total && !alive) { gm.inter_t = 9; snd_say(S_CLEAR, .9f); if (gm.special) snd_music(MUS_AMB); }
 }
 void game_drop(vec3 p, int kind) { for (int i = 0; i < 6; i++) if (!dr[i].on) { dr[i] = (Drop){ p, 26, kind, true }; snd_at(S_DROP, p, 1); return; } }

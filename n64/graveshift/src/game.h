@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 11                    // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 12                    // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 extern struct View { int x, y, w, h; bool half; } view;     // the part of the screen being drawn: all of it with one player
@@ -117,7 +117,7 @@ int node_at(vec3 p);
 vec3 node_light(vec3 p);
 void flow_update(vec3 goal, bool finish);
 bool flow_dir(int n, vec3 from, vec3 *target);
-int flow_dist(int n);
+int flow_dist(int n); int node_follow(int was, vec3 p);
 
 // ------------------------------------------------------------------ weapon.c
 enum { G_KESTREL, G_VIPER, G_WASP, G_STAG, G_BRUTE, G_RANGER, G_HALBERD, G_VOLK, G_LONGBOW, G_HAMMER, G_STORM, G_THUMPER, NGUN };
@@ -182,7 +182,7 @@ float player_maxhp(void);
 enum { ZS_FREE, ZS_RISE, ZS_WALK, ZS_TEAR, ZS_CLIMB, ZS_ATTACK, ZS_DIE };
 enum { ZK_WALKER, ZK_HOUND, ZK_BOSS };
 typedef struct {
-    int state, kind, type, pal, anim, win, node; vec3 pos, push; float yaw, t, frame, speed, hp, maxhp, atk_t, voice_t, sink, stuck_t, rest_t, hit_t, scale, think_t; vec3 last, target; bool crawler, headless, direct, hitdone; float legdmg; uint8_t cell; vec3 light;
+    int state, kind, type, pal, anim, win, node; vec3 pos, push; float yaw, t, frame, speed, hp, maxhp, atk_t, voice_t, sink, stuck_t, round_t, rest_t, hit_t, scale, think_t; vec3 last, target; bool crawler, headless, direct, hitdone; float legdmg; uint8_t cell; vec3 light;
 } Zombie;
 extern Zombie zs[MAXZ];
 void zombie_init(void);
@@ -215,7 +215,7 @@ void fx_chunk(int kind, vec3 p, vec3 v);
 
 // ------------------------------------------------------------------ game.c
 enum { PU_AMMO, PU_INSTA, PU_DOUBLE, PU_NUKE, PU_CARP, NPU };
-typedef struct { int round, left, alive_cap, special; float spawn_t, inter_t, intro_t, time; bool power, over; float insta_t, double_t, over_t; int planks[NWIN]; float plank_t[NWIN], plank_a[NWIN][6]; int box_at, box_state, box_gun, box_uses; float box_t; int charger_state; Slot charger_slot; int charger_own, box_own; float charger_t; int repair_pts, drops, spawned, total, wind_buys, tool; int players; bool duel, shout, demo, range, train, boss_due, paused; float box_lid, msg_t, dt; vec3 last_drop; } Game;
+typedef struct { int round, left, alive_cap, hounds, special; float spawn_t, inter_t, intro_t, time; bool power, over; float insta_t, double_t, over_t; int planks[NWIN]; float plank_t[NWIN], plank_a[NWIN][6]; int box_at, box_state, box_gun, box_uses; float box_t; int charger_state; Slot charger_slot; int charger_own, box_own; float charger_t; int repair_pts, drops, spawned, total, wind_buys, tool; int players; bool duel, shout, demo, range, train, boss_due, paused; float box_lid, msg_t, dt; vec3 last_drop; } Game;
 extern Game gm;
 extern Mesh *m_plank, *m_shutter, *m_boxbase, *m_boxlid, *m_grenade, *m_lever, *m_gib;
 void game_load(void);
@@ -232,7 +232,7 @@ int game_plank_tear(int w, vec3 from);
 void game_prop(Mesh *m, const float R[9], vec3 p, int light, vec3 l);      // light: 0 from the floor, 1 bright, 2 = l
 // ------------------------------------------------------------------ duo.c: two players
 extern const color_t PCOL[2];
-void duo_pads(int *l, int *r); int duo_ready(void);     // ports of the current player; how many players have a pad
+void duo_pads(int *l, int *r); void duo_split(int s); void duo_solo(void); void duo_names(char *split, char *ports); int duo_ready(void);     // ports of the current player; how many players have a pad
 void duo_begin(void);
 void duo_step(float dt); void duo_draw_fx(void); void hud_name(int i, const char *s, color_t c, bool always); void coop_over(void); void coop_reset(void); void demo_begin(void); void demo_step(float dt);
 void coop_player(float dt); void coop_down(void); void coop_round(void); bool coop_help(void); void coop_hud(void); void duo_draw(void);
@@ -245,7 +245,7 @@ bool duel_ray(int shooter, vec3 o, vec3 d, float maxt, float *t, int *zone); voi
 #define WAGON_Y 1.25f
 enum { TZ_CHASE, TZ_LEAP, TZ_ABOARD, TZ_WAIT, TZ_ROOF };        // what one of the dead is doing on the train, kept in Zombie.win
 void train_load(void); void train_run(void); void train_update(float dt); void train_input(float dt); void train_draw(void); void train_hud(void); vec3 train_light(void);
-float train_floor(float x, float y, float z); float train_cast(vec3 o, vec3 d, float maxt, vec3 *n); void train_killed(Zombie *z, int how, int zone); int train_ray(vec3 o, vec3 d, float maxt, float *t, int *zone); void train_hit(int i); void train_blast(vec3 p, float r);
+bool train_platform(float x, float z); float train_floor(float x, float y, float z); float train_cast(vec3 o, vec3 d, float maxt, vec3 *n); void train_killed(Zombie *z, int how, int zone); int train_ray(vec3 o, vec3 d, float maxt, float *t, int *zone); void train_hit(int i); void train_blast(vec3 p, float r);
 void score_popup(vec3 p, int v, color_t c); void score_pops_draw(void); void score_pops_update(float dt); void score_pops_reset(void);
 // ------------------------------------------------------------------ range.c
 void range_load(void); void range_run(bool practice); void range_update(float dt); void range_input(float dt); void range_draw(void); void range_hud(void); void range_shot(void);

@@ -184,7 +184,7 @@ void duel_hud(void) {
     float py = cy+34; if (gm.inter_t > 0) { txt(F_BIG, COL_YEL, 1, cx, cy-8, "%d", (int)ceilf(gm.inter_t)); txt(F_SMALL, COL_WHITE, 1, cx, py, "%s  FIRST TO %d", STYLE[style], target()); }
     else if (gm.over) { txt(F_MED, winner == me ? COL_GREEN : COL_RED, 1, cx, cy+6, winner == me ? "YOU WIN" : "YOU LOSE"); return; }
     else if (pl.down) { float t = 3-pl.dead_t; txt(F_SMALL, COL_WHITE, 1, cx, py, pl.dead_t > 1.4f ? "BACK IN %d   FIRE TO SKIP" : "BACK IN %d", (int)ceilf(fmaxf(0, t))); }
-    else if (my.prompt[0]) txt(F_SMALL, COL_WHITE, 1, cx, py, "%s%s", two_pads ? "LB" : "A", my.prompt+1); else hud_low(cx, py);
+    else if (my.prompt[0]) txt(F_SMALL, COL_WHITE, 1, cx, py, "%s%s", two_pads ? "LA" : "A", my.prompt+1); else hud_low(cx, py);
     if (my.ban_t > 0 && (my.ban_t > .5f || frame_no & 1)) txt(F_MED, my.ban_c, 1, cx, view.half ? cy-22 : 62, "%s", my.ban);
 }
 
@@ -192,7 +192,7 @@ void duel_hud(void) {
 void duel_begin(void) {
     world_use(arena == AR_ROUND ? LV_ARENA : arena == AR_HILL ? LV_HILL : LV_STATION); game_start(); if (duel_auto) gm.tool = 3; gm.duel = true; gm.power = true; gm.round = 1; memset(mn, 0, sizeof mn); memset(it, 0, sizeof it); memset(br, 0, sizeof br); first = true; lead = winner = 0; if (duel_auto > 1) mn[0].kills = mn[1].kills = target()-1; for (int i = 0; i < NDOOR; i++) { bool on = arena < AR_INSIDE || (allowed(DOOR[i].a) && allowed(DOOR[i].b)); door_open[i] = on; door_bought[i] = on; }
     for (int i = 0; i < (int)NPLACE; i++) { const Place *q = &PLACE[i]; Item *t = &it[i]; *t = (Item){ q->kind, q->gun, GUNS[q->gun].mag, SPARE[q->gun], V3(q->x, q->y, q->z), 0, 0, false }; int n = node_at(vadd(t->p, V3(0, .2f, 0))); if (n < 0 || !allowed(node[n].cell)) continue; t->p = nodep(n); if ((style == ST_LADDER || style == ST_SNIPERS) && q->kind == IT_GUN && !(style == ST_SNIPERS && (q->gun == G_LONGBOW || q->gun == G_VIPER))) continue; if (style == ST_HEADS && q->kind == IT_SHIELD) continue; t->on = q->every < 45; t->t = t->on ? 0 : 15; }
-    body_load(); duo_begin(); for (int i = 0; i < 2; i++) { ply(i); spawn(); my.ban_t = 0; } ply(0); gm.inter_t = 3; if (foe || gm.tool) flow_update(pl.pos, true);
+    body_load(); duo_begin(); if (foe) duo_solo(); for (int i = 0; i < 2; i++) { ply(i); spawn(); my.ban_t = 0; } ply(0); gm.inter_t = 3; if (foe || gm.tool) flow_update(pl.pos, true);
 }
 static bool results(void) {       // true: again
     int w = winner; snd_stop_all(); snd_music(MUS_OVER); world_use(LV_STATION); Man r[2] = { mn[0], mn[1] }; demo_begin(); float t = 0;

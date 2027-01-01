@@ -154,6 +154,26 @@ int node_at(vec3 p) {
     }
     return best;
 }
+// The nearest square on this side of whatever stands in between: node_at may pick one across a bench or a railing.
+static int node_clear(vec3 p) {
+    int n = node_at(p), best = -1; if (gm.train || n < 0) return n; int cx = (int)floorf(p.x*2)-NX0, cz = (int)floorf(p.z*2)-NZ0; float bd = 1e9f;
+    for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+        int x = cx+dx, z = cz+dz; if (x < 0 || z < 0 || x >= NXW || z >= NZW) continue; int c = x*NZW+z;
+        for (int k = nstart[c]; k < nstart[c+1]; k++) {
+            vec3 v = V3(node[k].x/32.f-p.x, 0, node[k].z/32.f-p.z); float dy = node[k].y/32.f-p.y, d = sqrtf(v.x*v.x+v.z*v.z); if (fabsf(dy) > .7f || d+fabsf(dy) >= bd) continue;
+            if (d > .05f && raycast(V3(p.x, p.y+.44f, p.z), V3(v.x/d, 0, v.z/d), d, NULL) < d-.01f) continue; bd = d+fabsf(dy); best = k;
+        }
+    }
+    return best >= 0 ? best : n;
+}
+// Where a body is now, given where it was: pressed against a wall it stays on its own side.
+int node_follow(int was, vec3 p) {
+    int n = node_at(p); if (n < 0 || was < 0 || n == was) return n < 0 ? was : n;
+    if (fabsf(node[n].x/32.f-p.x) <= .25f && fabsf(node[n].z/32.f-p.z) <= .25f) return n;       // standing on a square
+    int best = -1; float bd = .8f; for (int i = -1; i < 4; i++) { int a = i < 0 ? was : node[was].nb[i]; if (a < 0) continue; for (int k = -1; k < 4; k++) { int m = k < 0 ? a : node[a].nb[k]; if (m < 0) continue; float d = hypotf(node[m].x/32.f-p.x, node[m].z/32.f-p.z)+fabsf(node[m].y/32.f-p.y)*.5f; if (d < bd) { bd = d; best = m; } } }
+    if (best < 0 && node[was].cell < FIRST_EXT && node[n].cell >= FIRST_EXT && fabsf(node[was].x/32.f-p.x)+fabsf(node[was].z/32.f-p.z) < 2.5f) return was;       // nobody leaves through a wall
+    return best >= 0 ? best : n;
+}
 vec3 node_light(vec3 p) { if (gm.train) return train_light(); static vec3 last = {{.8f, .8f, .8f}}; int n = node_at(p); if (n >= 0) last = V3(node[n].r/255.f, node[n].g/255.f, node[n].b/255.f); return last; }
 static inline bool node_ok(int n) { return !node[n].door || door_open[node[n].door-1] > .55f; }
 void flow_update(vec3 goal, bool finish) {
@@ -161,8 +181,8 @@ void flow_update(vec3 goal, bool finish) {
     if (finish) frun = false;
     do {
         uint16_t *d = fd[!fcur];
-        if (!frun) { int s = node_at(goal); if (s < 0) return; memset(d, 255, nnode*2); d[s] = 0; fq[0] = s; fh = 0; ft = 1; frun = true; if (gm.players > 1 && !gm.duel && !plr(!me)->down) { s = node_at(plr(!me)->pos); if (s >= 0 && d[s]) { d[s] = 0; fq[ft++] = s; } } }
-        int budget = finish ? 1 << 30 : 300;       // the whole map every few frames: whoever sees the player walks straight at them anyway
+        if (!frun) { int s = node_clear(goal); if (s < 0) return; memset(d, 255, nnode*2); d[s] = 0; fq[0] = s; fh = 0; ft = 1; frun = true; if (gm.players > 1 && !gm.duel && !plr(!me)->down) { s = node_clear(plr(!me)->pos); if (s >= 0 && d[s]) { d[s] = 0; fq[ft++] = s; } } }
+        int budget = finish ? 1 << 30 : 400;       // the whole map every second or so, from the player outwards
         while (fh < ft && budget--) {
             int n = fq[fh++], v = d[n]+1; const Node *q = &node[n];
             for (int k = 0; k < 4; k++) { int m = q->nb[k]; if (m >= 0 && d[m] == 0xFFFF && node_ok(m)) { d[m] = v; fq[ft++] = m; } }
@@ -174,7 +194,8 @@ void flow_update(vec3 goal, bool finish) {
 int flow_dist(int n) { return fd[fcur] ? fd[fcur][n] : 0xFFFF; }
 static bool square_at(vec3 p) { int x = (int)floorf(p.x*2)-NX0, z = (int)floorf(p.z*2)-NZ0; if (x < 0 || z < 0 || x >= NXW || z >= NZW) return false; for (int k = nstart[x*NZW+z]; k < nstart[x*NZW+z+1]; k++) if (fabsf(node[k].y/32.f-p.y) < .7f && node_ok(k)) return true; return false; }
 bool flow_dir(int n, vec3 from, vec3 *t) {
-    const uint16_t *d = fd[fcur]; if (d[n] == 0xFFFF) return false; int c = n;
+    const uint16_t *d = fd[fcur]; if (frun && fd[!fcur][n] != 0xFFFF) d = fd[!fcur];       // the new field is already right wherever it has got to, which is near the player first
+    if (d[n] == 0xFFFF) return false; int c = n;
     for (int s = 0; s < 3; s++) {        // a few steps down the slope, as far as a straight line stays on walkable squares
         int best = c, bv = d[c]; for (int k = 0; k < 4; k++) { int m = node[c].nb[k]; if (m >= 0 && d[m] < bv) { bv = d[m]; best = m; } }
         if (best == c) break; if (s) { vec3 e = V3(node[best].x/32.f, node[best].y/32.f, node[best].z/32.f), v = vsub(e, from); float l = sqrtf(v.x*v.x+v.z*v.z); vec3 w = vmul(V3(-v.z, 0, v.x), .2f/fmaxf(l, .1f)); bool ok = true; for (float q = .25f; q < l && ok; q += .25f) { vec3 g = vmad(from, v, q/l); ok = square_at(vadd(g, w)) && square_at(vsub(g, w)); } if (!ok) break; } c = best;

@@ -11,9 +11,18 @@ Player *plr(int i) { return i == me ? &pl : &other[i].pl; } Mine *mine(int i) { 
 static Weapon *wpn(int i) { return i == me ? &wp : &other[i].wp; }
 int ply_near(vec3 p) { bool a = !plr(0)->down, b = !plr(1)->down; if (a != b) return b; return dist2d(plr(1)->pos, p)+fabsf(plr(1)->pos.y-p.y)*2 < dist2d(plr(0)->pos, p)+fabsf(plr(0)->pos.y-p.y)*2; }
 
-// ------------------------------------------------------------------ pads: two each if there are four, and the first player gets the spare of three
-static int port[2][2] = { {0, -1}, {1, -1} };
-int duo_ready(void) { int c[4], n = 0; for (int i = 0; i < 4; i++) if (joypad_is_connected(i)) c[n++] = i; if (n >= 2) { port[0][0] = c[0]; port[0][1] = n > 2 ? c[1] : -1; port[1][0] = n > 2 ? c[2] : c[1]; port[1][1] = n > 3 ? c[3] : -1; } return n; }
+// ------------------------------------------------------------------ pads: each player has one or two, in any mix, handed out in the order of the ports
+static int port[2][2] = { {0, -1}, {1, -1} }, want, have; static const uint8_t SPLIT[4][2] = { {2, 2}, {2, 1}, {1, 2}, {1, 1} };
+static int found(int *c) { int n = 0; for (int i = 0; i < 4; i++) if (joypad_is_connected(i)) c[n++] = i; return n; }
+int duo_ready(void) {
+    int c[4], n = found(c), k = 0; if (n < 2) return n; have = want; while (SPLIT[have][0]+SPLIT[have][1] > n) have = (have+1) % 4;
+    for (int p = 0; p < 2; p++) { port[p][0] = c[k++]; port[p][1] = SPLIT[have][p] > 1 ? c[k++] : -1; } return n;
+}
+void duo_split(int s) { int c[4], n = found(c); if (n < 2) return; duo_ready(); want = have; do want = (want+s+4) % 4; while (SPLIT[want][0]+SPLIT[want][1] > n); duo_ready(); }
+void duo_solo(void) { int c[4], n = found(c); if (n) { port[0][0] = c[0]; port[0][1] = n > 1 ? c[1] : -1; } }        // against a bot: both pads are player 1's
+void duo_names(char *split, char *ports) {
+    sprintf(split, "%d + %d", SPLIT[have][0], SPLIT[have][1]); char a[2][16]; for (int p = 0; p < 2; p++) if (port[p][1] >= 0) sprintf(a[p], "PORTS %d %d", port[p][0]+1, port[p][1]+1); else sprintf(a[p], "PORT %d", port[p][0]+1); sprintf(ports, "P1  %s    P2  %s", a[0], a[1]);
+}
 void duo_pads(int *l, int *r) { *l = port[me][0]; *r = port[me][1]; }
 
 static void enter(int i) { memset(&my, 0, sizeof my); memset(&cam, 0, sizeof cam); cam.fov = 52; hud_reset(); player_reset(); weapon_reset(); pl.pos.x += i ? -.7f : .7f; cam.pos = vadd(pl.pos, V3(0, 1.62f, 0)); cam.yaw = pl.yaw; }
@@ -120,7 +129,7 @@ void coop_hud(void) {
     if (my.last) { if (my.mend > 0) { txt(F_SMALL, COL_GREEN, 1, cx, py, "HOLD ON"); bar(cx, py+4, my.mend, COL_GREEN); } else { txt(F_SMALL, COL_RED, 1, cx, py, "BLEEDING OUT"); bar(cx, py+4, my.bleed/BLEED, COL_RED); } }
     else if (pl.down && !gm.over) { txt(F_SMALL, COL_CYAN, 1, cx, py, "GETTING UP"); bar(cx, py+4, pl.dead_t/5.5f, COL_CYAN); }
     else if (my.mended > 0) { txt(F_SMALL, COL_GREEN, 1, cx, py, "HELPING PLAYER %d", !me+1); bar(cx, py+4, my.mended, COL_GREEN); }
-    else if (my.prompt[0]) { const char *q = my.prompt; bool h = !strncmp(q, "HOLD A ", 7), t = h || !strncmp(q, "A  ", 3); if (two_pads && t) txt(F_SMALL, COL_WHITE, 1, cx, py, "%sLB%s", h ? "HOLD " : "", h ? q+6 : q+1); else txt(F_SMALL, COL_WHITE, 1, cx, py, "%s", q); }
+    else if (my.prompt[0]) { const char *q = my.prompt; bool h = !strncmp(q, "HOLD A ", 7), t = h || !strncmp(q, "A  ", 3); if (two_pads && t) txt(F_SMALL, COL_WHITE, 1, cx, py, "%sLA%s", h ? "HOLD " : "", h ? q+6 : q+1); else txt(F_SMALL, COL_WHITE, 1, cx, py, "%s", q); }
     else hud_low(cx, py);
     if (my.ban_t > 0 && (my.ban_t > .5f || frame_no & 1)) txt(F_MED, my.ban_c, 1, cx, view.half ? cy-22 : 62, "%s", my.ban); if (gm.over) txt(F_MED, COL_RED, 1, cx, cy, "SHIFT OVER");
     if (o->out && !gm.over && my.ban_t <= 0) txt(F_SMALL, PCOL[!me], 1, cx, ty+4, "PLAYER %d RETURNS NEXT ROUND", !me+1);

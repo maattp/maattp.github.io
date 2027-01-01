@@ -1,6 +1,8 @@
 #!/bin/bash
 # tools/shoot.sh OUTPREFIX "mode x y z yaw pitch gun round zombies flags act" "t1 t2 ..." [display] [keyscript]
 #   mode   boot = normal start, still = no spawning, play = rounds run, drops = one of each power-up, bench = benchmark then its results (y = first row), loop = start and quit over and over, sim = automated play, fight = the same with a player who can be hurt,
+#          stuck = bodies and a still player dropped at random, mostly against furniture; lists those that stop short (round = seed). chase = the same with a player who keeps moving
+#          fight takes flag 4096 for a slower, less steady hand, and needs act 1 or more (rounds before it starts again); train act 5 = cannot die, everybody on the platform side, counts bodies inside a platform
 #          hide = random views with and without the visibility table (round = seed), range and train = those modes (act 12 = bot),
 #          coop = two players (act 12 = bots, 13 = bots that can die and help, 11 = player 2 goes down, 15 / 16 = one circles the other to show its body, flag 8192 = no drawing, as fast as it goes)
 #          duel = one against one: gun = style, zombies = arena, round = index of kills to win; act 12 = two hard bots, 1 2 3 = a bot of that strength against a still player, 9 = face to face, 14 = look from the given spot,

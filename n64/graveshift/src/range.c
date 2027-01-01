@@ -108,7 +108,7 @@ void range_hud(void) {
     txt(F_MED, COL_YEL, 0, SAFEX+2, by, "%d", score); if (mult() > 1) { txt(F_MED, COL_CYAN, 0, SAFEX+2, by-18, "X%d", mult()); hud_flush(); hud_2d(); float w = 40*k*CLAMPF(combo_t/2.6f, 0, 1); fill(SAFEX+2, by-14, SAFEX+2+w, by-12, COL_CYAN); }
     txt(F_SMALL, s->oc ? COL_CYAN : COL_WHITE, 2, rx, by-18, "%s", weapon_name(s)); txt(F_MED, s->mag*4 <= weapon_mag(s) ? COL_RED : COL_WHITE, 2, rx, by, "%d", s->mag);
     if (!practice) { hud_flush(); hud_2d(); for (int i = 0; i < PER_GUN; i++) { float x = rx-(PER_GUN-i)*8*k+2; fill(x, by-34, x+6*k, by-30, i < gunhits ? COL_YEL : RGBA32(60, 56, 60, 255)); } }
-    if (named > 0 && ready <= 0) txt(F_MED, COL_CYAN, 1, 160, 176, "%s", weapon_name(s)); else if (practice) txt(F_SMALL, COL_GREY, 1, 160, by, two_pads ? "RA  NEXT GUN   LB  LAST GUN" : "B  NEXT GUN");
+    if (named > 0 && ready <= 0) txt(F_MED, COL_CYAN, 1, 160, 176, "%s", weapon_name(s)); else if (practice) txt(F_SMALL, COL_GREY, 1, 160, by, two_pads ? "RA  NEXT GUN   LA  LAST GUN" : "B  NEXT GUN");
 }
 static void results(void) {
     static const struct { int s; const char *n; } RANK[] = { { 30000, "STATION LEGEND" }, { 20000, "SHARPSHOOTER" }, { 12000, "MARKSMAN" }, { 6000, "TICKET INSPECTOR" }, { 0, "NEW STARTER" } }; int r = 0; while (score < RANK[r].s) r++;

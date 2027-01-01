@@ -14,7 +14,7 @@ A first-person round-based zombies game for the Nintendo 64, set in a closed-dow
 - **Battle:** one against one on a split screen, or alone against the computer, with five styles and two maps of its own (Roundhouse, and Signal Hill for sniping)
 - **Night Express:** hold an open wagon at the back of a moving train, for points
 - **Shooting Range:** Gun Run (60 seconds, a new gun every 5 hits) and free practice with every gun
-- A hound round at round 5 and every 6 after it, and the Stationmaster from round 8, every fourth round
+- A hunt at round 5 and every 6 after it, with hounds among the zombies, and the Stationmaster from round 8, every fourth round
 
 **Saves:** if the flash cart does not detect it, set the save type to EEPROM 4K. The version is in the ROM's file name, so a
 flash cart that names saves after the ROM starts a new save with each version.
@@ -25,22 +25,26 @@ LA is the A button on the left pad, RB the B button on the right pad, and so on.
 
 | | Two controllers | One controller |
 |---|---|---|
-| Move / look | left stick / right stick | C buttons / stick |
-| Aim / fire | **left Z / right Z** | R / Z |
+| Move / look | left stick / right stick | D-pad / stick |
+| Aim / fire | **left Z / right Z** | L / Z |
 | Reload | RB | A |
 | Swap gun | RA | B |
-| Use, buy, repair | LB | A |
-| Knife | LA | L |
-| Grenade | right Start | D left |
+| Use, buy, repair | LA | A |
+| Knife | LB | C down |
+| Grenade | right Start | C left |
 | Pause | left Start | Start |
 | Sprint | push the left stick fully forward | walk forward |
 
+One controller is held by the left and middle grips: the left hand has the D-pad and L, the right hand the stick and Z, and the right thumb
+reaches over for the rest.
+
 With two controllers nothing needs the C buttons, D-pad, L or R: with a hand on each middle grip they are out of reach. Keep it that way.
 A left button costs steering for a moment and a right one costs aiming, so each job sits on the hand that is not busy when it is wanted, and
-the more frequent ones are on B, which is easier to hit than A. While LB is held at a window you can turn round, shoot and reload.
-The left thumb leaves the stick for the knife, so the player keeps moving for up to a second while LA is pressed. There is no jump or crouch.
+the more frequent ones are on the easier button: B on the right pad, A on the left. While LA is held at a window you can turn round, shoot and reload.
+The left thumb leaves the stick for the knife, so the player keeps moving for up to a second while LB is pressed. There is no jump or crouch.
 Port 1 is the left hand; Options > Swap controllers reverses them. In menus A, B and the sticks work on either pad.
-With two players, four pads give ports 1 and 2 to player 1 and 3 and 4 to player 2; three give player 1 two; two give one each.
+With two players each can have one pad or two, in any mix: Two Players > Controllers picks the split (2 + 2, 2 + 1, 1 + 2, 1 + 1) from the pads
+plugged in, handed out in the order of the ports. Against a computer opponent both pads are player 1's.
 Look speed, aim help and inverted look are in Options too.
 
 ## Frame rate and bug reports
@@ -62,8 +66,8 @@ in `/usr/share/fonts/opentype/inter`.
     make -j4              # graveshift-vN.z64, N being BUILD in src/game.h
     make TEST=1           # graveshift_test.z64, boots into a scene chosen by tools/shoot.sh
 
-`tools/shoot.sh` takes screenshots in an emulator; its `sim` mode plays rounds without drawing, to check that every zombie finds
-its way to the player. Flag 4 runs the RDP validator; keep it free of warnings, because printing many of them trips libdragon's 200 ms
+`tools/shoot.sh` takes screenshots in an emulator; its `sim` mode plays rounds without drawing. `stuck` and `chase` check that every zombie finds
+its way to the player; run them after any change to the walking grid, `think` or `node_follow`. Flag 4 runs the RDP validator; keep it free of warnings, because printing many of them trips libdragon's 200 ms
 RSP watchdog and looks like a crash.
 
 There are no binary assets: `tools/` generates every model, texture, sound and tune.

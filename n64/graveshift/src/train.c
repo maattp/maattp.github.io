@@ -7,12 +7,14 @@
 #define MAXOBJ 8
 enum { O_OFF, O_DRUM, O_BAG };
 typedef struct { int kind; vec3 p; } Obj;
-static Obj ob[MAXOBJ]; static Mesh *mtrack, *mside[4], *mtun, *mport, *mplat, *mwagon, *mcoach, *mdrum, *mbag; static bool best, over; bool train_bot; static int score, combo, top, stations, tun0, tun1, plat; static float t, leg_t, spawn_t, drum_t, bag_t, clack_t, combo_t, over_t, dim, s, hint_t; static int pend;
+static Obj ob[MAXOBJ]; static Mesh *mtrack, *mside[4], *mtun, *mport, *mplat, *mwagon, *mcoach, *mdrum, *mbag; static bool best, over; bool train_bot, train_safe; static int score, combo, top, stations, tun0, tun1, plat; static float t, leg_t, spawn_t, drum_t, bag_t, clack_t, combo_t, over_t, dim, s, hint_t; static int pend;
 bool train_tunnel(void) { return dim < .8f; }
 vec3 train_light(void) { return V3(.98f*dim, .88f*dim, .80f*dim+.06f); }
 static int mult(void) { int m = 1+combo/5; return m > 8 ? 8 : m; }
 static int seg_of(float z) { return (int)floorf((s+z)/SEG); }
 static bool at_plat(float x, float z) { int k = seg_of(z); return x > 2.7f && x < 7 && plat && k >= plat && k < plat+2; }
+
+bool train_platform(float x, float z) { return at_plat(x, z); }
 
 // ------------------------------------------------------------------ what the rest of the game asks about the ground
 float train_floor(float x, float y, float z) { if (fabsf(x) < 1.62f && fabsf(z) < 4.7f && y > WAGON_Y-.5f) return WAGON_Y; if (at_plat(x, z) && y > .5f) return 1; return 0; }
@@ -44,13 +46,20 @@ static void put(int kind) { for (int i = 0; i < MAXOBJ; i++) if (!ob[i].kind) { 
 // ------------------------------------------------------------------ the dead
 static void send(void) {
     int n = gm.round; float f = frand(), hp = 55+28*n, sp = 3.0f+fminf(2.2f, .25f*n)+frand()*1.2f, x = srand1(); bool pack = n >= 2 && frand() < .16f;
+#ifdef TEST_SCENE
+    if (train_safe) { x = fabsf(x); if (f < .55f) f = .6f; }
+#endif
     if (pend) { pend = 0; if (zombie_place(ZK_BOSS, 1300+700*n, 3.2f, V3(0, 0, -34), TZ_CHASE, 0)) { hud_banner("THE STATIONMASTER", COL_CYAN); snd_say(S_BOSS, 1); } return; }
-    if (pack) { zombie_place(ZK_HOUND, 40+12*n, 7+frand(), V3(x > 0 ? 6 : -6, 0, -30), TZ_CHASE, x > 0 ? 1 : -1); return; }
+    if (pack) { zombie_place(ZK_HOUND, 40+12*n, 7+frand(), V3(x > 0 ? 3.7f : -3.7f, at_plat(3.7f, -30) && x > 0 ? 1 : 0, -30), TZ_CHASE, x > 0 ? 1 : -1); return; }
     if (n >= 2 && f < .14f && dim > .8f) { Zombie *z = zombie_place(ZK_WALKER, hp, 3.2f, V3(x*.7f, 4.2f, 19), TZ_ROOF, 0); if (z) snd_at(S_SCREAM, V3(0, 4, 8), 1); return; }       // along the roof of the coach and down behind the player
-    int side = f < .55f ? 0 : x > 0 ? 1 : -1; zombie_place(ZK_WALKER, hp, sp, V3(side ? side*(3.2f+frand()*2.5f) : x*2.2f, 0, -25+frand()*5), TZ_CHASE, side);
+    int side = f < .55f ? 0 : x > 0 ? 1 : -1; float px = side ? side*(2.8f+frand()*.9f) : x*2.2f, pz = -25+frand()*5; zombie_place(ZK_WALKER, hp, sp, V3(px, at_plat(px, pz) ? 1 : 0, pz), TZ_CHASE, side);       // between the train and the hedges
 }
 static void station(void) {
-    stations++; gm.round++; leg_t = 0; pl.nades = pl.nades+1 > 4 ? 4 : pl.nades+1; pl.hp = 100; char b[24]; sprintf(b, "STATION %d", stations); hud_banner(b, COL_YEL); points(vmad(cam.pos, cam.f, 6), 500*stations, COL_GREEN); if (gm.round % 3 == 0) pend = 1;
+    stations++; gm.round++; leg_t = 0;
+#ifdef TEST_SCENE
+    if (train_safe) { leg_t = 36; gm.round = 2; }
+#endif
+ pl.nades = pl.nades+1 > 4 ? 4 : pl.nades+1; pl.hp = 100; char b[24]; sprintf(b, "STATION %d", stations); hud_banner(b, COL_YEL); points(vmad(cam.pos, cam.f, 6), 500*stations, COL_GREEN); if (gm.round % 3 == 0) pend = 1;
     if (gm.round >= 2) { tun0 = seg_of(0)+10; tun1 = tun0+6; }
 }
 static void platform(void) {         // comes into view a few seconds before the leg ends, with a welcome party on it
@@ -76,6 +85,11 @@ static void bot(float dt) {
 void train_input(float dt) {
     (void)dt;
 #ifdef TEST_SCENE
+    if (train_safe) {        // whoever is inside a platform
+        static int in_ = 0, on = 0, n = 0; pl.hp = 100; if (frame_no % 400 == 0) for (int i = 0; i < MAXZ; i++) if (zs[i].state != ZS_FREE && zs[i].win == TZ_ABOARD) zs[i].state = ZS_FREE;
+        for (int i = 0; i < MAXZ; i++) { const Zombie *z = &zs[i]; if (z->state == ZS_FREE || (z->win != TZ_CHASE && z->win != TZ_LEAP)) continue; n++; if (z->pos.x > 2.7f && at_plat(z->pos.x, z->pos.z)) { if (z->pos.y < .8f) in_++; else on++; } }
+        if (frame_no % 300 == 0) debugf("PLAT stations=%d chasing=%d on=%d inside=%d body-frames\n", stations, n, on, in_);
+    }
     if (train_bot) bot(dt);
 #endif
     if (gm.over) in.fire = in.fire_p = false;
