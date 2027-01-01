@@ -29,21 +29,24 @@ static void rec_get(float t, int i, CarPose *o, float dt) {
 
 // ------------------------------------------------------------------ cameras
 static float cam_yaws[2], cam_hs[2]; static int tv_i; static float shakes[2];
+// C-down, or R when it is not needed to change gear
+static bool looks_back(int i, joypad_buttons_t h) { return h.c_down || (h.r && rc[i].p.autobox); }
 static void chase_cam(const CarPose *o, int who, int mode, bool back, float dt, float wide) {
     #define cam_yaw cam_yaws[who]
     #define cam_h cam_hs[who]
     #define shake shakes[who]
-    float y = o->yaw+(back ? PI : 0), R[9]; car_basis(o->yaw, o->pitch, o->roll, R); cam.roll = 0;
+    float y = o->yaw, R[9]; car_basis(o->yaw, o->pitch, o->roll, R); cam.roll = 0;
     const CarGeo *g = &CAR_GEO[rc[who].car];
-    if (mode == 2) {                                              // bumper view
+    if (back) { cam_yaw = y; cam_h = fm_sinf(o->ground_n[0]); }     // from the boot, nothing of the car in the way; ahead again at once afterwards
+    if (mode == 2 || back) {                                      // bumper view
         float s = back ? -1 : 1, z = back ? g->wb*.5f+.2f : g->wb*.5f+g->fo-.10f;
         for (int i = 0; i < 3; i++) { cam.pos.v[i] = o->pos.v[i]+R[6+i]*z*s+R[3+i]*(g->heady+.22f); cam.target.v[i] = cam.pos.v[i]+R[6+i]*s*10-(i == 1 ? .25f : 0); }
         cam.fov = view.split ? 35+wide*6 : 54+wide*8; cam.roll = -o->roll*.6f; cam.near = .45f; return;
     }
-    float k = back ? 1 : 1-expf(-dt*9); cam_yaw += wrapa(y-cam_yaw)*k; cam.near = 1.2f; if (back) cam_yaw = y;
+    float k = 1-expf(-dt*9); cam_yaw += wrapa(y-cam_yaw)*k; cam.near = 1.2f;
     float d = (mode == 1 ? 7.2f : 5.35f)+g->len*.10f, h = mode == 1 ? 2.2f : 1.28f, sy, cy; fm_sincosf(cam_yaw, &sy, &cy);
     d += wide*.45f; float n = shake*(frandf()-.5f)*.06f;
-    float gp = fm_sinf(o->ground_n[0])*(back ? -1 : 1); cam_h += (gp-cam_h)*fminf(1, dt*5);
+    float gp = fm_sinf(o->ground_n[0]); cam_h += (gp-cam_h)*fminf(1, dt*5);
     cam.pos = (vec3){{o->pos.x-sy*d, o->pos.y+h-cam_h*d*.75f+n, o->pos.z-cy*d}}; cam.target = (vec3){{o->pos.x+sy*3, o->pos.y+(mode == 1 ? 1.0f : .92f)+cam_h*3, o->pos.z+cy*3}}; cam.fov = view.split ? 32+wide*6 : 50+wide*9;      // half the height, nearly the same width
 }
 #undef cam_yaw
@@ -237,7 +240,7 @@ restart:
             float a = o->yaw+2.6f+pt*.32f, r = 6.4f-pt*.25f, h = .55f+pt*.16f; if (pt > 3.2f) { a = o->yaw+.55f-(pt-3.2f)*.22f; r = 4.6f; h = .42f+(pt-3.2f)*.1f; }
             float sy, cy; fm_sincosf(a, &sy, &cy); cam.pos = (vec3){{o->pos.x+sy*r, o->pos.y+h, o->pos.z+cy*r}}; cam.target = (vec3){{o->pos.x, o->pos.y+.55f, o->pos.z}}; cam.fov = 44; cam.roll = 0; cam.near = .8f;
         } else if (phase == 3 || attract || fin_t > .9f) { tv_cam(o, mp->tp.s, tv_i < 0); }
-        else { bool back = in.btn.c_down; chase_cam(o, 0, look[0], back, dt, sp); visible = look[0] != 2 || back; }
+        else { bool back = looks_back(0, pin[0].btn); chase_cam(o, 0, look[0], back, dt, sp); visible = look[0] != 2 && !back; }
 #ifdef TEST_SCENE
         if (test_phase == 3) { static float tt; static int tn; tt += dt; if (tt > 1.3f) { tt = 0; tn++; float s0 = fm_fmodf(tn*trk.len/14.3f, trk.len); phys_init(mp, me->car, S->tune, s0, line_at(s0)); mp->vx = 25*mp->sf.fx; mp->vz = 25*mp->sf.fz; mp->gear = 3; for (int k = 0; k < 4; k++) mp->w[k] = 25/mp->g->tyre; cam_yaws[0] = mp->yaw; me->lap = 0; me->prog = s0; } }
 #endif
@@ -251,7 +254,7 @@ restart:
         // picture
         gfx_begin(); PROF(2); gfx_clear_z();
         if (split) for (int i = 0; i < 2; i++) {
-            Phys *p = &rc[i].p; bool back = pin[i].btn.c_down; set_view(i, true); chase_cam(&p->pose, i, look[i], back, dt, CLAMPF((fabsf(p->u)-20)/45, 0, 1)); draw_world(i, look[i] != 2 || back);
+            Phys *p = &rc[i].p; bool back = looks_back(i, pin[i].btn); set_view(i, true); chase_cam(&p->pose, i, look[i], back, dt, CLAMPF((fabsf(p->u)-20)/45, 0, 1)); draw_world(i, look[i] != 2 && !back);
         } else draw_world(0, visible);
         PROF(3); snd_update(); PROF(1); if (split || diag.off & (DG_FILL | DG_NARROW)) rdpq_set_scissor(0, 0, SCRW, SCRH); hud_2d(); if (!split) track_flare();
         if (split) {

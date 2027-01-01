@@ -1,6 +1,6 @@
 # Apex 64
 
-A Gran Turismo-style racing game for the Nintendo 64. `apex64-v14.z64` is the finished ROM (the number is the build): run it in an accurate
+A Gran Turismo-style racing game for the Nintendo 64. `apex64-v15.z64` is the finished ROM (the number is the build): run it in an accurate
 emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak.
 
 ![Screenshots](docs/screens.jpg)
@@ -13,7 +13,7 @@ emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB 
 EEPROM 4K; some older ones only write it to the SD card when Reset is pressed.
 Records for the newer circuits and events sit at byte 384, outside eepfs, so saves from older builds still load (`save.c`).
 
-**Controls:** stick or D-pad steer, A gas, B brake/reverse, Z handbrake, L/R shift (manual), C-up camera, C-down look back,
+**Controls:** stick or D-pad steer, A gas, B brake/reverse, Z handbrake, L/R shift (manual), C-up camera, C-down look back (R too with the automatic gearbox),
 C-left put the car back on the road, Start pause. The second player uses controller socket 2.
 
 ## Tested on
@@ -45,7 +45,7 @@ screen stays black. The mixer stops the game when a channel is asked for more th
 **The RDP hang at Sauble Beach** (Builds 11 to 13 on a console, off the road at the first corner). A photograph of Build 13's crash page (`crash.c`,
 shown before libdragon's) has the RDP stopped some 200 bytes after a `SYNC_FULL`. The RDP hangs if it is given more commands before a
 `SYNC_FULL` is over. libdragon holds them back for that reason, but only until `DP_STATUS_BUSY` goes low, which can be too early.
-`tools/libdragon.patch` makes `RSPQCmd_RdpSetBuffer` wait for the interrupt as well. No emulator has this hang, so only a console can confirm it.
+`tools/libdragon.patch` makes `RSPQCmd_RdpSetBuffer` wait for the interrupt as well. No emulator has this hang; on the console it seems gone since.
 Both libraries must be rebuilt after the patch: the shared RSP code moves, and tiny3d patches its own by address.
 
 **Visibility:** `tools/pvs.c` works out at build time which materials of which sections can be seen from each section of road, and the game
