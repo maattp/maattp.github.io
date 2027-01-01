@@ -3,3 +3,4 @@ build_test/
 filesystem/
 graveshift_test.z64
 __pycache__/
+tools/film/*.png

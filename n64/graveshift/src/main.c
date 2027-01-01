@@ -101,6 +101,7 @@ static void test_run(void) {
         if (n % 50 == 0) { heap_stats_t h; sys_get_heap_stats(&h); debugf("LOOP %d heap=%d\n", n, h.used); }
     }
     { extern bool pvs_off; pvs_off = fl & 4096; }
+    if (act == 17) { void demo_start(bool); demo_start(fl & 8192); }
     diag_reset(); frame_dt(); float t = 0; int f = 0; uint32_t t0 = TICKS_READ();
     for (;;) {
         gfx_begin(); prof_t = TICKS_READ(); float dt = frame_dt(); t += dt; input_update(dt); f++;
@@ -108,7 +109,7 @@ static void test_run(void) {
         if (act == 10) { in.my = 1; in.lx = .3f*sinf(t); } if (act == 11 && f == 30) player_hurt(1000, V3(0, 0, 0));
         if (act == 12) bot(f); if ((fl & 1024) && f == 60) ((void (*)(void))0)();
         if (fl & 512) { if (f == 2) rdpq_debug_log(true); if (f == 3) rdpq_debug_log(false); }
-        game_update(dt); PROF(PR_SIM); snd_update(); PROF(PR_SND); game_draw(); gfx_end();
+        game_update(dt); PROF(PR_SIM); snd_update(); PROF(PR_SND); game_draw(); { void demo_code(void); hud_2d(); demo_code(); } gfx_end();
         if (fl & 2048) { static int was; int b = pl.sprint | !pl.ground << 1 | (my.use_t > .31f) << 2 | (wp.state == WS_MELEE) << 4 | (wp.state == WS_THROW) << 5 | (wp.state == WS_LOWER) << 6 | (wp.state == WS_RELOAD) << 7 | in.start_p << 8 | in.coast << 9 | in.fire << 10 | in.use_p << 11 | in.swap_p << 12 | in.aim << 13; if (b != was) debugf("P %.2f%s%s%s%s%s%s%s%s%s%s%s%s%s%s  v=%.1f x=%.1f\n", t, b & 1 ? " sprint" : "", b & 2 ? " air" : "", b & 4 ? " repairing" : "", "", b & 16 ? " knife" : "", b & 32 ? " grenade" : "", b & 64 ? " swap" : "", b & 128 ? " reload" : "", b & 256 ? " PAUSE" : "", b & 512 ? " coast" : "", b & 1024 ? " fire" : "", b & 2048 ? " USE" : "", b & 4096 ? " SWAP" : "", b & 8192 ? " aim" : "", sqrtf(pl.vel.x*pl.vel.x+pl.vel.z*pl.vel.z), pl.pos.x); was = b; }
         if (gm.over && gm.over_t > 3) { menu_over(); return; }
         if (f % 90 == 0) { heap_stats_t h; sys_get_heap_stats(&h); debugf("T %.1f ms=%.1f tri=%d z=%d alive=%d round=%d left=%d pts=%d kills=%d hp=%.0f pos=%.1f,%.1f,%.1f heap=%d/%d\n", t, TICKS_TO_MS(TICKS_SINCE(t0))/90.f, stat_tris, stat_zdraw, zombie_alive(), gm.round, gm.left, pl.points, pl.kills, pl.hp, pl.pos.x, pl.pos.y, pl.pos.z, h.used/1024, h.total/1024); t0 = TICKS_READ(); }

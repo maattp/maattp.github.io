@@ -129,6 +129,17 @@ def bench(cell, x, z, w, d, back=None):
     solid(x, 0, z, x+w, .48, z+d)
 def crate(cell, x, y, z, s, tint=W1): box(cell, x, y, z, x+s, y+s, z+s, 'crate', tint, fit=(.5, .5, 31.5, 31.5))
 def barrel(cell, x, z, col): cyl(cell, x, z, 0, .92, .31, 'metal', col, 8)
+def riser_side(cell, mat, n, a0, a1, lo, hi, e0, e1, pos, tint):
+    """One step's share of a staircase's side, from a0 to a1 along it. e0 and e1: heights where the neighbours on either side have corners. Without corners of its own there, slits open along the join."""
+    n = np.array(n, float); r = np.cross((0, 1, 0), n); flip = r@(np.array(pos(1, 0))-np.array(pos(0, 0))) < 0
+    L = [y for y in sorted(set(e0)) if lo+.01 < y < hi-.01]; R = [y for y in sorted(set(e1)) if lo+.01 < y < hi-.01]
+    p = [(a0, lo), (a1, lo)]+[(a1, y) for y in R]+[(a1, hi), (a0, hi)]+[(a0, y) for y in L[::-1]]
+    if flip: p = p[::-1]
+    i = next((i for i, q in enumerate(p) if q[1] not in (lo, hi)), 0); p = p[i:]+p[:i]; k = len(verts); Q = [np.array(pos(*q), float) for q in p]
+    ub = math.floor(min(q@r for q in Q)*32/64)*64; vb = math.floor(min(q[1] for q in Q)*32/64)*64
+    for q in Q: verts.append([cell, q, n, ((q@r)*32-ub, -q[1]*32+vb), np.array(tint, float), False, 255])
+    for j in range(1, len(Q)-1):
+        if np.linalg.norm(np.cross(Q[j]-Q[0], Q[j+1]-Q[0])) > 1e-4: tris.append((M[mat], k, k+j, k+j+1))
 def stairs(cell, x0, z0, x1, z1, y0, y1, axis, up, mat, side, n=12, tint=W1):
     """visible steps plus one smooth ramp for walking. up = +1: rises towards larger coordinate"""
     L = (x1-x0) if axis == 'x' else (z1-z0); d = L/n; h = (y1-y0)/n
@@ -137,13 +148,20 @@ def stairs(cell, x0, z0, x1, z1, y0, y1, axis, up, mat, side, n=12, tint=W1):
         if axis == 'x':
             surf(cell, mat, (x0+i*d, y, z0), (0, 1, 0), d, z1-z0, tint, grid=None); s = a if up > 0 else a+d
             surf(cell, mat, (s, y-h, z0) if up > 0 else (s, y-h, z1), (-up, 0, 0), z1-z0, h, tint*np.array(.8), grid=None)
-            for zz, nz in ((z0, -1), (z1, 1)):
-                if nz in side: surf(cell, 'metal', (a+d if nz < 0 else a, max(y0, y-h*2.2), zz), (0, 0, nz), d, min(y-y0, h*2.2), tint, grid=None)
         else:
             surf(cell, mat, (x0, y, a), (0, 1, 0), x1-x0, d, tint, grid=None); s = a if up > 0 else a+d
             surf(cell, mat, (x1, y-h, s) if up > 0 else (x0, y-h, s), (0, 0, -up), x1-x0, h, tint*np.array(.8), grid=None)
-            for xx, nx in ((x0, -1), (x1, 1)):
-                if nx in side: surf(cell, 'panel' if mat == 'planks' else 'metal', (xx, y0 if mat == 'planks' else max(y0, y-h*2.2), a if nx < 0 else a+d), (nx, 0, 0), d, y-y0 if mat == 'planks' else min(y-y0, h*2.2), tint, grid=None)
+        full = mat == 'planks'; top = lambda q: y0+((q if up > 0 else n-1-q)+1)*h; bot = lambda q: y0 if full else max(y0, top(q)-h*2.2); ends = lambda q: (top(q), bot(q)) if 0 <= q < n else ()
+        for e, ne in (((z0 if axis == 'x' else x0), -1), ((z1 if axis == 'x' else x1), 1)):
+            if ne in side: riser_side(cell, 'panel' if full else 'metal', (0, 0, ne) if axis == 'x' else (ne, 0, 0), a, a+d, bot(i), top(i), ends(i-1), ends(i+1), (lambda q, y, e=e: (q, y, e)) if axis == 'x' else (lambda q, y, e=e: (e, y, q)), tint)
+    # closed off behind and underneath, a hair inside so that a wall standing there wins
+    H = y1-y0; X = axis == 'x'; w = z1-z0 if X else x1-x0; end = ((x1 if up > 0 else x0) if X else (z1 if up > 0 else z0))-up*.02; drop = H if mat == 'planks' else h*1.2
+    surf(cell, 'panel' if mat == 'planks' else 'metal', (end, y1-drop, z1 if up > 0 else z0) if X else (x0 if up > 0 else x1, y1-drop, end), (up, 0, 0) if X else (0, 0, up), w, drop, tint*np.array(.85), grid=None)
+    if mat != 'planks':
+        nrm = np.array((up*H, -L, 0) if X else (0, -L, up*H), float)/math.hypot(H, L); v = np.array((up*L, H, 0) if X else (0, H, up*L), float)/math.hypot(H, L); q = [d*1.2, (L+d*1.2)/2, L]
+        for a, b in zip(q, q[1:]):
+            s = (a if up > 0 else L-a); y = y0+a*H/L-h*1.2; o = (x0+s, y, z1 if up > 0 else z0) if X else (x0 if up > 0 else x1, y, z0+s)
+            surf(cell, mat, o, nrm, w, (b-a)/L*math.hypot(H, L), tint*np.array(.7), grid=None, v=v)
     ramps.append((x0, z0, x1, z1, y0, y1, axis, up))
     for i in range(6):       # blocks what is under the stairs, stays below the ramp
         k = i if up > 0 else 5-i; q = L/6; yy = y0+(y1-y0)*k/6-.05; lo = y0 if mat == 'planks' else yy-.35

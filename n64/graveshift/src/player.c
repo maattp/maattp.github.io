@@ -11,6 +11,9 @@ void input_update(float dt) {
     if (!me || gm.players < 2) joypad_poll(); int p0 = 0, p1 = 1; if (gm.players > 1) duo_pads(&p0, &p1); bool c0 = joypad_is_connected(p0), c1 = p1 >= 0 && joypad_is_connected(p1); two_pads = c0 && c1; memset(&in, 0, sizeof in);
     int L = sv.swap ? p1 : p0, R = sv.swap ? p0 : p1; if (!two_pads) L = R = c0 || p1 < 0 ? p0 : p1; my.pad[0] = L; my.pad[1] = R;
     joypad_buttons_t hl = joypad_get_buttons_held(L), hr = joypad_get_buttons_held(R), pL = joypad_get_buttons_pressed(L), pR = joypad_get_buttons_pressed(R); Stick a = stick(L), b = stick(R);
+#ifdef TEST_SCENE
+    extern bool demo_on; extern Stick demo_s[2]; extern joypad_buttons_t demo_b[2], demo_was[2]; if (demo_on) { void demo_think(float); demo_think(dt); two_pads = true; a = demo_s[0]; b = demo_s[1]; hl = demo_b[0]; hr = demo_b[1]; pL.raw = hl.raw & ~demo_was[0].raw; pR.raw = hr.raw & ~demo_was[1].raw; }
+#endif
     #define P(k) (pL.k || pR.k)
     #define H(k) (hl.k || hr.k)
     if (two_pads) {
