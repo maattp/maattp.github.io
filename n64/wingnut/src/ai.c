@@ -56,8 +56,9 @@ Input ai_drive(Kart *k) {
     Input in = {0}; if ((R.steps+k->id) % 8 == 0) think(k);
     float u = dot(k->v, k->f), look = 7+fmaxf(u, 8)*.5f; V3 a = ahead(k, k->want, look, k->lane); float e = aim(k, a), w = e*3.1f, top = mixf(1.9f, 1.12f, clampf(u/24, 0, 1))*k->hnd; in.gas = true;
     V3 t0 = norm(sub(ahead(k, k->want, 15, 0), ahead(k, k->want, 8, 0))), t1 = norm(sub(ahead(k, k->want, 41, 0), ahead(k, k->want, 34, 0))); float bend = atan2f(dot(t1, cross(t0, v3(0, 1, 0))), dot(t1, t0));
-    if (k->drift) { float x = (w*k->dd/k->hnd-.78f)/.66f; in.steer = k->dd*clampf(x, -1, 1); in.drift = x > -1.45f && !(k->lvl >= 1 && bend*k->dd < .16f) && !(k->lvl == 0 && bend*k->dd < -.1f); }
-    else { in.steer = clampf(w/top, -1, 1); bool go = fabsf(bend) > .5f && u > 15 && k->gnd && !(T.r[k->g.rib].s[k->g.idx].fl & F_ICE); if (k->hop > 0) { in.drift = true; in.steer = bend > 0 ? 1 : -1; } else if (go && e*bend > -.05f && k->skill > .15f) in.drift = !k->was.drift; }
+    if (k->calm > 0) k->calm -= DT;
+    if (k->drift) { k->calm = 1.6f; float x = (w*k->dd/k->hnd-.78f)/.66f; in.steer = k->dd*clampf(x, -1, 1); in.drift = x > -2.3f && !(k->lvl >= 1 && bend*k->dd < .16f) && !(k->lvl == 0 && bend*k->dd < -.1f); }
+    else { in.steer = clampf(w/top, -1, 1); bool go = fabsf(bend) > .5f && u > 15 && k->gnd && !(T.r[k->g.rib].s[k->g.idx].fl & F_ICE); if (k->hop > 0) { k->calm = 1.6f; in.drift = true; in.steer = bend > 0 ? 1 : -1; } else if (go && w*(bend > 0 ? 1 : -1) > .5f && k->calm <= 0 && k->skill > .15f) in.drift = !k->was.drift; }
     if (!k->gnd && k->launch > 0 && !k->trick && !k->glide && k->launch < .3f+.1f*k->skill) in.drift = !k->was.drift;
     if (fabsf(e) > .95f && u > 13) { in.gas = false; in.brake = fabsf(e) > 1.2f; }
     if (fabsf(u) < 2.5f && k->resp <= 0 && k->spin <= 0 && k->tumble <= 0 && R.count <= 0) { k->stuck += DT; if (k->stuck > 1.1f) { k->rev = .9f; k->stuck = .4f; } } else if (k->stuck > 0) k->stuck -= DT*.5f;

@@ -12,13 +12,28 @@ static V3 curve(const V3 q[4], float u) {
     float t = mixf(k[1], k[2], u); return v3(cr(q[0].x, q[1].x, q[2].x, q[3].x, k, t), cr(q[0].y, q[1].y, q[2].y, q[3].y, k, t), cr(q[0].z, q[1].z, q[2].z, q[3].z, k, t));
 }
 #define FINE 24
+static bool walk(Pos *g, const Rib *r, V3 p, int steps);
+static void merge(Rib *r, const Cp *c, int n, V3 *P, int e) {          // the end of a side road lies in a lane of the main road and points along it
+    const Rib *M = &T.r[0]; int i = e ? n-1 : 0, k = e ? n-2 : 1; float t; const Smp *a = &M->s[rib_idx(0, e ? r->b : r->a, &t)], *b = a+1; V3 m = lerp3(a->p, b->p, t), x = norm(lerp3(a->r, b->r, t)), f = norm(lerp3(a->t, b->t, t));
+    float room = fmaxf(0, mixf(a->hw, b->hw, t)-c[i].hw*.25f-.3f); P[i] = mad(m, x, dot(sub(P[k], m), x) > 0 ? room : -room);
+    V3 u = sub(P[i], P[k]); P[e ? n : n+1] = add(P[i], sub(mul(f, 2*dot(u, f)), u));             // the point beyond: the last stretch mirrored, so the curve ends along f
+}
+static float lean[MAXS+1]; static V3 lean_n[MAXS+1];
+static void level(Rib *r, int e) {             // and comes down to its surface, leaning like it, before the two touch
+    const Rib *M = &T.r[0]; Pos g = {0}; g.idx = rib_idx(0, e ? r->b : r->a, &g.t);
+    for (int i = e ? r->n : 0; i >= 0 && i <= r->n; i += e ? -1 : 1) {
+        Smp *o = &r->s[i]; walk(&g, M, o->p, 12); const Smp *a = &M->s[g.idx]; float t = clampf(g.t, 0, 1), l, d; V3 m = lerp3(a->p, a[1].p, t), x = norm(lerp3(a->r, a[1].r, t)); l = dot(sub(o->p, m), x); d = fabsf(l)-mixf(a->hw, a[1].hw, t)-fmaxf(a->sl, a->sr);
+        if (d > o->hw+14) break; float w = 1-smooth(clampf((d-o->hw)/14, 0, 1)); o->p.y = mixf(o->p.y, m.y+x.y*l, w); lean[i] = w; lean_n[i] = norm(lerp3(a->n, a[1].n, t));
+    }
+}
 static void rib_build(Rib *r, const Cp *c, int n, bool loop) {
+    V3 P[42]; if (!loop) { for (int i = 0; i < n; i++) P[i] = cpv(&c[i]); merge(r, c, n, P, 0); merge(r, c, n, P, 1); }
     static V3 fine[64*FINE+1]; static float fs[64*FINE+1]; int ns = loop ? n : n-1, m = ns*FINE;
     for (int i = 0; i < ns; i++) {
-        V3 q[4]; for (int k = 0; k < 4; k++) { int j = i+k-1; if (loop) j = (j+n) % n; if (j < 0) q[k] = sub(mul(cpv(&c[0]), 2), cpv(&c[1])); else if (j >= n) q[k] = sub(mul(cpv(&c[n-1]), 2), cpv(&c[n-2])); else q[k] = cpv(&c[j]); }
+        V3 q[4]; for (int k = 0; k < 4; k++) { int j = i+k-1; if (loop) j = (j+n) % n; q[k] = loop ? cpv(&c[j]) : P[j < 0 ? n+1 : j]; }
         for (int u = 0; u < FINE; u++) fine[i*FINE+u] = curve(q, u/(float)FINE);
     }
-    fine[m] = loop ? fine[0] : cpv(&c[n-1]); fs[0] = 0; for (int i = 1; i <= m; i++) fs[i] = fs[i-1]+len(sub(fine[i], fine[i-1]));
+    fine[m] = loop ? fine[0] : P[n-1]; fs[0] = 0; for (int i = 1; i <= m; i++) fs[i] = fs[i-1]+len(sub(fine[i], fine[i-1]));
     r->len = fs[m]; r->loop = loop; r->n = (int)(r->len/4+.5f); if (r->n > MAXS) r->n = MAXS;
     for (int i = 0; i < ns; i++) r->cps[i] = fs[i*FINE]; r->cps[ns] = r->len;
     for (int i = 0, j = 0; i <= r->n; i++) {
@@ -26,9 +41,10 @@ static void rib_build(Rib *r, const Cp *c, int n, bool loop) {
         float g = (j+u)/FINE; int a = (int)g; if (a >= ns) a = ns-1; g -= a; const Cp *A = &c[a], *B = &c[loop ? (a+1) % n : a+1]; float w = smooth(g);
         o->hw = mixf(A->hw, B->hw, w)*.25f; o->sl = mixf(A->sl, B->sl, w)*.25f; o->sr = mixf(A->sr, B->sr, w)*.25f; o->fl = A->fl; o->n.x = mixf(A->bank, abs(A->bank-B->bank) == 360 ? A->bank : B->bank, w)*(PI/180);          // a full roll ends where it began
     }
+    memset(lean, 0, sizeof lean); if (!loop) { level(r, 0); level(r, 1); }
     for (int i = 0; i <= r->n; i++) {
         Smp *o = &r->s[i]; int a = i-1, b = i+1; if (loop) { a = i ? i-1 : r->n-1; b = i < r->n ? i+1 : 1; } else { if (a < 0) a = 0; if (b > r->n) b = r->n; }
-        o->t = norm(sub(r->s[b].p, r->s[a].p)); V3 x = norm(cross(o->t, v3(0, 1, 0))), y = cross(x, o->t); float k = o->n.x; o->r = add(mul(x, cosf(k)), mul(y, -sinf(k))); o->n = add(mul(y, cosf(k)), mul(x, sinf(k)));       // positive bank lowers the right side
+        o->t = norm(sub(r->s[b].p, r->s[a].p)); V3 x = norm(cross(o->t, v3(0, 1, 0))), y = cross(x, o->t); float k = o->n.x; o->r = add(mul(x, cosf(k)), mul(y, -sinf(k))); o->n = add(mul(y, cosf(k)), mul(x, sinf(k))); if (lean[i] > 0) { o->n = norm(lerp3(o->n, lean_n[i], lean[i])); o->r = norm(cross(o->t, o->n)); o->n = cross(o->r, o->t); }       // positive bank lowers the right side
     }
 }
 static float cps_at(const Rib *r, float at) { int i = (int)at; return mixf(r->cps[i], r->cps[i+1], at-i); }
@@ -41,8 +57,8 @@ V3 rib_at(int rib, float s, float lat, float h) { float t; const Smp *a = &T.r[r
 void track_build(int id) {
     const TrackDef *d = &TRACKS[id]; AR = NULL; if (T.nrib && T.id == id) return;
     T.id = id; T.nrib = 1+d->nbr; T.nobj = 0; rib_build(&T.r[0], d->cp, d->ncp, true);
-    for (int b = 0; b < d->nbr; b++) {           // the first and last point of a side road lie on the main road, and it starts out along it
-        static Cp c[40]; const Branch *q = &d->br[b]; Rib *r = &T.r[b+1]; int n = q->n; memcpy(c, q->cp, n*sizeof(Cp)); rib_build(r, c, n, false); r->a = cps_at(&T.r[0], q->a); r->b = cps_at(&T.r[0], q->b);
+    for (int b = 0; b < d->nbr; b++) {           // the first and last point of a side road are put on the main road at a and b
+        static Cp c[40]; const Branch *q = &d->br[b]; Rib *r = &T.r[b+1]; int n = q->n; memcpy(c, q->cp, n*sizeof(Cp)); r->a = cps_at(&T.r[0], q->a); r->b = cps_at(&T.r[0], q->b); rib_build(r, c, n, false);
     }
     uint32_t keep = rng; rng = 77+id;
     for (int i = 0; i < d->nob; i++) {
@@ -82,6 +98,7 @@ void pos_find(Pos *g, V3 p) {
         V3 n; float y = arena_h(p.x, p.z, p.y, &n); g->h = p.y-y; g->n = n; g->fl = F_W; g->road = true; g->lat = 0; g->c = v3(p.x, y, p.z); g->r = v3(1, 0, 0); g->f = v3(0, 0, 1); g->el = g->er = g->hw = 100; g->s = 0; g->idx = arena_node(p); return;
     }
     const Rib *r = &T.r[g->rib]; bool in = walk(g, r, p, 12); fill(g, r, p);
+    if (T.nrib > 1 && in && g->road && fabsf(g->lat) > g->hw) { Pos o; for (int q = 0; q < T.nrib; q++) if (q != g->rib && try_rib(g, q, p, &o) && fabsf(o.lat) < o.hw && fabsf(o.h-g->h) < .5f) { *g = o; return; } }        // off this road's tarmac but on another's
     if (T.nrib > 1 && (!in || !g->road || g->h < -1.6f || g->lat < -g->el+1.2f || g->lat > g->er-1.2f)) {
         Pos o; for (int q = 0; q < T.nrib; q++) if (q != g->rib && try_rib(g, q, p, &o)) { *g = o; return; }
         if (!in && g->rib) { float s = pos_main(g); g->rib = 0; g->idx = rib_idx(0, s, &g->t); walk(g, &T.r[0], p, 24); fill(g, &T.r[0], p); }

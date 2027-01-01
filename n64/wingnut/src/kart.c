@@ -35,6 +35,10 @@ static void wall(Kart *k, V3 in, float gap) {       // in: away from the wall; g
     k->p = mad(k->p, in, gap); float w = dot(k->v, in); if (w < 0) { float hard = -w; k->v = mad(k->v, in, -w*1.35f); if (hard > 5) { k->ev |= EV_WALL; k->v = mul(k->v, .82f); if (k->drift && hard > 9) { k->drift = false; k->charge = 0; k->lvl = 0; } } k->scrape = 1;
         float a = dot(k->f, in); if (a < 0) k->f = norm(mad(k->f, in, -a*.14f)); }      // and the nose comes round, so nobody stays stuck
 }
+static float clear_gap(const Kart *k, float u) {           // the climb that carries a kart across the gap ahead, so that the slow class gets over too
+    const Rib *r = &T.r[k->g.rib]; int i = k->g.idx, n = 0; while (r->s[i % r->n].fl & F_GAP && n++ < 30) i++; if (u < 9) return 0;
+    V3 d = sub(r->s[i % r->n].p, k->p); float t = (sqrtf(d.x*d.x+d.z*d.z)+2.5f)/u; return fminf(d.y/t+12.5f*t, 13);
+}
 void kart_step(Kart *k) {
     Input in = k->in; k->scrape *= .85f;
     #define DOWN(x) if (k->x > 0) { k->x -= DT; if (k->x < 0) k->x = 0; }
@@ -113,7 +117,7 @@ void kart_step(Kart *k) {
         k->trick = 0; k->glide = false; k->launch = 0; if (k->tumble > 0) k->v = mul(k->v, .6f);
     } else {
         k->gnd = false;
-        if (was) { k->launch = .45f; if (!AR && g->fl & F_GAP && !(old.fl & (F_GLIDE | F_GAP))) k->v = mad(k->v, v3(0, 1, 0), 4+.14f*u); if (!AR && (old.fl & F_GLIDE)) { k->glide = true; k->drift = false; k->charge = 0; k->lvl = 0; k->ev |= EV_GLIDE; } }
+        if (was) { k->launch = .45f; if (!AR && g->fl & F_GAP && !(old.fl & (F_GLIDE | F_GAP))) k->v = mad(k->v, v3(0, 1, 0), fmaxf(4+.14f*u, clear_gap(k, u)-k->v.y)); if (!AR && (old.fl & F_GLIDE)) { k->glide = true; k->drift = false; k->charge = 0; k->lvl = 0; k->ev |= EV_GLIDE; } }
     }
     if (k->trick) k->tspin += DT;
     if (g->fl & F_MAG && !AR) k->mag = .3f;

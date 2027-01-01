@@ -1,7 +1,7 @@
 // A race or a battle from the grid to the results, and the demonstration the menus and the benchmark use.
 #include "game.h"
 int place_of[NKART]; bool test_auto; int test_laps; static int hum0; int rider(int v) { return hum0+v; }
-static struct { V3 dir, up, p; float dist, fov, orb, look; } cs[NV]; static float shake[NV], rum[NV];
+static struct { V3 dir, up, p, fix; float dist, fov, orb, look; } cs[NV]; static float shake[NV], rum[NV];
 void cams_reset(void) { memset(cs, 0, sizeof cs); memset(shake, 0, sizeof shake); }
 void cam_step(int v, const Kart *k, bool back) {
     __typeof__(cs[0]) *c = &cs[v]; bool tb = nviews == 2 && !sv.side, side = nviews == 2 && sv.side; if (!c->dist) { c->dir = k->f; c->up = k->up; c->p = k->p; c->dist = 5.4f; c->fov = 0; }
@@ -12,8 +12,9 @@ void cam_step(int v, const Kart *k, bool back) {
     if (R.count > 185 && nviews == 1 && !bench) { float t = smooth((R.count-185)/70.f); ang = t*2.6f; di += t*3; h += t*1.2f; } if (k->done || (k->out && R.over)) { c->orb += .012f; ang = c->orb; } else c->orb = 0;
     V3 o = ang ? turn(d, c->up, ang) : d; views[v].cam.up = c->up; views[v].cam.fov = base+c->fov*(tb ? 4 : 7);
     if (AR) for (; di > 1.6f; di -= .25f) { V3 p = mad(mad(c->p, o, -di), c->up, h); if (arena_h(p.x, p.z, p.y, NULL) < p.y-.35f && arena_h(mad(p, o, di*.5f).x, mad(p, o, di*.5f).z, p.y, NULL) < p.y-.2f) break; }
-    V3 eye = mad(mad(c->p, o, -di), c->up, h); if (!AR && !ang && !k->glide && k->resp <= 0 && k->g.fl & (F_MAG | F_W)) for (int i = 0; i < 2; i++) {          // where the road twists, stay above the piece of it below the camera and halfway to the kart
+    V3 eye = mad(mad(c->p, o, -di), c->up, h), e0 = eye; if (!AR && !ang && !k->glide && k->resp <= 0 && k->g.fl & (F_MAG | F_W)) for (int i = 0; i < 2; i++) {          // where the road twists, stay above the piece of it below the camera and halfway to the kart
         V3 w = i ? lerp3(eye, k->p, .5f) : eye; Pos g = k->g; pos_find(&g, w); bool tw = k->g.fl & F_MAG; float need = i ? tw ? 1.9f : 1.2f : tw ? 2.9f : 1.9f; if (g.road && !(g.fl & F_GAP) && g.h > -6 && g.h < need) eye = mad(eye, g.n, (need-g.h)*(i ? 2 : 1)); }
+    c->fix = lerp3(c->fix, sub(eye, e0), !AR && k->g.fl & F_MAG ? .6f : .25f); eye = add(e0, c->fix);
     views[v].cam.pos = eye; views[v].cam.at = mad(mad(c->p, o, 4), c->up, 1.05f);
     if (shake[v] > .01f) { float a = frame_no*2.4f; views[v].cam.pos = add(views[v].cam.pos, v3(sinf(a)*shake[v]*.25f, cosf(a*1.3f)*shake[v]*.25f, 0)); shake[v] *= .84f; }
 }
@@ -55,6 +56,7 @@ static void results(const Setup *s, float t, int rec) {
 int play(const Setup *s) {
     extern int test_skip; load(s); gfx_split(s->nhum); int mus = s->mode == M_BATTLE ? 9 : TRACKS[s->track].music; snd_music(-1, false); gfx_resync();
     for (int i = 0; i < test_skip && !R.over; i++) { Input in[NV] = {0}; for (int v = 0; v < s->nhum; v++) in[v] = ai_drive(&K[hum0+v]); race_step(in); }
+    extern int test_side; if (test_side && T.nrib > 1 && !AR) { Kart *k = &K[hum0]; pos_init(&k->g, 1, test_side > 0 ? test_side : T.r[1].len+test_side); k->p = k->g.c; k->f = k->g.f; k->up = k->g.n; k->v = mul(k->f, 20); k->gnd = true; }
     bool paused = false; int psel = 0, out = -1, rec = 0; float over = 0; bool lastlap = false, resulted = false;
     while (out < 0) {
         int st = gfx_begin(); joypad_poll(); Input in[NV] = {0}; bool start = false, a = false, b = false; int dy = 0;

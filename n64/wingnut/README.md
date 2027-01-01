@@ -85,6 +85,8 @@ Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/
 
 - Bump `BUILD` in `src/game.h` with every ROM handed out; it names the file and is printed on the title and the benchmark page. Commit the new ROM,
   `git rm` the old one, and update the link in the PR.
+- The ends of a side road are placed by `merge()` and `level()` in `track.c`: in a lane of the main road, pointing along it, at its height and tilt. The control points only choose where (`a`, `b`) and from which side, so end the curve at a shallow angle. `tools/shoot.sh OUT "5 TRACK -75 16 1" "6.4 7.2 8"` drives through the join.
+- A drift starts with a hop, so a computer driver that gives up drifts early looks as if it bounces. `calm` in `ai.c` keeps them apart.
 - gopher64 lets a division by zero pass; a console stops. Build 1 crashed at power-on that way. So boot every ROM in ares (`tools/strict.sh`) before handing it over, and keep `-ftrapping-math`: without it the compiler divides ahead of the check.
 - After touching `data.c`, `track.c`, `kart.c`, `items.c`, `ai.c` or `race.c` run `tools/sim.sh check`, `race` and `battle 0 5`. Those files know nothing of libdragon, on purpose.
 - After touching anything a race uses, drive both cups to the podium: `tools/shoot.sh OUT "4 0 1800 528 1" "60 130"` and `"4 1 1800 528 3"`, and look for `CUP DONE` in the log.
@@ -97,3 +99,7 @@ Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/
 - A sound channel must not play faster than its limit in `snd_init`, or the console stops.
 - Battle courses are text in `data.c`: heights, ramps and things, and decks above the ground. `arena_h` needs to know how high the one asking is, since a tile with a deck has two floors.
 - Keep text and gauges 20 pixels from the sides and 15 from top and bottom: TVs crop.
+
+## Benchmark on a real N64 (build 2, NTSC, 8 MB)
+
+30 fps and no missed frame in all 14 rows. GPU ms, average / worst, and view detail: one player 23.7-27.6 / 38.7, 3-47%; 2 players 29.9 / 34.9, 2%; 3 players 27.8 / 33.6, 1%; 4 players 30.4 / 38.0, 1%; 4P Neon 32.1 / 38.9, 1%; battle 22.6 / 40.9, 68%; 4P battle 32.3 / 42.4, 1%. There is next to nothing spare with 4 players (a frame has 33.3 ms), and most rows get there on the lowest detail. 1000 triangles cost 10.1 ms, four full-screen layers 7.5, with Z 16.9.

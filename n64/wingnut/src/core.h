@@ -82,7 +82,7 @@ typedef struct {
     float vmax, acc, wgt, hnd, steer, charge, boost, air, trick, hop, tspin, spin, tumble, star, shrink, bubble, rocket, splat, inv, resp, slip, launch, roll, mag, scrape, held_t, roul; int lvl;
     int nuts, lap, rank, balloons, score; float dist, safe, best, last, lap0, fin; bool done; uint8_t item[2], cnt[2], held, hitby;
     // drivers' brains
-    float pace, lane, lane_t, ai_t, skill, stuck, rev, use_t; int8_t want; int16_t goal;
+    float pace, lane, lane_t, ai_t, skill, stuck, rev, use_t, calm; int8_t want; int16_t goal;
 } Kart;
 extern Kart K[NKART]; extern int nk;
 void kart_init(Kart *k, int id, int drv, int body, bool human);

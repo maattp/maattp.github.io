@@ -136,23 +136,27 @@ static bool inside(int rib, V3 p) {             // does this point lie on anothe
     for (int q = 0; q < T.nrib; q++) { if (q == rib) continue; const Rib *r = &T.r[q]; for (int i = 0; i < r->n; i++) { const Smp *s = &r->s[i]; if (s->fl & F_GAP) continue; V3 d = sub(p, s->p); if (fabsf(d.y) > 2.5f || d.x*d.x+d.z*d.z > 400) continue; float a = dot(d, s->t), l = dot(d, s->r); if (a >= -.5f && a < s[1].s-s->s+.5f && l > -s->hw-s->sl-.1f && l < s->hw+s->sr+.1f) return true; } }
     return false;
 }
-static uint8_t in_l[NRIB][MAXS+1], in_r[NRIB][MAXS+1], in_c[NRIB][MAXS+1];
+static bool on_tarmac(int rib, V3 p) {        // of the main road, for a side road
+    const Rib *r = &T.r[0]; if (rib) for (int i = 0; i < r->n; i++) { const Smp *s = &r->s[i]; V3 d = sub(p, s->p); if (s->fl & F_GAP || fabsf(d.y) > 1.5f || d.x*d.x+d.z*d.z > 400) continue; float a = dot(d, s->t); if (a >= -.5f && a < s[1].s-s->s+.5f && fabsf(dot(d, s->r)) < s->hw) return true; } return false;
+}
+static uint8_t dip[2][MAXS+1], in_a[NRIB][MAXS+1], in_l[NRIB][MAXS+1], in_r[NRIB][MAXS+1], in_c[NRIB][MAXS+1];
 static void chunk_lod(Chunk *c, int rib, int a, int b, int lod) {
     const Rib *R_ = &T.r[rib]; int row[ROWS+1], nr = 0, step = 1<<lod; float foot = -.6f;
-    for (int i = a; i <= b; i++) if (i == a || i == b || (i-a) % step == 0 || (i > a && ((R_->s[i].fl ^ R_->s[i-1].fl) & (F_GAP | F_W | F_TUN | F_CL | F_BRIDGE | F_MAG))) || in_l[rib][i] != in_l[rib][i-1] || in_r[rib][i] != in_r[rib][i-1]) row[nr++] = i;
-    bool gap[ROWS+1], nowl[ROWS+1], nowr[ROWS+1], nob[ROWS+1], ncl[ROWS+1], ncr[ROWS+1], ntun[ROWS+1], nsl[ROWS+1], nsr[ROWS+1], nvl[ROWS+1], nvr[ROWS+1]; bool anyw = false, anyc = false, anyt = false, anyb = false;
+    for (int i = a; i <= b; i++) if (i == a || i == b || (i-a) % step == 0 || (i > a && ((R_->s[i].fl ^ R_->s[i-1].fl) & (F_GAP | F_W | F_TUN | F_CL | F_BRIDGE | F_MAG))) || in_l[rib][i] != in_l[rib][i-1] || in_r[rib][i] != in_r[rib][i-1] || (!rib && i && (dip[0][i] != dip[0][i-1] || dip[1][i] != dip[1][i-1]))) row[nr++] = i;
+    bool gap[ROWS+1], gapr[ROWS+1], nowl[ROWS+1], nowr[ROWS+1], nob[ROWS+1], ncl[ROWS+1], ncr[ROWS+1], ntun[ROWS+1], nsl[ROWS+1], nsr[ROWS+1], nvl[ROWS+1], nvr[ROWS+1]; bool anyw = false, anyc = false, anyt = false, anyb = false;
     for (int j = 0; j < nr; j++) {
-        int i = row[j], f = R_->s[i].fl; gap[j] = f & F_GAP || (rib && in_c[rib][i] && in_c[rib][i+1 <= R_->n ? i+1 : i]); bool G = gap[j];
+        int i = row[j], f = R_->s[i].fl; gap[j] = f & F_GAP || (rib && in_c[rib][i] && in_c[rib][i+1 <= R_->n ? i+1 : i]); bool G = gap[j]; gapr[j] = f & F_GAP || (in_a[rib][i] == 3 && in_a[rib][i+1 <= R_->n ? i+1 : i] == 3);
         nowl[j] = G || !(f & F_WL) || f & (F_TUN | F_CLL) || in_l[rib][i]; nowr[j] = G || !(f & F_WR) || f & (F_TUN | F_CLR) || in_r[rib][i]; nob[j] = G || !(f & (F_BRIDGE | F_MAG)); ncl[j] = G || !(f & F_CLL) || in_l[rib][i]; ncr[j] = G || !(f & F_CLR) || in_r[rib][i]; ntun[j] = G || !(f & F_TUN); nvl[j] = G || R_->s[i].sl < .3f; nvr[j] = G || R_->s[i].sr < .3f; nsl[j] = G || (lod && !nowl[j]) || f & (F_BRIDGE | F_MAG | F_TUN | F_CLL); nsr[j] = G || (lod && !nowr[j]) || f & (F_BRIDGE | F_MAG | F_TUN | F_CLR);
         if (j < nr-1) { anyw |= !nowl[j] || !nowr[j]; anyc |= !ncl[j] || !ncr[j]; anyt |= !ntun[j]; anyb |= !nob[j]; }
     }
     Grid g; float s0 = floorf(R_->s[a].s/16)*16;
     #define EACH for (int j = 0; j < nr; j++) { const Smp *s = &R_->s[row[j]]; float k = shade(s->n), t = (s->s-s0)*4, sink = rib && (in_l[rib][row[j]] || in_r[rib][row[j]] || in_c[rib][row[j]]) ? -.09f : 0, el = s->hw+s->sl, er = s->hw+s->sr; (void)t; (void)k; (void)el; (void)er; bool tun = !ntun[j] || (j && !ntun[j-1]); if (tun) k *= row[j] & 2 ? .95f : .62f; int b_ = j*g.cols; V3 p0 = mad(s->p, s->n, sink);
     #define AT(l, h) wu(mad(mad(p0, s->r, l), s->n, h))
-    grid_begin(&g, nr, 2); EACH int f = s->fl | (row[j] ? R_->s[row[j]-1].fl : 0); uint32_t q = f & F_MAG ? rgba(190*k, 150*k, 255*k, 255) : f & F_ICE ? rgba(150*k, 220*k, 255*k, 255) : f & F_MUD ? rgba(170*k, 130*k, 90*k, 255) : rgba(255*k, 255*k, 255*k, 255); vert(g.v, b_, AT(-s->hw, 0), 0, t, q); vert(g.v, b_+1, AT(s->hw, 0), 128, t, q); }
-    grid_strip(&g, 0, 1, gap); c->nt[M_ROAD][lod] = g.nt; c->b[M_ROAD][lod] = grid_end(&g);
+    grid_begin(&g, nr, 2); EACH int f = s->fl | (row[j] ? R_->s[row[j]-1].fl : 0); uint32_t q = f & F_MAG ? rgba(190*k, 150*k, 255*k, 255) : f & F_ICE ? rgba(150*k, 220*k, 255*k, 255) : f & F_MUD ? rgba(170*k, 130*k, 90*k, 255) : rgba(255*k, 255*k, 255*k, 255); uint8_t A = in_a[rib][row[j]]; p0 = s->p; vert(g.v, b_, AT(-s->hw, A & 1 ? -.09f : 0), 0, t, q); vert(g.v, b_+1, AT(s->hw, A & 2 ? -.09f : 0), 128, t, q); }
+    grid_strip(&g, 0, 1, gapr); c->nt[M_ROAD][lod] = g.nt; c->b[M_ROAD][lod] = grid_end(&g);
     grid_begin(&g, nr, 6); EACH uint32_t q = rgba(th->tint[0]*k, th->tint[1]*k, th->tint[2]*k, 255), d = dim(q, .72f); V3 h = norm(v3(s->r.x, 0, s->r.z)); float hl = mad(s->p, s->r, -el).y-foot, hr = mad(s->p, s->r, er).y-foot;
-        vert(g.v, b_, AT(-el, 0), -el*4, t, q); vert(g.v, b_+1, AT(-s->hw, 0), -s->hw*4, t, q); vert(g.v, b_+2, AT(s->hw, 0), s->hw*4, t, q); vert(g.v, b_+3, AT(er, 0), er*4, t, q);
+        int I = row[j]; float ll = !rib && dip[0][I] ? -.25f : 0, lr = !rib && dip[1][I] ? -.25f : 0;       // the verge dips where a side road comes in, so its tarmac shows right up to the kerb
+        vert(g.v, b_, AT(-el, ll), -el*4, t, q); vert(g.v, b_+1, AT(-s->hw, ll*.5f), -s->hw*4, t, q); vert(g.v, b_+2, AT(s->hw, lr*.5f), s->hw*4, t, q); vert(g.v, b_+3, AT(er, lr), er*4, t, q);
         V3 l = mad(p0, s->r, -el), r = mad(p0, s->r, er); l = mad(l, h, -2-hl*.55f); l.y = foot; r = mad(r, h, 2+hr*.55f); r.y = foot; vert(g.v, b_+4, wu(l), -el*4-hl*4-8, t, d); vert(g.v, b_+5, wu(r), er*4+hr*4+8, t, d); }
     grid_strip(&g, 0, 1, nvl); grid_strip(&g, 2, 3, nvr); grid_strip(&g, 4, 0, nsl); grid_strip(&g, 3, 5, nsr); c->nt[M_VERGE][lod] = g.nt; c->b[M_VERGE][lod] = grid_end(&g);
     if (anyw) { grid_begin(&g, nr, 6); EACH uint32_t q = rgba(255*k, 255*k, 255*k, 255), d = dim(q, .8f); vert(g.v, b_, AT(-el, -.1f), t*.5f, 32, d); vert(g.v, b_+1, AT(-el-.15f, 1.15f), t*.5f, 0, q); vert(g.v, b_+2, AT(-el-.6f, -.3f), t*.5f, 32, d); vert(g.v, b_+3, AT(er, -.1f), t*.5f, 32, d); vert(g.v, b_+4, AT(er+.15f, 1.15f), t*.5f, 0, q); vert(g.v, b_+5, AT(er+.6f, -.3f), t*.5f, 32, d); }
@@ -254,7 +258,8 @@ static void mini_build(void) {
 void world_preview(int id, bool a) { rspq_wait(); if (a) arena_build(id); else track_build(id); mini_build(); }
 void world_load_track(int id) {
     if (loaded == id && !AR) { track_build(id); mini_build(); return; } loaded = id; clear_world(); track_build(id); theme_id = TRACKS[id].theme; th = &THEMES[theme_id]; textures();
-    for (int q = 0; q < T.nrib; q++) for (int i = 0; i <= T.r[q].n; i++) { const Smp *s = &T.r[q].s[i]; in_l[q][i] = T.nrib > 1 && inside(q, mad(s->p, s->r, -s->hw-s->sl-.3f)); in_r[q][i] = T.nrib > 1 && inside(q, mad(s->p, s->r, s->hw+s->sr+.3f)); in_c[q][i] = q && in_l[q][i] && in_r[q][i] && inside(q, s->p); }
+    for (int q = 0; q < T.nrib; q++) for (int i = 0; i <= T.r[q].n; i++) { const Smp *s = &T.r[q].s[i]; in_l[q][i] = T.nrib > 1 && inside(q, mad(s->p, s->r, -s->hw-s->sl-.3f)); in_r[q][i] = T.nrib > 1 && inside(q, mad(s->p, s->r, s->hw+s->sr+.3f)); in_c[q][i] = q && in_l[q][i] && in_r[q][i] && inside(q, s->p); in_a[q][i] = on_tarmac(q, mad(s->p, s->r, -s->hw))+2*on_tarmac(q, mad(s->p, s->r, s->hw)); }
+    memset(dip, 0, sizeof dip); if (T.nrib > 1) for (int i = 0; i <= T.r[0].n; i++) for (int e = 0; e < 2; e++) { const Smp *s = &T.r[0].s[i]; float w = e ? s->sr : s->sl; if (w > 1 && !(s->fl & F_GAP)) for (int k = 1; k < 5; k++) if (inside(0, mad(s->p, s->r, (e ? 1 : -1)*(s->hw+w*k/4)))) for (int j = i ? i-1 : 0; j <= i+1 && j <= T.r[0].n; j++) dip[e][j] = 1; }
     int mark = T.r[0].n*(theme_id == 5 ? .30f : theme_id == 6 ? .42f : .1f);
     for (int q = 0; q < T.nrib; q++) for (int i = 0; i < T.r[q].n; i += ROWS) {
         assertf(nch < MAXC, "chunks"); Chunk *c = &ch[nch++]; int b = i+ROWS < T.r[q].n ? i+ROWS : T.r[q].n; V3 lo = T.r[q].s[i].p, hi = lo; float w = 0; for (int j = i; j <= b; j++) { const Smp *s = &T.r[q].s[j]; lo = v3(fminf(lo.x, s->p.x), fminf(lo.y, s->p.y), fminf(lo.z, s->p.z)); hi = v3(fmaxf(hi.x, s->p.x), fmaxf(hi.y, s->p.y), fmaxf(hi.z, s->p.z)); w = fmaxf(w, s->hw+fmaxf(s->sl, s->sr)+(s->fl & (F_TUN | F_CL) ? 16 : 4)); }
