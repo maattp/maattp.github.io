@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The ten tunes, written out here note by note and played by FluidSynth with the instruments of FluidR3 (MIT licence), each part on its own, then mixed in stereo.
 # tools/music.py OUTDIR [song...]     needs: fluidsynth, fluid-soundfont-gm, numpy
-# A melody: NOTE:LENGTH in sixteenths, bars between |, ~ in front slides into the note, - is a rest. Loops are seamless: whatever rings past the end is added to the start.
+# A melody: NOTE:LENGTH in sixteenths, bars between |, ~ in front slides into the note, - is a rest, _ holds the note before it (also over a bar line). Loops are seamless: whatever rings past the end is added to the start.
 import sys, os, re, struct, subprocess, tempfile, wave
 from multiprocessing import Pool
 import numpy as np
@@ -21,15 +21,15 @@ def voicing(ch, centre, last):         # the inversion that moves least from the
         if best is None or c < best[0]: best = (c, v)
     return best[1]
 
+TOP = {65: 84, 28: 84, 33: 84, 34: 84, 36: 84, 46: 81}; STIFF = (1, 5, 8, 9, 12, 45, 98, 105, 108, 114)         # the font is silent above these notes (harp: nearly); no slides or vibrato on what is struck
 class Part:          # one instrument: notes, slides and vibrato, as a midi file
     def __init__(s, prog, drum=False): s.prog, s.drum, s.ev = prog, drum, []
-    def note(s, t, d, n, v): s.ev += [(t, 2, bytes([0x90 | s.c(), int(n), int(np.clip(v, 1, 127))])), (t+d, 0, bytes([0x80 | s.c(), int(n), 0]))]
+    def note(s, t, d, n, v): assert s.drum or 24 <= n <= TOP.get(s.prog, 96), (s.prog, n); s.ev += [(t, 2, bytes([0x90 | s.c(), int(n), int(np.clip(v, 1, 127))])), (t+d, 0, bytes([0x80 | s.c(), int(n), 0]))]
     def c(s): return 9 if s.drum else 0
     def bend(s, t, semi): b = int(np.clip(8192+semi/2*8192, 0, 16383)); s.ev.append((t, 1, bytes([0xE0 | s.c(), b & 127, b >> 7])))
     def mod(s, t, v): s.ev.append((t, 1, bytes([0xB0 | s.c(), 1, v])))
     def render(s, secs, tps):
         ev = sorted((max(0, int(round(t*tps))), o, b) for t, o, b in s.ev); out = bytearray(); p = 0
-        def var(n): r = [n & 127]; n >>= 7
         def vl(n):
             r = [n & 127]; n >>= 7
             while n: r.append(n & 127 | 128); n >>= 7
@@ -46,17 +46,24 @@ class Part:          # one instrument: notes, slides and vibrato, as a midi file
         return y
 
 DR = dict(k=36, K=36, s=38, S=40, r=37, c=39, h=42, p=44, o=46, x=51, b=53, w=56, C=49, t=54, T=41, l=43, m=47, n=48, u=50, a=69, g=70, q=62, O=63, L=64, i=60, j=61, v=65, V=66, A=67, B=68, z=75, y=76, Y=77, G=81, J=83)
-LV = {'X': 120, 'x': 98, 'o': 72, '-': 46}
+LV = {'X': 120, 'x': 98, 'o': 72, '-': 46}; TRIM = dict(a=.72, g=.62, t=.75, z=.72, y=.75, Y=.75, w=.8, c=.92, v=.85, J=.85, h=1.15, o=1.15, x=1.1, k=1.1)        # the font's shakers are as loud as its snare
 FILLS = {'snare': 's:........x.ooxxXX k:x.......x.......', 'toms': 'u:........xx...... n:..........xx.... m:............xx.. l:..............xX s:x...x...........', 'stop': 's:....x.x.....XxXX k:x..x..x.........', 'small': 's:....x..o....x.xx', 'perc': 'i:........x.xx.x.. j:.........x....x. O:........o..o..xx L:............x.x.', 'roll': 's:--oo--ooooxxxxXX k:x...x...x...x...'}
 
-def harmony(n, ch, scale):     # a voice under the melody: the next note of the chord that is at least a third away
+def harmony(n, ch):     # a voice under the melody: the next note of the chord that is at least a third away
     r, k = ch
     for d in range(3, 10):
         if (n-d-r) % 12 in [i % 12 for i in k]: return n-d
     return n-12
 
+def smooth(n):        # the next length that is quick to transform (the tempo moves by less than .5%)
+    while True:
+        n += 4-n % 4; m = n
+        for p in (2, 3, 5, 7):
+            while m % p == 0: m //= p
+        if m == 1: return n
+
 def song(name, sg):
-    bpm = sg['bpm']; st = 15/bpm; sw = sg.get('swing', 0)*st; nb = sum(s['bars'] for s in sg['form']); secs = nb*16*st; rng = np.random.default_rng(len(name)+nb*7+bpm); tps = PPQ*2          # midi at 120 bpm: 960 ticks a second
+    bpm = sg['bpm']; st = 15/bpm; nb = sum(s['bars'] for s in sg['form']); n = smooth(int(nb*16*st*SR)); secs = n/SR; st = secs/nb/16; sw = sg.get('swing', 0)*st; rng = np.random.default_rng(len(name)+nb*7+bpm); tps = PPQ*2          # midi at 120 bpm: 960 ticks a second
     def tm(bar, step): return (bar*16+step)*st+(sw if (int(step) & 1) else 0)
     parts = {}
     def part(key, prog, pan, gain, rev, drum=False):
@@ -64,7 +71,7 @@ def song(name, sg):
         return parts[key][0]
     bar0 = 0
     for si, sec in enumerate(sg['form']):
-        ch = bars(sg['ch'][sec['ch']]); N = sec['bars']; up = sec.get('up', 0)
+        ch = bars(sg['ch'][sec['ch']]); N = sec['bars']; up = sec.get('up', 0); sn = sg['form'][(si+1) % len(sg['form'])]; after = bars(sg['ch'][sn['ch']])[0][0][0]+sn.get('up', 0)        # the root the next section starts on
         # drums
         for pat in [sec['dr']] if isinstance(sec['dr'], str) else sec['dr']:
             for b in range(N):
@@ -72,10 +79,10 @@ def song(name, sg):
                 if fill: f = dict(q.split(':') for q in FILLS[sg.get('fills', {}).get(fill, fill)].split()); first = min(min((i for i, c in enumerate(v) if c != '.'), default=16) for v in f.values()); first = 8 if fill != 'small' else 12
                 for d in set(rows) | (set(f) if fill else set()):
                     row = rows.get(d, '.'*16)*(1 if len(rows.get(d, '.'*16)) >= 16 else 2); row = row[(b*16) % len(row):][:16]
-                    if fill and d not in 'hxtagJ': row = row[:first]+f.get(d, '.'*16)[first:]
+                    if fill and d not in ('hxtagJkKc' if fill == 'small' else 'hxtagJ'): row = row[:first]+f.get(d, '.'*16)[first:]
                     for i, c in enumerate(row):
                         if c == '.': continue
-                        v = LV[c]+rng.integers(-7, 8)-(5 if i % 4 else 0); part('drums', sg.get('kit', 0), 0, sg.get('dg', 1.), .10, True).note(tm(bar0+b, i)+(0 if d in 'kK' else rng.uniform(-.003, .005)), .12, DR[d], v)
+                        v = (LV[c]+rng.integers(-7, 8)-(5 if i % 4 else 0))*TRIM.get(d, 1); part('drums', sg.get('kit', 0), 0, sg.get('dg', 1.), .10, True).note(tm(bar0+b, i)+(0 if d in 'kK' else rng.uniform(-.003, .005)), .12, DR[d], v)
         if sec.get('crash', 1): part('drums', sg.get('kit', 0), 0, sg.get('dg', 1.), .10, True).note(tm(bar0, 0), .5, 49 if si & 1 else 57, 104)
         # bass
         if sec.get('bass', 'b') is not None:
@@ -83,15 +90,15 @@ def song(name, sg):
             for b in range(N):
                 pt = pats[b % len(pats)]
                 for (i, d, deg) in pt:
-                    r, k = at(ch, b, i); r += up; r = r-12 if r > sg.get('bhi', 47) else r; r = r-12; r = r+12 if r < 28 else r; nx = at(ch, b+1, 0)[0]+up; fifth = 7
-                    n = r+{'1': 0, '8': 12, '5': 7, '5_': -5 if r-5 >= 28 else 7, '3': k[1] if k[1] < 5 else 4, '6': 9, '7': 10, '2': 2, '4': 5}.get(deg, 0)
-                    if deg == 'n': t_ = nx-12 if nx > sg.get('bhi', 47) else nx; t_ -= 12; t_ = t_+12 if t_ < 28 else t_; n = t_-1 if t_ > r else t_+1 if t_ < r else r+7
+                    r, k = at(ch, b, i); r += up; r = r-12 if r > sg.get('bhi', 47) else r; r = r-12; r = r+12 if r < 31 else r; nx = at(ch, b+1, 0)[0]+up if b+1 < N else after
+                    n = r+{'1': 0, '8': 12, '5': 7, '5_': -5 if r-5 >= 28 else 7, '3': k[1], '6': 9 if k[1] > 3 else 10, '7': 11 if 11 in k else 10, '2': 2, '4': 5}.get(deg, 0)
+                    if deg == 'n': t_ = nx-12 if nx > sg.get('bhi', 47) else nx; t_ -= 12; t_ = t_+12 if t_ < 31 else t_; n = t_-1 if t_ > r else t_+1 if t_ < r else r+7
                     p.note(tm(bar0+b, i)+rng.uniform(-.002, .004), d*st*.92, n, (112 if i == 0 else 100 if deg != '8' else 108)+rng.integers(-6, 6))
         # chords, arpeggios, riffs
         for li in sec['ly']:
             kind, pr, pan, g, pat, cen = sg['ly'][li]; p = part('l'+li, pr, pan, g, sg.get('lrev', {}).get(li, .22)); last = None; strum = .011 if pr in (24, 25, 26, 27, 28, 105, 46) else .0
             for b in range(N):
-                row = pat if isinstance(pat, str) else pat[b % len(pat)]; hits = [i for i, c in enumerate(row) if c != '.']
+                row = pat if isinstance(pat, str) else pat[b % len(pat)]; held = row[:8].rstrip('.')[-1:]; row = row[:8]+held+row[9:] if len(ch[b % len(ch)]) > 1 and row[8] == '.' and held in ('X', 'O') else row; hits = [i for i, c in enumerate(row) if c != '.']
                 for hi, i in enumerate(hits):
                     c = row[i]; cc = at(ch, b, i); nxt = hits[hi+1] if hi+1 < len(hits) else 16; gap = nxt-i
                     if kind == 'p': r = cc[0]+up; r = r-12 if r > 47 else r; r = r-12 if r-12 >= 38 else r; v = [r] if c in 'mM' else [r, r+7, r+12]; d = gap*st*.95 if c == 'X' else .10; vel = 112 if c in 'XM' else 92
@@ -104,18 +111,20 @@ def song(name, sg):
                     for q, n in enumerate(vs): p.note(tm(bar0+b, i)+q*strum+rng.uniform(-.003, .005), d, n, vel+rng.integers(-7, 7))
         # melodies
         for (mel, pr, oc, pan, g, hm) in sec.get('ld', []):
-            ms = [x.split() for x in sg['mel'][mel].split('|')]; p = part(f'm{pr}{pan}{g}{oc}{hm}', pr, pan, g, sg.get('mrev', .24))
+            ms = [x.split() for x in sg['mel'][mel].split('|')]; p = part(f'm{pr}{pan}{g}{oc}{hm}', pr, pan, g, sg.get('mrev', .24)); ns = []
             for b in range(N):
-                i = 0; toks = ms[b % len(ms)]
-                for q, tk in enumerate(toks):
-                    a, l = tk.split(':'); l = int(l); sl = a[0] == '~'; a = a.lstrip('~')
-                    if a != '-':
-                        n = midi(a)+12*oc+up; n = harmony(n-up, at(ch, b, i), None)+up if hm else n; t = tm(bar0+b, i)+rng.uniform(-.004, .006)+(.008 if hm else 0); d = l*st*(.97 if l > 2 else .86)
-                        if sl and not hm: p.bend(t-.004, -1.6); [p.bend(t+.012*k, -1.6+1.6*k/6) for k in range(1, 7)]
-                        if l >= 5: p.mod(t, 0); [p.mod(t+.16+.03*k, 12*k) for k in range(1, 6)]; p.mod(t+d, 0)
-                        p.note(t, d, n, (112 if i % 8 == 0 else 104 if i % 4 == 0 else 98)+rng.integers(-6, 6)-(14 if hm else 0))
+                i = 0
+                for tk in ms[b % len(ms)]:
+                    a, l = tk.split(':'); l = int(l)
+                    if a == '_': ns[-1][2] += l; ns[-1][4:] = [b, i]
+                    elif a != '-': ns.append([b, i, l, a, b, i])
                     i += l
-                assert i == 16, (name, mel, b, i, toks)
+                assert i == 16, (name, mel, b, i)
+            for b, i, l, a, hb, hi in ns:         # the harmony goes with the chord a held note arrives in
+                sl = a[0] == '~' and pr not in STIFF; n = midi(a.lstrip('~'))+12*oc; n = (harmony(n, at(ch, hb, hi)) if hm else n)+up; t = tm(bar0+b, i)+rng.uniform(-.004, .006)+(.008 if hm else 0); d = l*st*(.97 if l > 2 else .86)
+                if sl and not hm: p.bend(t-.004, -1.6); [p.bend(t+.012*k, -1.6+1.6*k/6) for k in range(1, 7)]
+                if l >= 5 and pr not in STIFF: p.mod(t, 0); [p.mod(t+.16+.03*k, 12*k) for k in range(1, 6)]; p.mod(t+d, 0)
+                p.note(t, d, n, (112 if i % 8 == 0 else 104 if i % 4 == 0 else 98)+rng.integers(-6, 6)-(14 if hm else 0))
         bar0 += N
     # the mix
     n = int(round(secs*SR)); mix = np.zeros((n, 2)); send = np.zeros((n, 2)); f = np.fft.rfftfreq(n, 1/SR); rms = {}
@@ -128,8 +137,8 @@ def song(name, sg):
         for q in range(nb*4): i = int(q*4*st*SR); L = int(st*3.4*SR); w = 1-sg['pump']*(1-np.linspace(0, 1, L)**.7); j = (np.arange(L)+i) % n; env[j] = np.minimum(env[j], w)
     for k, (p, pan, g, rev) in parts.items():
         x = p.render(secs, tps)
-        if k == 'bass': m = x.mean(1); x = np.stack([m, m], 1); x = eq(x, 38, 0, [(90, 1.5, .7), (1400, 3, 1.)]); ref = .115
-        elif k == 'drums': x = eq(x, 30, 0, [(70, 3, .6), (380, -3, .8), (5500, 3.5, 1.)]); x = np.tanh(x*3.2)/2.2; ref = .125
+        if k == 'bass': m = x.mean(1); x = np.stack([m, m], 1); x = eq(x, 42, 0, [(62, -2.5, .6), (700, 4, 1.), (1500, 3, .8)]); ref = .105
+        elif k == 'drums': x = eq(x, 30, 0, [(70, 3, .6), (380, -3, .8), (5500, 3.5, 1.)]); x = np.tanh(x*2.4)/2.2; ref = .125
         elif k[0] == 'm': x = eq(x, 180, 0, [(2600, 2, 1.)]); ref = .100
         else: x = eq(x, 190, 0, [(2800, -1.5, 1.)]); ref = .052
         a = np.sqrt((x**2).mean(1)); live = a > a.max()*.05; r_ = np.sqrt((a[live]**2).mean()) if live.any() else 1
