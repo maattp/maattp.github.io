@@ -115,7 +115,7 @@ void zombie_draw(void) {
     memset(seen, 0, sizeof seen); if (diag.off & DG_ZOMBIES) return; int near = 0, any = 0;
     for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE) continue; if (!world_visible(vadd(z->pos, V3(0, .9f*z->scale, 0)), 1.1f*z->scale)) continue; zdist[i] = vlen(vsub(z->pos, cam.pos)); seen[i] = 2; any++; }
     if (!any) return;
-    for (;;) { int b = -1; float bd = 6.5f; for (int i = 0; i < MAXZ; i++) if (seen[i] == 2 && zdist[i] < bd) { bd = zdist[i]; b = i; } if (b < 0 || near++ >= 4) break; seen[b] = 1; }       // the nearest few get the full model
+    for (;;) { int b = -1; float bd = 5; for (int i = 0; i < MAXZ; i++) if (seen[i] == 2 && zdist[i] < bd) { bd = zdist[i]; b = i; } if (b < 0 || near++ >= 3) break; seen[b] = 1; }       // the nearest few get the full model
     mode_lit(V3(1, 1, 1), V3(0, 0, 0)); static T3DMat4FP *mt[MAXZ];
     for (int part = 0; part < 2; part++) for (int p = 0; p < 3; p++) {
         bool bound = false; for (int i = 0; i < MAXZ; i++) {

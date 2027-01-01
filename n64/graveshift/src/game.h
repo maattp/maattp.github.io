@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 3                     // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 4                     // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -48,7 +48,7 @@ extern int frame_no, stat_tris, stat_zdraw;
 enum { SP_GLOW, SP_PUFF, SP_FLASH, SP_HOLE, SP_SPLAT, SP_TRACER, SP_SHADOW, SP_VIG, SP_CHROME, SP_CLOUDS, SP_SKYLINE, SP_LOGO, SP_ICONS, SP_CUSTOM, SP_COUNT };
 extern sprite_t *spr[SP_COUNT];
 sprite_t *load_spr(const char *name);
-void gfx_init(void);
+void gfx_init(void); void crash_init(void);
 void gfx_begin(void);
 void gfx_end(void);
 void gfx_camera(void);                          // attaches the world viewport for cam

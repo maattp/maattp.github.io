@@ -206,9 +206,11 @@ static void sky_build(void) {
     for (int j = 0; j < nr; j++) for (int i = 0; i <= SK; i++) { float a = i*2*PI/SK, k = fmaxf(0, fm_cosf(a-sa)); k = k*k*(1-j/(float)nr); vec3 p = V3(sinf(a)*cosf(S[j].e)*D, sinf(S[j].e)*D, cosf(a)*cosf(S[j].e)*D); quad_vert(skyv, j*(SK+1)+i, p, 0, 0, color_to_packed32(RGBA32((int)CLAMPF(S[j].c[0]*(.80f+.34f*k), 0, 255), (int)CLAMPF(S[j].c[1]*(.80f+.36f*k), 0, 255), (int)CLAMPF(S[j].c[2]*(.92f+.05f*k), 0, 255), 255))); }
     T3DVertPacked *w = skyv+((SK+1)*nr+1)/2+1;
     for (int i = 0; i <= SK; i++) { float a = i*2*PI/SK; float x = sinf(a)*52, z = cosf(a)*52, k = fmaxf(0, fm_cosf(a-sa)); uint32_t c = color_to_packed32(RGBA32(116+(int)(70*k), 76+(int)(28*k), 92, 255)); quad_vert(w, i*2, V3(x, 9.5f, z), i*32, 0, c); quad_vert(w, i*2+1, V3(x, -2, z), i*32, 31, c);
-        uint32_t q = color_to_packed32(RGBA32(255, 196+(int)(40*k), 160+(int)(20*k), 210)); quad_vert(w+SK+1, i*2, V3(sinf(a)*42, 34, cosf(a)*42), i*32, 0, q); quad_vert(w+SK+1, i*2+1, V3(sinf(a)*54, 8, cosf(a)*54), i*32, 63, q); }
-    rspq_block_begin(); for (int j = 0; j < nr-1; j += 2) { int rows = j+2 < nr ? 3 : 2; t3d_vert_load((T3DVertPacked *)((uint8_t *)skyv+j*(SK+1)*16-(j*(SK+1) & 1)*16), 0, rows*(SK+1)+1); int o = j*(SK+1) & 1; for (int r = 0; r < rows-1; r++) for (int i = 0; i < SK; i++) { int a = o+r*(SK+1)+i, b = a+SK+1; t3d_tri_draw(a, a+1, b+1); t3d_tri_draw(a, b+1, b); } t3d_tri_sync(); } skyb = rspq_block_end();
-    rspq_block_begin(); t3d_vert_load(w+SK+1, 0, (SK+1)*2); for (int i = 0; i < SK; i++) { t3d_tri_draw(i*2, i*2+1, i*2+3); t3d_tri_draw(i*2, i*2+3, i*2+2); } t3d_tri_sync(); skyb2 = rspq_block_end();
+}
+    // The band with clouds in it is drawn once, sky and cloud mixed in the same pass: nothing under it, and no reading back of the picture.
+    T3DVertPacked *cv = w+SK+1; for (int j = 0; j < 3; j++) for (int i = 0; i <= SK; i++) { int n = (j+2)*(SK+1)+i; const T3DVertPacked *o = &skyv[n>>1]; const int16_t *p = n & 1 ? o->posB : o->posA; quad_vert(cv, j*(SK+1)+i, V3(p[0]/(float)VU, p[1]/(float)VU, p[2]/(float)VU), i*32, 63*(.70f-S[j+2].e)/.56f, n & 1 ? o->rgbaB : o->rgbaA); }
+    rspq_block_begin(); for (int j = 0; j < nr-1; j += 2) { if (j == 2) continue; int rows = j+2 < nr ? 3 : 2; t3d_vert_load((T3DVertPacked *)((uint8_t *)skyv+j*(SK+1)*16-(j*(SK+1) & 1)*16), 0, rows*(SK+1)+1); int o = j*(SK+1) & 1; for (int r = 0; r < rows-1; r++) for (int i = 0; i < SK; i++) { int a = o+r*(SK+1)+i, b = a+SK+1; t3d_tri_draw(a, a+1, b+1); t3d_tri_draw(a, b+1, b); } t3d_tri_sync(); } skyb = rspq_block_end();
+    rspq_block_begin(); t3d_vert_load(cv, 0, (SK+1)*3+1); for (int j = 0; j < 2; j++) for (int i = 0; i < SK; i++) { int a = j*(SK+1)+i, b = a+SK+1; t3d_tri_draw(a, a+1, b+1); t3d_tri_draw(a, b+1, b); } t3d_tri_sync(); skyb2 = rspq_block_end();
     rspq_block_begin(); t3d_vert_load(w, 0, (SK+1)*2); for (int i = 0; i < SK; i++) { t3d_tri_draw(i*2, i*2+1, i*2+3); t3d_tri_draw(i*2, i*2+3, i*2+2); } t3d_tri_sync(); mblk[M_ICON] = rspq_block_end();
 }
 void world_draw_sky(void) {
@@ -217,9 +219,9 @@ void world_draw_sky(void) {
     rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER_SHADE); rdpq_mode_blender(0); rdpq_mode_fog(0); rdpq_mode_zbuf(true, false); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(AA_NONE); rdpq_mode_alphacompare(0); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_tlut(TLUT_NONE); rdpq_mode_end();
     t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_NO_LIGHT); rspq_block_run(skyb);
     const rdpq_texparms_t wrap = { .s.repeats = REPEAT_INFINITE, .t.repeats = 1 };
-    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (TEX0,0,SHADE,0))); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_end(); rdpq_sprite_upload(TILE0, spr[SP_CLOUDS], &wrap); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_NO_LIGHT); rspq_block_run(skyb2);
+    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((PRIM,SHADE,TEX0,SHADE), (0,0,0,1))); rdpq_set_prim_color(RGBA32(255, 206, 172, 255)); rdpq_mode_end(); rdpq_sprite_upload(TILE0, spr[SP_CLOUDS], &wrap); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_NO_LIGHT); rspq_block_run(skyb2);
     t3d_matrix_pop(1);
-    vec3 sun = V3(cam.pos.x+SUNDIR[0]*50, cam.pos.y+SUNDIR[1]*50*.5f, cam.pos.z+SUNDIR[2]*50); bb_begin(SP_GLOW, BL_ADD); bb_draw(sun, 15, 15, 0, RGBA32(255, 170, 90, 200)); bb_draw(sun, 4.6f, 4.6f, 0, RGBA32(255, 246, 210, 255)); bb_draw(sun, 4.6f, 4.6f, 0, RGBA32(255, 236, 190, 255)); bb_end();
+    vec3 sun = V3(cam.pos.x+SUNDIR[0]*50, cam.pos.y+SUNDIR[1]*50*.5f, cam.pos.z+SUNDIR[2]*50); bb_begin(SP_GLOW, BL_ADD); bb_draw(sun, 12, 12, 0, RGBA32(255, 170, 90, 200)); bb_draw(sun, 4.4f, 4.4f, 0, RGBA32(255, 246, 210, 255)); bb_end();
     t3d_matrix_push(m); rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,TEX0))); rdpq_mode_blender(0); rdpq_mode_alphacompare(110); rdpq_mode_end(); rdpq_sprite_upload(TILE0, spr[SP_SKYLINE], &wrap); rspq_block_run(mblk[M_ICON]); t3d_matrix_pop(1);
     scissor_full();
 }

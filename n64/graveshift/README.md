@@ -62,6 +62,14 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 | `src/game.c` | rounds, doors, machines, power-ups |
 | `src/diag.c` | frame timing, readout, benchmark |
 
+**Crashes on the console** (open): v3 crashed twice on a real N64, never in the emulator: on the results page after some minutes, and
+right after Start (PC and RA both 0). The cause is unproven. v4 removes two suspects, compressed sound (unpacked through a buffer on the
+stack) and USB logging, and adds a crash page (`src/crash.c`) that fits on one photo: registers, stack, and where each chip was last
+writing. Keep the ELF of every release, its addresses are needed to read that page. `loop` in `tools/shoot.sh` starts and quits shifts.
+
+**Measured on the console (v3)**, ms a frame on the platform: 50.6 in all; map 19, zombies 11, sound 8, sky 5, gun 5, effects 3. Drawing a
+quarter of the pixels saves only 13, so the number of things drawn matters more than their size.
+
 **Drawing laws**, learned on a real console by Apex 64: every pixel in one RDP cycle, so no hardware mipmaps (`world.c` picks a
 texture size by distance) and no fog together with antialiasing or blending; fill mode only to clear the screen at the start of a frame.
 The map is cut into 6 x 5 m sections, split again by the way each surface faces, so sections out of view and walls seen from behind

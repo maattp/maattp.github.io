@@ -46,7 +46,7 @@ $(GEN)/tex.ok: tools/texgen.py
 $(GEN)/audio.ok: tools/audiogen.py
 	@mkdir -p $(GEN)/wav $(FS)
 	$(PY) tools/audiogen.py $(GEN)/wav
-	$(N64_AUDIOCONV) --wav-compress 1 -o $(FS) $(GEN)/wav
+	$(N64_AUDIOCONV) --wav-compress 0 -o $(FS) $(GEN)/wav     # not packed: unpacking costs time on every frame a sound plays
 	@touch $@
 
 ASSETS := $(addprefix $(GEN)/,map.ok gun.ok zombie.ok tex.ok audio.ok)

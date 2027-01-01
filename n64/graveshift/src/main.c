@@ -21,12 +21,16 @@ static void test_run(void) {
             if (rt > 150+slow) { slow += 60; debugf("SIM SLOW round %d at %.0fs left=%d\n", gm.round, rt, gm.left); for (int i = 0; i < MAXZ; i++) if (zs[i].state != ZS_FREE && zs[i].state != ZS_DIE) debugf("   z%d st=%d cell=%s node=%d fd=%d pos=%.2f,%.2f,%.2f win=%d dir=%d sp=%.1f\n", i, zs[i].state, CELL[zs[i].cell].name, zs[i].node, flow_dist(zs[i].node), zs[i].pos.x, zs[i].pos.y, zs[i].pos.z, zs[i].win, zs[i].direct, zs[i].speed); }
         }
     }
+    if (!strcmp(mode, "loop")) for (int n = 1; ; n++) {     // title, start, a few frames, quit, over and over
+        for (int k = 0; k < 2; k++) { snd_stop_all(); if (!k) game_start(); snd_music(k ? MUS_MENU : MUS_AMB); diag_reset(); for (int f = 0, m = 2+rand() % 7; f < m; f++) { gfx_begin(); float dt = frame_dt(); input_update(dt); if (f == 1) for (int i = 0; i < 6; i++) snd_play(S_GUN0+rand() % 40, .8f); game_update(dt); snd_update(); game_draw(); gfx_end(); } }
+        if (n % 50 == 0) { heap_stats_t h; sys_get_heap_stats(&h); debugf("LOOP %d heap=%d\n", n, h.used); }
+    }
     diag_reset(); frame_dt(); float t = 0; int f = 0; uint32_t t0 = TICKS_READ();
     for (;;) {
         gfx_begin(); prof_t = TICKS_READ(); float dt = frame_dt(); t += dt; input_update(dt); f++;
         if (act == 1) in.aim = true; if (act == 2) in.fire = in.fire_p = fmodf(t, .5f) < .3f; if (act == 3) { in.aim = true; in.fire = in.fire_p = fmodf(t, .5f) < .3f; } if (act == 4 && t > 1 && wp.state == WS_READY) { wp.slot[wp.cur].mag = 1; in.reload_p = true; } if (act == 5) { in.use = true; in.use_p = fmodf(t, 1) < .05f; } if (act == 7) in.nade_p = fmodf(t, 2) < .05f; if (act == 6 && f % 40 == 0) in.melee_p = true;
         if (act == 10) { in.my = 1; in.lx = .3f*sinf(t); in.jump_p = f % 90 == 0; } if (act == 11 && f == 30) player_hurt(1000, V3(0, 0, 0));
-        if (act == 12) bot(f);
+        if (act == 12) bot(f); if ((fl & 1024) && f == 60) ((void (*)(void))0)();
         if (fl & 512) { if (f == 2) rdpq_debug_log(true); if (f == 3) rdpq_debug_log(false); }
         game_update(dt); PROF(PR_SIM); snd_update(); PROF(PR_SND); game_draw(); gfx_end();
         if (gm.over && gm.over_t > 3) { menu_over(); return; }
@@ -36,7 +40,7 @@ static void test_run(void) {
 #endif
 int main(void) {
     assert_memory_expanded();        // the animation frames and sounds need the 8 MB machine; this stops with a message if the pak is missing
-    debug_init_isviewer(); debug_init_usblog(); asset_init_compression(2); dfs_init(DFS_DEFAULT_LOCATION); joypad_init(); save_load(); gfx_init(); hud_init(); snd_init(); game_load(); srand(TICKS_READ());
+    debug_init_isviewer(); asset_init_compression(2); dfs_init(DFS_DEFAULT_LOCATION); joypad_init(); save_load(); gfx_init(); crash_init(); hud_init(); snd_init(); game_load(); srand(TICKS_READ());
 #ifdef TEST_SCENE
     test_run();
 #endif
