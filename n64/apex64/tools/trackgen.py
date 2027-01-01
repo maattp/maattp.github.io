@@ -95,6 +95,10 @@ class Noise2:
         return o/t
 
 
+LAP = 14                                   # metres the ground may run on under its neighbour
+SKIRT = 14                                 # and how far down its cut edge hangs
+
+
 class Track:
     def __init__(s, d, seed):
         s.__dict__.update(d); s.tun = d.get('tunnel', []); s.urban = s.theme in ('city', 'sound'); s.clear = (3, 4); s.wild = s.theme in ('park', 'alp', 'lake', 'beach')
@@ -237,20 +241,36 @@ class Track:
                 m = np.array([A[(i+np.arange(-2, 3)) % n, c].min() for i in range(n)]); A[:, c] = smooth(m, 1)
             sm[sd] = A
         s.ring = sm
+        # The ground itself goes on past the line half-way to the other road, so that the two sheets overlap: they follow the same
+        # heights, and stopping at the line left slits up to 15 m wide through which you saw the sky.
+        s.land = {}
+        for sd, sg in enumerate((-1, 1)):
+            A = sm[sd].copy()
+            for i in range(n):
+                wd = s.wall_[sd][i]; kk = -sg*s.k[i]; cap = .93/kk if kk > 1/400 else 1e9
+                for c, q in enumerate(rings0):
+                    d = A[i, c]; top = min(wd+q, d+LAP, cap)
+                    while d+1 <= top:
+                        m = s.near(s.at(i, sg*(d+1)))[0]
+                        if m < .55*(d+1) or m < 15 and m < .92*(d+1): break
+                        d += 1
+                    A[i, c] = max(d, A[i, c-1]+.01 if c else 0)
+            for c in range(len(rings0)-1): A[:, c] = np.where((A[:, -1]-A[:, c] < 5) & (A[:, c]-s.wall_[sd] > 3), A[:, -1], A[:, c])      # no slivers at the edge
+            s.land[sd] = A
         if s.theme == 'coast':
             pass
         hcache = {}
         def th(i, sd, c):
             i %= n; key = (i, sd, c)
             if key not in hcache:
-                sg = (-1, 1)[sd]; d = s.ring[sd][i, c]; h = s.H(s.at(i, sg*d)); gw = s.ground(i, sg*s.wall_[sd][i])
+                sg = (-1, 1)[sd]; d = s.land[sd][i, c]; h = s.H(s.at(i, sg*d)); gw = s.ground(i, sg*s.wall_[sd][i])
                 t = min(1, (d-s.wall_[sd][i])/26)
                 y = gw*(1-t)+h*t
                 if s.flags[i] & F_TUNNEL: y = max(y, s.y[i]+8.6)
                 hcache[key] = y
             return hcache[key]
         def ring_pt(i, sd, c):
-            sg = (-1, 1)[sd]; p = s.at(i, sg*s.ring[sd][i % n, c]); return np.array([p[0], th(i, sd, c), p[1]])
+            sg = (-1, 1)[sd]; p = s.at(i, sg*s.land[sd][i % n, c]); return np.array([p[0], th(i, sd, c), p[1]])
         def pt(i, d, dy=0.):
             p = s.at(i, d); return np.array([p[0], s.ground(i, d)+dy, p[1]])
         def nrm(a, b, c, up=True):
@@ -286,9 +306,19 @@ class Track:
             for lod in (0, 1, 2):                          # up close, from ~55 m, from ~170 m
                 P = {}
                 def part(m): return P.setdefault(m, Part(m))
-                def quad(m, pts, uvs, cols, face=None, two=False):
+                def quad(m, pts, uvs, cols, face=None, two=False, land=False):
                     cols = [tuple(c)+(255,) if len(c) == 3 else tuple(c) for c in cols]
                     ids = [part(m).v(p*U, uv, c) for p, uv, c in zip(pts, uvs, cols)]
+                    if land:
+                        # Stretched over a bend a patch may twist or cross itself seen from above: split it along the diagonal that
+                        # leaves both halves the same way up, and turn each half to face the sky by itself.
+                        up_ = lambda a, b, c: (pts[b]-pts[a])[2]*(pts[c]-pts[a])[0]-(pts[b]-pts[a])[0]*(pts[c]-pts[a])[2]
+                        A, B = ((0, 1, 2), (0, 2, 3)), ((1, 2, 3), (1, 3, 0))
+                        if up_(*A[0])*up_(*A[1]) < 0 and up_(*B[0])*up_(*B[1]) > 0: A = B
+                        for q in A:
+                            z = up_(*q)
+                            if abs(z) > 1e-3: part(m).tri(*[ids[v] for v in (q if z > 0 else q[::-1])])
+                        return
                     N = np.cross(pts[1]-pts[0], pts[2]-pts[0])
                     if np.linalg.norm(N) < 1e-6: N = np.cross(pts[2]-pts[0], pts[3]-pts[0])
                     if face is not None and np.dot(N, face) < 0: ids = ids[::-1]
@@ -335,7 +365,7 @@ class Track:
                             elif s.theme == 'coast': m, bc = WALL, (212, 196, 176)
                             elif gr and z: m, bc = DIRT, T['dirt']
                             q = [(i, fa(i)), (i, fb(i)), (k, fb(k)), (k, fa(k))]
-                            pp = [pt(t, sg*d, -.012 if d <= s.w[t % n]+.01 else (.10 if m == WALL else 0)) for t, d in q]
+                            pp = [pt(t, sg*d, -.012 if d <= s.w[t % n]+.01 else (.10 if m == WALL and d > s.w[t % n]+1.03 else 0)) for t, d in q]      # a pavement starts under the kerb's edge (.05), not above it: you could see through the step
                             cc = [shade(bc if m != GRASS else np.array(T['g0'])*(1-vn(p)+.36)+np.array(T['g1'])*(vn(p)-.36), up, p, t, vn(p)) for p, (t, d) in zip(pp, q)]
                             ts = 10. if m != WALL else 16.
                             quad(m, pp, [(d*ts, V(t)*(1.5 if m != WALL else 1.)) for t, d in q], cc, up)
@@ -345,7 +375,8 @@ class Track:
                         if tunnel(i):
                             hs = [0, 1.5, 5.4] if lod == 0 else [0, 5.4]
                             for h0, h1 in zip(hs, hs[1:]):
-                                pp = [bs[0]+[0, h0, 0], bs[1]+[0, h0, 0], bs[1]+[0, h1+.15, 0], bs[0]+[0, h1+.15, 0]]
+                                top_ = .15 if h1 < 2 else .65              # up past the ceiling, which hangs at 5.6
+                                pp = [bs[0]+[0, h0, 0], bs[1]+[0, h0, 0], bs[1]+[0, h1+top_, 0], bs[0]+[0, h1+top_, 0]]
                                 kk = [.75 if h0 == 0 else 1.0, .75 if h0 == 0 else 1.0, 1.05 if h1 < 2 else .62, 1.05 if h1 < 2 else .62]
                                 quad(WALL, pp, [(V(i), 60-h0*11), (V(k), 60-h0*11), (V(k), 60-h1*11), (V(i), 60-h1*11)],
                                      [shade((206, 196, 180), nW, p, t, q) for p, t, q in zip(pp, (i, k, k, i), kk)], nW)
@@ -361,12 +392,23 @@ class Track:
                             quad(WALL, pp, [(V(i), 2), (V(k), 2), (V(k), 6), (V(i), 6)], [shade(c0, up, p, i, 1.05) for p in pp], up)
                 # --- terrain
                 st2 = (3 if tightc else 6, 6 if curvy else 12, 6 if curvy else 12)[lod]
-                rc = (list(range(len(rings0)))[1 if not urban else 0:], [1, 3, 4] if not urban else [1, 2], [3, 4] if not urban else [2])[lod]
+                rc = (list(range(len(rings0)))[1 if not urban else 0:], [3, 4] if not urban else [2], [3, 4] if not urban else [2])[lod]
                 for sd, sg in enumerate((-1, 1)):
+                    # A ring may only go where that hardly moves the ground at either end of the section: the neighbour may be
+                    # drawn with all of them, and through the step between the two you could see the sky.
+                    rc_ = list(rc); tol = (0, .35, 1.)[lod]
+                    while lod:
+                        worst = (tol, None)
+                        for t in (i0, i0+CH):
+                            D = [s.wall_[sd][t % n]]+[s.land[sd][t % n, c] for c in range(len(rings0))]; Y = [pt(t, sg*D[0])[1]]+[th(t, sd, c) for c in range(len(rings0))]
+                            kept = [0]+[c+1 for c in rc_]; f = np.interp(D, [D[c] for c in kept], [Y[c] for c in kept])
+                            for c in range(len(rings0)):
+                                if c not in rc_ and abs(f[c+1]-Y[c+1]) > worst[0]: worst = (abs(f[c+1]-Y[c+1]), c)
+                        if worst[1] is None: break
+                        rc_ = sorted(rc_+[worst[1]])
                     for i in range(i0, i0+CH, st2):
                         k = i+st2; prevc = None
-                        nmax = max(rc)
-                        for c in rc:
+                        for c in rc_:
                             def inner_pt(t):
                                 if prevc is None:
                                     b = pt(t, sg*s.wall_[sd][t % n], -.12)
@@ -393,7 +435,17 @@ class Track:
                                 return shade(base, N*.6+up*.4 if not steep else N, p, -1 if tunnel(t) else t, v) if not tunnel(t) else base*(am+sc*max(0, float(np.dot(N, sun))))*v
                             sc_ = 6. if m == GRASS else 5.
                             quad(m, pp, [((p[0]) % 256*sc_*.5 if 0 else (q*sc_), r) for p, q, r in zip(pp,
-                                 (0, wdt, wdt, 0), (V(i), V(i), V(k), V(k)))], [tc(p, t) for p, t in zip(pp, (i, i, k, k))], up)
+                                 (0, wdt, wdt, 0), (V(i), V(i), V(k), V(k)))], [tc(p, t) for p, t in zip(pp, (i, i, k, k))], up, land=True)
+                    for i in range(i0, i0+CH, st2) if not urban else ():      # a skirt under an edge cut short by the other road: on a slope the two sheets do not quite meet
+                        k = i+st2; c = len(rings0)-1; R2 = [s.land[sd][t % n, c]-s.wall_[sd][t % n] for t in (i, k)]
+                        if min(R2) > rings0[-1]-1 or max(R2) < 5 or tunnel(i) or tunnel(k): continue
+                        a, b = ring_pt(i, sd, c), ring_pt(k, sd, c)
+                        if max(a[1], b[1]) < 0 or np.linalg.norm(a-b) < .5: continue
+                        ys = [a[1], b[1]]+[float(s.H(s.at(t, sg*max(s.wall_[sd][t % n], s.land[sd][t % n, c]-q)))) for t in (i, k) for q in (9, 18, 27)]
+                        if max(ys)-min(ys) < 2.5: continue                     # on the level they do
+                        o = np.array([s.R[i % n][0], 0, s.R[i % n][1]])*sg; N = np.cross(b-a, up); N = N/(np.linalg.norm(N)+1e-9); N = N if N @ o > 0 else -N
+                        sk = np.array([0, SKIRT, 0]); cc = [shade(np.array(T['far']), up, q, t, vn(q)) for q, t in ((a, i), (b, k))]
+                        quad(GRASS, [a, b, b-sk, a-sk], [(0, V(i)), (0, V(k)), (40, V(k)), (40, V(i))], [cc[0], cc[1], cc[1], cc[0]], N)
                     if s.theme == 'beach' and sd == 0:                # surf, where the sand meets the water
                         for i in range(i0, i0+CH, st2):
                             k = i+st2
@@ -691,7 +743,7 @@ class Track:
                     if s.theme == 'lake' and q > 1 and s.inlake(s.at(t, sg*(wd(t)+30))) > -5: continue      # leaves the view over the lake open
                     if d > s.ring[sd][t % n, -1]-1 or room < 6: continue
                     p = s.at(t, sg*d)
-                    ds_ = s.ring[sd][t % n]; c_ = int(np.searchsorted(ds_, d))
+                    ds_ = s.land[sd][t % n]; c_ = int(np.searchsorted(ds_, d))
                     a, ya = (wd(t), s.ground(t, sg*wd(t))) if c_ == 0 else (ds_[c_-1], th(t, sd, c_-1)); b, yb = ds_[min(len(ds_)-1, c_)], th(t, sd, min(len(ds_)-1, c_))
                     y = ya+(yb-ya)*np.clip((d-a)/max(.1, b-a), 0, 1)-.35
                     if s.theme in ('coast', 'lake') and y < 1: continue

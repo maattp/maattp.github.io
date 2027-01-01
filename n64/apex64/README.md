@@ -1,6 +1,6 @@
 # Apex 64
 
-A Gran Turismo-style racing game for the Nintendo 64. `apex64-v9.z64` is the finished ROM (the number is the build): run it in an accurate
+A Gran Turismo-style racing game for the Nintendo 64. `apex64-v10.z64` is the finished ROM (the number is the build): run it in an accurate
 emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak.
 
 ![Screenshots](docs/screens.jpg)
@@ -26,9 +26,11 @@ Benchmark on a real N64 (NTSC, Expansion Pak, flash cart), six cars, limited by 
 | Build 4 | 22.9 | 18.7 | 18.1 | 17.4 |
 | Build 5 | 23.0 | 19.8 | 19.1 | 18.3 |
 | Build 8 | 25.3 | 22.0 | 21.6 | 20.8 |
+| Build 9 | 27.2 | 23.0 | 23.1 | 22.0 |
 
-Build 8 also: Lake Louise 24.2, Seattle 21.4, Sauble Beach 22.9, two players at Hartfield 22.6.
-What one thing is worth there, in ms of graphics chip per frame at Hartfield (39.2 in all; 30 fps needs under 33): sky 5.0, instruments 3.3,
+Build 9 also: Lake Louise 25.8, Seattle 22.5, Sauble Beach 23.6, two players at Hartfield 24.1 (Build 8: 24.2, 21.4, 22.9, 22.6).
+In Build 9 at Hartfield (36.6 ms) the sky is worth 2.8, trees 2.6, instruments 1.8, reflections 1.6, five rivals 5.2.
+What one thing was worth in Build 8, in ms of graphics chip per frame at Hartfield (39.2 in all; 30 fps needs under 33): sky 5.0, instruments 3.3,
 reflections 2.0, 256 wide picture 1.9, ground colour 1.4, second depth buffer nothing, five rivals 6.6. Drawing only a quarter of
 the picture still takes 33.7, so pixels alone are not the limit: set-up and triangles count as much.
 
@@ -71,6 +73,10 @@ An emulator shows none of these going wrong.
 - **Load each texture once per frame.** A change of texture or mode costs the RSP about 60 us, as much as 30 triangles. `track_draw`
   deals all pieces into lists per texture; sections rising out of the haze join them with a matrix of their own. Drawn one by
   one, as up to Build 4, they cost up to 4 ms more.
+- **Neighbouring sections are drawn at different detail.** If one of them leaves out a ring of ground that the other has, a step opens and the sky
+  shows through the hillside. `trackgen.py` leaves a ring out only where the ground moves less than `tol` at either end. Three more ways to see through a hill, all
+  handled there: two roads' land must overlap inside a bend (`LAP`) and hang a skirt from the cut edge (`SKIRT`), and a twisted patch must turn
+  each of its two triangles to the sky by itself, or the back-face cull removes it. Looking from above is no test: cast rays from the driver's seat.
 - **Pieces are not free either**: splitting the track finer, to skip what is off screen, cost as much as it saved.
 - **Cars are sent in groups that can be seen** from the camera's direction and distance (`facing` in `tools/cargen.py`).
 - **No lens narrower than 30 degrees.** The zoom multiplies coordinates, and large pieces of road overflow 16 bits and vanish.
