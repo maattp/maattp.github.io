@@ -4,7 +4,7 @@ Ent E[NENT]; float box_t[MAXOBJ]; ABox abox[24]; int nabox;
 const char *const ITEMS[IT_N] = {"", "TURBO CAN", "TURBO CANS", "OIL SLICK", "HUBCAP", "HUBCAPS", "HORNET", "BOOM BARREL", "BUBBLE SHIELD", "PAINT BOMB", "AIR HORN", "SUPER STAR", "LIGHTNING", "KING HORNET", "ROCKET"};
 //                                 turbo x3  gre hub x3  hor bar bub spl horn star storm king rocket     out of 100, by how far back you are
 static const uint8_t ODDS[5][IT_N] = {
-    {0, 8, 0, 34, 20, 0, 0, 6, 20, 0, 12, 0, 0, 0, 0}, {0, 18, 4, 14, 16, 8, 18, 10, 8, 2, 2, 0, 0, 0, 0}, {0, 16, 16, 4, 6, 14, 22, 8, 4, 6, 0, 3, 0, 1, 0},
+    {0, 12, 0, 34, 24, 0, 0, 6, 12, 0, 12, 0, 0, 0, 0}, {0, 18, 4, 14, 16, 8, 18, 10, 8, 2, 2, 0, 0, 0, 0}, {0, 16, 16, 4, 6, 14, 22, 8, 4, 6, 0, 3, 0, 1, 0},
     {0, 6, 32, 0, 0, 10, 16, 6, 0, 8, 0, 12, 4, 4, 2}, {0, 0, 32, 0, 0, 0, 6, 0, 0, 4, 0, 26, 12, 6, 14} };
 static const uint8_t BODDS[IT_N] = {0, 0, 0, 15, 15, 12, 22, 16, 0, 0, 8, 7, 5, 0, 0};
 
@@ -48,7 +48,7 @@ void item_use(Kart *k) {
     switch (it) {
         case IT_TURBO: case IT_TURBO3: kart_boost(k, 1.15f); break;
         case IT_BUBBLE: k->bubble = 12; k->ev |= EV_GOT; break;
-        case IT_SPLAT: k->ev |= EV_SPLAT; for (int i = 0; i < nk; i++) if (K[i].rank < k->rank && !K[i].done && K[i].star <= 0) { K[i].splat = 5; zap(&K[i], k->id, IT_SPLAT); } break;
+        case IT_SPLAT: k->ev |= EV_SPLAT; for (int i = 0; i < nk; i++) if (K[i].rank < k->rank && !K[i].done && K[i].star <= 0 && K[i].splat <= 0) { K[i].splat = 4; zap(&K[i], k->id, IT_SPLAT); } break;
         case IT_HORN: k->ev |= EV_HORN; for (int i = 0; i < nk; i++) if (&K[i] != k && len(sub(K[i].p, k->p)) < 11) kart_hit(&K[i], 1, k->id, IT_HORN); for (int i = 0; i < NENT; i++) if (E[i].kind && E[i].kind != E_BLAST && len(sub(E[i].p, k->p)) < 15) E[i].kind = 0; { Ent *e = spawn(E_BLAST, k->id, k->p, &k->g); e->life = .5f; e->rad = 11; e->armed = false; } break;
         case IT_STAR: k->star = 7.5f; k->spin = k->tumble = k->shrink = 0; k->ev |= EV_STAR; break;
         case IT_STORM: k->ev |= EV_STORM; for (int i = 0; i < nk; i++) { Kart *q = &K[i]; if (q == k || q->done) continue; if (q->star > 0 || q->rocket > 0) continue; if (AR) { if (q->out || q->inv > 0) continue; if (q->bubble > 0) { q->bubble = 0; q->ev |= EV_POP; continue; } q->shrink = 7; q->boost = 0; zap(q, k->id, IT_STORM); continue; }          // in a battle it only makes small, and then they can be run over
@@ -117,7 +117,7 @@ void items_step(void) {
         if (AR) { int t = k->g.idx-GRID*GRID; if (t >= 0 && k->gnd && k->boost < .5f && arena_lanes(t)) { V3 m = arena_mid(t+GRID*GRID), d = sub(k->p, m); bool x = arena_along(t); float s = x ? d.z : -d.x; if (fabsf(s) > .5f && dot(k->f, x ? v3(s, 0, 0) : v3(0, 0, s)) > .5f*fabsf(s)) kart_boost(k, .9f); } continue; }          // keep to the right: each lane boosts one way only
         for (int i = 0; i < T.nobj; i++) {
             const Obj *o = &T.o[i]; if (o->rib != k->g.rib) continue; int di = o->idx-k->g.idx; if (di > 2 || di < -2) { if (T.r[o->rib].loop && abs(di) > T.r[o->rib].n-3) {} else continue; }
-            if (o->kind == O_RING) { float ds = k->g.s-o->s; if (!k->gnd && ds >= 0 && ds < 2.5f && fabsf(k->g.lat-o->lat) < 4 && fabsf(k->g.h+.5f-RING_H) < 4 && k->boost < .5f) { kart_boost(k, .8f); k->ev |= EV_NUT; } continue; }
+            if (o->kind == O_RING) { float ds = k->g.s-o->s; if (!k->gnd && ds >= 0 && ds < 2.5f && fabsf(k->g.lat-o->lat) < 5 && fabsf(k->g.h+.5f-RING_H) < 5 && k->boost < .5f) { kart_boost(k, .8f); k->ev |= EV_NUT; } continue; }
             if (o->kind == O_PAD || o->kind == O_RAMP) {
                 float ds = k->g.s-o->s; if (ds < 0 || ds > 5 || fabsf(k->g.lat-o->lat) > 2.3f || !k->gnd) continue;
                 if (o->kind == O_PAD) { if (k->boost < .5f) kart_boost(k, o->rib ? 1.7f : 1); } else if (k->launch <= 0) { float u = dot(k->v, k->f); if (u > 6) { float up = 3+u*.27f; if (o->rib) up = fmaxf(up, kart_leap(k, o->s, u)); k->v = mad(k->v, k->g.n, up); k->p = mad(k->p, k->g.n, .3f); k->gnd = false; k->launch = .5f; if (k->hop > 0) kart_trick(k); k->drift = false; k->charge = 0; k->lvl = 0; } }

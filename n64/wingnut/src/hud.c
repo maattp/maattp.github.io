@@ -9,7 +9,7 @@ static const uint8_t *const FC[NDRV] = FACES;
 void hud_event(int v, const Kart *k) {
     char b[20]; if (k->ev & EV_LAP) { if (k->lap == R.laps-1) say(v, 2, YEL, "FINAL LAP!"); else { sprintf(b, "LAP %d", k->lap+1); say(v, 1.6f, WHITE, b); } }
     if (k->ev & EV_SLIP) say(v, .8f, CYAN, "SLIPSTREAM!"); if (k->ev & EV_BLOCK) say(v, .9f, GREEN, "BLOCKED!"); if (k->ev & EV_OUT) say(v, 3, RED, "OUT!");
-    if (k->ev & EV_CUT) say(v, 1.2f, YEL, "SHORT CUT!");
+    if (k->ev & EV_CUT) say(v, 1.2f, YEL, "SHORT CUT!"); if (k->ev & EV_MISS) say(v, 2, WHITE, "MISSED IT!");
     if (k->ev & (EV_HIT | EV_ZAP) && k->hitby < nk && k->hitby != k->id) {          // by whom (face) and with what (icon)
         const Kart *q = &K[k->hitby]; char who[12]; if (q->human && R.nhuman > 1) sprintf(who, "P%d", q->id-rider(0)+1); else strcpy(who, DRIVERS[q->drv].name);
         if (k->hitw == IT_GREASE) strcpy(b, "SLIPPED!"); else if (k->hitw == IT_STORM) strcpy(b, k->ev & EV_HIT && AR ? "SQUASHED!" : "LIGHTNING!"); else if (k->hitw == IT_SPLAT) strcpy(b, "PAINTED!"); else if (nviews > 2) strcpy(b, "HIT!"); else sprintf(b, "HIT BY %s!", who);
@@ -31,11 +31,11 @@ void hud_map(const uint8_t *px, int x, int y, int size, bool dots) {
     for (int i = 0; i < NENT; i++) if (E[i].kind == E_KING) { float a, b; mini_pos(E[i].p, &a, &b); fill(x+a*kx-2, y+b*k-2, x+a*kx+2, y+b*k+2, (frame_no>>2) & 1 ? RED : YEL); }
 }
 static void splat(const View *w, float t) {        // paint on the glass
-    hud_mode(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,PRIM), (TEX0,0,PRIM,0))); rdpq_mode_filter(FILTER_BILINEAR); rdpq_set_scissor(w->x0, w->y0, w->x1, w->y1); i4_tex(tx_splat); int W = w->x1-w->x0, H = w->y1-w->y0, a = 235*clampf(t, 0, 1); 
-    static const float S[6][3] = {{.28f,.35f,.46f}, {.66f,.28f,.40f}, {.52f,.88f,.3f}, {.18f,.72f,.33f}, {.82f,.62f,.42f}, {.45f,.12f,.27f}}; static const uint8_t P[6][3] = {{255, 60, 150}, {255, 205, 30}, {40, 200, 255}, {120, 225, 60}, {160, 90, 255}, {255, 130, 30}}; for (int i = 0; i < 6; i++) { rdpq_set_prim_color(RGBA32(P[i][0], P[i][1], P[i][2], a)); float x = w->x0+S[i][0]*W, y = w->y0+(S[i][1]+(5-t)*.03f)*H, r = S[i][2]*H*.62f; rdpq_texture_rectangle_scaled(TILE0, x-r, y-r, x+r, y+r, 0, 0, 32, 32); }
+    hud_mode(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,PRIM), (TEX0,0,PRIM,0))); rdpq_mode_filter(FILTER_BILINEAR); rdpq_set_scissor(w->x0, w->y0, w->x1, w->y1); i4_tex(tx_splat); int W = w->x1-w->x0, H = w->y1-w->y0, a = 235*clampf(t/2, 0, 1); 
+    static const float S[6][3] = {{.28f,.35f,.46f}, {.66f,.28f,.40f}, {.52f,.88f,.3f}, {.18f,.72f,.33f}, {.82f,.62f,.42f}, {.45f,.12f,.27f}}; static const uint8_t P[6][3] = {{255, 60, 150}, {255, 205, 30}, {40, 200, 255}, {120, 225, 60}, {160, 90, 255}, {255, 130, 30}}; for (int i = 0; i < 6; i++) { rdpq_set_prim_color(RGBA32(P[i][0], P[i][1], P[i][2], a)); float x = w->x0+S[i][0]*W, y = w->y0+(S[i][1]+(4-t)*.03f)*H, r = S[i][2]*H*.62f; rdpq_texture_rectangle_scaled(TILE0, x-r, y-r, x+r, y+r, 0, 0, 32, 32); }
     gfx_full(); rdpq_set_mode_standard(); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); hud_mode();
 }
-static void slot(int x, int y, int it, float z, int cnt, bool roul) { int h = 32*z/2+2, w = sv.wide ? h*.82f+1 : h; fill(x-w, y-h, x+w, y+h, RGBA32(12, 10, 32, it || roul ? 150 : 70)); if (roul) { it = 1+((anim_no>>1)*5) % (IT_N-1); while (!item_used(it)) it = it % (IT_N-1)+1; } if (it) icon(IC[it], x, y, z); if (cnt > 1 && !roul) txt(F_SMALL, 2, x+w, y+h-12, WHITE, "X%d", cnt); }
+static void slot(int x, int y, int it, float z, int cnt, bool roul) { int h = 32*z/2+2, w = sv.wide ? h*.82f+1 : h; if (it || roul) fill(x-w, y-h, x+w, y+h, RGBA32(12, 10, 32, 150)); if (roul) { it = 1+((anim_no>>1)*5) % (IT_N-1); while (!item_used(it)) it = it % (IT_N-1)+1; } if (it) icon(IC[it], x, y, z); if (cnt > 1 && !roul) txt(F_SMALL, 2, x+w, y+h-12, WHITE, "X%d", cnt); }
 void hud_race(void) {
     char b[24]; bool solo = nviews == 1, small = nviews > 2;
     for (int v = 0; v < nviews; v++) if (K[rider(v)].splat > 0) splat(&views[v], K[rider(v)].splat); hud_mode();
@@ -62,8 +62,8 @@ void hud_race(void) {
     }
     if (R.mode == M_BATTLE) { int t = fmaxf(0, BATTLE_SECS-R.clock); int ty = nviews == 1 ? MY-2 : SCRH/2-10; int tx = nviews == 2 && !sv.side ? 104 : 160; if (nviews > 1) fill(tx-20, ty, tx+20, ty+20, RGBA32(12, 10, 32, 255)); txt(F_MED, 1, tx, ty, t < 30 ? RED : WHITE, "%d:%02d", t/60, t % 60); int n = 0; for (int i = 0; i < nk; i++) n += !K[i].out; if (nviews == 1) txt(F_SMALL, 1, 160, ty+19, GREY, "%d LEFT", n); static bool was; if (R.last && !was) for (int v = 0; v < nviews; v++) if (!K[rider(v)].out) say(v, 2.5f, RED, "LAST BALLOON!"); was = R.last; static bool sd; bool over = R.clock > BATTLE_SECS; if (over && !sd) for (int v = 0; v < nviews; v++) if (!K[rider(v)].out) say(v, 2.5f, RED, "SUDDEN DEATH!"); sd = over; }
     if (flash > 0) fill(0, 0, SCRW, SCRH, RGBA32(255, 255, 230, (int)(200*flash)));
-    if (solo) hud_map(mini_px, SCRW-MX-(sv.wide ? 50 : 64), 74, 64, true);
-    else if (nviews == 2) { if (sv.side) hud_map(mini_px, 160-(sv.wide ? 20 : 25), 176, 50, true); else hud_map(mini_px, sv.wide ? 214 : 204, 97, 46, true); }
+    if (solo) hud_map(mini_px, SCRW-MX-(sv.wide ? 50 : 64), 44, 64, true);
+    else if (nviews == 2) { if (sv.side) hud_map(mini_px, 160-(sv.wide ? 20 : 25), 94, 50, true); else hud_map(mini_px, sv.wide ? 214 : 204, 97, 46, true); }
     else if (nviews == 4) { if (R.mode != M_BATTLE) hud_map(mini_px, 160-(sv.wide ? 17 : 22), 98, 44, true); }
     else {          // three players: the free quarter shows the map and who is where
         fill(SCRW/2+1, SCRH/2+1, SCRW, SCRH, RGBA32(20, 18, 50, 255)); hud_map(mini_px, 164, 126, 96, true); int n = 0; for (int r = 1; r <= nk && n < 6; r++) for (int i = 0; i < nk; i++) if (K[i].rank == r) { icon(FC[K[i].drv], 288, 134+n*16, .48f); txt(F_SMALL, 0, 256, 127+n*16, K[i].human ? PC[i-rider(0)] : GREY, "%d%s", r, ord(r)); n++; }

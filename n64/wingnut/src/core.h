@@ -42,7 +42,7 @@ typedef struct { uint8_t kind, rib; int16_t idx; float s, lat, par, ph; V3 p; } 
 #define RING_H 3.2f
 #define CUT_GAP 4        // samples: the gap at the start of a short cut, which only its ramp gets a kart across
 #define VEIL_AT(r) ((r)->cut+CUT_GAP*4-1.5f)          // on the far side of that gap hangs a curtain of leaves, snow or steam that hides the road behind it. Karts fly through it
-#define HAS_VEIL(id) (0x75>>(id) & 1)
+#define HAS_VEIL(id) (0x7F>>(id) & 1)
 #define MAXOBJ 220
 typedef struct { int id, nrib, nobj; Rib r[NRIB]; Obj o[MAXOBJ]; } Track;
 extern Track T;
@@ -80,7 +80,7 @@ typedef struct { const char *name; int8_t spd, acc, wgt, hnd; } Stat4; extern co
 enum { IT_NONE, IT_TURBO, IT_TURBO3, IT_GREASE, IT_HUB, IT_HUB3, IT_HORNET, IT_BARREL, IT_BUBBLE, IT_SPLAT, IT_HORN, IT_STAR, IT_STORM, IT_KING, IT_ROCKET, IT_N };
 extern const char *const ITEMS[IT_N];
 typedef struct { float steer, pitch; bool gas, brake, drift, item, look; } Input;       // pitch: stick, +1 pulled back
-enum { EV_HOP = 1, EV_MT = 2, EV_BOOST = 4, EV_LAND = 8, EV_WALL = 16, EV_BUMP = 32, EV_TRICK = 64, EV_GLIDE = 128, EV_HIT = 256, EV_NUT = 512, EV_BOX = 1024, EV_THROW = 2048, EV_FALL = 4096, EV_LAP = 8192, EV_FIN = 16384, EV_BLOCK = 32768, EV_POP = 65536, EV_SPLAT = 1<<17, EV_STORM = 1<<18, EV_STAR = 1<<19, EV_HORN = 1<<20, EV_ROCKET = 1<<21, EV_OUT = 1<<22, EV_GOT = 1<<23, EV_SLIP = 1<<24, EV_KING = 1<<25, EV_CUT = 1<<26, EV_ZAP = 1<<27, EV_VEIL = 1<<28 };          // ZAP: made small or painted, but not hit
+enum { EV_HOP = 1, EV_MT = 2, EV_BOOST = 4, EV_LAND = 8, EV_WALL = 16, EV_BUMP = 32, EV_TRICK = 64, EV_GLIDE = 128, EV_HIT = 256, EV_NUT = 512, EV_BOX = 1024, EV_THROW = 2048, EV_FALL = 4096, EV_LAP = 8192, EV_FIN = 16384, EV_BLOCK = 32768, EV_POP = 65536, EV_SPLAT = 1<<17, EV_STORM = 1<<18, EV_STAR = 1<<19, EV_HORN = 1<<20, EV_ROCKET = 1<<21, EV_OUT = 1<<22, EV_GOT = 1<<23, EV_SLIP = 1<<24, EV_KING = 1<<25, EV_CUT = 1<<26, EV_ZAP = 1<<27, EV_VEIL = 1<<28, EV_MISS = 1<<29 };          // ZAP: made small or painted, but not hit
 typedef struct {
     Pos g; V3 p, v, f, up; Input in, was; uint32_t ev; uint8_t id, drv, body; bool human, gnd, drift, glide, out, itwas; int8_t dd;        // dd: which way the drift goes
     float vmax, acc, wgt, hnd, steer, charge, boost, air, trick, hop, tspin, spin, tumble, star, shrink, bubble, rocket, splat, inv, cut, resp, slip, launch, roll, mag, scrape, held_t, roul; int lvl;

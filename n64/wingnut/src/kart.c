@@ -24,7 +24,7 @@ static void fall(Kart *k) {
     k->ev |= EV_FALL; k->resp = 2.1f; k->drift = k->glide = false; k->boost = k->charge = k->star = k->rocket = k->spin = k->tumble = k->trick = k->bubble = k->cut = 0; k->lvl = 0; k->held = 0; k->nuts = k->nuts > 3 ? k->nuts-3 : 0;
     if (AR) return;
     // put back where the road goes on: beyond the gap if it was a gap
-    if (k->g.rib && k->g.s < T.r[k->g.rib].cut+CUT_GAP*4+6) { const Rib *b = &T.r[k->g.rib]; k->safe = b->a+k->g.s; k->want = 0; pos_init(&k->g, 0, k->safe); k->safe = k->g.s; return; }          // missed the jump into a short cut: back on the road, beside it
+    if (k->g.rib && k->g.s < T.r[k->g.rib].cut+CUT_GAP*4+6) { const Rib *b = &T.r[k->g.rib]; k->safe = b->a+k->g.s; k->want = 0; k->ev |= EV_MISS; pos_init(&k->g, 0, k->safe); k->safe = k->g.s; return; }          // missed the jump into a short cut: back on the road, beside it
     const Rib *r = &T.r[k->g.rib]; int i = k->g.idx; for (int q = 0; q < 90 && (r->s[i].fl & (F_GAP | F_MAG) || (i < r->n && r->s[i+1].fl & F_GAP)); q++) { if (++i >= r->n) { if (r->loop) i = 0; else { i = r->n-1; break; } } }
     k->safe = r->s[i].s+1; pos_init(&k->g, k->g.rib, k->safe);
 }
@@ -111,7 +111,7 @@ void kart_step(Kart *k) {
             float c = d < 2 ? k->p.x : k->p.z, e = (floorf(c/TILE)+(X[d]+Z[d] > 0 ? 1 : 0))*TILE, gap = rad-fabsf(e-c); if (gap > 0) wall(k, v3(-X[d], 0, -Z[d]), gap); } }
         pos_find(g, k->p); if (g->h < -1.2f) { V3 m = arena_mid(old.idx < 0 ? 0 : old.idx); k->p = lerp3(k->p, v3(m.x, k->p.y, m.z), .1f); pos_find(g, k->p); }
     } else {
-        bool tube = k->glide || k->rocket > 0;
+        bool tube = k->glide || k->rocket > 0; float in = g->hw-.6f; if (g->rib && g->fl & F_GAP && fabsf(g->lat) > in) { float e = g->lat > 0 ? g->lat-in : g->lat+in; k->p = mad(k->p, g->r, -e); float w = dot(k->v, g->r); if (w*e > 0) k->v = mad(k->v, g->r, -w); pos_find(g, k->p); }          // between the posts of the gate, not round them
         if ((g->fl & F_WL || tube) && !(g->fl & F_GAP) && g->lat < -g->el+rad) { wall(k, g->r, -g->el+rad-g->lat); pos_find(g, k->p); }
         else if ((g->fl & F_WR || tube) && !(g->fl & F_GAP) && g->lat > g->er-rad) { wall(k, mul(g->r, -1), g->lat-g->er+rad); pos_find(g, k->p); }
     }
@@ -133,6 +133,7 @@ void kart_step(Kart *k) {
     if (g->fl & F_MAG && !AR) k->mag = .3f;
     V3 up = k->gnd ? g->n : !AR && g->fl & F_MAG ? g->n : k->glide ? norm(add(v3(0, 1, 0), mul(kart_right(k), k->steer*.3f))) : v3(0, 1, 0); k->up = norm(lerp3(k->up, up, k->gnd ? !AR && g->fl & F_MAG ? .5f : .28f : .07f)); k->f = norm(mad(k->f, k->up, -dot(k->f, k->up)));
     if (!AR && !g->road && !k->gnd && (g->h < -9 || k->p.y < -2.5f)) { fall(k); k->was = k->in; return; }
-    if (!AR && g->h < -4) { fall(k); k->was = k->in; return; }
+    if (!AR && (g->h < -4 || (!T.id && g->rib && g->fl & F_GAP && g->h < -1.1f))) { fall(k);          // the creek in Sunflower Run is not deep
+        k->was = k->in; return; }
     k->was = k->in;
 }

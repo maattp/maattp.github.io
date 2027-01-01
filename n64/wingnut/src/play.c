@@ -47,12 +47,12 @@ static void load(const Setup *s) {
     cams_reset(); fx_reset(); hud_reset(); diag_reset();
 }
 static void box(int x0, int y0, int x1, int y1) { fill(x0, y0, x1, y1, RGBA32(14, 12, 36, 205)); fill(x0, y0, x1, y0+2, RGBA32(255, 196, 60, 255)); }
-static void results(const Setup *s, float t, int rec) {
-    char b[24]; bool bt = s->mode == M_BATTLE; static const uint8_t *const FC[NDRV] = FACES; box(38, 18, 282, 222); txt(F_MED, 0, 50, 22, YEL, "%s", bt ? ARENAS[s->track].name : TRACKS[s->track].name); txt(F_SMALL, 2, 270, 25, GREY, s->cup ? "RACE %d OF 4" : "%d RACERS", s->cup ? s->leg+1 : nk);
-    for (int r = 1; r <= nk; r++) for (int i = 0; i < nk; i++) if (K[i].rank == r) {
+static void results(const Setup *s, float t, int rec, bool table) {          // table: the cup so far instead of this race
+    char b[24]; bool bt = s->mode == M_BATTLE; static const uint8_t *const FC[NDRV] = FACES; box(38, 18, 282, 222); int tot[NKART], pl[NKART]; for (int i = 0; i < nk; i++) { tot[i] = s->cup ? s->pts[i]+CUP_PTS[K[i].rank-1] : 0; pl[i] = K[i].rank; } if (table) for (int i = 0; i < nk; i++) { pl[i] = 1; for (int j = 0; j < nk; j++) pl[i] += tot[j] > tot[i] || (tot[j] == tot[i] && K[j].rank < K[i].rank); } txt(F_MED, 0, 50, 22, YEL, "%s", table ? "STANDINGS" : bt ? ARENAS[s->track].name : TRACKS[s->track].name); txt(F_SMALL, 2, 270, 25, GREY, s->cup ? "RACE %d OF 4" : "%d RACERS", s->cup ? s->leg+1 : nk);
+    for (int r = 1; r <= nk; r++) for (int i = 0; i < nk; i++) if (pl[i] == r) {
         int y = 46+(r-1)*19; float sl = clampf(t*3-(r-1)*.25f, 0, 1); int x = 50+(1-smooth(sl))*240; if (sl <= 0) continue; const Kart *k = &K[i]; color_t c = !k->human ? WHITE : R.nhuman > 1 ? PC[i-hum0] : YEL; if (k->human) fill(42, y-1, 278, y+17, RGBA32(255, 255, 255, 40));
         txt(F_MED, 0, x, y-2, r == 1 ? YEL : WHITE, "%d", r); icon(FC[k->drv], x+30, y+8, .56f); txt(F_SMALL, 0, x+48, y+1, c, k->human && s->nhum > 1 ? "%s  P%d" : "%s", DRIVERS[k->drv].name, i-hum0+1);
-        if (sl < 1) continue; if (bt) txt(F_SMALL, 2, 270, y+1, WHITE, k->out ? "OUT   %d HIT%s" : "%d HIT%s", k->score, k->score == 1 ? "" : "S"); else { txt(F_SMALL, 2, s->cup ? 218 : 270, y+1, WHITE, "%s", k->done ? fmt_time(b, k->fin) : "-"); if (s->cup) { txt(F_SMALL, 2, 242, y+1, GREEN, "+%d", CUP_PTS[r-1]); txt(F_SMALL, 2, 270, y+1, YEL, "%d", s->pts[i]+CUP_PTS[r-1]); } }
+        if (sl < 1) continue; if (table) txt(F_MED, 2, 270, y-2, YEL, "%d", tot[i]); else if (bt) txt(F_SMALL, 2, 270, y+1, WHITE, k->out ? "OUT   %d HIT%s" : "%d HIT%s", k->score, k->score == 1 ? "" : "S"); else { txt(F_SMALL, 2, s->cup ? 236 : 270, y+1, WHITE, "%s", k->done ? fmt_time(b, k->fin) : "-"); if (s->cup) { txt(F_SMALL, 2, 270, y+1, GREEN, "+%d", CUP_PTS[r-1]); } }
     }
     if (rec) txt(F_SMALL, 1, 160, 200, (frame_no>>3) & 1 ? YEL : CYAN, rec & 2 ? "NEW TRACK RECORD" : "NEW BEST LAP"); if (t > 1) txt(F_SMALL, 2, 270, 205, WHITE, s->cup ? "A  NEXT" : "A  AGAIN    B  MENU");
 }
@@ -78,8 +78,8 @@ int play(const Setup *s) {
         for (int v = 0; v < nviews; v++) { if (!paused) { const Kart *k = &K[hum0+v]; int *see = watching; static float gone_[NV]; if (k->out) { gone_[v] += st/60.f; if (gone_[v] > 2.5f) { if (next[v] && see[v] >= 0) { int q = see[v]; do q = (q+1) % nk; while (K[q].out && q != see[v]); see[v] = q; } if (see[v] < 0 || K[see[v]].out) { float best = 1e9f; for (int i = 0; i < nk; i++) { float l = len(sub(K[i].p, k->p)); for (int o = 0; o < nviews; o++) if (o != v && K[hum0+o].out && see[o] == i) l += 500; if (!K[i].out && l < best) { best = l; see[v] = i; } } } if (see[v] >= 0) k = &K[see[v]]; } } else { gone_[v] = 0; see[v] = -1; }          // out of the battle: watch somebody who is not
             cam_step(v, k, in[v].look); } if (!paused && !resulted) snd_kart(v, &K[hum0+v]); } if (resulted) snd_quiet(); rumble_step(paused || resulted); sec(SEC_SIM); snd_update(); sec(SEC_SND);
         scene(); if (!(off & OFF_HUD) && !resulted) hud_race();
-        if (paused) { static const char *o[] = {"RESUME", "RESTART", "QUIT"}; hud_mode(); box(100, 74, 220, 166); txt(F_MED, 1, 160, 79, YEL, "PAUSED"); for (int i = 0; i < 3; i++) txt(F_MED, 1, 160, 102+i*20, i == psel ? YEL : WHITE, "%s", o[i]); }
-        if (resulted) { static float t0; if (over < 2.4f) t0 = over; hud_mode(); results(s, over-t0, rec); if (over-t0 > 1) { if (a || start || (test_auto && over-t0 > 4)) out = s->cup ? END_NEXT : END_AGAIN; if (b && !s->cup) out = END_QUIT; } }
+        if (paused) { static const char *o[] = {"RESUME", "RESTART", "QUIT"}; hud_mode(); box(100, 74, 220, 166); txt(F_MED, 1, 160, 79, CYAN, "PAUSED"); for (int i = 0; i < 3; i++) txt(F_MED, 1, 160, 102+i*20, i == psel ? YEL : WHITE, "%s", o[i]); }
+        if (resulted) { static float t0; static bool table; if (over < 2.4f) { t0 = over; table = false; } hud_mode(); results(s, over-t0, table ? 0 : rec, table); if (over-t0 > 1) { if (a || start || (test_auto && over-t0 > 4)) { if (s->cup && !table) { table = true; t0 = over; snd_play(S_OK, .6f); } else out = s->cup ? END_NEXT : END_AGAIN; } if (b && !s->cup) out = END_QUIT; } }
         sec(SEC_HUD); gfx_end();
     }
     rumble_step(true); snd_quiet(); snd_play(S_OK, .5f); return out;

@@ -22,6 +22,7 @@ void fx_kart(const Kart *k) {           // once a frame
         if (k->tspin <= DT*1.5f) for (int i = 0; i < (nviews > 2 ? 6 : 10); i++) { float a = i*2*PI/(nviews > 2 ? 6 : 10); fx_add(mad(k->p, k->up, .5f), add(k->v, add(mul(r, fm_sinf(a)*6), mad(mul(k->f, fm_cosf(a)*6), k->up, 1.5f))), .24f, -.3f, .4f, i & 1 ? 0xFFE070FF : 0xFFFFFFFF, 1); }
         float x = k->tspin/TRICK_T, a = -k->trick*x*(1.5f-.5f*x)*2*PI; V3 o = add(mul(r, fm_sinf(a)*1.2f), mul(k->f, fm_cosf(a)*1.2f)); for (int e = -1; e <= 1; e += 2) fx_add(mad(mad(k->p, o, e), k->up, .6f), mul(k->v, .9f), .26f, -.5f, .3f, 0xFFE8A0FF, 1); }
 }
+static const uint32_t FALL[8] = {0xD0F0FFD0, 0xD0F0FFD0, 0xD8A878D0, 0xB0A0FFD0, 0xFFFFFFE0, 0xC0F0E0D0, 0xFF8030FF, 0xFFFFFFC0};          // splash, dust, snow, lava
 void fx_events(const Kart *k) {          // every step
     if (off & OFF_FX || !(k->ev) || !near_eye(k->p, 70)) return; V3 c = mad(k->p, k->up, .6f);
     if (k->ev & EV_HIT && k->hitw == IT_GREASE) for (int i = 0; i < 16; i++) { float a = i*PI/8; fx_add(mad(k->p, k->up, .2f), add(mul(k->v, .5f), v3(fm_sinf(a)*(3+(i & 3)), 3+(i*7 & 3), fm_cosf(a)*(3+(i & 3)))), .32f, .5f, .6f, i & 3 ? 0x1C1430FF : 0x7A5CC0FF, 0); }          // oil all round
@@ -33,7 +34,7 @@ void fx_events(const Kart *k) {          // every step
     if (k->ev & EV_NUT) for (int i = 0; i < 2; i++) fx_add(c, add(k->v, v3(r1()*3, 2, r1()*3)), .2f, -.3f, .3f, 0xFFE060FF, 1);
     if (k->ev & (EV_WALL | EV_BUMP)) for (int i = 0; i < 4; i++) fx_add(mad(c, kart_right(k), k->g.lat > 0 ? .8f : -.8f), add(mul(k->v, .7f), v3(r1()*4, 2+r1()*3, r1()*4)), .13f, 0, .3f, 0xFFF0A0FF, 1);
     if (k->ev & (EV_POP | EV_BLOCK | EV_OUT)) for (int i = 0; i < 10; i++) fx_add(c, v3(r1()*5, r1()*5+1, r1()*5), .25f, .3f, .4f, 0x90F0FFE0, 1);
-    if (k->ev & EV_FALL) for (int i = 0; i < 6; i++) fx_add(k->p, v3(r1()*3, 6+r1()*3, r1()*3), .8f, 2, .7f, theme_id == 6 ? 0xFF8030FF : 0xD0F0FFD0, 0);
+    if (k->ev & EV_FALL) for (int i = 0; i < 6; i++) fx_add(k->p, v3(r1()*3, 6+r1()*3, r1()*3), .8f, 2, .7f, FALL[theme_id], 0);
 }
 static void batch(int kind) {
     int lim = nviews > 2 ? 30 : nviews > 1 ? 44 : 80, n = 0, tot = 0; float far = nviews > 2 ? 30 : 60; V3 f = norm(sub(CAM.at, CAM.pos)), r = norm(cross(f, CAM.up)), u = cross(r, f), org = v3(floorf(CAM.pos.x), floorf(CAM.pos.y), floorf(CAM.pos.z)); T3DVertPacked *v = NULL; bool on = false;
