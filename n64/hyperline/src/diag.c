@@ -4,7 +4,7 @@
 int off, bench; uint32_t sec_us[SEC_N];
 typedef struct { int n, miss; float ms, cpu, gpu, pipe, busy, worst, at, det, tri, sec[SEC_N]; } Stat;
 static struct { int n, miss; float t, wait, worst, at, det, tri; uint32_t gpu, pipe, busy, gn, sec[SEC_N]; } acc;
-static Stat now; static uint32_t t_prev, t_before, t_sec; float diag_place;
+float diag_last; static Stat now; static uint32_t t_prev, t_before, t_sec; float diag_place;
 
 static volatile uint32_t g_gpu, g_pipe, g_busy, g_n, beg[8], g_w, g_r, g_last, g_max, g_one, l_pipe, l_busy;
 static void frame_done(void *surf) {            // from the end-of-frame interrupt: integers only
@@ -20,12 +20,13 @@ static Stat stat(void) {
     for (int i = 0; i < SEC_N; i++) s.sec[i] = ms_of(sec_us[i]-acc.sec[i])/acc.n;
     return s;
 }
-void diag_reset(void) { clear(); t_prev = 0; }
+void diag_reset(void) { clear(); t_prev = 0; if (!(off & OFF_AUTO)) detail = fminf(detail, .6f); }       // a start line looks down a long straight: begin careful
 void sec(int s) { if (bench == 2) rspq_wait(); uint32_t t = TICKS_READ(); sec_us[s] += TICKS_DISTANCE(t_sec, t); t_sec = t; }
 void diag_gpu(void) { beg[(g_w-1) & 7] = TICKS_READ(); }          // the first real work for the graphics chip in this frame
 void diag_wait(void) { t_before = TICKS_READ(); }
 void diag_begin(int steps) {
     uint32_t t = t_sec = TICKS_READ(); beg[g_w++ & 7] = t; disable_interrupts(); float g = ms_of(g_one), m = ms_of(g_max); g_max = 0; enable_interrupts();
+    diag_last = g;
     if (t_prev) { acc.n++; acc.t += ms_of(TICKS_DISTANCE(t_prev, t)); acc.wait += ms_of(TICKS_DISTANCE(t_before, t)); if (steps > 1) acc.miss += steps-1; if (m > acc.worst) { acc.worst = m; acc.at = diag_place; } acc.det += detail; acc.tri += stat_tris; }
     t_prev = t;
     // A frame has 16.7 ms. Long before that the view shortens, and it grows back slowly.
@@ -49,9 +50,9 @@ void diag_end(void) {
 
 // ---- benchmark. Tracks run at three times the speed of play, so every metre is drawn in a short time.
 #define NB 10                   // tracks that take part: one page has to hold them
-static const uint8_t BT[NB] = {0, 1, 3, 5, 6, 7, 9, 11, 12, 14};
+static const uint8_t BT[NB] = {0, 3, 5, 7, 8, 12, 13, 14, 17, 19};
 static Stat res[NB+10]; bool bench_have;
-static const struct { const char *name; int off, kind; } TEST[10] = { {"NO GROUND", OFF_GROUND}, {"NO SCENERY", OFF_SCENE}, {"NO CARS", OFF_CARS}, {"PARTS APART", 0, 5}, {"EVERYTHING", 0}, {"1/4 PICTURE", OFF_FILL}, {"EMPTY", 0, 1}, {"4 LAYERS", 0, 2}, {"4 LAYERS + Z", 0, 3}, {"1000 TRIANGLES", 0, 4} };
+static const struct { const char *name; int off, kind; } TEST[10] = { {"NO GROUND", OFF_GROUND}, {"NO SCENERY", OFF_SCENE}, {"NO CARS", OFF_CARS}, {"PARTS APART", 0, 5}, {"2 PLAYERS", 0, 6}, {"1/4 PICTURE", OFF_FILL}, {"EMPTY", 0, 1}, {"4 LAYERS", 0, 2}, {"4 LAYERS + Z", 0, 3}, {"1000 TRIANGLES", 0, 4} };
 static const char *b_name; static int b_i;
 static bool each(void) { hud_mode(); fill(0, 184, 320, 199, RGBA32(0, 0, 0, 170)); txt(F_SMALL, 1, 160, 184, CYAN, "BENCHMARK %d / %d   %s     B STOP", b_i+1, NB+10, b_name); joypad_poll(); return !joypad_get_buttons_pressed(JOYPAD_PORT_1).b; }
 static void hardware(int kind) {                  // what this console's graphics chip can do, with no game in the way
@@ -76,11 +77,11 @@ void bench_run(void) {
     memset(res, 0, sizeof res); bench = 1; bool go = true;
     for (b_i = bench_from; b_i < NB+10 && go; b_i++) {
         const int t = b_i-NB; detail = 1; off = t < 0 ? 0 : TEST[t].off | OFF_AUTO; b_name = t < 0 ? TRACKS[BT[b_i]].name : TEST[t].name;
-        bench = t >= 0 && TEST[t].kind == 5 ? 2 : 1; if (t >= 0 && TEST[t].kind && TEST[t].kind < 5) hardware(TEST[t].kind); else { diag_reset(); show_run(t < 0 ? BT[b_i] : 0, t < 0 ? 40 : 14, 3, each); go = !joypad_get_buttons_pressed(JOYPAD_PORT_1).b; }
+        bench = t >= 0 && TEST[t].kind == 5 ? 2 : 1; bench_two = false; if (t >= 0 && TEST[t].kind && TEST[t].kind < 5) hardware(TEST[t].kind); else { diag_reset(); bench_two = t >= 0 && TEST[t].kind == 6; show_run(t < 0 ? BT[b_i] : 0, t < 0 ? 40 : 14, 3, each); go = !joypad_get_buttons_pressed(JOYPAD_PORT_1).b; }
         res[b_i] = stat(); const Stat *s = &res[b_i]; bench_have = true;
         debugf("BENCH build=%d %-15s n=%d fps=%.1f miss=%d cpu=%.1f gpu=%.1f worst=%.1f at=%.0f pipe=%.1f busy=%.1f view=%.2f tri=%.0f sim=%.2f snd=%.2f sky=%.2f track=%.2f car=%.2f hud=%.2f clear=%.2f ground=%.2f scene=%.2f\n", BUILD, b_name, s->n, 1000/fmaxf(s->ms, 1), s->miss, s->cpu, s->gpu, s->worst, s->at, s->pipe, s->busy, s->det, s->tri, s->sec[SEC_SIM], s->sec[SEC_SND], s->sec[SEC_SKY], s->sec[SEC_TRACK], s->sec[SEC_CAR], s->sec[SEC_HUD], s->sec[SEC_CLEAR], s->sec[SEC_GROUND], s->sec[SEC_SCENE]);
     }
-    bench = off = 0; detail = 1; diag_reset();
+    bench_two = false; bench = off = 0; detail = 1; diag_reset();
 }
 void bench_page(void) {
     static const char *col[] = {"FPS", "MISS", "CPU", "GPU", "MAX", "AT M", "RDP", "TRI", "VIEW"}; static const int cx[] = {106, 132, 156, 180, 210, 234, 256, 280, 308};

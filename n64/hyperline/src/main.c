@@ -2,7 +2,7 @@
 int dbg_n, dbg_sw;
 #ifdef TEST_SCENE
 // Test ROM: tools/shoot.sh patches "mode track seconds osd view" into rom:/test.cfg. mode 0 game, 1 autopilot, 2 benchmark.
-static int t_osd; static bool each(void) { extern float diag_place; hud_mode(); if (frame_no % 30 == 0) debugf("AT %.0f tri %d detail %.2f items %d switches %d\n", diag_place, stat_tris, detail, dbg_n, dbg_sw);
+static int t_osd; static bool each(void) { extern float diag_last; if (diag_last > 11.5f) debugf("SLOW %.1f at %.0f tri %d items %d sw %d view %.2f\n", diag_last, ({ extern float diag_place; diag_place; }), stat_tris, dbg_n, dbg_sw, detail); extern float diag_place; hud_mode(); if (frame_no % 30 == 0) debugf("AT %.0f tri %d detail %.2f items %d switches %d\n", diag_place, stat_tris, detail, dbg_n, dbg_sw);
     if (bench == 2) { static uint32_t p[SEC_N]; static int n; if (++n == 60) { char *nm[] = {"sim", "snd", "clear", "sky", "ground", "track", "scene", "car", "hud"}; debugf("SPLIT at %.0f", diag_place); for (int i = 0; i < SEC_N; i++) { debugf(" %s %.2f", nm[i], TICKS_TO_US(sec_us[i]-p[i])/60000.f); p[i] = sec_us[i]; } debugf(" ms\n"); n = 0; } } return true; }
 static void test_run(void) {
     char *b = asset_load("rom:/test.cfg", NULL); int m = 0, t = 0, s = 0; sscanf(strchr(b, ':')+1, "%d %d %d %d", &m, &t, &s, &t_osd); if (t_osd & 1) rdpq_debug_start(); if (t_osd & 2) sv.readout = 2;
@@ -23,6 +23,8 @@ static void test_run(void) {
         debugf("END\n"); for (;;) {}
     }
     if (m == 5) { extern void test_place(int, int, bool); zworld = t_osd & 64; for (int n = 0;; n++) { gfx_begin(); test_place(t, n ? 0 : s, !n); gfx_end(); } }       // stand still at step s
+    if (m == 7) { extern bool test_a; test_a = test_auto = true; tour = (Tour){ true, t, 0, 0 }; do test_skip = s; while (race_play(t*4+tour.leg) == R_NEXT && ++tour.leg < 4); debugf("CUP %s %d ms, saved %d, points %d\n", CUPS[t], tour.ms, (int)sv.cup[t], points()); tour.on = false; menu_run(); }      // a whole cup by autopilot
+    if (m == 8) { extern int test_fall; test_fall = s; test_skip = 0; test_auto = true; for (;;) race_duel(t); }      // two autopilots; the second falls off at step s
     if (m == 3) for (;;) race_play(t);
     if (m == 2) { bench_run(); for (;;) { gfx_begin(); hud_mode(); bench_page(); gfx_end(); } }
 }

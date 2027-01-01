@@ -18,6 +18,7 @@ enum { OP_ROAD, OP_HILL, OP_LOOP, OP_GAP };
 #define BL .ob = -1
 #define BR .ob = 1
 #define BM .ob = 2
+#define BS .ob = 3
 
 // A bend of 90 degrees is flat out at about 160 m, a lift at 100, a drift at 60. Every track has one idea and one moment to remember.
 static const Seg t0[] = { ST(90), ST(15, BST), ST(40), RT(125, 80, .roll = 14, WALLS), ST(50), LT(125, 90, .roll = -16, WALLS), ST(5, CP), UP(90, 10), ST(20, BST), ST(30), KICK(18, 9), GAP(50, -3), ST(70), ST(5, CP), LT(110, 90, .roll = -14, WALLS), ST(50), RT(80, 70, .roll = 10, WALLS), ST(20, BST), ST(90) };
@@ -37,13 +38,20 @@ static const Seg t12[] = { ST(70), RT(45, 85, .w = 13), ST(40), LT(45, 85), LT(4
 static const Seg t13[] = { ST(80), ST(25, BST), UP(180, 28), ST(30, BST), KICK(16, 6), GAP(165, -24, .w = 20), ST(100, .w = 16), ST(5, CP), RT(90, 90, .roll = 14, WALLS), ST(25, BST), UP(150, 20), KICK(24, 18), GAP(130, 0, .w = 18), ST(50), ST(5, CP), LT(90, 90, .roll = -14, WALLS), ST(25, BST), KICK(20, 12), GAP(75, 4), ST(25, BST), KICK(20, 12), GAP(90, -8), ST(50), ST(5, CP), LT(100, 90, .roll = -16, WALLS), ST(30, BST), ST(40), KICK(28, 22), GAP(225, -26, .w = 22), ST(190, .w = 14) };
 static const Seg t14[] = { ST(90), ST(20, BST), LOOP(19, 20), ST(20, BST), UP(100, 16), RT(120, 120, .roll = 40, WALLS), ST(30, .roll = 0), ST(5, CP), KICK(22, 12), GAP(64, 1), ST(60), LT(50, 90, .w = 12), ST(35), LT(50, 90), ST(20, BST), ST(20, .fl = F_MAG, .w = 14), ST(150, .roll = -360, .fl = F_MAG), ST(5, CP),
     UP(110, -14), RT(130, 100, .roll = 22, .w = 20, .fl = F_ICE | F_W), ST(5, CP), ST(45, BL, .w = 14), ST(45, BR), ST(25, BST), LT(50, 20, .roll = -60, WALLS), LT(140, 160, .roll = -74, WALLS), LT(50, 20, .roll = 0, WALLS), ST(5, CP), RT(50, 80, .w = 12), LT(50, 80), ST(25, BST), ST(30, .w = 14), LOOP(19, -20), ST(20, BST), UP(70, 10), KICK(22, 12), GAP(110, -17, .w = 18), ST(130, .w = 14) };
+static const Seg t15[] = { ST(90), ST(20, BST), ST(50), ST(60, BS), ST(30), RT(110, 90, .roll = 14, WALLS), ST(40), ST(60, BS, .w = 16), ST(30), ST(5, CP), LT(80, 100, WALLS), ST(20, BST), ST(60), ST(60, BS), ST(60, BS), ST(30), RT(75, 90, .roll = 8, WALLS), ST(5, CP), UP(90, 12), ST(20, BST), ST(30), KICK(18, 9), GAP(60, -6), ST(90, .w = 18), ST(60, BS), ST(30), LT(110, 90, .roll = -14, WALLS), ST(100, .w = 14) };
+static const Seg t16[] = { ST(80), ST(20, BST), RT(65, 90), UP(100, -12), LT(65, 100), ST(40), ST(5, CP), UP(120, -16), RT(130, 180, .roll = 30, WALLS), ST(20, BST, .roll = 0), KICK(16, 6), GAP(60, -10, .w = 18), ST(90, .w = 14), ST(5, CP), LT(60, 90), RT(60, 90), ST(50), ST(60, BS), UP(90, -6), ST(20, BST), LT(110, 100, .roll = -16, WALLS), ST(100) };
+static const Seg t17[] = { ST(90), ST(25, BST), UP(140, 34), LT(90, 90, .roll = -14, WALLS), ST(25, BST), KICK(24, 16), GAP(120, -10, .w = 18), ST(100, .w = 14), ST(5, CP), LOOP(19, 20), ST(50), RT(50, 20, .roll = 60, WALLS), RT(130, 150, .roll = 72, WALLS), RT(50, 20, .roll = 0, WALLS), ST(25, BST), ST(50), ST(60, BS), ST(40), ST(5, CP),
+    LT(55, 90), RT(55, 90), ST(20, BST), KICK(20, 10), GAP(90, -14, .w = 18), ST(90, .w = 14), LOOP(20, -20), ST(20, BST), LT(120, 100, .roll = -20, WALLS), ST(100) };
+static const Seg t18[] = { ST(90), ST(25, BST), ST(20, .fl = F_MAG), ST(150, .roll = 360, .fl = F_MAG), ST(20, .fl = F_MAG), ST(5, CP), RT(110, 100, .roll = 18, WALLS), ST(20, BST), KICK(18, 9), GAP(70, 0, .w = 18), ST(70, .w = 14), ST(5, CP), LT(120, 120, .roll = -24, WALLS), ST(40), ST(60, BS), UP(110, 16), ST(20, BST), RT(60, 90), ST(20, .fl = F_MAG), ST(150, .roll = -360, .fl = F_MAG), ST(20, .fl = F_MAG), ST(5, CP), LT(100, 90, .roll = -16, WALLS), ST(110) };
+static const Seg t19[] = { ST(80), ST(25, BST), KICK(24, 16), GAP(120, 0, .w = 18), ST(80, .w = 14), ST(5, .fl = F_CP | F_W), RT(110, 100, .roll = 60, TUBE), LT(120, 130, .roll = -65, TUBE), UP(90, -10, TUBE, .roll = 0), ST(25, .fl = F_BOOST | F_W), LOOP(20, 20), ST(40), ST(5, CP), ST(20, .fl = F_MAG), RT(130, 60, .roll = 180, .fl = F_MAG), RT(100, 60, .roll = 180, .fl = F_MAG), RT(130, 60, .roll = 360, .fl = F_MAG), ST(30), ST(5, CP),
+    ST(25, BST), LT(90, 90, .roll = -12, WALLS), ST(40), ST(55, BS), ST(30), ST(20, BST), KICK(20, 12), GAP(100, -20, .w = 18), ST(130, .w = 14) };
 #define TR(n, th, st, y, s) { n, th, st, y, s, sizeof(s)/sizeof(Seg) }
-const TrackDef TRACKS[NTRK] = {
-    TR("FIRST GEAR", 0, 1, .25f, t0), TR("ZIGZAG", 0, 1, .25f, t1), TR("HIGH ROAD", 0, 1, .25f, t2),
-    TR("LOOPER", 1, 2, .25f, t3), TR("AIR MAIL", 1, 2, .25f, t4), TR("DRIFT SCHOOL", 1, 2, .25f, t5),
-    TR("COLD SNAP", 3, 3, .25f, t6), TR("BOBSLED", 3, 3, .25f, t7), TR("CLIFFHANGER", 0, 3, .25f, t8),
-    TR("MAGNETICA", 2, 4, .25f, t9), TR("WALL OF DUST", 1, 4, .25f, t10), TR("NIGHT SHIFT", 2, 4, .25f, t11),
-    TR("SWITCHBLADE", 0, 5, .25f, t12), TR("LEAP OF FAITH", 3, 5, .25f, t13), TR("HYPERLINE", 2, 5, .25f, t14),
+const TrackDef TRACKS[NTRK] = {        // four in a row make a cup. Themes: meadow, desert, night, snow, volcano, space
+    TR("FIRST GEAR", 0, 1, .25f, t0), TR("ZIGZAG", 0, 1, .25f, t1), TR("HIGH ROAD", 0, 1, .25f, t2), TR("LOOPER", 1, 2, .25f, t3),
+    TR("AIR MAIL", 1, 2, .25f, t4), TR("DRIFT SCHOOL", 1, 2, .25f, t5), TR("COLD SNAP", 3, 2, .25f, t6), TR("PENDULUM", 4, 3, .25f, t15),
+    TR("BOBSLED", 3, 3, .25f, t7), TR("CLIFFHANGER", 0, 3, .25f, t8), TR("WALL OF DUST", 1, 3, .25f, t10), TR("EMBER FALLS", 4, 3, 48, t16),
+    TR("MAGNETICA", 2, 4, .25f, t9), TR("NIGHT SHIFT", 2, 4, .25f, t11), TR("STARGAZER", 5, 4, 40, t18), TR("SWITCHBLADE", 0, 4, .25f, t12),
+    TR("LEAP OF FAITH", 3, 5, .25f, t13), TR("ERUPTION", 4, 5, .25f, t17), TR("ZERO G", 5, 5, 60, t19), TR("HYPERLINE", 2, 5, .25f, t14),
 };
 
 typedef struct { V3 p; float yaw, pitch, roll, hw, s; } Turtle;

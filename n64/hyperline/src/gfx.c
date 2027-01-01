@@ -2,8 +2,8 @@
 #include "game.h"
 #include <stdarg.h>
 #include <malloc.h>
-T3DViewport vp; Camera cam; int frame_no; float detail = 1; int stat_tris;
-#define NMAT 24
+static T3DViewport vps[3]; T3DViewport *vpp = vps; float asp; int view_y0, view_y1 = SCRH; bool split; Camera cam; int frame_no; float detail = 1; int stat_tris;
+#define NMAT 64
 #define NVERT 512
 static T3DMat4FP *mats; static T3DVertPacked *dyn; static int nmat, nvert, fi;
 static volatile int vis_n; static int vis_done;
@@ -13,7 +13,8 @@ static void letters_init(void);
 void gfx_init(void) {
     display_init(RESOLUTION_320x240, DEPTH_16_BPP, FBS, GAMMA_NONE, FILTERS_RESAMPLE);
     rdpq_init(); t3d_init((T3DInitParams){});
-    vp = t3d_viewport_create_buffered(FBS);
+    for (int i = 0; i < 3; i++) vps[i] = t3d_viewport_create_buffered(FBS);
+    t3d_viewport_set_area(&vps[1], 0, 0, SCRW, SCRH/2-1); t3d_viewport_set_area(&vps[2], 0, SCRH/2+1, SCRW, SCRH/2-1);
     mats = malloc_uncached(sizeof(T3DMat4FP)*NMAT*FBS); dyn = malloc_uncached(sizeof(T3DVertPacked)*NVERT/2*FBS);
     register_VI_handler(on_vi); letters_init();
 }
@@ -44,10 +45,14 @@ void vert(T3DVertPacked *b, int i, V3 p, float s, float t, uint32_t c) {
 }
 uint32_t rgba(float r, float g, float b, float a) { return (uint32_t)clampf(r, 0, 255)<<24 | (uint32_t)clampf(g, 0, 255)<<16 | (uint32_t)clampf(b, 0, 255)<<8 | (uint32_t)clampf(a, 0, 255); }
 
-void gfx_camera(void) {
+void gfx_view(int v) { vpp = &vps[v]; split = v; view_y0 = v == 2 ? SCRH/2+1 : 0; view_y1 = v == 1 ? SCRH/2-1 : SCRH; }
+void gfx_camera(void) { gfx_look(); gfx_attach(); }
+void gfx_attach(void) { t3d_viewport_attach(&vp); }
+void gfx_look(void) {
+    asp = (float)SCRW/(view_y1-view_y0)/HX;
     T3DVec3 e = {{cam.pos.x*WU, cam.pos.y*WU, cam.pos.z*WU}}, t = {{cam.at.x*WU, cam.at.y*WU, cam.at.z*WU}}, u = {{cam.up.x, cam.up.y, cam.up.z}};
-    t3d_viewport_set_perspective(&vp, T3D_DEG_TO_RAD(cam.fov), (float)SCRW/SCRH/HX, .9f*WU, 760*WU);
-    t3d_viewport_look_at(&vp, &e, &t, &u); t3d_viewport_attach(&vp);
+    t3d_viewport_set_perspective(&vp, T3D_DEG_TO_RAD(cam.fov), asp, .9f*WU, 760*WU);
+    t3d_viewport_look_at(&vp, &e, &t, &u);
 }
 bool sphere_seen(V3 p, float r) { T3DVec3 q = {{p.x*WU, p.y*WU, p.z*WU}}; return t3d_frustum_vs_sphere(&vp.viewFrustum, &q, r*WU); }
 

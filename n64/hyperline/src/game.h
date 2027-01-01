@@ -5,7 +5,7 @@
 #include <t3d/t3dmath.h>
 #include "core.h"
 #include "gen.h"
-#define BUILD 2
+#define BUILD 3
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -13,7 +13,12 @@
 #define HX (sv.wide ? .75f : 1.f)
 
 // ---- gfx.c
-extern T3DViewport vp; extern int frame_no; extern float detail;       // detail 0..1 shrinks the view before a frame can be missed
+extern T3DViewport *vpp;
+#define vp (*vpp)
+extern float asp; extern int view_y0, view_y1; extern bool split;      // the part of the screen being drawn: all of it, or half for each of two players
+void gfx_view(int v);           // 0 everything, 1 top half, 2 bottom half
+void gfx_look(void); void gfx_attach(void);
+extern int frame_no; extern float detail;       // detail 0..1 shrinks the view before a frame can be missed
 typedef struct { V3 pos, at, up; float fov; } Camera;
 extern Camera cam;
 void gfx_init(void);
@@ -41,29 +46,36 @@ char *fmt_time(char *b, int ms);
 // ---- world.c
 typedef struct { V3 p, f, n; float steer, spin, lean, pitch; } Pose;
 typedef struct { uint8_t sky[3], mid[3], fog[3], hill[3], hill2[3], gnd0[3], gnd1[3], tar0[3], tar1[3], line[3], panel[3], panel2[3], amb[3], sun[3]; float sund[3]; uint32_t sunc; } Theme;
-extern const Theme THEMES[4]; extern const Theme *th;
+extern const Theme THEMES[6]; extern const Theme *th;
 void world_load(int track);
-void world_draw(void); void world_ghost(const Pose *p, int look, float alpha); void world_car(const Pose *p); extern bool zworld;
+void world_draw(void); void world_clear(void); void world_ghost(const Pose *p, int look, float alpha); void world_car(const Pose *p); extern bool zworld; extern int world_step;
 void tex(const uint8_t *px, int w, int h, tex_format_t f, bool rep);
 void ramp(uint16_t *pal, const uint8_t a[3], const uint8_t b[3], int n);
 extern int stat_tris;
 
 // ---- car.c
-void car_init(void);
+void car_init(void); void car_paint(int k); extern const uint8_t PAINT[][3]; extern const char *const PAINTN[];
 void car_draw(const Pose *p, int look, float alpha);        // look 0 player, 1 author, 2 best run
 void shadow_draw(const Pose *p, float h);
 void fx_reset(void); void fx_add(V3 p, V3 v, float size, float life, uint32_t col); void fx_step(void); void fx_draw(void);
 
 // ---- race.c
 enum { R_MENU, R_NEXT };
-int race_play(int track);
+int race_play(int track); int race_duel(int track); extern int duel_wins[2]; extern bool bench_two;
+typedef struct { bool on; int cup, leg, ms; } Tour;       // a cup: four tracks in a row, and the clock counts every attempt
+extern Tour tour; extern const char *const CUPS[];
+int medal_of(int track, int ms), cup_ms(int cup, int medal), cup_medal(int cup, int ms), points(void);
+#define NPAINT 8
+extern const uint8_t PAINT_AT[NPAINT];      // medal points that open each paint
+extern const color_t MEDC[5]; extern const char *const MEDN[4];
 void show_run(int track, float secs, int steps_mul, bool (*each)(void));       // the autopilot drives: title screen and benchmark
 
 // ---- save.c
+#define NCUP (NTRK/4)
 typedef struct { int16_t p[3]; int8_t f[2], n[2]; } GSmp;
-#define GMAX 212
+#define GMAX 159
 typedef struct { uint16_t n, stride; GSmp s[GMAX]; } Ghost;
-typedef struct { uint32_t magic; uint8_t wide, music, sfx, ghost, readout, track, pad[2]; int32_t best[NTRK]; uint16_t split[NTRK][8]; } Save;
+typedef struct { uint32_t magic; uint8_t wide, music, sfx, ghost, readout, track, paint, pad; int32_t best[NTRK], cup[NCUP]; uint16_t split[NTRK][5]; } Save;
 extern Save sv; extern bool sv_ok;
 void save_load(void); void save_store(void); void ghost_load(int track, Ghost *g); void ghost_store(int track, const Ghost *g);
 

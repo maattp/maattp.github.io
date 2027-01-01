@@ -4,6 +4,12 @@
 #define CU 64.0f                // model units per metre
 static T3DVertPacked *model[3]; static rspq_block_t *body[3], *wheel[3][2];
 
+const uint8_t PAINT[NPAINT][3] = { {235, 30, 44}, {30, 110, 255}, {40, 190, 80}, {255, 140, 20}, {150, 60, 230}, {250, 250, 250}, {30, 30, 40}, {255, 200, 40} };
+const char *const PAINTN[NPAINT] = { "RED", "BLUE", "GREEN", "ORANGE", "VIOLET", "WHITE", "BLACK", "GOLD" };
+void car_paint(int k) {          // only the player's car
+    rspq_wait(); for (int i = 0; i < NQ; i++) { const CarQuad *q = &car_quads[i]; if (q->c[0] != 255 || q->c[1] || q->c[2] != 255) continue;
+        uint32_t c = rgba(PAINT[k][0], PAINT[k][1], PAINT[k][2], 255); for (int j = 0; j < 4; j++) { T3DVertPacked *v = &model[0][(i*4+j)>>1]; if (j & 1) v->rgbaB = c; else v->rgbaA = c; } }
+}
 void car_init(void) {
     static const uint8_t paint[3][3] = { {235, 30, 44}, {255, 196, 30}, {60, 190, 255} };
     for (int k = 0; k < 3; k++) {
@@ -16,12 +22,13 @@ void car_init(void) {
         rspq_block_begin(); for (int i = 0; i < CAR_BODY; i += 17) { int n = CAR_BODY-i > 17 ? 17 : CAR_BODY-i; t3d_vert_load(model[k]+i*2, 0, n*4); t3d_quad_draw_unindexed(0, n); } t3d_tri_sync(); body[k] = rspq_block_end();
         for (int s = 0; s < 2; s++) { rspq_block_begin(); t3d_vert_load(model[k]+CAR_BODY*2, 0, CAR_TREAD*4); t3d_vert_load(model[k]+(CAR_BODY+CAR_TREAD+s*CAR_FACE)*2, CAR_TREAD*4, CAR_FACE*4); t3d_quad_draw_unindexed(0, CAR_TREAD+CAR_FACE); t3d_tri_sync(); wheel[k][s] = rspq_block_end(); }
     }
+    car_paint(sv.paint);
 }
 static V3 rot(V3 v, V3 a, float s, float c) { return add(mul(v, c), mul(cross(a, v), s)); }    // v at right angles to a
 
 void car_draw(const Pose *p, int look, float alpha) {
     if (off & OFF_CARS) return;
-    bool gh = alpha < 1; const float s = WU/CU;
+    bool gh = alpha < 1; const float s = WU/CU*1.07f;
     rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); rdpq_mode_zbuf(!gh || zworld, !gh);
     if (gh) { rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,PRIM))); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_set_prim_color(RGBA32(255, 255, 255, (int)(alpha*255))); } else rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
     rdpq_mode_end();
@@ -31,9 +38,9 @@ void car_draw(const Pose *p, int look, float alpha) {
     V3 l = cross(p->n, p->f), n = rot(p->n, p->f, fm_sinf(p->lean), fm_cosf(p->lean)), l2 = cross(n, p->f), f = rot(p->f, l2, fm_sinf(p->pitch), fm_cosf(p->pitch)); n = cross(f, l2);
     t3d_matrix_push(gfx_mat(l2, n, f, p->p, s)); rspq_block_run(body[look]); stat_tris += CAR_BODY*2;
     for (int i = 0; i < 4; i++) {
-        float sx = i & 1 ? -1 : 1, z = i & 2 ? -1.38f : 1.42f, st = i & 2 ? 0 : p->steer*-.38f; V3 o = add(add(p->p, mul(l, sx*.80f)), add(mul(p->f, z), mul(p->n, .36f)));
+        bool rear = i & 2; float sx = i & 1 ? -1 : 1, z = rear ? -1.48f : 1.52f, fat = rear ? 1.55f : 1.05f, big = rear ? 1.18f : 1, st = i & 2 ? 0 : p->steer*-.38f; V3 o = add(add(p->p, mul(l, sx*(rear ? .84f : .86f))), add(mul(p->f, z), mul(p->n, .385f*big)));
         V3 wf = rot(p->f, p->n, fm_sinf(st), fm_cosf(st)), wl = cross(p->n, wf); float c = fm_cosf(p->spin), q = fm_sinf(p->spin);
-        t3d_matrix_set(gfx_mat(wl, sub(mul(p->n, c), mul(wf, -q)), sub(mul(wf, c), mul(p->n, q)), o, s), true); rspq_block_run(wheel[look][i & 1]); stat_tris += (CAR_TREAD+CAR_FACE)*2;
+        t3d_matrix_set(gfx_mat(mul(wl, fat), mul(sub(mul(p->n, c), mul(wf, -q)), big), mul(sub(mul(wf, c), mul(p->n, q)), big), o, s), true); rspq_block_run(wheel[look][i & 1]); stat_tris += (CAR_TREAD+CAR_FACE)*2;
     }
     t3d_matrix_pop(1);
 }

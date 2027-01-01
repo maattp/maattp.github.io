@@ -3,7 +3,7 @@
 Save sv; bool sv_ok;
 #define MAGIC (0x48590000 | PHYS_VER)
 #define GOFF(t) (512+(t)*GSZ)
-#define GSZ 2144
+#define GSZ 1600
 _Static_assert(sizeof(Save) <= 512, "save"); _Static_assert(sizeof(Ghost) <= GSZ && GOFF(NTRK) <= 32768, "ghost");
 static uint8_t buf[GSZ] __attribute__((aligned(16)));
 void save_load(void) {

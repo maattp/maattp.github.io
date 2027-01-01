@@ -7,7 +7,7 @@
 
 #define PI 3.14159265f
 #define DT (1/60.0f)
-#define PHYS_VER 2              // bump when a change makes old times unfair: it wipes saved times and ghosts
+#define PHYS_VER 3              // bump when a change makes old times unfair: it wipes saved times and ghosts
 typedef struct { float x, y, z; } V3;
 static inline V3 v3(float x, float y, float z) { return (V3){x, y, z}; }
 static inline V3 add(V3 a, V3 b) { return (V3){a.x+b.x, a.y+b.y, a.z+b.z}; }
@@ -24,17 +24,18 @@ static inline float mixf(float a, float b, float t) { return a+(b-a)*t; }
 static inline float smooth(float t) { t = clampf(t, 0, 1); return t*t*(3-2*t); }
 
 // ---- tracks
-#define NTRK 15
+#define NTRK 20
 #define MAXS 1000               // samples per track
 enum { F_WL = 1, F_WR = 2, F_BOOST = 4, F_GAP = 8, F_CP = 16, F_ICE = 32, F_MAG = 64, F_FIN = 128, F_W = 3 };
-typedef struct { uint8_t op; int16_t len, yaw, pitch, roll, w; float dy; uint8_t fl; int16_t shift; int8_t ob; } Seg;       // ob: a block across the left half (-1), the right half (1) or the middle (2)
+typedef struct { uint8_t op; int16_t len, yaw, pitch, roll, w; float dy; uint8_t fl; int16_t shift; int8_t ob; } Seg;       // ob: a block across the left half (-1), the right half (1) or the middle (2), or sliding from side to side (3)
 typedef struct { const char *name; uint8_t theme, stars; float y0; const Seg *seg; int nseg; } TrackDef;
 typedef struct { V3 p, r, n, t; float hw, s; uint8_t fl; int8_t ob, pad[2]; } Smp;       // road centre, right, up, along; the interval i..i+1 has flags fl
 extern const TrackDef TRACKS[NTRK];
 typedef struct { int id, n, ncp, cp[10], start, fin; float len; Smp s[MAXS]; float vlim[MAXS]; } Track;
 extern Track T;
 void track_build(int id);
-static inline void ob_span(const Smp *s, float *lo, float *hi) { *lo = s->ob == 1 ? .5f : s->ob == 2 ? -s->hw*.38f : -s->hw; *hi = s->ob == -1 ? -.5f : s->ob == 2 ? s->hw*.38f : s->hw; }
+static inline float ob_slide(const Smp *s, int step) { return s->ob == 3 ? sinf(step*(2*PI/210)+s->s*.05f)*s->hw*.68f : 0; }      // the same every run, so it can be learned
+static inline void ob_span(const Smp *s, int step, float *lo, float *hi) { if (s->ob == 3) { float m = ob_slide(s, step); *lo = m-s->hw*.3f; *hi = m+s->hw*.3f; return; } *lo = s->ob == 1 ? .5f : s->ob == 2 ? -s->hw*.38f : -s->hw; *hi = s->ob == -1 ? -.5f : s->ob == 2 ? s->hw*.38f : s->hw; }
 
 // ---- racing lines for the autopilot, made by tools/sim.sh opt
 #define NCTL 128

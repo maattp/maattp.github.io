@@ -1,7 +1,7 @@
 # Hyperline 64
 
-A fast time-trial racer for the Nintendo 64, in the spirit of Trackmania: fifteen short tracks (14 to 28 seconds each),
-loops, jumps, wall rides, drifting, road blocks, magnetic road, ice and boosts, an instant restart, and ghosts to chase.
+A fast time-trial racer for the Nintendo 64, in the spirit of Trackmania: twenty short tracks (14 to 28 seconds each) in six settings,
+loops, jumps, wall rides, drifting, road blocks, some of them sliding, magnetic road, ice and boosts, an instant restart, and ghosts to chase.
 Built with libdragon (preview branch) and Tiny3D. **Goal: a locked 60 frames per second.**
 
 ROM: `hyperline-vN.z64`, N being the build number (build 1 is plain `hyperline.z64`). It needs a flash cart with 256 Kbit SRAM saves. **Target: an NTSC console with 8 MB (Expansion Pak).** 4 MB and PAL are not supported or tested.
@@ -21,12 +21,22 @@ ROM: `hyperline-vN.z64`, N being the build number (build 1 is plain `hyperline.z
 | L | restart the run at once |
 | C-up | change camera |
 | Start | pause |
+| C-left, C-right (track list) | car paint |
 
 Leaving the road ends the run and puts you straight back at the start. Landing on another piece of road is fine: short cuts are allowed,
 as long as every gate is passed.
 
 Medals: bronze, silver, gold, and author. One ghost drives at the pace of the next medal you need, the other is your best run.
 Each gate shows the gap to your best, or to that medal until you have a time.
+
+**Cups:** four tracks in a row on one clock. A fall or a restart costs the time already spent. Cups have medals too.
+
+**2 players:** split screen, one above the other, both on the road at once (the cars pass through each other). First to the finish wins the round.
+Here leaving the road costs about a second and puts the car back at its last gate, already rolling.
+
+**Paint:** medals are worth 1 (bronze) to 4 (author) points, and points open seven more colours for the car (`PAINT_AT` in `src/race.c`).
+
+Sliding blocks move the same way in every run, counted from the start, so their timing can be learned.
 
 **Widescreen:** the game draws for a 16:9 TV by default. Set the TV to stretch the picture to full width ("wide", "full"
 or 16:9), not zoom. For a 4:3 TV change OPTIONS > SCREEN.
@@ -40,15 +50,15 @@ Title screen > BENCHMARK. It drives ten of the tracks by itself and then switche
 - **CPU, GPU, MAX**: milliseconds per frame. There are 16.7 to spend. MAX is the slowest frame, AT M is where on the track.
 - **VIEW**: how much of the full view distance was used, in percent. When frames get close to the limit the game shortens the view
   and simplifies distant road rather than drop a frame, so a low number means "held 60 by drawing less".
-- **Bottom half**: one part removed at a time, plus raw fill and triangle speed. The blue line is PARTS APART, which
+- **Bottom half**: one part removed at a time, plus raw fill and triangle speed. 2 PLAYERS is the split screen on the first track. The blue line is PARTS APART, which
   makes the graphics chip finish each part before the next; that is slower in total, but shows what each part costs.
 
 Emulators do not time the graphics chip like the real one does. Numbers from a real console are the only ones that count.
 
 ## Status
 
-The autopilot finishes all fifteen tracks, on the PC and with the console's own arithmetic in the gopher64 emulator.
-Build 1 ran on a real console: 58.4 to 59.8 fps, but only by cutting the view distance to almost nothing. Build 2 has a new renderer for that;
+The autopilot finishes all twenty tracks, on the PC and with the console's own arithmetic in the gopher64 emulator.
+Build 1 ran on a real console: 58.4 to 59.8 fps, but only by cutting the view distance to almost nothing. Builds 2 and 3 have a new renderer for that;
 it is **not yet measured on a real N64**.
 
 ## Building
@@ -78,4 +88,8 @@ tools/sim.sh opt 9000 # recompute racing lines and author times into src/lines.c
   After changing scenery or tracks, run `tools/shoot.sh OUT "4 FIRST COUNT 0" 50` and read `SUM` in the log: it draws every place both ways and counts pixels that differ.
 - `tools/shoot.sh OUT "6 0 0 0" 25` drives every autopilot lap with the console's arithmetic: the medal ghosts depend on it.
 - Modes and textures that change often are recorded once as blocks; setting them up live cost 3 ms of CPU a frame.
+- Two players share the world code but not the race loop: `race_duel` and `draw2` in `src/race.c`. Both cameras are worked out first,
+  because the depth buffer can only be cleared before anything is drawn. `"8 TRACK STEP 0"` is a round between two autopilots; the second falls off at STEP.
+- `tools/shoot.sh OUT "7 CUP 750 0" "70"` plays a whole cup by autopilot.
+- Saves: 20 ghosts of 1600 bytes fill the cartridge's 32 KB. Another track means smaller ghosts.
 - The picture is 320x240 in both screen modes; 16:9 only changes the projection.

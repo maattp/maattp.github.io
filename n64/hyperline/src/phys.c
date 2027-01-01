@@ -94,7 +94,7 @@ int car_step(Car *c, const Input *in) {
             V3 al = flat(c->v, c->n); if (dot(c->f, h.r)*sd > 0 && c->gnd) c->f = flat(lerp3(c->f, al, .35f), c->n); }
     }
     for (int i = c->idx-1; hit && c->gnd && i <= h.idx+1; i++) if (i >= 0 && T.s[i].ob) {       // a block across part of the road
-        const Smp *b = &T.s[i]; float z = dot(sub(c->p, b->p), b->t), x = dot(sub(c->p, b->p), b->r), lo, hi; ob_span(b, &lo, &hi);
+        const Smp *b = &T.s[i]; float z = dot(sub(c->p, b->p), b->t), x = dot(sub(c->p, b->p), b->r), lo, hi; ob_span(b, c->steps, &lo, &hi);
         if (z < -1.6f || z > 3 || x < lo-.9f || x > hi+.9f) continue;
         float l = x-(lo-.9f), g = hi+.9f-x, vt = dot(c->v, b->t); bool in_l = lo > -b->hw+.1f, in_g = hi < b->hw-.1f;     // slip past the end that is open and nearer
         float m = !in_l || (in_g && g < l) ? g : -l;
