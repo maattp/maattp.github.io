@@ -300,7 +300,6 @@ void world_load_arena(int id) {
     build_sky(); mini_build(); rspq_flush();
 }
 
-int cnt[8];
 static V3 vf, vr, vu; static float tx, ty, kx, ky;
 static inline bool seen(V3 d, float r) { float z = dot(d, vf); return z > -r && fabsf(dot(d, vr)) < z*tx+r*kx && fabsf(dot(d, vu)) < z*ty+r*ky; }         // is a ball in the picture? d is from the camera
 void world_draw(void) {
@@ -321,9 +320,9 @@ void world_draw(void) {
     }
     for (int i = 1; i < n; i++) { __typeof__(it[0]) a = it[i]; int k = i; while (k && it[k-1].d > a.d) { it[k] = it[k-1]; k--; } it[k] = a; }        // near first: what is hidden costs less
     t3d_fog_set_range(far*.45f*WU, far*.97f*WU); T3DMat4FP *m0 = gfx_mat(X, Y, Z, v3(0, 0, 0), 1); t3d_matrix_push(m0); rspq_block_run(mo_tex); t3d_fog_set_enabled(true);
-    for (int m = 0; m < M_SOLID; m++) { int last = -1; for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; int l = it[k].l; if (!it[k].road || !c->b[m][l]) continue; if (l != last) { rspq_block_run(tx_up[m][l]); last = l; } rspq_block_run(c->b[m][l]); stat_tris += c->nt[m][l]; cnt[m] += c->nt[m][l]; } }
+    for (int m = 0; m < M_SOLID; m++) { int last = -1; for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; int l = it[k].l; if (!it[k].road || !c->b[m][l]) continue; if (l != last) { rspq_block_run(tx_up[m][l]); last = l; } rspq_block_run(c->b[m][l]); stat_tris += c->nt[m][l]; } }
     rspq_block_run(mo_shade);
-    for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; int l = it[k].l; if (it[k].road && c->b[M_SOLID][l]) { rspq_block_run(c->b[M_SOLID][l]); stat_tris += c->nt[M_SOLID][l]; cnt[4] += c->nt[M_SOLID][l]; } if (it[k].prop & 2 && c->b[M_PROPS][1]) { rspq_block_run(c->b[M_PROPS][1]); stat_tris += c->nt[M_PROPS][1]; cnt[5] += c->nt[M_PROPS][1]; } if (it[k].prop & 4 && c->b[M_PROPS][2]) { rspq_block_run(c->b[M_PROPS][2]); stat_tris += c->nt[M_PROPS][2]; cnt[5] += c->nt[M_PROPS][2]; } if (it[k].prop & 1 && c->b[M_PROPS][0]) { rspq_block_run(c->b[M_PROPS][0]); stat_tris += c->nt[M_PROPS][0]; cnt[6] += c->nt[M_PROPS][0]; } }
+    for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; int l = it[k].l; if (it[k].road && c->b[M_SOLID][l]) { rspq_block_run(c->b[M_SOLID][l]); stat_tris += c->nt[M_SOLID][l]; } if (it[k].prop & 2 && c->b[M_PROPS][1]) { rspq_block_run(c->b[M_PROPS][1]); stat_tris += c->nt[M_PROPS][1]; } if (it[k].prop & 4 && c->b[M_PROPS][2]) { rspq_block_run(c->b[M_PROPS][2]); stat_tris += c->nt[M_PROPS][2]; } if (it[k].prop & 1 && c->b[M_PROPS][0]) { rspq_block_run(c->b[M_PROPS][0]); stat_tris += c->nt[M_PROPS][0]; } }
     rspq_block_run(mo_decal); for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; if (it[k].road && c->b[M_SPEC][0] && it[k].d < far*.6f) rspq_block_run(c->b[M_SPEC][0]); }
     t3d_matrix_pop(1); sec(SEC_TRACK);
 }

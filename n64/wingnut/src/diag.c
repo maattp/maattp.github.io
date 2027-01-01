@@ -75,7 +75,7 @@ static void hardware(int kind) {                  // what this console's graphic
     }
     rspq_wait(); free_uncached(v);
 }
-float bench_secs = 24; int bench_from, bench_to = 99;             // test ROM: only some of the steps
+float bench_secs = 15; int bench_from, bench_to = 99;             // test ROM: only some of the steps
 void bench_run(void) {
     memset(res, 0, sizeof res); bool go = true; snd_music(1, false);
     for (b_i = bench_from; b_i < NTRK+NT && b_i < bench_to && go; b_i++) {

@@ -6,7 +6,7 @@ static const char *FN[S_N] = {"move", "ok", "back", "beep", "go", "nut", "box", 
 static void open_(wav64_t *w, const char *n, bool loop) { char b[40]; sprintf(b, "rom:/%s.wav64", n); wav64_open(w, b); if (loop) wav64_set_loop(w, true); }
 void snd_init(void) {
     audio_init(22050, AUDIO_INIT_LATENCY_MS(80)); mixer_init(CH_N); for (int i = 0; i < S_N; i++) open_(&fx[i], FN[i], false); open_(&eng, "engine", true); open_(&skid, "skid", true);
-    for (int i = 0; i < NV; i++) mixer_ch_set_limits(CH_ENG+i, 16, 48000, 0); mixer_ch_set_limits(CH_SKID, 16, 32000, 0); mixer_set_vol(.85f);
+    for (int i = 0; i < NV; i++) mixer_ch_set_limits(CH_ENG+i, 16, 48000, 0); mixer_ch_set_limits(CH_SKID, 16, 32000, 0); mixer_ch_set_limits(CH_MUS, 16, 32000, 0); mixer_set_vol(.85f);       // the last lap plays the tune faster than recorded: going over a limit stops the console
 }
 void snd_update(void) { mixer_try_play(); }
 void snd_play(int id, float v) { if (off & OFF_SOUND || !sv.sfx) return; static float lv[3]; int c = 0; for (int i = 0; i < 3; i++) { int q = (nfx+i) % 3; if (!mixer_ch_playing(CH_FX+q)) { c = q; break; } if (lv[q] < lv[c]) c = q; } nfx++; lv[c] = v; wav64_play(&fx[id], CH_FX+c); v *= sv.sfx/10.f; mixer_ch_set_vol(CH_FX+c, v, v); }

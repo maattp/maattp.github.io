@@ -117,7 +117,7 @@ void kart_step(Kart *k) {
     }
     if (k->trick) k->tspin += DT;
     if (g->fl & F_MAG && !AR) k->mag = .3f;
-    V3 up = k->gnd ? g->n : !AR && g->fl & F_MAG ? g->n : k->glide ? norm(add(v3(0, 1, 0), mul(kart_right(k), k->steer*.3f))) : v3(0, 1, 0); k->up = norm(lerp3(k->up, up, k->gnd ? .28f : .07f)); k->f = norm(mad(k->f, k->up, -dot(k->f, k->up)));
+    V3 up = k->gnd ? g->n : !AR && g->fl & F_MAG ? g->n : k->glide ? norm(add(v3(0, 1, 0), mul(kart_right(k), k->steer*.3f))) : v3(0, 1, 0); k->up = norm(lerp3(k->up, up, k->gnd ? !AR && g->fl & F_MAG ? .5f : .28f : .07f)); k->f = norm(mad(k->f, k->up, -dot(k->f, k->up)));
     if (!AR && !g->road && !k->gnd && (g->h < -9 || k->p.y < -2.5f)) { fall(k); k->was = k->in; return; }
     if (!AR && g->h < -4) { fall(k); k->was = k->in; return; }
     k->was = k->in;

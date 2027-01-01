@@ -62,13 +62,13 @@ void pose_kart(const Kart *k, int slot) {
     if (k->spin > 0) q.yaw += (1.15f-k->spin)/1.15f*4*PI; if (k->tumble > 0) { q.pitch = -(1.5f-k->tumble)/1.5f*4*PI; q.p = mad(q.p, k->up, .5f); }
     if (k->trick && k->tspin < .55f) { float t = smooth(k->tspin/.55f); int w = (k->id+(int)(k->p.x)) % 3; if (w == 0) q.lean += t*2*PI; else if (w == 1) q.yaw += t*2*PI; else q.pitch += t*2*PI; }
     if (k->boost > 0 && k->gnd) q.pitch += .05f*fminf(1, k->boost*2); if (k->ev & EV_LAND) q.squash = .8f;
-    if (k->shrink > 0) q.scale = .58f; if (k->star > 0) q.flash = 1+k->star; if (k->inv > 0 && k->spin <= 0 && k->tumble <= 0 && (frame_no & 3) < 1) q.flash = -1; if (k->rocket > 0) q.p = mad(q.p, k->up, .3f);
+    if (k->shrink > 0) q.scale = .58f; if (k->star > 0) q.flash = 1+k->star; if (k->inv > 0 && k->spin <= 0 && k->tumble <= 0 && (frame_no & 3) < 1) q.flash = -1; if (k->rocket > 0) q.p = mad(q.p, k->up, .3f); if (!AR && k->gnd && k->g.fl & F_MAG) { const Smp *m = &T.r[k->g.rib].s[k->g.idx]; q.p = mad(q.p, k->up, fminf(.5f, 1.4f*(1-dot(m->n, m[1].n))*fabsf(k->g.lat)+.02f*fabsf(k->g.lat))); }          // the drawn road is flat triangles, the real one twists
     q.p = mad(q.p, k->up, k->gnd ? .012f*((frame_no+slot) & 1)*fminf(1, fabsf(u)/15) : 0); pose_add(&q); __typeof__(ps[0]) *o = &ps[npose-1];
     if (k->held) { V3 t = mad(mad(k->p, k->f, -1.9f), k->up, k->held == IT_GREASE ? .2f : .6f); o->hk = k->held == IT_GREASE ? W_GREASE : k->held == IT_HORNET ? W_HORNET : k->held == IT_BARREL ? W_BARREL : W_HUB; o->held = gfx_mat(o->l, k->up, o->f, t, MU*(o->hk == W_GREASE ? .7f : 1)); }
     if (R.mode == M_BATTLE) for (int i = 0; i < k->balloons && i < 3; i++) { float a = frame_no*.06f+i*2+slot; V3 b = add(add(mad(k->p, o->f, -.55f-.1f*i), mul(o->l, (i-1)*.5f)), v3(fm_sinf(a)*.08f, 2.0f+fm_cosf(a*1.3f)*.07f+(i == 1 ? .25f : 0), 0)); o->bal[i] = gfx_mat(o->l, v3(0, 1, 0), o->f, b, MU*.62f); }
     if (k->resp > 0 && k->resp < 1.5f) { o->held = gfx_mat(o->l, k->up, o->f, mad(k->p, k->up, 2.1f), MU); o->hk = W_DRONE; }
 }
-extern int cnt[8]; static void run(const Rec *r) { rspq_block_run(r->b); stat_tris += r->nt; cnt[7] += r->nt; }
+static void run(const Rec *r) { rspq_block_run(r->b); stat_tris += r->nt; }
 void kart_draw_all(void) {
     if (off & OFF_KARTS) return; mode_mesh(); t3d_matrix_push_pos(1); bool tint = false; float a = (nviews > 2 ? .1f : nviews > 1 ? 6.3f : 7+2*detail), b = (nviews > 2 ? 6.5f+5*detail : nviews > 1 ? 8+10*detail : 11+17*detail), c = nviews > 2 ? 7.5f+13*detail : nviews > 1 ? 13+20*detail : 22+30*detail, far = nviews > 2 ? 120 : 260;
     for (int i = 0; i < npose; i++) {
@@ -76,7 +76,7 @@ void kart_draw_all(void) {
         Rec *r = rc[o->q.slot].r; if (o->q.flash > 0) { float h = frame_no*.45f; rdpq_set_prim_color(RGBA32(155+100*fm_sinf(h), 155+100*fm_sinf(h+2), 155+100*fm_sinf(h+4), 255)); tint = true; } else if (tint) { rdpq_set_prim_color(WHITE); tint = false; }
         t3d_matrix_set(o->m, true); if (d < a) { run(&r[R_K0]); run(&r[R_TORSO]); t3d_matrix_set(o->head, true); run(&r[R_HEAD]); for (int w = 0; w < 4; w++) { t3d_matrix_set(o->w[w], true); run(&r[w & 2 ? R_WR : R_WF]); } }
         else if (d < b) { run(&r[nviews > 2 && detail < .5f ? R_K2 : R_K1]); run(&r[R_D1]); } else if (d < c) { run(&r[R_K2]); run(&r[R_D2]); } else run(&r[R_TINY]);
-        if (o->gl) { t3d_matrix_set(o->gl, true); run(&r[R_GLIDER]); } if (d < 70) for (int q = 0; q < 3; q++) if (o->bal[q]) { t3d_matrix_set(o->bal[q], true); run(&r[R_BALLOON]); }
+        if (o->gl) { t3d_matrix_set(o->gl, true); run(&r[R_GLIDER]); } if (d < (nviews > 2 ? 32 : 70)) for (int q = 0; q < 3; q++) if (o->bal[q]) { t3d_matrix_set(o->bal[q], true); run(&r[R_BALLOON]); }
         if (o->held && d < 60) { t3d_matrix_set(o->held, true); run(&wr[o->hk]); }
     }
     t3d_matrix_pop(1);
@@ -115,8 +115,8 @@ void things_draw(void) {
 void shadows_draw(void) {        // dark patches on the road, in finer units near the camera
     if (off & OFF_KARTS) return; T3DVertPacked *v = NULL; int n = 0; V3 org = v3(floorf(CAM.pos.x), floorf(CAM.pos.y), floorf(CAM.pos.z)); float far = nviews > 2 ? 35 : nviews > 1 ? 50 : 80;
     for (int i = 0; i < npose && n < 16; i++) { const Kart *k = &K[ps[i].q.slot]; if (!k->g.road || k->g.h > 14 || k->g.h < -1 || k->resp > 1.5f) continue; V3 N = k->g.n, c = mad(k->p, N, -k->g.h), d = sub(c, CAM.pos); if (dot(d, d) > far*far || !sphere_seen(c, 1.5f)) continue; if (!v && !(v = gfx_verts(64))) return;
-        V3 f = norm(mad(ps[i].f, N, -dot(ps[i].f, N))), r = cross(f, N); float z = ps[i].q.scale*(1+.05f*fmaxf(0, k->g.h)), a = 170*(1-clampf(k->g.h/14, 0, 1)); for (int q = 0; q < 4; q++) vert(v, n*4+q, mul(sub(mad(add(add(c, mul(r, q & 1 ? 1.15f*z : -1.15f*z)), mul(f, q & 2 ? 1.25f*z : -1.3f*z)), N, .04f), org), 64), q & 1 ? 32 : 0, q & 2 ? 32 : 0, rgba(0, 0, 20, a)); n++; }
-    if (!n) return; mode_blend(true, true); rdpq_mode_zmode(ZMODE_DECAL); i4_tex(tx_shadow); t3d_matrix_push(gfx_mat(v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), org, WU/64)); t3d_vert_load(v, 0, n*4); t3d_quad_draw_unindexed(0, n); t3d_tri_sync(); t3d_matrix_pop(1); stat_tris += n*2;
+        V3 f = norm(mad(ps[i].f, N, -dot(ps[i].f, N))), r = cross(f, N); float z = ps[i].q.scale*(1+.05f*fmaxf(0, k->g.h)), a = 170*(1-clampf(k->g.h/14, 0, 1)); for (int q = 0; q < 4; q++) vert(v, n*4+q, mul(sub(mad(add(add(c, mul(r, q & 1 ? 1.15f*z : -1.15f*z)), mul(f, q & 2 ? 1.25f*z : -1.3f*z)), N, .07f), org), 64), q & 1 ? 32 : 0, q & 2 ? 32 : 0, rgba(0, 0, 20, a)); n++; }
+    if (!n) return; mode_blend(true, true); i4_tex(tx_shadow); t3d_matrix_push(gfx_mat(v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), org, WU/64)); t3d_vert_load(v, 0, n*4); t3d_quad_draw_unindexed(0, n); t3d_tri_sync(); t3d_matrix_pop(1); stat_tris += n*2;
 }
 void kart_draw_one(int i) {        // a big one, for the menus
     mode_mesh(); t3d_matrix_push_pos(1); __typeof__(ps[0]) *o = &ps[i]; Rec *r = rc[o->q.slot].r; t3d_matrix_set(o->m, true); run(&r[R_K0]); run(&r[R_TORSO]); t3d_matrix_set(o->head, true); run(&r[R_HEAD]); for (int w = 0; w < 4; w++) { t3d_matrix_set(o->w[w], true); run(&r[w & 2 ? R_WR : R_WF]); } t3d_matrix_pop(1);

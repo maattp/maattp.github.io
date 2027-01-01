@@ -1,0 +1,97 @@
+# Wingnut 64
+
+A kart racer for the Nintendo 64 in the modern style: jumps with tricks, gliders, roads that climb walls and roll upside down, drifts with
+three stages of sparks, slipstreams, twelve kinds of item, two cups, and battles on courses with several floors. 1 to 4 players on one screen.
+Built with libdragon (preview branch) and Tiny3D. **Goal: a locked 30 frames per second, with any number of players.**
+
+ROM: `wingnut-vN.z64`, N being the build number. It saves to 4 Kbit EEPROM. **Target: an NTSC console with 8 MB (Expansion Pak).** 4 MB and PAL are not supported or tested.
+
+![Screenshots](docs/screens.jpg)
+
+## Playing
+
+| Button | Does |
+|---|---|
+| Stick or D-pad | steer; in the air under a glider, forward dives and back floats |
+| A | gas |
+| B | brake, reverse |
+| R | hop; hold it while steering to drift, let go for a boost (blue, orange, pink sparks) |
+| R just after a jump | trick, for a boost on landing |
+| Z or L | use the item. Hold to trail hubcaps, grease or a barrel behind the kart as a shield; stick forward or back aims the throw |
+| C-up or C-down | look back |
+| Start | pause |
+
+Also: press gas on the "1" of the countdown for a rocket start; holding it from the "3" stalls the kart. Driving behind somebody for a while gives a slipstream. Nuts on the road make the kart a little faster, up to ten.
+
+**Modes:** Grand Prix (two cups of four tracks), VS race, Battle, Time trial. Three speeds: Cruise, Quick, Flat out. C-left and C-right on the track page set how many rivals race.
+Left and right on the title screen set the number of players. Two players share the screen top and bottom or side by side (OPTIONS); three and four get a quarter each.
+With three or four players a race has 6 karts unless you ask for more.
+
+**Tracks:** every one but Cloudtop Circuit has a second road, by short cut or by detour.
+
+| | |
+|---|---|
+| Sunflower Run | farm country, a first jump and glide |
+| Coconut Cove | beach and a sea cave |
+| Copper Canyon | bridges over a canyon, a mine |
+| Neon Nights | night city with a road up the walls |
+| Frostbite Pass | ice, a tunnel, the longest glide |
+| Mossy Ruins | jungle and temples |
+| Magma Works | a factory over lava, steeply banked |
+| Cloudtop Circuit | in the sky, with a full roll; two laps |
+
+**Battle courses:** three balloons each, two and a half minutes.
+
+| | |
+|---|---|
+| Block Party | four coloured forts of two storeys, joined by bridges you can also drive under |
+| Stacked Deck | three floors: under the deck, on it, and on the roof, with a hole in the middle to drop through |
+| Crater Plaza | a sunken square |
+| Rooftops | the city from above |
+
+**Widescreen:** the game draws for a 16:9 TV by default. Set the TV to stretch the picture to full width ("wide", "full"
+or 16:9), not zoom. For a 4:3 TV change OPTIONS > SCREEN.
+
+## Frame rate and the benchmark
+
+OPTIONS > SHOW FPS puts the frame rate on screen, or a full readout (processor, graphics chip, detail). Title screen > BENCHMARK drives all eight tracks, then 2, 3 and 4 players and
+battles, then switches parts of the picture off one by one, about three and a half minutes, and ends on one page to photograph. OPTIONS > BENCHMARK RESULTS shows it again.
+
+- **FPS / MISS**: MISS counts frames that came late. The aim is 0 on every row.
+- **CPU, GPU, MAX**: milliseconds per frame; there are 33.3 to spend. MAX is the slowest frame, AT M is where on the track.
+- **VIEW**: how much of the full detail was used, in percent. When frames get slow the game draws less far and simpler (the governor in `src/diag.c`) rather than late.
+- **Bottom**: the graphics time with one part removed, raw fill and triangle speed, and each part timed apart.
+
+The benchmark moves the karts two steps a frame whatever happens, so every run draws much the same. Emulators do not time the graphics chip like the real one does: only numbers from a real console count.
+
+## Building
+
+Needs `N64_INST` (libdragon preview, commit 39d0d609, with `tools/libdragon.patch`) and `T3D_INST` (Tiny3D, commit 62e0695b, with `tools/tiny3d.patch`).
+
+```
+make                  # wingnut-vN.z64
+make TEST=1           # wingnut_test.z64, for tools/shoot.sh (not at the same time as make)
+tools/sim.sh check    # track geometry: tight bends, crossings, clearance
+tools/sim.sh race     # eight drivers race every track at every speed on the PC, same code as the console
+tools/sim.sh battle 0 5
+tools/sim.sh map OUT.png
+tools/shoot.sh OUT "3 103 900 16 4" "12 20" 61    # screenshots from the gopher64 emulator; the script's first lines explain the numbers
+```
+
+Nothing is downloaded: textures, faces, fonts, karts and icons come from `tools/gen.py`, and all music and sounds are composed and synthesized in `tools/audiogen.py`.
+
+## Rules worth keeping
+
+- Bump `BUILD` in `src/game.h` with every ROM handed out; it names the file and is printed on the title and the benchmark page. Commit the new ROM,
+  `git rm` the old one, and update the link in the PR.
+- After touching `data.c`, `track.c`, `kart.c`, `items.c`, `ai.c` or `race.c` run `tools/sim.sh check`, `race` and `battle 0 5`. Those files know nothing of libdragon, on purpose.
+- After touching anything a race uses, drive both cups to the podium: `tools/shoot.sh OUT "4 0 1800 528 1" "60 130"` and `"4 1 1800 528 3"`, and look for `CUP DONE` in the log.
+  It is the only test that reaches the last lap of a race, the results and the podium; it found a crash nothing else did.
+- The world steps at 60 Hz, twice a frame. A late frame runs more steps, so a slow console never slows the clock.
+- Triangles are what the graphics time goes on: about 3 microseconds each. Karts have four levels of detail, road and scenery two or three, all chosen per view, and the distances shrink with more players.
+- One-cycle rendering only: no mipmaps, no two-cycle fog. Haze is the blender and the shade alpha.
+- A full-screen layer costs 1.0 ms without the depth buffer and 3.35 ms with it on a real console; an emulator shows no difference. Sky and ground are drawn without.
+- Modes, textures and meshes are recorded once as blocks.
+- A sound channel must not play faster than its limit in `snd_init`, or the console stops.
+- Battle courses are text in `data.c`: heights, ramps and things, and decks above the ground. `arena_h` needs to know how high the one asking is, since a tile with a deck has two floors.
+- Keep text and gauges 20 pixels from the sides and 15 from top and bottom: TVs crop.

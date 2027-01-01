@@ -1,18 +1,20 @@
 // A race or a battle from the grid to the results, and the demonstration the menus and the benchmark use.
 #include "game.h"
-int place_of[NKART]; bool test_auto; static int hum0; int rider(int v) { return hum0+v; }
+int place_of[NKART]; bool test_auto; int test_laps; static int hum0; int rider(int v) { return hum0+v; }
 static struct { V3 dir, up, p; float dist, fov, orb, look; } cs[NV]; static float shake[NV], rum[NV];
 void cams_reset(void) { memset(cs, 0, sizeof cs); memset(shake, 0, sizeof shake); }
 void cam_step(int v, const Kart *k, bool back) {
     __typeof__(cs[0]) *c = &cs[v]; bool tb = nviews == 2 && !sv.side, side = nviews == 2 && sv.side; if (!c->dist) { c->dir = k->f; c->up = k->up; c->p = k->p; c->dist = 5.4f; c->fov = 0; }
-    float q = k->drift ? .11f : k->resp > 0 ? .3f : k->spin > 0 || k->tumble > 0 ? .02f : .2f; c->dir = norm(lerp3(c->dir, k->f, q)); c->up = norm(lerp3(c->up, k->up, k->glide ? .05f : .16f)); V3 d = norm(mad(c->dir, c->up, -dot(c->dir, c->up)));
+    float q = k->drift ? .11f : k->resp > 0 ? .3f : k->spin > 0 || k->tumble > 0 ? .02f : .2f; c->dir = norm(lerp3(c->dir, k->f, q)); c->up = norm(lerp3(c->up, k->up, k->glide ? .05f : !AR && k->g.fl & F_MAG ? .34f : .16f)); V3 d = norm(mad(c->dir, c->up, -dot(c->dir, c->up)));
     if (k->resp > 1.5f) { c->p = lerp3(c->p, k->p, .02f); } else { V3 e = sub(k->p, c->p); float up = dot(e, c->up); c->p = add(mad(c->p, c->up, up*(k->gnd ? .6f : .45f)), mad(e, c->up, -up)); if (k->resp > 0 || dot(e, e) > 900) c->p = k->p; }
     float bo = k->rocket > 0 ? 1.4f : k->star > 0 ? .5f : k->boost > 0 ? 1 : 0; c->fov += (bo-c->fov)*.14f; float want = (k->glide ? 6.4f : 5.3f)+c->fov*.5f; c->dist += (want-c->dist)*.1f;
     float base = tb ? 41 : side ? 68 : 57; float h = tb ? 1.9f : 2.25f, ang = 0, di = c->dist*(tb ? .95f : 1); if (back) ang = PI;
     if (R.count > 185 && nviews == 1 && !bench) { float t = smooth((R.count-185)/70.f); ang = t*2.6f; di += t*3; h += t*1.2f; } if (k->done || (k->out && R.over)) { c->orb += .012f; ang = c->orb; } else c->orb = 0;
     V3 o = ang ? turn(d, c->up, ang) : d; views[v].cam.up = c->up; views[v].cam.fov = base+c->fov*(tb ? 4 : 7);
     if (AR) for (; di > 1.6f; di -= .25f) { V3 p = mad(mad(c->p, o, -di), c->up, h); if (arena_h(p.x, p.z, p.y, NULL) < p.y-.35f && arena_h(mad(p, o, di*.5f).x, mad(p, o, di*.5f).z, p.y, NULL) < p.y-.2f) break; }
-    views[v].cam.pos = mad(mad(c->p, o, -di), c->up, h); views[v].cam.at = mad(mad(c->p, o, 4), c->up, 1.05f);
+    V3 eye = mad(mad(c->p, o, -di), c->up, h); if (!AR && !ang && !k->glide && k->resp <= 0 && k->g.fl & (F_MAG | F_W)) for (int i = 0; i < 2; i++) {          // where the road twists, stay above the piece of it below the camera and halfway to the kart
+        V3 w = i ? lerp3(eye, k->p, .5f) : eye; Pos g = k->g; pos_find(&g, w); bool tw = k->g.fl & F_MAG; float need = i ? tw ? 1.9f : 1.2f : tw ? 2.9f : 1.9f; if (g.road && !(g.fl & F_GAP) && g.h > -6 && g.h < need) eye = mad(eye, g.n, (need-g.h)*(i ? 2 : 1)); }
+    views[v].cam.pos = eye; views[v].cam.at = mad(mad(c->p, o, 4), c->up, 1.05f);
     if (shake[v] > .01f) { float a = frame_no*2.4f; views[v].cam.pos = add(views[v].cam.pos, v3(sinf(a)*shake[v]*.25f, cosf(a*1.3f)*shake[v]*.25f, 0)); shake[v] *= .84f; }
 }
 void read_input(int port, Input *in) {
@@ -26,7 +28,7 @@ static void scene(void) {
     for (int v = 0; v < nviews; v++) gfx_look(v);
     pose_begin(); for (int i = 0; i < nk; i++) pose_kart(&K[i], i); things_prepare(); sec(SEC_KARTS);
     for (int v = 0; v < nviews; v++) { gfx_view(v); world_draw(); shadows_draw(); kart_draw_all(); sec(SEC_KARTS); things_draw(); sec(SEC_ITEMS); fx_draw(); sec(SEC_FX); rspq_flush(); }
-    gfx_full(); hud_mode(); if (nviews == 2) { if (sv.side) fill(SCRW/2-1, 0, SCRW/2+1, SCRH, RGBA32(0, 0, 0, 255)); else fill(0, SCRH/2-1, SCRW, SCRH/2+1, RGBA32(0, 0, 0, 255)); } if (nviews > 2) { fill(SCRW/2-1, 0, SCRW/2+1, SCRH, RGBA32(0, 0, 0, 255)); fill(0, SCRH/2-1, SCRW, SCRH/2+1, RGBA32(0, 0, 0, 255)); }
+    gfx_full(); hud_mode(); if (nviews == 2) { if (sv.side) fill(SCRW/2-1, 0, SCRW/2+1, SCRH, RGBA32(0, 0, 0, 255)); else fill(0, SCRH/2-1, SCRW, SCRH/2+1, RGBA32(0, 0, 0, 255)); } if (nviews == 3) fill(SCRW/2, SCRH/2, SCRW, SCRH, RGBA32(12, 10, 30, 255)); if (nviews > 2) { fill(SCRW/2-1, 0, SCRW/2+1, SCRH, RGBA32(0, 0, 0, 255)); fill(0, SCRH/2-1, SCRW, SCRH/2+1, RGBA32(0, 0, 0, 255)); }
 }
 static void steps(int n, const Input *in, bool heard) {
     for (int i = 0; i < n; i++) {
@@ -46,7 +48,7 @@ static void results(const Setup *s, float t, int rec) {
     for (int r = 1; r <= nk; r++) for (int i = 0; i < nk; i++) if (K[i].rank == r) {
         int y = 46+(r-1)*19; float sl = clampf(t*3-(r-1)*.25f, 0, 1); int x = 50+(1-smooth(sl))*240; if (sl <= 0) continue; const Kart *k = &K[i]; color_t c = k->human ? PC[i-hum0] : WHITE; if (k->human) fill(42, y-1, 278, y+17, RGBA32(255, 255, 255, 40));
         txt(F_MED, 0, x, y-2, r == 1 ? YEL : WHITE, "%d", r); icon(FC[k->drv], x+30, y+8, .56f); txt(F_SMALL, 0, x+48, y+1, c, k->human && s->nhum > 1 ? "%s  P%d" : "%s", DRIVERS[k->drv].name, i-hum0+1);
-        if (sl < 1) continue; if (bt) txt(F_SMALL, 2, 270, y+1, WHITE, k->out ? "OUT   %d HITS" : "%d HITS", k->score); else { txt(F_SMALL, 2, s->cup ? 218 : 270, y+1, WHITE, "%s", k->done ? fmt_time(b, k->fin) : "-"); if (s->cup) { txt(F_SMALL, 2, 242, y+1, GREEN, "+%d", CUP_PTS[r-1]); txt(F_SMALL, 2, 270, y+1, YEL, "%d", s->pts[i]+CUP_PTS[r-1]); } }
+        if (sl < 1) continue; if (bt) txt(F_SMALL, 2, 270, y+1, WHITE, k->out ? "OUT   %d HIT%s" : "%d HIT%s", k->score, k->score == 1 ? "" : "S"); else { txt(F_SMALL, 2, s->cup ? 218 : 270, y+1, WHITE, "%s", k->done ? fmt_time(b, k->fin) : "-"); if (s->cup) { txt(F_SMALL, 2, 242, y+1, GREEN, "+%d", CUP_PTS[r-1]); txt(F_SMALL, 2, 270, y+1, YEL, "%d", s->pts[i]+CUP_PTS[r-1]); } }
     }
     if (rec) txt(F_SMALL, 1, 160, 200, (frame_no>>3) & 1 ? YEL : CYAN, rec & 2 ? "NEW TRACK RECORD" : "NEW BEST LAP"); if (t > 1) txt(F_SMALL, 2, 270, 205, WHITE, s->cup ? "A  NEXT" : "A  AGAIN    B  MENU");
 }
