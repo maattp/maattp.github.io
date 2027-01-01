@@ -8,15 +8,29 @@ static T3DMat4FP *mats, *mworld; static T3DVertPacked *dyn; static int nmat, nve
 static const char *SPN[SP_COUNT] = { "glow.i8", "puff.ia8", "flame.ia8", "spark.i4", "drop.ia8", "shadow.i4", "sel.ia8", "ring.ia8", "arrow.ia8" };
 
 sprite_t *load_spr(const char *name) { char b[48]; sprintf(b, "rom:/%s.sprite", name); return sprite_load(b); }
+// ------------------------------------------------- the upper 4 MB
+// Each megabyte of N64 memory keeps one row open at a time, and two users in the same megabyte keep closing each other's. So each picture has
+// a megabyte of its own, the depth buffer and the kept picture of the room a fourth one, and the kept depth sits beside the first picture.
+#define HIGH 0x80400000
+#define FB_BYTES (SCRW*SCRH*2)
+static surface_t zb, keep_c, keep_z;
+static void high_init(void) {
+    extern void *sbrk_top(int); char *p = sbrk_top(0x3F0000); assertf(p == (char *)HIGH, "upper memory at %p", p); data_cache_hit_invalidate(p, 0x3F0000); memset(UncachedAddr(p), 0, 0x3F0000);
+    zb = surface_make_linear(UncachedAddr(HIGH+0x300000), FMT_RGBA16, SCRW, SCRH); keep_c = surface_make_linear(UncachedAddr(HIGH+0x340000), FMT_RGBA16, SCRW, SCRH); keep_z = surface_make_linear(UncachedAddr(HIGH+0x40000), FMT_RGBA16, SCRW, SCRH);
+    surface_t *slot[FBS] = {0}; void *low[FBS] = {0};       // the display only hands out its pictures in turn, so show a few blank ones and move each as it comes round; the second time the old memory is free
+    for (int k = 0; k < FBS*2+2; k++) { surface_t *f = display_get(); int i = 0; while (i < FBS-1 && slot[i] && slot[i] != f) i++; if (!slot[i]) { slot[i] = f; low[i] = f->buffer; f->buffer = UncachedAddr(HIGH+i*0x100000); } else if (low[i]) { free_uncached(low[i]); low[i] = NULL; } display_show(f); }
+    for (int i = 0; i < FBS; i++) assertf(slot[i] && !low[i], "picture %d", i);
+}
 void gfx_init(void) {
-    display_init(RESOLUTION_320x240, DEPTH_16_BPP, FBS, GAMMA_NONE, FILTERS_RESAMPLE); rdpq_init(); t3d_init((T3DInitParams){}); vp = t3d_viewport_create_buffered(FBS*2);
+    display_init(RESOLUTION_320x240, DEPTH_16_BPP, FBS, GAMMA_NONE, FILTERS_RESAMPLE); high_init(); rdpq_init(); t3d_init((T3DInitParams){}); vp = t3d_viewport_create_buffered(FBS*2);
     mats = malloc_uncached(sizeof(T3DMat4FP)*NMAT*FBS); dyn = malloc_uncached(sizeof(T3DVertPacked)*NVERT/2*FBS); mworld = malloc_uncached(sizeof(T3DMat4FP)); T3DMat4 m; t3d_mat4_identity(&m); for (int i = 0; i < 3; i++) m.m[i][i] = RU/MU; t3d_mat4_to_fixed_3x4(mworld, &m);
     for (int i = 0; i < SP_COUNT; i++) spr[i] = load_spr(SPN[i]);
 }
+static surface_t *fb; static void scissor(void) { if (diag.off & DG_SMALL) rdpq_set_scissor(SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4); else rdpq_set_scissor(0, 0, SCRW, SCRH); }
 void gfx_begin(color_t clear) {
     static int lim = -1; int want = diag.run || !sv.cap30 ? 0 : 30; if (want != lim) { lim = want; display_set_fps_limit(want); }
-    frame_no++; fi = frame_no % FBS; nmat = nvert = 0; stat_tris = 0; diag_wait(); surface_t *fb = display_get(); diag_begin(); rdpq_attach(fb, display_get_zbuf()); t3d_frame_start(); rdpq_mode_antialias(AA_NONE); if (clear.a) rdpq_clear(clear); rdpq_clear_z(ZBUF_MAX);
-    if (diag.off & DG_SMALL) rdpq_set_scissor(SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4); else rdpq_set_scissor(0, 0, SCRW, SCRH);
+    frame_no++; fi = frame_no % FBS; nmat = nvert = 0; stat_tris = 0; diag_wait(); fb = display_get(); diag_begin(); rdpq_attach(fb, &zb); t3d_frame_start(); rdpq_mode_antialias(AA_NONE); if (clear.a) { rdpq_clear(clear); rdpq_clear_z(ZBUF_MAX); }      // a kitchen brings its own depth, see room_show
+    rdpq_set_scissor(0, 0, SCRW, SCRH);
 }
 float frame_dt(void) { static uint32_t last; uint32_t t = TICKS_READ(); float d = last ? TICKS_DISTANCE(last, t)/(float)TICKS_PER_SECOND : .0167f; last = t; return CLAMPF(d, .004f, .1f); }
 void gfx_end(void) { pic_flush(); hud_flush(); diag_overlay(); diag_detach(); }
@@ -24,7 +38,7 @@ T3DMat4FP *gfx_mat(void) { assertf(nmat < NMAT, "matrices"); return &mats[fi*NMA
 static T3DVertPacked *gfx_verts(int n) { if (nvert+n > NVERT) return NULL; T3DVertPacked *v = &dyn[(fi*NVERT+nvert)/2]; nvert += n; return v; }
 void gfx_camera(void) {
     float cp = fm_cosf(cam.pitch), sp = fm_sinf(cam.pitch), cy = fm_cosf(cam.yaw), sy = fm_sinf(cam.yaw); cam.f = V3(-sy*cp, -sp, -cy*cp); cam.r = V3(cy, 0, -sy); cam.u = V3(-sy*sp, cp, -cy*sp); cam.pos = vsub(cam.at, vmul(cam.f, cam.dist));
-    float a = sv.wide ? 16.f/9 : 4.f/3, fov = 2*atanf(tanf(cam.fov*PI/360)*(16.f/9)/a); vec3 e = vmul(cam.pos, RU), t = vmul(cam.at, RU); t3d_viewport_set_perspective(&vp, fov, a, fmaxf(1, cam.dist*.35f)*RU, (cam.dist*1.5f+14)*RU); t3d_viewport_look_at(&vp, &e, &t, &cam.u); t3d_viewport_attach(&vp);
+    float a = sv.wide ? 16.f/9 : 4.f/3, fov = 2*atanf(tanf(cam.fov*PI/360)*(16.f/9)/a); vec3 e = vmul(cam.pos, RU), t = vmul(cam.at, RU); t3d_viewport_set_perspective(&vp, fov, a, fmaxf(1, cam.dist*.35f)*RU, (cam.dist*1.5f+14)*RU); t3d_viewport_look_at(&vp, &e, &t, &cam.u); t3d_viewport_attach(&vp); if (diag.off & DG_SMALL) scissor();
 }
 bool gfx_project(vec3 p, float *x, float *y) { vec3 q = vmul(p, RU); T3DVec4 o; t3d_mat4_mul_vec3(&o, &vp.matCamProj, &q); if (o.v[3] < .1f*RU) return false; *x = (o.v[0]/o.v[3]*.5f+.5f)*SCRW; *y = (.5f-o.v[1]/o.v[3]*.5f)*SCRH; return true; }
 void gfx_push(vec3 p, float y, float pi, float r, float kx, float ky, float kz) {
@@ -32,6 +46,22 @@ void gfx_push(vec3 p, float y, float pi, float r, float kx, float ky, float kz) 
     T3DMat4 q; kx *= RU/MU; ky *= RU/MU; kz *= RU/MU; q.m[0][0] = (cy*cr+sy*sp*sr)*kx; q.m[0][1] = cp*sr*kx; q.m[0][2] = (-sy*cr+cy*sp*sr)*kx; q.m[1][0] = (-cy*sr+sy*sp*cr)*ky; q.m[1][1] = cp*cr*ky; q.m[1][2] = (sy*sr+cy*sp*cr)*ky; q.m[2][0] = sy*cp*kz; q.m[2][1] = -sp*kz; q.m[2][2] = cy*cp*kz;
     q.m[0][3] = q.m[1][3] = q.m[2][3] = 0; q.m[3][0] = p.x*RU; q.m[3][1] = p.y*RU; q.m[3][2] = p.z*RU; q.m[3][3] = 1; T3DMat4FP *m = gfx_mat(); t3d_mat4_to_fixed_3x4(m, &q); t3d_matrix_push(m);
 }
+
+// ------------------------------------------------------------------ the room, drawn once and kept
+// The camera stands still and so does the room: on the console it cost 13 ms a frame as triangles. So it is drawn once into a picture with its depth, and both are
+// laid down at the start of every frame. That also replaces clearing the depth, for which the RSP had to wait until the previous picture was finished.
+// Depth values survive the trip through a 16-bit texture but for the lowest bit, which only says how steep a surface is.
+static rspq_block_t *b_col, *b_z; static void tiles(const surface_t *s, uint64_t skip) {
+    for (int i = 0; i < 40; i++) { if (skip >> i & 1) continue; int x = i % 5*64, y = i/5*32, h = y+32 > SCRH ? SCRH-y : 32; rdpq_tex_upload_sub(TILE0, s, NULL, x, y, x+64, y+h); rdpq_texture_rectangle(TILE0, x, y, x+64, y+h, x, y); }
+}
+void room_keep_begin(void) { rspq_wait(); if (b_col) { rspq_block_free(b_col); rspq_block_free(b_z); b_col = b_z = NULL; } memset(keep_c.buffer, 0, FB_BYTES); uint16_t *z = keep_z.buffer; for (int i = 0; i < SCRW*SCRH; i++) z[i] = ZBUF_MAX; rdpq_set_color_image(&keep_c); rdpq_set_z_image(&keep_z); rdpq_set_scissor(0, 0, SCRW, SCRH); }
+void room_keep_end(void) {
+    rdpq_sync_pipe(); rdpq_fence(); rspq_wait(); uint64_t none = 0; const uint16_t *c = keep_c.buffer; for (int i = 0; i < 40; i++) { bool any = false; for (int y = i/5*32; y < i/5*32+32 && y < SCRH && !any; y++) for (int x = i % 5*64; x < i % 5*64+64; x++) if (c[y*SCRW+x] & 1) { any = true; break; } if (!any) none |= 1ull << i; }
+    rspq_block_begin(); tiles(&keep_c, none); b_col = rspq_block_end(); rspq_block_begin(); tiles(&keep_z, 0); b_z = rspq_block_end(); rdpq_set_color_image(fb); rdpq_set_z_image(&zb); scissor();
+}
+static void copy_mode(bool holes) { rdpq_sync_pipe(); rdpq_set_mode_standard(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_blender(0); rdpq_mode_dithering(DITHER_NONE_NONE); rdpq_mode_zbuf(false, false); rdpq_mode_antialias(AA_NONE); rdpq_mode_persp(false); rdpq_mode_filter(FILTER_POINT); rdpq_mode_tlut(TLUT_NONE); rdpq_mode_alphacompare(holes ? 128 : 0); rdpq_mode_end(); }
+void room_show(bool holes) { copy_mode(holes); rspq_block_run(b_col); }
+void room_depth(void) { copy_mode(false); rdpq_set_color_image(&zb); scissor(); rspq_block_run(b_z); rdpq_sync_pipe(); rdpq_set_color_image(fb); scissor(); }
 
 // ------------------------------------------------------------------ meshes
 static rspq_block_t *part_record(const uint8_t *blob, const Batch *b, int n) {
@@ -46,11 +76,11 @@ void mesh_free(Mesh *m) { rspq_wait(); for (int i = 0; i < m->n; i++) if (m->blk
 
 // ------------------------------------------------------------------ modes
 static void base(rdpq_combiner_t cb, rdpq_blender_t bl, bool zc, bool zw, bool tex) {
-    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(cb); rdpq_mode_blender(bl); rdpq_mode_fog(0); rdpq_mode_zbuf(zc, zw); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(AA_NONE); rdpq_mode_alphacompare(0); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_persp(tex); rdpq_mode_end();
+    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(cb); rdpq_mode_blender(bl); rdpq_mode_fog(0); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); rdpq_mode_zbuf(zc, zw); rdpq_mode_zmode(ZMODE_STANDARD); rdpq_mode_antialias(AA_NONE); rdpq_mode_alphacompare(0); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_persp(tex); rdpq_mode_end();
     t3d_fog_set_enabled(false); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0);
 }
-void mode_ground(sprite_t *tex, float s, float t) {
-    base(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,1)), 0, false, false, true); rdpq_texparms_t p = { .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE, .s.translate = s, .t.translate = t }; rdpq_sync_tile(); rdpq_sync_load(); rdpq_mode_tlut(TLUT_RGBA16); rdpq_sprite_upload(TILE0, tex, &p); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT);
+void mode_ground(sprite_t *tex, float s, float t, bool behind) {     // behind: hidden by what has depth already
+    base(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,1)), 0, behind, false, true); rdpq_texparms_t p = { .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE, .s.translate = s, .t.translate = t }; rdpq_sync_tile(); rdpq_sync_load(); rdpq_mode_tlut(TLUT_RGBA16); rdpq_sprite_upload(TILE0, tex, &p); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT | (behind ? T3D_FLAG_DEPTH : 0));
 }
 void mode_solid(void) { base(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1)), 0, true, true, false); rdpq_mode_tlut(TLUT_NONE); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); }
 void mode_model(void) {      // the same sun as tools/shape.py bakes with

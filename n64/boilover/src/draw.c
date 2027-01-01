@@ -4,7 +4,7 @@ const color_t PCOL[4] = { {238, 70, 60, 255}, {70, 138, 246, 255}, {252, 196, 48
 static const color_t SKIN[8] = { {238, 186, 146, 255}, {142, 88, 60, 255}, {246, 158, 62, 255}, {60, 56, 66, 255}, {112, 200, 84, 255}, {150, 164, 190, 255}, {92, 94, 108, 255}, {54, 64, 92, 255} };
 static const char *const RN[NING] = { NULL, "tomato", "onion", "mush", "lettuce", "meat", "bun", "cheese", "potato", "fish" };
 static Mesh *m_raw[NING], *m_cut[NING], *m_chef[8], *m_big[8], *m_lay[7], *m_bunt, *m_soup[3], *m_plate, *m_dirty, *m_pot, *m_fill, *m_pan, *m_basket, *m_ext, *m_knife, *m_chev, *m_hand, *m_foot, *m_car, *m_room[MAXGR+1]; Mesh *m_star;
-static sprite_t *t_floor, *t_ground, *t_road; int level_cur = -1; Look look[MAXCH];
+static sprite_t *t_floor, *t_ground, *t_road; int level_cur = -1; static int kept = -1; Look look[MAXCH];
 enum { LY_BUNB, LY_PATTY, LY_CHEESE, LY_LETTUCE, LY_TOMATO, LY_CHIPS, LY_FISH };
 static const color_t SOUPC[3] = { {236, 74, 40, 255}, {238, 190, 92, 255}, {186, 134, 92, 255} };
 typedef struct { vec3 p, v; float t, life, s, grow; color_t c; uint8_t sp; bool on; } Fx; static Fx fx[110]; static int nfx;
@@ -102,18 +102,21 @@ void draw_events(void) {
 }
 
 // ------------------------------------------------------------------ the picture
-static void groups(int p) { for (int g = 0; g <= w.lv->ngr; g++) { if (!m_room[g]->blk[p]) continue; gfx_push(V3(w.gx[g], 0, w.gz[g]), 0, 0, 0, 1, 1, 1); rspq_block_run(m_room[g]->blk[p]); t3d_matrix_pop(1); } }
+static void groups(int p, int a, int b) { for (int g = a; g < b && g <= w.lv->ngr; g++) { if (!m_room[g]->blk[p]) continue; gfx_push(V3(w.gx[g], 0, w.gz[g]), 0, 0, 0, 1, 1, 1); rspq_block_run(m_room[g]->blk[p]); t3d_matrix_pop(1); } }
 static color_t fade(color_t c, float k) { c.a = (uint8_t)(c.a*CLAMPF(k, 0, 1)); return c; }
 void draw_kitchen(void) {
     const LevelDef *l = w.lv; float t = gm.clock, x, z; static const float SX[6] = {0, 2.2f, 0, 1.2f, 1.6f, .5f}, SZ[6] = {0, 1.4f, 0, 1.0f, -2.2f, 1.2f};
-    if (!(diag.off & DG_GROUND)) { mode_ground(t_ground, fmodf(t*SX[l->theme]+(l->theme == 1 || l->theme == 3 ? 3*fm_sinf(t*.9f)+8 : 0), 64), fmodf(t*SZ[l->theme]+6400, 64)); groups(2); }
-    if (!(diag.off & DG_ROOM)) { mode_ground(t_floor, 0, 0); groups(0); if (l->ncar) { mode_ground(t_road, 0, 0); groups(3); } }
+    bool room = !(diag.off & DG_ROOM), old = diag.off & DG_OLD, flows = l->theme != 0 && l->theme != 2; float gs = fmodf(t*SX[l->theme]+(l->theme == 1 || l->theme == 3 ? 3*fm_sinf(t*.9f)+8 : 0), 64), gt = fmodf(t*SZ[l->theme]+6400, 64);
+    int key = level_cur*2+sv.wide; if (room && !old && key != kept) { kept = key; room_keep_begin(); if (!flows) { mode_ground(t_ground, 0, 0, false); groups(2, 0, 1); } mode_ground(t_floor, 0, 0, false); groups(0, 0, 1); if (l->ncar) { mode_ground(t_road, 0, 0, false); groups(3, 0, 1); } mode_solid(); groups(1, 0, 1); room_keep_end(); }
+    if (flows || old || !room) { mode_ground(t_ground, gs, gt, false); groups(2, 0, 1); }
+    if (old) rdpq_clear_z(ZBUF_MAX); if (room && old) { mode_ground(t_floor, 0, 0, false); groups(0, 0, 1); if (l->ncar) { mode_ground(t_road, 0, 0, false); groups(3, 0, 1); } mode_solid(); groups(1, 0, 1); } else if (room) { room_show(flows); room_depth(); }
+    if (room && l->ngr) { mode_ground(t_floor, 0, 0, true); groups(0, 1, 9); } PROF(PR_ROOM);
     if (!(diag.off & DG_FX)) {
-        bb_begin(SP_SHADOW, false); color_t sh = RGBA32(40, 24, 50, 120); for (int i = 0; i < w.nch; i++) { const Chef *c = &w.ch[i]; if (c->dead > 0) continue; bb_flat(V3(c->x-.05f, .01f, c->z-.05f), .36f, .30f, sh); } for (int i = 0; i < NLOOSE; i++) if (w.lo[i].on && floor_under(w.lo[i].x, w.lo[i].z) >= 0) bb_flat(V3(w.lo[i].x, .01f, w.lo[i].z), .24f, .2f, sh); for (int i = 0; i < l->ncar; i++) { float q; if (car_pos(i, 0, &q)) bb_flat(V3(l->car[i].x, .01f, q), 1, 1.7f, sh); } bb_end();
-        if (l->theme == 4) { bool any = false; for (int q = 0; q < l->h; q++) for (int k = 0; k < l->w; k++) if (w.flo[q][k] == 3) { int v = vent_state(k, q); if (!v) continue; if (!any) { bb_begin(SP_GLOW, false); any = true; } float p = v == 2 ? 1 : .5f+.4f*fm_sinf(t*14); bb_flat(V3(k, .01f, q), .62f, .62f, RGBA32(255, 200, 70, (int)(235*p))); } if (any) bb_end(); }
-        bb_begin(SP_RING, false); for (int i = 0; i < w.nch; i++) { const Chef *c = &w.ch[i]; if (c->dead > 0 || su.pad[i] < 0 || (su.solo && gm.active[0] != i)) continue; bb_flat(V3(c->x, .012f, c->z), .42f, .40f, fade(look[i].col, .85f)); } bb_end();
+        bb_begin(SP_SHADOW, true); color_t sh = RGBA32(40, 24, 50, 120); for (int i = 0; i < w.nch; i++) { const Chef *c = &w.ch[i]; if (c->dead > 0) continue; bb_flat(V3(c->x-.05f, .01f, c->z-.05f), .36f, .30f, sh); } for (int i = 0; i < NLOOSE; i++) if (w.lo[i].on && floor_under(w.lo[i].x, w.lo[i].z) >= 0) bb_flat(V3(w.lo[i].x, .01f, w.lo[i].z), .24f, .2f, sh); for (int i = 0; i < l->ncar; i++) { float q; if (car_pos(i, 0, &q)) bb_flat(V3(l->car[i].x, .01f, q), 1, 1.7f, sh); } bb_end();
+        if (l->theme == 4) { bool any = false; for (int q = 0; q < l->h; q++) for (int k = 0; k < l->w; k++) if (w.flo[q][k] == 3) { int v = vent_state(k, q); if (!v) continue; if (!any) { bb_begin(SP_GLOW, true); any = true; } float p = v == 2 ? 1 : .5f+.4f*fm_sinf(t*14); bb_flat(V3(k, .01f, q), .62f, .62f, RGBA32(255, 200, 70, (int)(235*p))); } if (any) bb_end(); }
+        bb_begin(SP_RING, true); for (int i = 0; i < w.nch; i++) { const Chef *c = &w.ch[i]; if (c->dead > 0 || su.pad[i] < 0 || (su.solo && gm.active[0] != i)) continue; bb_flat(V3(c->x, .012f, c->z), .42f, .40f, fade(look[i].col, .85f)); } bb_end();
     }
-    PROF(PR_ROOM); if (!(diag.off & DG_ROOM)) { mode_solid(); groups(1); } PROF(PR_ROOM);
+    if (room && l->ngr) { mode_solid(); groups(1, 1, 9); } PROF(PR_ROOM);
     mode_model(); if (!(diag.off & DG_ITEMS)) {
         for (int i = 0; i < w.nst; i++) {
             const Station *s = &w.st[i]; if (s->type == T_BELT) { st_pos(s, &x, &z); static const float DX[4] = {1, -1, 0, 0}, DZ[4] = {0, 0, -1, 1}, DY[4] = {-PI/2, PI/2, 0, PI}; for (int k = 0; k < 2; k++) { float q = fmodf(t*1.2f+k*.5f, 1)-.5f; bool from = false; if (q < -.38f) for (int j = 0; j < w.nst; j++) from |= w.st[j].type == T_BELT && w.st[j].next == i; if (q > .38f ? s->next >= 0 : q > -.38f || from) thing(m_chev, V3(x+DX[s->dir]*q, .815f, z+DZ[s->dir]*q), DY[s->dir], .8f, COL_WHITE); } }

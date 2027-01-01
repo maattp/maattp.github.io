@@ -1,6 +1,6 @@
 # Boilover 64
 
-A co-op kitchen scramble for 1 to 4 players on the Nintendo 64. `boilover-v1.z64` is the finished ROM (the number is the build): run it
+A co-op kitchen scramble for 1 to 4 players on the Nintendo 64. `boilover-v2.z64` is the finished ROM (the number is the build): run it
 in an accurate emulator (gopher64, ares) or from a flash cart. EEPROM 4K saves; needs the 8 MB Expansion Pak. NTSC.
 
 ![Screenshots](docs/screens.jpg)
@@ -38,13 +38,21 @@ Options > Show FPS: **FPS**, or **FULL** with CPU and GPU ms and where the time 
 with four CPU chefs, then the busiest with one thing left out at a time, in about two minutes. Its page is meant to be photographed.
 If the game stops with a text screen, photograph that too: it names the line at fault.
 
-Not yet measured on a console. In the gopher64 emulator, which charges nothing for drawing pixels: 60 fps in the diner, ship and ice
-kitchens, about 54 in the street, 46 to 48 in the two heaviest (MELTDOWN, ZERO STARS). The rules always run at 60 steps a second, so a slow frame never slows the game.
+On a real N64 (NTSC, Expansion Pak, flash cart), four chefs:
+
+| fps | Diner | Ship | Street | Ice | Lava | Space |
+|---|---|---|---|---|---|---|
+| Build 1 | 40.4 | 41.8 | 37.7 | 42.3 | 38.7 | 36.0 |
+
+Drawing the room took 13.6 ms of every frame, so since Build 2 it is drawn once and kept (`room_keep_begin` in `gfx.c`). Build 2 has not been measured on a console;
+the gopher64 emulator, which charges nothing for drawing pixels, shows 60 in all six, and 40 to 48 with ROOM THE OLD WAY. Ignore SMALL PICTURE in Build 1 results: setting up the camera undid it, so it drew the full picture.
+The rules always run at 60 steps a second, so a slow frame never slows the game.
 
 ## Rules for changes
 
 - **Everything from `n64/apex64` and its relatives applies:** one cycle per pixel, no fill mode, no waiting for the RDP inside a frame, no lens under 30 degrees, no flat thing exactly on another.
 - **The room is only what the camera can see.** `tools/thin.py` leaves out every triangle hidden in all positions of the moving parts. So the camera must not move, turn or zoom; change `camera()` in `tools/levels.py` and rebuild instead.
+- **The room is a picture.** Floor, counters and scenery that stand still are drawn once per kitchen into a picture with its depth; both are copied in at the start of a frame. Nothing in them can be animated: whatever moves belongs in a group of its own or in `draw.c`. Flat things on the floor test the depth, so counters hide them. To check a change, compare `still` scenes with flags 1024 and 1536 in `tools/shoot.sh`: they must match to the pixel.
 - **Triangles are the budget.** Moving things and kitchens are built with `LOD` .65; only the lobby uses the full chefs (`hchef*`).
 - **`src/sim.c` and `src/bot.c` know nothing of the console.** `tools/sim.sh` plays them on a PC with CPU chefs. After changing rules or kitchens run `tools/levels.py check`, `tools/sim.sh`, then `tools/stars.sh`, which works out what a star costs.
 - **One CPU chef plans per step**: a plan is the most expensive thing the game does on the processor.

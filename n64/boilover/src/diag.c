@@ -41,7 +41,7 @@ void diag_detach(void) { rdpq_detach_cb(frame_done, (void *)rdpq_get_attached())
 
 // ------------------------------------------------------------------ benchmark
 // One kitchen of each kind with four chefs at work, then the busiest again with one thing left out at a time: the row that gains most is what is slow.
-static const struct { const char *name; int lv, off; } RUN[] = { {"DINER", 1, 0}, {"SHIP", 3, 0}, {"STREET", 5, 0}, {"ICE", 7, 0}, {"LAVA", 10, 0}, {"SPACE", 11, 0}, {"NO CHEFS", 10, DG_CHEFS}, {"NO FOOD", 10, DG_ITEMS}, {"NO EFFECTS", 10, DG_FX}, {"NO HUD", 10, DG_HUD}, {"NO SOUND", 10, DG_SOUND}, {"NO ROOM", 10, DG_ROOM}, {"NO GROUND", 10, DG_GROUND}, {"SMALL PICTURE", 10, DG_SMALL}, {"TIMED APART", 10, DG_SPLIT} };
+static const struct { const char *name; int lv, off; } RUN[] = { {"DINER", 1, 0}, {"SHIP", 3, 0}, {"STREET", 5, 0}, {"ICE", 7, 0}, {"LAVA", 10, 0}, {"SPACE", 11, 0}, {"NO CHEFS", 10, DG_CHEFS}, {"NO FOOD", 10, DG_ITEMS}, {"NO EFFECTS", 10, DG_FX}, {"NO HUD", 10, DG_HUD}, {"NO SOUND", 10, DG_SOUND}, {"NO ROOM", 10, DG_ROOM}, {"ROOM THE OLD WAY", 10, DG_OLD}, {"SMALL PICTURE", 10, DG_SMALL}, {"TIMED APART", 10, DG_SPLIT} };
 #define NRUN ARRAY_LEN(RUN)
 float bench_len = 6.5f; static Stat res[NRUN]; static bool have; bool diag_have(void) { return have; } void diag_store(void) { res[diag.run-1] = stat(); }
 void diag_bench(void) {
@@ -49,7 +49,7 @@ void diag_bench(void) {
     for (int i = 0; i < NRUN && !stop; i++) {
         su.level = RUN[i].lv; game_begin(); gm.count = 0; srand(7); w.rng = 12345; diag.run = i+1; diag.off = 0; diag.label = RUN[i].name; for (int f = 0; f < 60*26; f++) { Input in[MAXCH]; for (int k = 0; k < 4; k++) bot_think(k, &in[k], .8f); sim_step(in); if (f % 60 == 0) snd_update(); }      // straight to where the kitchen is busy
         draw_reset(); diag.off = RUN[i].off; snd_music(diag.off & DG_SOUND ? MUS_NONE : MUS_DINER+w.lv->theme, false); frame_dt(); float t = 0; bool go = false; diag_reset();
-        while (t < bench_len && !stop) { gfx_begin(RGBA32(0, 0, 0, diag.off & (DG_GROUND | DG_ROOM | DG_SMALL) ? 255 : 0)); prof_t = TICKS_READ(); float dt = frame_dt(); t += dt; if (t > .8f && !go) { go = true; diag_mark(); } input_update(); if (any.b) stop = true; game_step(dt, true); PROF(PR_SIM); snd_update(); PROF(PR_SND); gfx_camera(); draw_kitchen(); if (!(diag.off & DG_HUD)) hud_game(); gfx_end(); PROF(PR_HUD); }
+        while (t < bench_len && !stop) { gfx_begin(RGBA32(0, 0, 0, diag.off & (DG_ROOM | DG_SMALL) ? 255 : 0)); prof_t = TICKS_READ(); float dt = frame_dt(); t += dt; if (t > .8f && !go) { go = true; diag_mark(); } input_update(); if (any.b) stop = true; game_step(dt, true); PROF(PR_SIM); snd_update(); PROF(PR_SND); gfx_camera(); draw_kitchen(); if (!(diag.off & DG_HUD)) hud_game(); gfx_end(); PROF(PR_HUD); }
         diag_store(); if (!stop) have = true; const Stat *r = &res[i]; debugf("BENCH build=%d %-14s n=%d ms=%.1f max=%.1f slow=%d cpu=%.1f gpu=%.1f pipe=%.1f | sim=%.1f snd=%.1f room=%.1f items=%.1f chefs=%.1f fx=%.1f hud=%.1f\n", BUILD, RUN[i].name, r->n, r->ms, r->worst, r->slow, r->cpu, r->gpu, r->pipe, r->sec[0], r->sec[1], r->sec[2], r->sec[3], r->sec[4], r->sec[5], r->sec[6]);
     } diag.run = diag.off = 0; su = keep; snd_stop_all(); diag_reset();
 }
@@ -59,6 +59,6 @@ void diag_results(void) {
     for (;;) {
         gfx_begin(RGBA32(20, 14, 26, 255)); input_update(); hud_2d(); txt(F_MED, COL_WHITE, 0, SAFEX+2, 31, "BENCHMARK"); txt(F_SMALL, COL_GREY, 2, 298, 29, "%s", diag_system()); for (int k = 0; k < 6; k++) txt(F_SMALL, COL_CYAN, 2, cx[k], 42, "%s", col[k]);
         for (int i = 0; i < NRUN; i++) { const Stat *s = &res[i]; float y = 53+i*10.4f+(i > 5 ? 2 : 0); txt(F_SMALL, COL_WHITE, 0, SAFEX+2, y, "%s", RUN[i].name); if (!s->n) { txt(F_SMALL, COL_GREY, 2, cx[0], y, "-"); continue; } float f = 1000/s->ms, v[] = {f, s->worst, s->cpu, s->gpu, s->pipe, s->busy}; for (int k = 0; k < 6; k++) txt(F_SMALL, k ? COL_WHITE : f > 50 ? COL_GREEN : f > 28.5f ? COL_YEL : COL_RED, 2, cx[k], y, k == 1 ? "%.0f" : "%.1f", v[k]); }
-        const float *c = res[NRUN-1].sec; if (res[NRUN-1].n) txt(F_SMALL, COL_GREY, 0, SAFEX+2, 212, "SIM %.1f SND %.1f ROOM %.1f FOOD %.1f CHEF %.1f FX %.1f HUD %.1f", c[0], c[1], c[2], c[3], c[4], c[5], c[6]); txt(F_SMALL, COL_YEL, 1, 160, 224, "PHOTOGRAPH THIS PAGE   B BACK"); snd_update(); gfx_end(); if (any.b || any.start) return;
+        const float *c = res[NRUN-1].sec; if (res[NRUN-1].n) txt(F_SMALL, COL_GREY, 1, 160, 213, "SIM %.1f  SND %.1f  ROOM %.1f  FOOD %.1f", c[0], c[1], c[2], c[3]); txt(F_SMALL, COL_GREY, 1, 160, 223, "CHEF %.1f  FX %.1f  HUD %.1f   B BACK", c[4], c[5], c[6]); snd_update(); gfx_end(); if (any.b || any.start) return;
     }
 }
