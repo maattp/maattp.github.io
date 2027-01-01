@@ -46,7 +46,7 @@ void explode(vec3 p, float r, float dmg) {
 }
 static void arc_fire(float dmg) {
     if (gm.range && range_arc(muzzle())) return;
-    vec3 d = cam.f, m = muzzle(), n; float wall = raycast(cam.pos, d, 40, &n); int hit = -1; float best = 1e9f;
+    vec3 d = cam.f, m = muzzle(), n; float wall = raycast(cam.pos, d, 40, &n); if (gm.duel && duel_arc(m, wall)) return; int hit = -1; float best = 1e9f;
     for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE || z->state == ZS_DIE) continue; vec3 v = vsub(vadd(z->pos, V3(0, 1.1f*z->scale, 0)), cam.pos); float q = vlen(v), c = vdot(v, d)/fmaxf(q, .01f); if (q < wall+.6f && c > .975f-.10f/(q+.8f) && q < best) { best = q; hit = i; } }
     if (hit < 0) { vec3 e = vmad(cam.pos, d, wall); fx_arc(m, e); fx_spark(e, 5, RGBA32(150, 230, 255, 255)); return; }
     uint32_t done = 0; vec3 from = m;
@@ -59,7 +59,7 @@ static void fire(void) {
     Slot *s = cur(); const GunSpec *g = &GUNS[s->gun]; s->mag--; bool tap = pl.perks >> PK_TAP & 1; wp.cool = 60.f/g->rpm/(tap ? 1.33f : 1); float dmg = g->dmg*(s->oc ? 2.6f : 1)*(tap ? 1.25f : 1);
     snd_play(S_GUN0+s->gun, .95f); if (s->oc) snd_play(S_OC, .55f); wp.flash = .055f; wp.slide = 1; float k = g->kick*(1-.35f*wp.ads); wp.kickv += 2.6f+k*1.6f; pl.pitch += k*.0085f*(.8f+.4f*frand()); pl.yaw += k*.0042f*srand1(); input_rumble(CLAMPF(k*.35f, .2f, 1), .06f+.02f*k);
     if (s->gun == G_STAG) wp.pump = 1; if (s->gun == G_LONGBOW) wp.pump = 1;
-    vec3 rt = muzzle(); range_shot();
+    vec3 rt = muzzle(); range_shot(); if (gm.duel) duel_fired();
     if (s->gun == G_STORM) { arc_fire(dmg); return; }
     if (s->gun == G_THUMPER) { for (int i = 0; i < 8; i++) if (!nd[i].on) { nd[i] = (Nade){ rt, vadd(vmul(cam.f, 24), V3(0, 1.6f, 0)), 3, true, true, dmg, 0, me }; break; } return; }
     float spr = (g->spread*(1-wp.ads*(g->pellets > 1 ? .35f : .94f))+wp.bloom*.03f); int nh = 0; uint32_t credited = 0;
@@ -67,6 +67,7 @@ static void fire(void) {
         float a = frand()*2*PI, q = sqrtf(frand())*spr*(gfx_aspect() > 1.5f ? 1 : 1); vec3 d = vadd(cam.f, vadd(vmul(cam.r, fm_cosf(a)*q), vmul(cam.u, fm_sinf(a)*q))); d = vmul(d, 1/vlen(d)); vec3 n; float w = raycast(cam.pos, d, 60, &n); ZHit h[6]; int c = zombie_ray(cam.pos, d, w, h, 6), left = g->pen+(s->oc ? 1 : 0); float dm = dmg, end = w;
         for (int i = 0; i < c && left > 0; i++, left--) { Zombie *z = &zs[h[i].z]; vec3 at = vmad(cam.pos, d, h[i].t); float m = h[i].zone == 2 ? g->head : h[i].zone == 0 ? .75f : 1; if (g->pellets > 1) m *= CLAMPF(1.25f-h[i].t/16, .25f, 1.f); fx_blood(at, d, g->pellets > 1 ? .5f : 1); if (!(credited >> h[i].z & 1)) { credited |= 1u << h[i].z; if (z->state != ZS_DIE) game_points(10); } nh = h[i].zone == 2 ? 2 : nh ? nh : 1; zombie_damage(z, dm*m, h[i].zone, at, d, DM_BULLET); dm *= .75f; if (left == 1) end = h[i].t; }
         if (gm.train && left > 0) { float t; int q, zn; if ((q = train_ray(cam.pos, d, end, &t, &zn)) >= 0) { train_hit(q); nh = nh ? nh : 1; end = t; } if (end == w && w < 60 && cam.pos.y+d.y*w < .1f) { if (p < 3) fx_spark(vmad(cam.pos, d, w), 2, RGBA32(214, 190, 150, 255)); w = 60; } }
+        if (gm.duel) { float t; int zn; if (duel_ray(me, cam.pos, d, end, &t, &zn)) { int k = duel_hit(s->gun, zn, vmad(cam.pos, d, t), d, t); nh = k > nh ? k : nh; end = t; } if (gm.over) break; }
         if (gm.range) for (int q, zn; left > 0; left--) { float t; if ((q = range_ray(cam.pos, d, w, &t, &zn)) < 0) break; range_hit(q, zn, vmad(cam.pos, d, t)); nh = zn == 2 ? 2 : nh ? nh : 1; if (left == 1) end = t; }
         if (end == w && w < 60) { vec3 at = vmad(cam.pos, d, w); if (p < 4) fx_impact(at, n); if (!p) snd_at(S_IMPACT, at, .5f); }
         if (p < 3) fx_tracer(rt, vmad(cam.pos, d, end), s->oc ? RGBA32(120, 255, 236, 210) : RGBA32(255, 226, 150, 170), .014f);
@@ -76,6 +77,7 @@ static void fire(void) {
     if (s->gun != G_BRUTE && s->gun != G_VIPER) fx_casing(vadd(cam.pos, vadd(vmul(cam.f, .34f), vadd(vmul(cam.r, .10f*(1-wp.ads)+.03f), vmul(cam.u, -.10f+.05f*wp.ads)))), vadd(vmul(cam.r, 1.8f+frand()), V3(0, 1.8f+frand(), 0)));
 }
 static void melee(void) {
+    if (gm.duel) { duel_melee(); return; }
     const Zombie *b = NULL; float best = 2.1f; for (int i = 0; i < MAXZ; i++) { const Zombie *z = &zs[i]; if (z->state == ZS_FREE || z->state == ZS_DIE) continue; vec3 v = vsub(z->pos, pl.pos); float d = sqrtf(v.x*v.x+v.z*v.z); if (d < best && fabsf(v.y) < 1.4f && (v.x*fm_sinf(pl.yaw)+v.z*fm_cosf(pl.yaw))/fmaxf(d, .1f) > .72f) { best = d; b = z; } }
     if (b) { vec3 at = vadd(b->pos, V3(0, b->crawler ? .3f : 1.3f, 0)); game_points(10); fx_blood(at, cam.f, 1.6f); zombie_damage((Zombie *)b, 160, 1, at, cam.f, DM_MELEE); snd_play(S_STAB, .9f); hud_marker(1); input_rumble(.8f, .1f); }
 }
@@ -83,7 +85,7 @@ static void throw_nade(void) { for (int i = 0; i < 8; i++) if (!nd[i].on) { pl.n
 void nades_update(float dt) {
     for (int i = 0; i < 8; i++) if (nd[i].on) {
         Nade *n = &nd[i]; n->t -= dt; n->spin += dt*9; n->v.y -= (n->shell ? 7 : 12)*dt; float sp = vlen(n->v), l = sp*dt; vec3 d = vmul(n->v, 1/fmaxf(sp, .01f)), nn; float t = raycast(n->p, d, l+.05f, &nn); bool boom = n->t <= 0; ZHit h;
-        if (n->shell && zombie_ray(n->p, d, l+.1f, &h, 1)) boom = true; if (gm.range && n->shell) { float rt; int zn; if (range_ray(n->p, d, l+.1f, &rt, &zn) >= 0) boom = true; } if (gm.train && n->shell) { float rt; int zn; if (train_ray(n->p, d, l+.1f, &rt, &zn) >= 0) boom = true; }
+        if (n->shell && zombie_ray(n->p, d, l+.1f, &h, 1)) boom = true; if (gm.range && n->shell) { float rt; int zn; if (range_ray(n->p, d, l+.1f, &rt, &zn) >= 0) boom = true; } if (gm.train && n->shell) { float rt; int zn; if (train_ray(n->p, d, l+.1f, &rt, &zn) >= 0) boom = true; } if (gm.duel && n->shell) { float rt; int zn; if (duel_ray(n->own, n->p, d, l+.1f, &rt, &zn)) { boom = true; n->p = vmad(n->p, d, rt); } }
         if (t < l+.05f) { n->p = vmad(n->p, d, fmaxf(0, t-.05f)); if (n->shell) boom = true; else { float k = vdot(n->v, nn); if (k < -1.5f) snd_at(S_BOUNCE, n->p, .5f); n->v = vmul(vmad(n->v, nn, -1.42f*k), nn.y > .5f ? .62f : .75f); } } else n->p = vmad(n->p, n->v, dt);
         if (boom) { n->on = false; if (gm.players > 1) ply(n->own); explode(vadd(n->p, V3(0, .1f, 0)), n->shell ? 3.6f : 4.6f, n->dmg); }
     }

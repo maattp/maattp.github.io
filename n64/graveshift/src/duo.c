@@ -40,16 +40,22 @@ static void body_step(int i, float dt) {       // legs: which way, how fast
 }
 static bool frames(int i, int *up, int *leg) {     // true: dead, one pose for all of it
     const Player *p = plr(i); const Weapon *w = wpn(i); float t = w->dur > 0 ? CLAMPF(w->t/w->dur, 0, 1) : 1; *leg = FR(L, bd[i].la, bd[i].lf);
-    if (gm.over && p->down) { *up = FR(U, UA_DEATHB, gm.over_t*15); *leg = FR(L, LA_DEATHB, gm.over_t*15); return true; }
+    if ((gm.over || gm.duel) && p->down) { float q = (gm.duel ? p->dead_t : gm.over_t)*15; *up = FR(U, UA_DEATHB, q); *leg = FR(L, LA_DEATHB, q); return true; }
     *up = w->state == WS_RELOAD ? FR(U, UA_RELOAD, t*15.9f) : w->state == WS_MELEE ? FR(U, UA_MELEE, t*9.9f) : w->state == WS_THROW ? FR(U, UA_THROW, t*11.9f) : p->sprint ? FR(U, UA_CARRY, bd[i].lf*12/14) : w->flash > 0 ? FR(U, UA_KICK, (p->pitch+1)*2+.5f) : FR(U, UA_AIM, (p->pitch+1)*4+.5f); return false;
 }
 static vec3 spoint(int i, int f, int k, float yaw) { const int16_t *q = up_.pts+f*NPT*3+k*3; float s = fm_sinf(yaw), c = fm_cosf(yaw), x = q[0]/256.f, y = q[1]/256.f, z = q[2]/256.f; vec3 o = plr(i)->pos; return V3(o.x+x*c+z*s, o.y+y, o.z-x*s+z*c); }
 static float hips(int up, int leg) { return (leg_.pts[leg*NPT*3+7]-up_.pts[up*NPT*3+7])/256.f; }        // how far the legs have let the upper body down
+bool duo_ray(int i, vec3 o, vec3 d, float maxt, float *t, int *zone) {       // the same points and sizes as for the dead
+    if (!up_.d) return false; const Player *p = plr(i); vec3 c = vsub(vadd(p->pos, V3(0, .9f, 0)), o); float k = vdot(c, d), b = maxt, q; if (k < -1.2f || k-1.4f > maxt) return false; vec3 e = vmad(c, d, -k); if (vdot(e, e) > 1.7f) return false;
+    int up, leg, z = -1; if (frames(i, &up, &leg)) return false; float dy = hips(up, leg), s = fm_sinf(p->yaw+bd[i].tw), m = fm_cosf(p->yaw+bd[i].tw); vec3 w[5]; for (int j = 0; j < 3; j++) { w[j] = spoint(i, up, j, p->yaw); w[j].y += dy; } for (int j = 3; j < 5; j++) { const int16_t *g = leg_.pts+leg*NPT*3+j*3; float x = g[0]/256.f, v = g[2]/256.f; w[j] = V3(p->pos.x+x*m+v*s, p->pos.y+g[1]/256.f, p->pos.z-x*s+v*m); }
+    if (capsule(o, d, w[0], w[0], .18f, &q) && q < b) { b = q-.05f; z = 2; } if (capsule(o, d, w[1], w[2], .28f, &q) && q < b) { b = q; z = 1; } for (int j = 3; j < 5; j++) if (capsule(o, d, w[2], w[j], .15f, &q) && q < b) { b = q; z = 0; }
+    if (z < 0) return false; *t = fmaxf(0, b); *zone = z; return true;
+}
 static bool shown; static vec3 tip;
 void duo_draw(void) {
     shown = false; int i = !me; const Player *p = plr(i); const Weapon *w = wpn(i); if (!up_.d || mine(i)->out) return; if (!world_visible(vadd(p->pos, V3(0, .9f, 0)), 1.2f) || world_hidden(V3(p->pos.x-.9f, p->pos.y, p->pos.z-.9f), V3(p->pos.x+.9f, p->pos.y+2, p->pos.z+.9f))) return;
     shown = true; float d = vlen(vsub(p->pos, cam.pos)); int l = d > 6, up, leg; bool dead = frames(i, &up, &leg); float dy = dead ? 0 : hips(up, leg), R[9]; vec3 q = node_light(p->pos), at = V3(p->pos.x, p->pos.y+dy, p->pos.z);
-    q = vadd(vmul(q, .92f), V3(.16f, .16f, .17f)); if (w->flash > 0) q = vadd(q, V3(.3f, .25f, .12f)); if (p->hurt_t < .12f) q = vadd(q, V3(.5f, .1f, .1f));
+    q = vadd(vmul(q, .92f), V3(.16f, .16f, .17f)); if (w->flash > 0) q = vadd(q, V3(.3f, .25f, .12f)); if (duel_flare(i) > 0) q = vadd(q, vmul(V3(.1f, .35f, .8f), duel_flare(i))); else if (p->hurt_t < .12f) q = vadd(q, V3(.5f, .1f, .1f));
     mode_lit(q, V3(0, 0, 0)); T3DMat4FP *mu = gfx_mat(), *ml = gfx_mat(); gfx_rot_y(R, p->yaw); gfx_trs(mu, R, at, 1/256.f); gfx_rot_y(R, p->yaw+(dead ? 0 : bd[i].tw)); gfx_trs(ml, R, p->pos, 1/256.f);
     for (int k = 0; k < 2; k++) {
         rdpq_sync_pipe(); rdpq_sync_load(); rdpq_sync_tile(); rdpq_sprite_upload(TILE0, k ? th[i] : tb[i], &(rdpq_texparms_t){ .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE });
@@ -68,7 +74,7 @@ void duo_draw_fx(void) {
 }
 // A frame for both of them: their bodies, and no standing inside each other.
 void duo_step(float dt) {
-    for (int i = 0; i < 2; i++) body_step(i, dt); if (mine(0)->out || mine(1)->out) return; vec3 v = vsub(plr(1)->pos, plr(0)->pos); float d = sqrtf(v.x*v.x+v.z*v.z); if (d > .62f || fabsf(v.y) > 1.5f) return;
+    for (int i = 0; i < 2; i++) body_step(i, dt); if (mine(0)->out || mine(1)->out || (gm.duel && (plr(0)->down || plr(1)->down))) return; vec3 v = vsub(plr(1)->pos, plr(0)->pos); float d = sqrtf(v.x*v.x+v.z*v.z); if (d > .62f || fabsf(v.y) > 1.5f) return;
     if (d < .01f) { v.x = .01f; d = .01f; } float k = (.62f-d)*.5f*fminf(1, dt*14)/d; for (int i = 0; i < 2; i++) { ply(i); if (pl.down) continue; pl.pos.x += i ? v.x*k : -v.x*k; pl.pos.z += i ? v.z*k : -v.z*k; move_circle(&pl.pos, .34f, 1.7f, .42f, true); }
 }
 
@@ -98,20 +104,24 @@ void hud_name(int i, const char *s, color_t c, bool always) {       // over the 
     const Player *p = plr(i); vec3 h = vadd(p->pos, V3(0, p->down ? 1.45f : 2.05f, 0)); float x, y, w, x0 = view.x+SAFEX+14, x1 = view.x+view.w-SAFEX-14, y0 = fmaxf(view.y+26, 40), y1 = view.y+view.h-34; bool on = gfx_project(h, &x, &y, &w);
     if (!on) { if (!always) return; vec3 v = vsub(h, cam.pos); x = vdot(v, cam.r) > 0 ? x1 : x0; y = (y0+y1)/2; } else if (!always && (x < x0-10 || x > x1+10)) return; txt(F_SMALL, c, 1, CLAMPF(x, x0, x1), CLAMPF(y, y0, y1), "%s", s);
 }
+void hud_gun(float rx, float by) { const Slot *s = &wp.slot[wp.cur]; float k = sv.wide ? 1 : 4/3.f;
+    int low = s->mag*4 <= weapon_mag(s); txt(F_SMALL, s->oc ? COL_CYAN : COL_WHITE, 2, rx, by-16, "%s", weapon_name(s)); txt(F_SMALL, s->reserve ? COL_GREY : COL_RED, 2, rx, by, "%d", s->reserve); txt(F_MED, low ? COL_RED : COL_WHITE, 2, rx-(s->reserve > 99 ? 22 : 16)*k, by, "%d", s->mag); for (int i = 0; i < pl.nades; i++) icon(10, rx-5-i*10, by-32, 12, RGBA32(214, 226, 190, 255));
+}
+void hud_low(float cx, float y) { const Slot *s = &wp.slot[wp.cur]; if (s->mag == 0 && s->reserve > 0 && wp.state == WS_READY) txt(F_SMALL, COL_RED, 1, cx, y, two_pads ? "RB  RELOAD" : "RELOAD"); else if (s->mag+s->reserve == 0) txt(F_SMALL, COL_RED, 1, cx, y, "NO AMMO"); }
 void coop_hud(void) {
-    const Slot *s = &wp.slot[wp.cur]; Mine *o = mine(!me); Player *p = plr(!me); float k = sv.wide ? 1 : 4/3.f, cx = view.x+view.w/2, cy = view.y+view.h/2, bx = SAFEX+2, by = fminf(view.y+view.h-5, SCRH-SAFEY-3), rx = SCRW-SAFEX-2, ty = fmaxf(view.y+12, SAFEY+10);
+    Mine *o = mine(!me); Player *p = plr(!me); float k = sv.wide ? 1 : 4/3.f, cx = view.x+view.w/2, cy = view.y+view.h/2, bx = SAFEX+2, by = fminf(view.y+view.h-5, SCRH-SAFEY-3), rx = SCRW-SAFEX-2, ty = fmaxf(view.y+12, SAFEY+10);
     if (o->last) { char b[24]; snprintf(b, sizeof b, "HELP P%d  %d", !me+1, (int)o->bleed+1); hud_name(!me, b, frame_no & 8 ? COL_WHITE : COL_RED, true); } else if (!o->out && !p->down) hud_name(!me, me ? "P1" : "P2", PCOL[!me], false);
     txt(F_BIG, gm.intro_t > 0 && frame_no/6 % 2 ? COL_WHITE : RGBA32(224, 44, 28, 255), 0, bx, by, "%d", gm.round ? gm.round : 1); float px = bx+(gm.round > 9 ? 40 : 23)*k;
     txt(F_MED, PCOL[me], 0, px, by, "%d", (int)my.shown_pts); for (int i = 0; i < 8; i++) if (my.pop[i].t > 0) { float q = 1-my.pop[i].t/.9f; txt(F_SMALL, my.pop[i].v > 0 ? RGBA32(255, 226, 120, 255) : RGBA32(255, 90, 70, 255), 0, px+44+q*22+my.pop[i].dx, by-6-q*20, "%+d", my.pop[i].v); }
     int n = 0; for (int i = 0; i < NPERKS; i++) if (pl.perks >> i & 1) { float x = bx+7+n++*17; fill(x-7, by-41, x+7, by-24, PKC[i]); fill(x-6, by-40, x+6, by-25, RGBA32(28, 24, 26, 255)); icon(i, x, by-32.5f, 14, RGBA32(255, 250, 236, 255)); }
-    int low = s->mag*4 <= weapon_mag(s); txt(F_SMALL, s->oc ? COL_CYAN : COL_WHITE, 2, rx, by-16, "%s", weapon_name(s)); txt(F_SMALL, s->reserve ? COL_GREY : COL_RED, 2, rx, by, "%d", s->reserve); txt(F_MED, low ? COL_RED : COL_WHITE, 2, rx-(s->reserve > 99 ? 22 : 16)*k, by, "%d", s->mag); for (int i = 0; i < pl.nades; i++) icon(10, rx-5-i*10, by-32, 12, RGBA32(214, 226, 190, 255));
+    hud_gun(rx, by);
     float tx = rx-8; if (gm.insta_t > 0) { if (gm.insta_t > 5 || frame_no & 4) icon(6, tx, ty+2, 16, COL_YEL); tx -= 20; } if (gm.double_t > 0 && (gm.double_t > 5 || frame_no & 4)) icon(7, tx, ty+2, 16, COL_YEL);
     float py = cy+34;
     if (my.last) { if (my.mend > 0) { txt(F_SMALL, COL_GREEN, 1, cx, py, "HOLD ON"); bar(cx, py+4, my.mend, COL_GREEN); } else { txt(F_SMALL, COL_RED, 1, cx, py, "BLEEDING OUT"); bar(cx, py+4, my.bleed/BLEED, COL_RED); } }
     else if (pl.down && !gm.over) { txt(F_SMALL, COL_CYAN, 1, cx, py, "GETTING UP"); bar(cx, py+4, pl.dead_t/5.5f, COL_CYAN); }
     else if (my.mended > 0) { txt(F_SMALL, COL_GREEN, 1, cx, py, "HELPING PLAYER %d", !me+1); bar(cx, py+4, my.mended, COL_GREEN); }
     else if (my.prompt[0]) { const char *q = my.prompt; bool h = !strncmp(q, "HOLD A ", 7), t = h || !strncmp(q, "A  ", 3); if (two_pads && t) txt(F_SMALL, COL_WHITE, 1, cx, py, "%sLB%s", h ? "HOLD " : "", h ? q+6 : q+1); else txt(F_SMALL, COL_WHITE, 1, cx, py, "%s", q); }
-    else if (s->mag == 0 && s->reserve > 0 && wp.state == WS_READY) txt(F_SMALL, COL_RED, 1, cx, py, two_pads ? "RB  RELOAD" : "RELOAD"); else if (s->mag+s->reserve == 0) txt(F_SMALL, COL_RED, 1, cx, py, "NO AMMO");
+    else hud_low(cx, py);
     if (my.ban_t > 0 && (my.ban_t > .5f || frame_no & 1)) txt(F_MED, my.ban_c, 1, cx, view.half ? cy-22 : 62, "%s", my.ban); if (gm.over) txt(F_MED, COL_RED, 1, cx, cy, "SHIFT OVER");
     if (o->out && !gm.over && my.ban_t <= 0) txt(F_SMALL, PCOL[!me], 1, cx, ty+4, "PLAYER %d RETURNS NEXT ROUND", !me+1);
 }

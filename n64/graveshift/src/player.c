@@ -46,6 +46,7 @@ static int assist_target(float *yaw, float *pitch, float cone) {
         float y = wrapa(atan2f(v.x, v.z)-pl.yaw), p = asinf(CLAMPF(v.y/d, -1.f, 1.f))-pl.pitch, s = sqrtf(y*y+p*p*.6f)+d*.0025f; if (s >= bs) continue; vec3 n; if (raycast(cam.pos, vmul(v, 1/d), d, &n) < d-.35f) continue; bs = s; best = i; *yaw = y; *pitch = p;
     }
     vec3 rp; for (int i = 0; range_aim(i, &rp) || (gm.range && i < 8); i++) { if (!range_aim(i, &rp)) continue; vec3 v = vsub(rp, cam.pos); float d = vlen(v), y = wrapa(atan2f(v.x, v.z)-pl.yaw), p = asinf(CLAMPF(v.y/d, -1.f, 1.f))-pl.pitch, s = sqrtf(y*y+p*p*.6f); if (s < bs) { bs = s; best = 100+i; *yaw = y; *pitch = p; } }
+    if (gm.duel) { if (duel_aim(&rp)) { vec3 v = vsub(rp, cam.pos); float d = vlen(v), y = wrapa(atan2f(v.x, v.z)-pl.yaw), p = asinf(CLAMPF(v.y/fmaxf(d, .1f), -1.f, 1.f))-pl.pitch; if (d < (gun_scope(wp.slot[wp.cur].gun) && wp.ads > .9f ? 62 : 32) && sqrtf(y*y+p*p*.6f) < cone*cam.fov/52 && raycast(cam.pos, vmul(v, 1/d), d, &(vec3){}) > d-.35f) { best = 200; *yaw = y; *pitch = p; } } }
     return best;
 }
 void player_update(float dt) {
@@ -60,7 +61,7 @@ void player_update(float dt) {
             float d = sqrtf(ty*ty+tp*tp); slow = d < .075f ? (as > 1 ? .55f : .75f) : 1;
             if (t == my.lt && (fabsf(in.lx)+fabsf(in.ly)+fabsf(in.mx)+fabsf(in.my)) > .1f && d < .11f) { float k = (as > 1 ? .55f : .3f); pl.yaw += CLAMPF(wrapa(ty-my.lty), -.05f, .05f)*k; pl.pitch += CLAMPF(tp-my.ltp, -.04f, .04f)*k*.6f; }
         } my.lt = t; my.lty = ty; my.ltp = tp;
-        if (in.aim && !my.was_aim && as && wp.state == WS_READY) { int q = assist_target(&ty, &tp, as > 1 ? .24f : .14f); if (q >= 0) { pl.yaw += ty*.85f; pl.pitch += tp*.8f; my.lt = -1; } } my.was_aim = in.aim;
+        if (in.aim && !my.was_aim && as && wp.state == WS_READY) { int q = assist_target(&ty, &tp, as > 1 ? .24f : .14f); if (q >= 0) { float k = !gm.duel ? 1 : gun_scope(wp.slot[wp.cur].gun) ? .15f : .4f; pl.yaw += ty*.85f*k; pl.pitch += tp*.8f*k; my.lt = -1; } } my.was_aim = in.aim;
         float zoom = cam.fov/52, sens = .55f+sv.sens*.13f; float l = sqrtf(in.lx*in.lx+in.ly*in.ly); my.turn = approach(my.turn, l > .93f && wp.ads < .3f ? 1 : 0, dt*4.5f); float cv = l > 0 ? (.38f*l+.62f*l*l*l)/l : 0, base = 2.55f*sens*zoom*slow*(1-.18f*wp.ads);
         pl.yaw = wrapa(pl.yaw-in.lx*cv*base*(1+.55f*my.turn)*dt); pl.pitch = CLAMPF(pl.pitch+in.ly*cv*base*.68f*(sv.invert ? -1 : 1)*dt, -1.35f, 1.35f);
         // --- move
@@ -71,8 +72,11 @@ void player_update(float dt) {
         { float k = pl.ground ? dt*12 : dt*2.5f; pl.vel.x = approach(pl.vel.x, w.x, k); pl.vel.z = approach(pl.vel.z, w.z, k); }
         if (my.last) { pl.vel.x *= .2f; pl.vel.z *= .2f; } pl.eye = approach(pl.eye, my.last ? .8f : 1.62f, dt*(my.last ? 5 : 11)); cam.roll = approach(cam.roll, my.last ? .14f : -in.mx*.012f, dt*8);
     }
-    pl.vel.y -= 13*dt; float yv = pl.vel.y; pl.pos.x += pl.vel.x*dt; pl.pos.z += pl.vel.z*dt; pl.pos.y += pl.vel.y*dt; move_circle(&pl.pos, .34f, pl.eye+.15f, pl.ground ? .42f : .12f, true);
-    float fl = floor_at(pl.pos.x, pl.pos.y+(pl.ground ? .05f : -.1f), pl.pos.z); if (fl < -5) fl = floor_at(pl.pos.x, pl.pos.y+.6f, pl.pos.z);
+    pl.vel.y -= 13*dt; float yv = pl.vel.y, y0 = pl.pos.y; pl.pos.x += pl.vel.x*dt; pl.pos.z += pl.vel.z*dt; pl.pos.y += pl.vel.y*dt;
+    if (!pl.ground) pl.pos.y = fmaxf(pl.pos.y, floor_at(pl.pos.x, y0-.1f, pl.pos.z));        // or for one frame the floor it sank into is a wall, and pushes it out of the map
+    move_circle(&pl.pos, .34f, pl.eye+.15f, pl.ground ? .42f : .12f, true);
+    float fl = floor_at(pl.pos.x, pl.ground ? pl.pos.y+.05f : fmaxf(pl.pos.y, y0)-.1f, pl.pos.z);     // from where the fall began this frame: a fast one is through the floor by now
+    if (fl < -5) fl = floor_at(pl.pos.x, pl.pos.y+.6f, pl.pos.z); if (fl < -5 && !gm.train) { int n = node_at(pl.pos); if (n >= 0 && pl.pos.y < node[n].y/32.f) pl.pos = V3(node[n].x/32.f, fl = node[n].y/32.f, node[n].z/32.f); }
     if (pl.pos.y <= fl+.001f || (pl.ground && pl.pos.y-fl < .36f && pl.vel.y <= 0)) { float dy = fl-pl.pos.y; if (!pl.ground && yv < -4) { snd_play(S_LAND, CLAMPF(-yv*.1f, .3f, 1)); wp.kickv -= 1.5f; pl.shake = fmaxf(pl.shake, -yv*.02f); } if (pl.ground) my.step_off = CLAMPF(my.step_off-dy, -.4f, .4f); pl.pos.y = fl; pl.vel.y = 0; pl.ground = true; } else pl.ground = false;
     my.step_off = approach(my.step_off, 0, dt*12);
     float v = sqrtf(sqf(pl.vel.x)+sqf(pl.vel.z)); if (pl.ground) { wp.bob += v*dt*1.75f; pl.step_d += v*dt; if (pl.step_d > (pl.sprint ? 2.5f : 1.75f)) { pl.step_d = 0; snd_play(S_STEP0+rand() % 3, pl.sprint ? .5f : .32f); } } wp.swayx = approach(wp.swayx, pl.ground ? CLAMPF(v/4.2f, 0, 1.6f) : 0, dt*8);

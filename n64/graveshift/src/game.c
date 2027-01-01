@@ -89,6 +89,7 @@ static void update_two(float dt) {
     duo_step(dt); ply(0); gm.shout = true; if (!gm.over) rounds(dt); ply(0); machines(dt); gm.shout = false; nades_update(dt); ply(ply_near(V3(0, 0, 0))); flow_update(pl.pos, false); zombie_update(dt); fx_update(dt); for (int i = 0; i < 2; i++) { ply(i); hud_update(dt); } ply(0);
 }
 void game_update(float dt) {
+    if (gm.duel) { duel_update(dt); return; }
     if (gm.players > 1) { update_two(dt); return; }
     if (gm.range || gm.train) { gm.time += dt; if (gm.range) range_input(dt); else train_input(dt); player_update(dt); weapon_update(dt); if (gm.range) range_update(dt); else train_update(dt); nades_update(dt); if (gm.train) zombie_update(dt); fx_update(dt); hud_update(dt); score_pops_update(dt); return; }
     gm.time += dt; if (gm.over) gm.over_t += dt; if (!gm.demo) { { bool rl = in.reload_p; use(dt); if (two_pads) in.reload_p = rl; } player_update(dt); weapon_update(dt); } if (!diag.run && !gm.demo && !gm.over) rounds(dt); machines(dt); nades_update(dt); flow_update(pl.pos, false); zombie_update(dt); fx_update(dt); hud_update(dt);
@@ -101,6 +102,7 @@ static void pbegin(vec3 p) { if (!pmode) { mode_lit(V3(1, 1, 1), V3(0, 0, 0)); p
 void game_prop(Mesh *m, const float R[9], vec3 p, int light, vec3 l) { static int lod; pbegin(p); if (light) lit_set(light == 2 ? l : V3(1.15f, 1.15f, 1.15f)); if (lod != world_lod) { lod = world_lod; pmat = -1; } prop(m, R, p, 1/256.f); }
 static void props(void) {
     pmode = false; float R[9]; if (gm.train) { train_draw(); nades_draw(); return; }
+    if (!lv->nwin) { nades_draw(); duel_draw(); return; }
     for (int w = 0; w < NWIN; w++) {
         const Window *q = &WIN[w]; vec3 c = q->xaxis ? V3(q->p, 1.55f, q->mid) : V3(q->mid, 1.55f, q->p); if (!gm.planks[w] || !world_visible(vadd(c, V3(q->xaxis ? -q->sign*.4f : 0, 0, q->xaxis ? 0 : -q->sign*.4f)), 1.2f)) continue; if (dist2d(c, cam.pos) > 30) continue; pbegin(V3(node[q->node_in].x/32.f, node[q->node_in].y/32.f, node[q->node_in].z/32.f));
         for (int i = 0; i < gm.planks[w]; i++) { float off = .24f+(i & 1)*.03f, y = .90f+i*.25f; if (i == gm.planks[w]-1) { off += gm.plank_t[w]*3; } vec3 p = q->xaxis ? V3(q->p-q->sign*off, y, q->mid) : V3(q->mid, y, q->p-q->sign*off); gfx_euler(R, q->xaxis ? PI/2 : 0, 0, gm.plank_a[w][i]); prop(m_plank, R, p, 1/256.f); }
@@ -110,15 +112,15 @@ static void props(void) {
     if (world_visible(vadd(bp, V3(0, .5f, 0)), 1.4f)) { pbegin(V3(b->x+b->nx*.7f, b->y, b->z+b->nz*.7f)); float a = atan2f(b->nx, b->nz); gfx_rot_y(R, a); prop(m_boxbase, R, bp, 1/256.f); float L[9]; gfx_euler(L, a, -gm.box_lid*1.25f, 0); prop(m_boxlid, L, vadd(bp, V3(-b->nx*.36f, .62f, -b->nz*.36f)), 1/256.f); }
     vec3 pp = POWER_POS; if (world_visible(pp, .6f)) { pbegin(V3(pp.x+.8f, pp.y-1.3f, pp.z)); gfx_euler(R, PI/2, lerpf(-.9f, .9f, leverk), 0); prop(m_lever, R, pp, 1/256.f); }
     if (gm.range) range_draw();
-    nades_draw();
+    nades_draw(); if (gm.duel) { duel_draw(); return; }
     if (gm.box_state == 1 || gm.box_state == 2) weapon_draw_world(gm.box_gun, vadd(bp, V3(0, .75f+(gm.box_state == 1 ? fminf(1, gm.box_t/2.6f) : 1-gm.box_t/12)*.45f, 0)), atan2f(b->nx, b->nz)+PI/2, 1.25f, false);
     if (gm.charger_state) weapon_draw_world(gm.charger_slot.gun, vadd((vec3)CHARGER_POS, V3(-.35f, 1.35f+.06f*fm_sinf(gm.time*9), 0)), gm.time*3, 1.1f, gm.charger_t > 1.5f);
 }
 static void signs(void) {
-    if (gm.train) return;
-    for (int i = 0; i < NWALLBUY; i++) { const WallBuy *w = &WALLBUY[i]; vec3 c = V3(w->x+w->nx*.02f, w->y, w->z+w->nz*.02f); if (!world_visible(vadd(c, V3(w->nx*.3f, 0, w->nz*.3f)), .9f) || dist2d(c, cam.pos) > 22) continue; spr[SP_CUSTOM] = gicon[w->gun]; bb_begin(SP_CUSTOM, BL_WALL); vec3 r = V3(w->nz*.82f, 0, -w->nx*.82f), u = V3(0, .41f, 0); bb_quad(vadd(vsub(c, r), u), vadd(vadd(c, r), u), vsub(vsub(c, r), u), vsub(vadd(c, r), u), RGBA32(255, 250, 236, 255)); bb_end(); }
+    if (gm.train) return; if (gm.duel) duel_draw_fx(); else for (int i = 0; i < NWALLBUY; i++) { const WallBuy *w = &WALLBUY[i]; vec3 c = V3(w->x+w->nx*.02f, w->y, w->z+w->nz*.02f); if (!world_visible(vadd(c, V3(w->nx*.3f, 0, w->nz*.3f)), .9f) || dist2d(c, cam.pos) > 22) continue; spr[SP_CUSTOM] = gicon[w->gun]; bb_begin(SP_CUSTOM, BL_WALL); vec3 r = V3(w->nz*.82f, 0, -w->nx*.82f), u = V3(0, .41f, 0); bb_quad(vadd(vsub(c, r), u), vadd(vadd(c, r), u), vsub(vsub(c, r), u), vsub(vadd(c, r), u), RGBA32(255, 250, 236, 255)); bb_end(); }
     bool any = false; for (int i = 0; i < 6; i++) if (dr[i].on && (dr[i].t > 6 || (int)(dr[i].t*6) & 1)) { if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bb_draw(vadd(dr[i].p, V3(0, .95f, 0)), .75f, .75f, 0, RGBA32(80, 255, 120, 210)); }
-    for (int i = 0; i < NGLOW; i++) { const Glow *g = &GLOW[i]; vec3 p = V3(g->x, g->y, g->z); float d = vlen(vsub(p, cam.pos)); if (d > 24 || !world_visible(p, .5f)) continue; if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bb_draw(p, .55f, .55f, 0, RGBA32(g->r, g->g, g->b, 130)); }
+    for (int i = 0; i < lv->nglow; i++) { const Glow *g = &lv->glow[i]; vec3 p = V3(g->x, g->y, g->z); float d = vlen(vsub(p, cam.pos)); if (d > 24 || !world_visible(p, .5f)) continue; if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bb_draw(p, .55f, .55f, 0, RGBA32(g->r, g->g, g->b, 130)); }
+    if (!lv->nwin) { if (any) bb_end(); return; }
     for (int i = 0; i < NPERK; i++) if (gm.power || PERKSPOT[i].perk == PK_WIND) { const PerkSpot *q = &PERKSPOT[i]; vec3 p = V3(q->fx+q->nx*.15f, q->y+1.75f, q->fz+q->nz*.15f); if (dist2d(p, cam.pos) > 18 || !world_visible(p, .8f)) continue; if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bb_draw(p, .8f, .5f, 0, RGBA32(PKC[q->perk][0], PKC[q->perk][1], PKC[q->perk][2], 120)); }
     if (gm.power) { vec3 p = vadd((vec3)CHARGER_POS, V3(-.5f, 1.4f, 0)); if (world_visible(p, 1)) { if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bb_draw(p, .8f, .8f, 0, RGBA32(80, 255, 230, 110+(int)(40*fm_sinf(gm.time*4)))); } }
     { const BoxSpot *b = &BOXSPOT[gm.box_at]; vec3 p = V3(b->x, b->y, b->z); if (world_visible(vadd(p, V3(0, 1, 0)), 1.5f)) { if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bb_draw(vadd(p, V3(b->nx*.1f, 1.1f, b->nz*.1f)), .5f, 1.1f+gm.box_lid*.4f, 0, RGBA32(110, 200, 255, 60+(int)(gm.box_lid*120))); } }
@@ -132,7 +134,7 @@ void game_scene(void) {
 }
 void game_draw(void) {
     if (gm.players > 1 && !gm.demo) {        // whoever is out until the next round leaves the whole screen to the other
-        int o0 = mine(0)->out && !gm.over, o1 = mine(1)->out && !gm.over; for (int i = 0; i < 2; i++) { if (i ? o1 : o0) continue; ply(i); view_set(o0 || o1 ? -1 : i); game_scene(); hud_draw(); } ply(0); view_set(-1); if (!o0 && !o1) { hud_2d(); fill(0, SCRH/2-1, SCRW, SCRH/2+1, RGBA32(0, 0, 0, 255)); } PROF(PR_HUD); return; }
+        int o0 = mine(0)->out && !gm.over, o1 = (mine(1)->out && !gm.over) || duel_bot(); for (int i = 0; i < 2; i++) { if (i ? o1 : o0) continue; ply(i); view_set(o0 || o1 ? -1 : i); game_scene(); hud_draw(); } ply(0); view_set(-1); if (!o0 && !o1) { hud_2d(); fill(0, SCRH/2-1, SCRW, SCRH/2+1, RGBA32(0, 0, 0, 255)); } PROF(PR_HUD); return; }
     game_scene(); if (!gm.demo) hud_draw(); PROF(PR_HUD); }
 void game_run(bool two) {
     game_start(); if (two) { body_load(); coop_reset(); duo_begin(); } snd_music(MUS_AMB); diag_reset(); frame_dt(); int pause = 0;

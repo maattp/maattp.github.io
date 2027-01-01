@@ -115,7 +115,7 @@ void zombie_update(float dt) {
 }
 
 // ------------------------------------------------------------------ being shot
-static bool capsule(vec3 o, vec3 d, vec3 a, vec3 b, float r, float *t) {        // nearest pass of a ray to a segment
+bool capsule(vec3 o, vec3 d, vec3 a, vec3 b, float r, float *t) {        // nearest pass of a ray to a segment
     vec3 u = vsub(b, a), w = vsub(a, o); float uu = vdot(u, u), ud = vdot(u, d), wu = vdot(w, u), wd = vdot(w, d), den = uu-ud*ud, s = den > 1e-5f ? CLAMPF((wd*ud-wu)/den, 0.f, 1.f) : .5f; vec3 c = vmad(a, u, s); float k = vdot(vsub(c, o), d); if (k < 0) return false; vec3 e = vsub(vmad(o, d, k), c); float q = vdot(e, e); if (q > r*r) return false; *t = fmaxf(0, k-sqrtf(r*r-q)); return true;
 }
 int zombie_ray(vec3 o, vec3 d, float maxt, ZHit *out, int max) {

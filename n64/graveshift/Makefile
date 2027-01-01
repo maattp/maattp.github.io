@@ -20,7 +20,12 @@ SRC := $(wildcard src/*.c)
 
 all: $(ROM).z64
 
-$(GEN)/map.ok: tools/mapgen.py tools/meshlib.py tools/vis.c
+$(GEN)/arena.ok $(GEN)/hill.ok: $(GEN)/%.ok: tools/mapgen.py tools/%.py tools/twice.py tools/meshlib.py tools/vis.c
+	@mkdir -p $(GEN)/$* $(FS)
+	$(PY) tools/mapgen.py $(GEN)/$* $(GEN)/$*_gen.h $*
+	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/$*/*.map
+	@touch $@
+$(GEN)/map.ok: tools/mapgen.py tools/station.py tools/meshlib.py tools/vis.c
 	@mkdir -p $(GEN)/m $(FS)
 	$(PY) tools/mapgen.py $(GEN)/m $(GEN)/map_gen.h
 	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/m/*.map $(GEN)/m/*.msh
@@ -54,7 +59,7 @@ $(GEN)/audio.ok: tools/audiogen.py
 	$(N64_AUDIOCONV) --wav-compress 0 -o $(FS) $(GEN)/wav     # not packed: unpacking costs time on every frame a sound plays
 	@touch $@
 
-ASSETS := $(addprefix $(GEN)/,map.ok gun.ok zombie.ok soldier.ok tex.ok audio.ok)
+ASSETS := $(addprefix $(GEN)/,map.ok arena.ok hill.ok gun.ok zombie.ok soldier.ok tex.ok audio.ok)
 OBJS := $(SRC:src/%.c=$(BUILD_DIR)/src/%.o)
 $(OBJS): $(ASSETS) $(MAKEFILE_LIST)
 $(BUILD_DIR)/$(ROM).dfs: $(ASSETS)

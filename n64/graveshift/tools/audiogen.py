@@ -68,7 +68,7 @@ save('scream', reverb(voice(1.3, [240, 520, 470, 260], [E_, I_, A_, O], .7, 62, 
 save('hurt0', voice(.32, [150, 170, 120], [A_, O], .35, 1, 0, .02, None, 1.6), .75); save('hurt1', voice(.28, [165, 140, 110], [E_, U_], .4, 1, 0, .02, None, 1.6), .75)
 t = T(.75); hb = lambda o: np.sin(2*np.pi*np.cumsum(62*np.exp(-T(.2)/.1)+34)/SR)*env(T(.2), .06, .008); save('heart', mixat((0, hb(0)), (.22, hb(0)*.7), (.74, np.zeros(200))), .8)
 with tempfile.TemporaryDirectory() as td:
-    for n, s in (('v_ammo', 'max ammo!'), ('v_insta', 'insta kill!'), ('v_double', 'double points!'), ('v_nuke', 'kaboom!'), ('v_carp', 'carpenter!'), ('v_over', 'overcharged!'), ('v_shift', 'the shift, begins')):
+    for n, s in (('v_ammo', 'max ammo!'), ('v_insta', 'insta kill!'), ('v_double', 'double points!'), ('v_nuke', 'kaboom!'), ('v_carp', 'carpenter!'), ('v_over', 'overcharged!'), ('v_shift', 'the shift, begins'), ('v_fight', 'fight!'), ('v_first', 'first blood!'), ('v_spree', 'killing spree!'), ('v_point', 'match point!'), ('v_red', 'red, wins!'), ('v_blue', 'blue, wins!')):
         subprocess.run(['espeak-ng', '-v', 'en-us+m7', '-s', '118', '-p', '12', '-a', '190', '-w', td+'/a.wav', s], check=True); r, x = wavfile.read(td+'/a.wav'); x = signal.resample_poly(x/32768., SR, int(r*.80)); x = x[np.abs(x).cumsum() > .02]
         lo = signal.resample_poly(x, 5, 4)[:len(x)]; lo = np.pad(lo, (0, len(x)-len(lo))); y = sat(hp(x+.55*lo, 90), 2.6); save(n, reverb(y, .55, .55, 3200, .03, 1.0), .95)
 
@@ -111,3 +111,7 @@ t = T(26.); w = lp(nz(len(t)), 420)*(.5+.3*np.sin(2*np.pi*t/7.1)+.2*np.sin(2*np.
 for o, c in ((0, (26, 38, 45)), (6.5, (26, 39, 45)), (13, (25, 37, 44)), (19.5, (26, 38, 44))): K.append((o, pad(c, 5.6, 2., 1.8, 420)*.55))
 for o, f in ((3.1, 210), (9.7, 164), (15.2, 247), (21.8, 185)): K.append((o, reverb(bell(f, 2.4, .10), .8, .8, 2000, tail=1.)))
 loopsave('amb', mixat(*K)[:len(t)], .55); K = [(i*.5, drum(.9 if i % 4 == 0 else .4)) for i in range(32)]+[(i*.25, low(38 if (i//16) % 2 == 0 else 37, .2)*(.5 if i % 2 else .8)) for i in range(64)]+[(i*2, brass(((50, 53, 57), (49, 53, 56), (50, 53, 58), (49, 52, 56))[i % 4], 1.7, 900)*.35) for i in range(8)]; x = mixat(*K); L = 16*SR; y = x[:L].copy(); y[:len(x)-L] += x[L:]; save('hunt', y, .7, 0)
+# shields: a glassy tick, a burst that falls apart, and a rising hum
+t = T(.16); save('shhit', sum(np.sin(2*np.pi*f*t+2*np.sin(2*np.pi*57*t))*env(t, .035)*g for f, g in ((1480, 1), (2210, .6), (3120, .35)))+bp(nz(len(t)), 2500, 7000)*env(t, .012)*.8, .6)
+t = T(.8); save('shbreak', reverb(sat(np.sin(2*np.pi*np.cumsum(140+1500*np.exp(-t/.09))/SR)*env(t, .2)+bp(nz(len(t)), 900, 7500)*env(t, .14)*1.5+mixat(*[(.03+k*.045, bell(2600-k*170, .2, .5/(1+k*.3))) for k in range(8)], (0, np.zeros(len(t))))[:len(t)], 1.6), .4, .3, 6000, tail=.3), .85)
+t = T(1.5); save('shup', (np.sin(2*np.pi*np.cumsum(190+520*(t/1.5)**1.6)/SR)+.5*np.sin(2*np.pi*np.cumsum(286+780*(t/1.5)**1.6)/SR))*(.7+.3*np.sin(2*np.pi*19*t))*np.interp(t, [0, .15, 1.25, 1.5], [0, .7, 1, 0]), .6)

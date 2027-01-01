@@ -9,7 +9,8 @@ void flyby_camera(float t) {
 void demo_begin(void) { int r = gm.round; game_start(); gm.demo = true; gm.round = r > 3 ? r : 3; gm.power = true; for (int i = 0; i < NDOOR; i++) { door_open[i] = 1; door_bought[i] = 1; } for (int i = 0; i < NWIN; i++) gm.planks[i] = 1+rand() % 5; }
 void demo_step(float dt) { static float t, sp; t += dt; flyby_camera(t); sp -= dt; if (sp <= 0 && zombie_alive() < 7) { sp = 1.6f; Zombie *z = zombie_spawn(ZK_WALKER, 100, 1+frand()*.4f); (void)z; } for (int i = 0; i < MAXZ; i++) if (zs[i].state != ZS_FREE && dist2d(zs[i].pos, pl.pos) < 2.2f) zs[i].state = ZS_FREE; game_update(dt); }
 
-static bool row(int i, int sel, float y, const char *l, const char *v) { color_t c = i == sel ? COL_YEL : COL_WHITE; if (v) { txt(F_SMALL, c, 0, 78, y, "%s", l); txt(F_SMALL, i == sel ? COL_CYAN : COL_GREY, 2, 246, y, "%s", v); } else txt(F_MED, c, 1, 160, y, "%s", l); return i == sel; }
+#define row hud_row
+bool hud_row(int i, int sel, float y, const char *l, const char *v) { color_t c = i == sel ? COL_YEL : COL_WHITE; if (v) { txt(F_SMALL, c, 0, 78, y, "%s", l); txt(F_SMALL, i == sel ? COL_CYAN : COL_GREY, 2, 246, y, "%s", v); } else txt(F_MED, c, 1, 160, y, "%s", l); return i == sel; }
 static bool options(void) {        // true: finished
     static int s; hud_flush(); hud_2d(); fill(58, 18, 262, 224, RGBA32(12, 10, 16, 205)); txt(F_MED, COL_WHITE, 1, 160, 38, "OPTIONS"); char v[20]; static const char *OO[] = { "OFF", "ON" }, *AS[] = { "OFF", "ON", "STRONG" }, *DG[] = { "OFF", "FPS", "FULL" }; int n = 0, d = in.rt || in.a ? 1 : in.lf ? -1 : 0; float y = 55;
     #define OPT(name, text, field, lo, hi) do { bool on = row(n, s, y, name, text); if (on && d) { int q = sv.field+d; if (in.a && q > (hi)) q = lo; sv.field = CLAMPF(q, lo, hi); snd_play(S_UI, .7f); } n++; y += 12.4f; } while (0)
@@ -37,11 +38,12 @@ void menu_title(void) {
             static int q; static const char *M[] = { "GUN RUN", "FREE PRACTICE", "BACK" }; logo(22); for (int i = 0; i < 3; i++) row(i, q, 118+i*19, M[i], NULL); static const char *T[] = { "60 SECONDS  A NEW GUN EVERY 5 HITS", "ALL 12 GUNS  NO CLOCK", "" }; txt(F_SMALL, COL_GREY, 1, 160, 184, "%s", T[q]); if (q == 0 && sv.best_range) txt(F_SMALL, COL_YEL, 1, 160, 198, "BEST %d", sv.best_range*10);
             if (in.b) page = 0; else if (pick(&q, 3)) { if (q == 2) page = 0; else go = 10+q; }
         } else if (page == 5) {
-            static int q; static const char *M[] = { "ZOMBIES", "BACK" }; int n = duo_ready(); logo(22); for (int i = 0; i < 2; i++) row(i, q, 118+i*19, M[i], NULL); txt(F_SMALL, n > 1 ? COL_GREEN : COL_YEL, 1, 160, 178, n < 2 ? "PLUG IN A SECOND CONTROLLER" : n == 2 ? "ONE CONTROLLER EACH" : n == 3 ? "P1  PORTS 1 2    P2  PORT 3" : "P1  PORTS 1 2    P2  PORTS 3 4"); if (n > 1 && n < 4) txt(F_SMALL, COL_GREY, 1, 160, 191, "FOUR CONTROLLERS GIVE BOTH OF YOU TWO STICKS"); if (sv.best_coop) txt(F_SMALL, COL_YEL, 1, 160, 204, "BEST ROUND %d", sv.best_coop);
-            if (in.b) page = 0; else if (pick(&q, 2)) { if (q == 1) page = 0; else if (n > 1) go = 20+q; else snd_play(S_DENY, .5f); }
+            static int q; static const char *M[] = { "ZOMBIES", "BATTLE", "BACK" }; int n = duo_ready(); logo(22); for (int i = 0; i < 3; i++) row(i, q, 112+i*19, M[i], NULL); txt(F_SMALL, n > 1 ? COL_GREEN : COL_YEL, 1, 160, 178, n < 2 ? "PLUG IN A SECOND CONTROLLER" : n == 2 ? "ONE CONTROLLER EACH" : n == 3 ? "P1  PORTS 1 2    P2  PORT 3" : "P1  PORTS 1 2    P2  PORTS 3 4"); if (n > 1 && n < 4) txt(F_SMALL, COL_GREY, 1, 160, 191, "FOUR CONTROLLERS GIVE BOTH OF YOU TWO STICKS"); if (sv.best_coop) txt(F_SMALL, COL_YEL, 1, 160, 204, "BEST ROUND %d", sv.best_coop);
+            if (in.b) page = 0; else if (pick(&q, 3)) { if (q == 2) page = 0; else if (q == 1) page = 6; else if (n > 1) go = 20; else snd_play(S_DENY, .5f); }
+        } else if (page == 6) { logo(18); int r = duel_menu(); if (r == 2) page = 5; if (r == 1) go = 21;
         } else if (page == 1 ? options() : page == 2 ? controls() : records()) page = 0;
         gfx_end(); snd_update(); if (go < 0) continue; if (go == 1) { page = 5; continue; } if (go == 3) { page = 4; continue; } if (go >= 4 && go <= 6) { page = go-3; continue; }
-        if (go == 0) { snd_stop_all(); game_run(false); } if (go == 20) { snd_stop_all(); game_run(true); } if (go == 10 || go == 11) { snd_stop_all(); range_run(go == 11); } if (go == 2) { snd_stop_all(); train_run(); } if (go == 7) { snd_stop_all(); diag_bench(); diag_results(); } if (go == 8) diag_results(); snd_music(MUS_MENU); demo_begin(); diag_reset(); frame_dt();
+        if (go == 0) { snd_stop_all(); game_run(false); } if (go == 20) { snd_stop_all(); game_run(true); } if (go == 21) { snd_stop_all(); duel_run(); } if (go == 10 || go == 11) { snd_stop_all(); range_run(go == 11); } if (go == 2) { snd_stop_all(); train_run(); } if (go == 7) { snd_stop_all(); diag_bench(); diag_results(); } if (go == 8) diag_results(); snd_music(MUS_MENU); demo_begin(); diag_reset(); frame_dt();
     }
 }
 int menu_pause(void) {

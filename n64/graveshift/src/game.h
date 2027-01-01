@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 9                     // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 10                    // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 extern struct View { int x, y, w, h; bool half; } view;     // the part of the screen being drawn: all of it with one player
@@ -54,6 +54,7 @@ sprite_t *load_spr(const char *name);
 void gfx_init(void); void crash_init(void);
 void gfx_begin(void);
 void gfx_end(void);
+void gfx_look(void);                            // which way cam's yaw and pitch point
 void gfx_camera(void);                          // attaches the world viewport for cam
 float gfx_aspect(void);
 T3DMat4FP *gfx_mat(void);
@@ -91,7 +92,10 @@ typedef struct { int perk, cell; float ux, uz, fx, fz, y; int nx, nz; } PerkSpot
 typedef struct { int cell; float x, y, z; int nx, nz; } BoxSpot;
 typedef struct { int cell; float x, z; } Riser;
 typedef struct { int cell; float x, y, z; int r, g, b; } Glow;
+typedef struct { int16_t face, at; } PartFace;
 #include "map_gen.h"
+typedef struct { const char *file; const Cell *cell; const Solid *solid; const Ramp *ramp; const Portal *portal; const Glow *glow; const PartFace *face; int ncell, nsolid, nramp, nportal, nglow, nwin; } Level;
+extern const Level *lv; enum { LV_STATION, LV_ARENA, LV_HILL }; void world_use(int level);      // swaps the map in memory; the station is there unless a battle asked for the arena
 typedef struct { int16_t x, y, z; int16_t nb[4]; int8_t cell; uint8_t door, r, g, b, pad; } Node;
 extern Node *node; extern int nnode;
 extern float door_open[NDOOR];                  // 0 shut .. 1 up
@@ -232,9 +236,11 @@ void duo_pads(int *l, int *r); int duo_ready(void);     // ports of the current 
 void duo_begin(void);
 void duo_step(float dt); void duo_draw_fx(void); void hud_name(int i, const char *s, color_t c, bool always); void coop_over(void); void coop_reset(void); void demo_begin(void); void demo_step(float dt);
 void coop_player(float dt); void coop_down(void); void coop_round(void); bool coop_help(void); void coop_hud(void); void duo_draw(void);
-void body_load(void); void body_free(void);
+void body_load(void); void body_free(void); void hud_gun(float rx, float by); void hud_low(float cx, float y); bool duo_ray(int i, vec3 o, vec3 d, float maxt, float *t, int *zone); bool capsule(vec3 o, vec3 d, vec3 a, vec3 b, float r, float *t);
 // ------------------------------------------------------------------ duel.c: one against one
-void duel_hud(void); void duel_blast(vec3 p, float r, float dmg);
+void duel_run(void); void duel_begin(void); void duel_update(float dt); int duel_menu(void); void duel_hud(void); void duel_draw(void); void duel_draw_fx(void); void duel_set(int style, int arena, int goal, int foe); void duel_stat(void);
+bool duel_bot(void); bool duel_aim(vec3 *p); float duel_flare(int i);        // there is a computer opponent and one view; where to aim at the other one; 0..1: shield just hit
+bool duel_ray(int shooter, vec3 o, vec3 d, float maxt, float *t, int *zone); void duel_fired(void); int duel_hit(int gun, int zone, vec3 at, vec3 d, float t); bool duel_arc(vec3 from, float wall); bool duel_melee(void); void duel_blast(vec3 p, float r, float dmg);
 // ------------------------------------------------------------------ train.c
 #define WAGON_Y 1.25f
 enum { TZ_CHASE, TZ_LEAP, TZ_ABOARD, TZ_WAIT, TZ_ROOF };        // what one of the dead is doing on the train, kept in Zombie.win
@@ -270,7 +276,7 @@ void hud_reset(void);
 // ------------------------------------------------------------------ audio.c
 enum { S_GUN0, S_OC = S_GUN0+12, S_DRY, S_MAGOUT, S_MAGIN, S_BOLT, S_SHELL, S_PUMP, S_CASING, S_BOOM, S_HIT, S_MARKER, S_HEAD, S_SWING, S_STAB, S_IMPACT, S_STEP0, S_STEP1, S_STEP2, S_LAND, S_PIN, S_BOUNCE,
        S_GROAN0, S_ATK0 = S_GROAN0+6, S_ATK1, S_DIE0, S_DIE1, S_SCREAM, S_BOSS, S_HURT0, S_HURT1, S_HEART, S_BOARD, S_HAMMER, S_DIG, S_CASH, S_DENY, S_DOOR, S_POWER, S_BOX, S_BOXGONE, S_PERK, S_DRINK, S_DROP, S_GRAB, S_UI, S_UIOK, S_CHARGE, S_SIREN,
-       S_VAMMO, S_VINSTA, S_VDOUBLE, S_VNUKE, S_VCARP, S_VOVER, S_VSHIFT, S_START, S_CLEAR, S_DING, S_HORN, S_CLACK, S_COUNT };
+       S_VAMMO, S_VINSTA, S_VDOUBLE, S_VNUKE, S_VCARP, S_VOVER, S_VSHIFT, S_START, S_CLEAR, S_DING, S_HORN, S_CLACK, S_SHHIT, S_SHBREAK, S_SHUP, S_VFIGHT, S_VFIRST, S_VSPREE, S_VPOINT, S_VRED, S_VBLUE, S_COUNT };
 enum { MUS_NONE = -1, MUS_MENU, MUS_AMB, MUS_HUNT, MUS_OVER };
 void snd_init(void);
 void snd_update(void);
@@ -287,7 +293,7 @@ void save_load(void);
 void save_write(void);
 
 // ------------------------------------------------------------------ menu.c, diag.c
-void menu_title(void);
+void menu_title(void); bool hud_row(int i, int sel, float y, const char *l, const char *v);
 int menu_pause(void);                           // draws and runs one frame of the pause menu: 0 stay, 1 resume, 2 quit
 void menu_over(void);
 void flyby_camera(float t);

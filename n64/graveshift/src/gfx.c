@@ -32,11 +32,13 @@ void gfx_end(void) { hud_flush(); diag_overlay(); diag_detach(); }
 T3DMat4FP *gfx_mat(void) { assertf(nmat < NMAT, "matrices"); return &mats[fi*NMAT+nmat++]; }
 T3DVertPacked *gfx_verts(int n) { if (nvert+n > NVERT) return NULL; T3DVertPacked *v = &dyn[(fi*NVERT+nvert)/2]; nvert += n; return v; }
 
-void gfx_camera(void) {
+void gfx_look(void) {
     float cp = fm_cosf(cam.pitch), sp = fm_sinf(cam.pitch), cy = fm_cosf(cam.yaw), sy = fm_sinf(cam.yaw);
     cam.f = V3(sy*cp, sp, cy*cp); vec3 r = V3(-cy, 0, sy), u = V3(-sy*sp, cp, -cy*sp); float c = fm_cosf(cam.roll), s = fm_sinf(cam.roll);
     cam.r = vadd(vmul(r, c), vmul(u, s)); cam.u = vsub(vmul(u, c), vmul(r, s));
-    vec3 e = vmul(cam.pos, RU), t = vmad(e, cam.f, RU);
+}
+void gfx_camera(void) {
+    gfx_look(); vec3 e = vmul(cam.pos, RU), t = vmad(e, cam.f, RU);
     float f = cam.fov*PI/180; if (view.half) f = 2*atanf(tanf(f/2)*HALFK); t3d_viewport_set_area(&vp, view.x, view.y, view.w, view.h);
     t3d_viewport_set_perspective(&vp, f, gfx_aspect(), .14f*RU, 78*RU); t3d_viewport_look_at(&vp, &e, &t, &cam.u); t3d_viewport_attach(&vp);
 }

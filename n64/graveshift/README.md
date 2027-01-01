@@ -5,10 +5,13 @@ A first-person round-based zombies game for the Nintendo 64, set in a closed-dow
 
 ![Screenshots](docs/screens.jpg)
 
+![Battle](docs/duel.jpg)
+
 - One map in six areas (waiting hall, platform, café, office, engine shed, yard) behind shutters you pay to open
 - 12 guns, each with an overcharged version; wall guns, the Lost Property mystery box, grenades, a knife
 - 5 perk machines, a power switch, the Overcharger, boarded windows to repair, 5 power-ups
 - **Two players:** zombies together on a split screen, with last stand and revives; two to four controllers
+- **Battle:** one against one on a split screen, or alone against the computer, with five styles and two maps of its own (Roundhouse, and Signal Hill for sniping)
 - **Night Express:** hold an open wagon at the back of a moving train, for points
 - **Shooting Range:** Gun Run (60 seconds, a new gun every 5 hits) and free practice with every gun
 - A hound round at round 5 and every 6 after it, and the Stationmaster from round 8, every fourth round
@@ -67,7 +70,7 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 
 | | |
 |---|---|
-| `tools/mapgen.py` | the station: geometry, baked light, rooms and openings, collision, walking grid |
+| `tools/mapgen.py` with `station.py` `arena.py` `hill.py` | the maps (`twice.py` has the helpers for the two symmetrical battle maps): geometry, baked light, rooms and openings, collision, walking grid |
 | `tools/vis.c` | which parts of the map can be seen from each half-metre square, run by `mapgen.py` |
 | `tools/zombiegen.py` `gungen.py` `texgen.py` `audiogen.py` | zombies and their animation, guns, textures and fonts, sounds and music |
 | `src/world.c` | drawing the map room by room, collision, the way to the player |
@@ -75,6 +78,7 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 | `src/game.c` | rounds, doors, machines, power-ups |
 | `src/range.c` `train.c` | Shooting Range, Night Express |
 | `src/duo.c` | two players: whose turn it is, pads, the body the other one sees, co-op rules |
+| `src/duel.c` | the battle mode: shields, damage, pickups, styles, the computer opponent, results |
 | `tools/soldiergen.py` | that body: upper half and legs are animated apart and joined at the hips |
 | `src/diag.c` | frame timing, readout, benchmark |
 
@@ -85,6 +89,10 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 serves both. Anything else that is per player goes in `Mine`, never in a static. With one player nothing is swapped. The world is simulated once and drawn
 twice (`view_set`); use `view`, not the screen size, for anything drawn inside a player's half. 2D drawing switches perspective off and `view_set` puts it
 back. Test with `coop` in `tools/shoot.sh`; about 1 MB of memory is left while two play.
+
+**Battle:** one map is in memory at a time. `world_use` swaps them, and `lv` points at the tables of the current one; `CELL`, `SOLID` and the like in
+`map_gen.h` are the station's only. Going back to the menu must put the station back. Against the computer there is one view, so nothing may depend on
+player 2 having been drawn (`gfx_look` works out where they aim). Test with `duel` in `tools/shoot.sh`, and run `hide` with each map.
 
 **Comparing benchmarks:** frames wait for the TV, so a change of half a millisecond can show up as 1.5 ms or as nothing, and two builds that do the same
 work differ by up to 5% in a row. Compare `cpu=` and its parts as well as `ms=`, and do not trust one build: a debug print was once enough to hide or make

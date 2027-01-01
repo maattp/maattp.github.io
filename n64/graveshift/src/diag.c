@@ -34,7 +34,7 @@ void diag_overlay(void) {
             heap_stats_t h; sys_get_heap_stats(&h); int y = SAFEY+11; fill(SAFEX, SAFEY, SAFEX+118, SAFEY+102, RGBA32(0, 0, 0, 255));
 #define ROW(c, ...) txt(F_SMALL, c, 0, SAFEX+4, y, __VA_ARGS__), y += 11
             ROW(st, "%.1f FPS  MAX %.0f MS", fps, s->worst); ROW(COL_WHITE, "CPU %.1f  GPU %.1f", s->cpu, s->gpu); ROW(COL_WHITE, "RDP %.1f / %.1f", s->pipe, s->busy); ROW(COL_GREY, "SIM %.1f  SND %.1f", s->sec[PR_SIM], s->sec[PR_SND]); ROW(COL_GREY, "GUN %.1f  DEAD %.1f", s->sec[PR_GUN], s->sec[PR_ZOMBIE]); ROW(COL_GREY, "MAP %.1f  SKY %.1f", s->sec[PR_WORLD], s->sec[PR_SKY]); ROW(COL_GREY, "FX %.1f  HUD %.1f", s->sec[PR_FX], s->sec[PR_HUD]);
-            ROW(COL_GREY, "TRI %d  Z %d  %s", stat_tris, stat_zdraw, CELL[pl.cell].name); ROW(COL_GREY, "RAM %d/%dK  B%d", h.used/1024, h.total/1024, BUILD);
+            ROW(COL_GREY, "TRI %d  Z %d  %s", stat_tris, stat_zdraw, lv->cell[pl.cell].name); ROW(COL_GREY, "RAM %d/%dK  B%d", h.used/1024, h.total/1024, BUILD);
         }
     } hud_flush();
 }

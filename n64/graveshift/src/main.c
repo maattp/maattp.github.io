@@ -30,13 +30,13 @@ static void test_run(void) {
     }
     if (!strcmp(mode, "range")) { extern bool range_bot; range_bot = act == 12; game_start(); range_run(act == 1); return; }
     if (!strcmp(mode, "train")) { extern bool train_bot; extern float train_leg; extern int train_view, train_round; train_leg = x; train_view = nz; train_bot = act == 12; train_round = round; game_start(); train_run(); return; }
-    if (!strcmp(mode, "hide")) {     // random views drawn with and without leaving out what walls hide: the pictures must be the same
-        extern bool pvs_off; uint16_t *keep = malloc(320*240*2); int bad = 0, n = 0, by[NCELL][3] = {0}; float us = 0; gm.inter_t = 1e9f; memset(door_open, 0, sizeof door_open); if (fl & 1) for (int i = 0; i < NDOOR; i++) door_open[i] = 1; srand(round*77);
+    if (!strcmp(mode, "hide")) {     // random views drawn with and without leaving out what walls hide (nz = which map): the pictures must be the same
+        extern bool pvs_off; uint16_t *keep = malloc(320*240*2); int bad = 0, n = 0, by[NCELL][3] = {0}; float us = 0; gm.inter_t = 1e9f; world_use(nz); memset(door_open, 0, sizeof door_open); if (fl & 1) for (int i = 0; i < NDOOR; i++) door_open[i] = 1; srand(round*77);
         for (;; n++) {
-            int k; do k = rand() % nnode; while (node[k].cell >= FIRST_EXT); pl.pos = V3(node[k].x/32.f, node[k].y/32.f, node[k].z/32.f); cam.pos = vadd(pl.pos, V3(srand1()*.2f, 1.62f+srand1()*.04f, srand1()*.2f)); cam.yaw = frand()*6.28f; cam.pitch = srand1()*.25f; cam.roll = 0; cam.fov = frand() < .8f ? 52 : 36; int tr[2], diff = 0;
+            int k; do k = rand() % nnode; while (node[k].cell >= (nz ? 1 : FIRST_EXT) || node[k].cell < 0); pl.pos = V3(node[k].x/32.f, node[k].y/32.f, node[k].z/32.f); cam.pos = vadd(pl.pos, V3(srand1()*.2f, 1.62f+srand1()*.04f, srand1()*.2f)); cam.yaw = frand()*6.28f; cam.pitch = srand1()*.25f; cam.roll = 0; cam.fov = frand() < .8f ? 52 : 36; int tr[2], diff = 0;
             for (int p = 0; p < 2; p++) { pvs_off = !p; gfx_begin(); surface_t fb = *rdpq_get_attached(); gfx_camera(); uint32_t t = TICKS_READ(); world_see(); world_draw(); if (p) us += TICKS_TO_US(TICKS_DISTANCE(t, TICKS_READ())); tr[p] = stat_tris; rdpq_fence(); gfx_end(); rspq_wait(); volatile uint16_t *s = UncachedAddr(fb.buffer); for (int i = 0; i < 320*240; i++) { uint16_t v = s[i]; if (!p) keep[i] = v; else if (v != keep[i]) { if (diff < 3) debugf("[%d,%d %d/%d/%d>%d/%d/%d]", i % 320, i/320, keep[i]>>11, keep[i]>>6&31, keep[i]>>1&31, v>>11, v>>6&31, v>>1&31); diff++; } } }
             int c = node[k].cell; by[c][0]++; by[c][1] += tr[0]; by[c][2] += tr[1]; if (diff) { bad++; if (bad < 12) debugf("HIDE differs by %d px at %.2f %.2f %.2f yaw %.2f pitch %.2f fov %.0f tris %d/%d\n", diff, cam.pos.x, cam.pos.y, cam.pos.z, cam.yaw, cam.pitch, cam.fov, tr[1], tr[0]); }
-            if (n % 40 == 39) { debugf("HIDE views=%d different=%d", n+1, bad); for (int i = 0; i < FIRST_EXT; i++) if (by[i][0]) debugf("  %s %d>%d", CELL[i].name, by[i][1]/by[i][0], by[i][2]/by[i][0]); debugf("\n"); }
+            if (n % 40 == 39) { debugf("HIDE views=%d different=%d", n+1, bad); for (int i = 0; i < FIRST_EXT; i++) if (by[i][0]) debugf("  %s %d>%d", lv->cell[i].name, by[i][1]/by[i][0], by[i][2]/by[i][0]); debugf("\n"); }
         }
     }
     if (!strcmp(mode, "sim")) {      // no drawing: plays rounds as fast as the processor can, to see that every body finds its way to the player
@@ -44,6 +44,18 @@ static void test_run(void) {
             memset(&in, 0, sizeof in); vec3 at = pl.pos; bot(f); if (act == 13 && f % 2) in.fire = false; game_update(1/20.f); pl.pos = at; pl.vel = V3(0, 0, 0); rt += .05f; snd_update(); if (f % 40 == 0) { gfx_begin(); gfx_camera(); gfx_end(); }
             if (gm.inter_t > 0 && gm.inter_t < 8.9f) gm.inter_t = .01f; if (gm.round != r0) { debugf("SIM round %d took %.0fs kills=%d pts=%d mag=%d\n", r0, rt, pl.kills, pl.points, wp.slot[wp.cur].reserve); r0 = gm.round; rt = 0; slow = 0; }
             if (rt > 150+slow) { slow += 60; debugf("SIM SLOW round %d at %.0fs left=%d\n", gm.round, rt, gm.left); for (int i = 0; i < MAXZ; i++) if (zs[i].state != ZS_FREE && zs[i].state != ZS_DIE) debugf("   z%d st=%d cell=%s node=%d fd=%d pos=%.2f,%.2f,%.2f win=%d dir=%d sp=%.1f\n", i, zs[i].state, CELL[zs[i].cell].name, zs[i].node, flow_dist(zs[i].node), zs[i].pos.x, zs[i].pos.y, zs[i].pos.z, zs[i].win, zs[i].direct, zs[i].speed); }
+        }
+    }
+    if (!strcmp(mode, "duel")) {     // one against one, 14: looks from one spot, 15: whole matches with results between two bots, 16: the same with the next kill deciding; gun = style, round = goal, nz = arena, act 12: two hard bots, 11: a normal bot against a still player, 1..3: that bot; flag 8192: no drawing, as fast as it goes
+        if (act == 15 || act == 16) { extern int duel_auto; duel_auto = act-14; for (int i = 0; ; i++) { duel_set(gun, nz, 0, 3); duel_run(); } }
+        bool fast = fl & 8192; duel_set(gun, nz, CLAMPF(round-1, 0, 3), act == 12 ? 0 : act == 11 ? 2 : act == 13 ? 0 : act == 14 ? 1 : act); for (int games = 0; ; games++) {
+            for (int i = 0; i < 8; i++) { joypad_poll(); wait_ms(30); } duel_begin(); if (act == 12 || act == 13) gm.tool = 3; frame_dt(); int f = 0; uint32_t t0 = TICKS_READ();
+            if (act == 9) { duel_set(gun, nz, 1, 0); gm.inter_t = 0; ply(0); pl.pos = V3(x, fmaxf(y, floor_at(x, y+.3f, z)), z); pl.yaw = wrapa(yaw*PI/180); float s = pl.yaw; vec3 a = pl.pos; ply(1); pl.pos = vadd(a, V3(sinf(s)*4, 0, cosf(s)*4)); pl.yaw = wrapa(s+PI); ply(0); }
+            for (;; f++) {
+                bool draw = !fast || f % 40 == 0; if (draw) gfx_begin(); float dt = fast ? 1/25.f : frame_dt(); ply(0); input_update(dt); ply(1); input_update(dt); ply(0); if (act == 9 && f > 20) { pl.revive_t = other[1].pl.revive_t = 0; in.fire = f % 60 < 30; in.fire_p = f % 10 == 0; } if (act == 12 || act == 13) duel_set(gun, nz, CLAMPF(round-1, 0, 3), 0); duel_update(dt); if (act == 14) { ply(0); pl.pos = V3(x, y, z); pl.yaw = wrapa(yaw*PI/180); pl.pitch = pitch*PI/180; pl.revive_t = 9; cam.pos = V3(x, y+1.62f, z); cam.yaw = pl.yaw; cam.pitch = pl.pitch; } snd_update(); if (draw) { game_draw(); gfx_end(); }
+                if (f % (fast ? 1500 : 90) == 0) { heap_stats_t h; sys_get_heap_stats(&h); duel_stat(); debugf("D ms=%.1f tri=%d heap=%d/%d\n", TICKS_TO_MS(TICKS_SINCE(t0))/(fast ? 1500.f : 90.f), stat_tris, h.used/1024, h.total/1024); t0 = TICKS_READ(); }
+                if (gm.over && gm.over_t > 2) { debugf("DUEL OVER %d\n", games); duel_stat(); break; }
+            }
         }
     }
     if (!strcmp(mode, "coop")) {     // two players; act 12: two bots that cannot die, 13: that can, and help each other; flag 8192: no drawing, as fast as it goes; nz bodies stand near
