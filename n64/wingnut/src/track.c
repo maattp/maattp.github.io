@@ -77,7 +77,8 @@ void track_build(int id) {
     for (int b = 1; b < T.nrib; b++) {          // a short cut has to be jumped into; past the gap everything in it is quick
         const Rib *r = &T.r[b]; float g = r->s[rib_idx(b, r->cut, NULL)].s, at[5] = {g-5.5f, g+CUT_GAP*4+14, g+CUT_GAP*4+44, r->len-34, g+CUT_GAP*4+28}; static const uint8_t kd[5] = {O_RAMP, O_PAD, O_PAD, O_PAD, O_BOX};
         for (int k = 0; k < 5 && T.nobj < MAXOBJ; k++) { if (k == 2 && at[2] > at[3]-20) continue; Obj *e = &T.o[T.nobj++]; *e = (Obj){ .kind = kd[k], .rib = b, .idx = rib_idx(b, at[k], NULL), .s = at[k], .p = rib_at(b, at[k], 0, k == 4 ? 1.1f : 0) }; } }
-    const Rib *m = &T.r[0]; for (int i = 1; i < m->n; i++) if (m->s[i].fl & F_GAP && m->s[i-1].fl & F_GLIDE) for (int k = i+5; k+3 < m->n && m->s[k].fl & m->s[k+3].fl & F_GAP && T.nobj < MAXOBJ; k += 7) { Obj *e = &T.o[T.nobj++]; *e = (Obj){ .kind = O_RING, .idx = k, .s = m->s[k].s, .p = rib_at(0, m->s[k].s, 0, RING_H) }; }          // rings show the way through every glide
+    for (int b = 1; b < T.nrib; b++) for (int k = 0; k < 4 && T.nobj < MAXOBJ; k++) { float s = T.r[b].cut-CUT_VEIL-9+k*5; Obj *e = &T.o[T.nobj++]; *e = (Obj){ .kind = O_NUTS, .rib = b, .idx = rib_idx(b, s, NULL), .s = s, .ph = rnd(), .p = rib_at(b, s, 0, .8f) }; }          // the only hint: a few nuts that lead in
+    const Rib *m = &T.r[0]; for (int i = 1; i < m->n; i++) if (m->s[i].fl & F_GAP && m->s[i-1].fl & F_GLIDE) for (int k = i+5; k+3 < m->n && m->s[k].fl & m->s[k+3].fl & F_GAP && T.nobj < MAXOBJ; k += 7) { Obj *e = &T.o[T.nobj++]; float l = dot(sub(mad(m->s[i].p, m->s[i].t, m->s[k].s-m->s[i].s), m->s[k].p), m->s[k].r); l = clampf(l, -5, 5)*(k < i+6 ? .8f : k < i+13 ? .4f : .1f); *e = (Obj){ .kind = O_RING, .idx = k, .s = m->s[k].s, .lat = l, .p = rib_at(0, m->s[k].s, l, RING_H) }; }          // the first where the ramp throws a kart, the others bending to the way;          // rings show the way through every glide
     rng = keep;
 }
 

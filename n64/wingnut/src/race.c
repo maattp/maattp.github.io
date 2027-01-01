@@ -19,7 +19,7 @@ static void bumps(void) {
     for (int i = 0; i < nk; i++) for (int j = i+1; j < nk; j++) {
         Kart *a = &K[i], *b = &K[j]; if (a->resp > 0 || b->resp > 0 || a->out || b->out) continue; V3 d = sub(b->p, a->p); float q = dot(d, d); if (q > 3.8f || q < 1e-4f) continue;
         float l = sqrtf(q), gap = 1.95f-l, ma = a->wgt*(a->shrink > 0 ? .5f : 1), mb = b->wgt*(b->shrink > 0 ? .5f : 1); V3 n = mul(d, 1/l);
-        bool sa = a->star > 0 || a->rocket > 0, sb = b->star > 0 || b->rocket > 0; if (sa && !sb) { kart_hit(b, 0, i); continue; } if (sb && !sa) { kart_hit(a, 0, j); continue; } if (a->shrink > 0 && b->shrink <= 0 && kart_hit(a, 0, j)) continue; if (b->shrink > 0 && a->shrink <= 0 && kart_hit(b, 0, i)) continue;          // the small are run over
+        bool sa = a->star > 0 || a->rocket > 0, sb = b->star > 0 || b->rocket > 0; if (sa && !sb) { kart_hit(b, 0, i, IT_STAR); continue; } if (sb && !sa) { kart_hit(a, 0, j, IT_STAR); continue; } if (a->shrink > 0 && b->shrink <= 0 && kart_hit(a, 0, j, IT_STORM)) continue; if (b->shrink > 0 && a->shrink <= 0 && kart_hit(b, 0, i, IT_STORM)) continue;          // the small are run over
         V3 up = add(a->up, b->up); up = norm(up); n = mad(n, up, -dot(n, up)); l = len(n); if (l < .05f) continue; n = mul(n, 1/l);
         a->p = mad(a->p, n, -gap*mb/(ma+mb)); b->p = mad(b->p, n, gap*ma/(ma+mb)); float v = dot(sub(b->v, a->v), n); if (v < 0) { float im = -1.35f*v+1.2f; a->v = mad(a->v, n, -im*mb/(ma+mb)); b->v = mad(b->v, n, im*ma/(ma+mb)); if (v < -2) { a->ev |= EV_BUMP; b->ev |= EV_BUMP; } }
     }

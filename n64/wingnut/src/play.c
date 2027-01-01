@@ -36,7 +36,7 @@ static void scene(void) {
 static void steps(int n, const Input *in, bool heard) {
     for (int i = 0; i < n; i++) {
         int c0 = R.count; race_step(in); if (heard && c0 > 0 && R.count < c0) { if (c0 == 181 || c0 == 121 || c0 == 61) snd_play(S_BEEP, .8f); if (c0 == 1) snd_play(S_GO, .9f); }
-        for (int q = 0; q < nk; q++) { const Kart *k = &K[q]; if (!k->ev) continue; fx_events(k); if (heard && k->ev & EV_HIT && k->hitby < nk && k->hitby != q && k->hitby >= hum0 && k->hitby-hum0 < nviews) { hud_tag(k->hitby-hum0, k); snd_play(S_TAG, .8f); } int v = q-hum0; if (!heard || v < 0 || v >= nviews) continue; snd_event(k, 1); hud_event(v, k);
+        for (int q = 0; q < nk; q++) { const Kart *k = &K[q]; if (!k->ev) continue; fx_events(k); if (heard && k->ev & EV_STORM) { hud_flash(); snd_play(S_STORM, .9f); } if (heard && k->ev & (EV_HIT | EV_ZAP) && k->hitby < nk && k->hitby != q && k->hitby >= hum0 && k->hitby-hum0 < nviews) { if (hud_tag(k->hitby-hum0, k)) snd_play(S_TAG, .8f); } int v = q-hum0; if (!heard || v < 0 || v >= nviews) continue; snd_event(k, 1); hud_event(v, k);
             if (k->ev & (EV_HIT | EV_FALL)) { shake[v] = 1; rumble(v, .45f); } if (k->ev & (EV_WALL | EV_BUMP)) { shake[v] = fmaxf(shake[v], .4f); rumble(v, .12f); } if (k->ev & (EV_BOOST | EV_LAND)) rumble(v, .14f); if (k->ev & EV_HORN) shake[v] = .8f; }
         if (heard) for (int e = 0; e < NENT; e++) if (E[e].kind == E_BLAST && E[e].armed && E[e].age < DT*1.5f) for (int v = 0; v < nviews; v++) if (len(sub(E[e].p, views[v].cam.pos)) < 60) { snd_play(S_BOOM, .9f); shake[v] = fmaxf(shake[v], .5f); break; }
     }

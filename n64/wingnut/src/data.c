@@ -80,7 +80,7 @@ static const Cp t7[] = {
 static const ObjDef o7[] = { {O_BOX, 0, 1.0f, 0.0f, 5, 0.0f}, {O_NUTS, 0, 2.3f, 0.5f, 5, 0.0f}, {O_PAD, 0, 3.5f, -0.4f, 1, 0.0f}, {O_NUTS, 0, 4.5f, 0.0f, 8, 0.0f}, {O_PAD, 0, 7.0f, 0.0f, 1, 0.0f}, {O_NUTS, 0, 7.6f, 0.0f, 10, 0.0f}, {O_BOX, 0, 10.3f, 0.0f, 4, 0.0f}, {O_PAD, 0, 12.4f, -0.3f, 1, 0.0f}, {O_PAD, 0, 12.4f, 0.3f, 1, 0.0f}, {O_NUTS, 0, 13.5f, 0.0f, 6, 0.0f}, {O_NUTS, 0, 15.0f, 0.0f, 6, 0.0f}, {O_BOX, 0, 16.6f, 0.0f, 5, 0.0f}, {O_HAZ, 0, 17.6f, 0.0f, 1, 3.0f}, {O_RAMP, 0, 19.3f, 0.0f, 1, 0.0f}, {O_NUTS, 0, 19.8f, 0.5f, 6, -0.2f}, {O_BOX, 0, 21.4f, 0.0f, 4, 0.0f}, {O_HAZ, 0, 22.5f, 0.0f, 1, 2.6f}, {O_PAD, 0, 23.3f, 0.0f, 1, 0.0f}, {O_NUTS, 0, 24.3f, 0.0f, 4, 0.0f}, {O_PAD, 0, 26.4f, 0.3f, 1, 0.0f} };
 const TrackDef TRACKS[NTRK] = {
     {"SUNFLOWER RUN", 0, 1, t0, sizeof t0/sizeof *t0, {{t0b0, 6, 4.75f, 8.6f, 52}}, 1, o0, 15},
-    {"COCONUT COVE", 1, 2, t1, sizeof t1/sizeof *t1, {{t1b0, 5, 1.83f, 5.72f, 80}}, 1, o1, 16},
+    {"COCONUT COVE", 1, 2, t1, sizeof t1/sizeof *t1, {{t1b0, 5, 1.83f, 5.72f, 88}}, 1, o1, 16},
     {"COPPER CANYON", 2, 3, t2, sizeof t2/sizeof *t2, {{t2b0, 5, 3.8f, 7.25f, 48}}, 1, o2, 16},
     {"NEON NIGHTS", 3, 4, t3, sizeof t3/sizeof *t3, {{t3b0, 6, 1.4f, 6.5f, 104}}, 1, o3, 15},
     {"FROSTBITE PASS", 4, 5, t4, sizeof t4/sizeof *t4, {{t4b0, 6, 6.65f, 11.3f, 52}}, 1, o4, 17},
