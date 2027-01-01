@@ -40,9 +40,9 @@ typedef struct { int n; bool loop; float len, a, b, cut; Smp s[MAXS+1]; float cp
 extern const TrackDef TRACKS[NTRK];
 typedef struct { uint8_t kind, rib; int16_t idx; float s, lat, par, ph; V3 p; } Obj;              // placed objects, metres
 #define RING_H 3.2f
-#define CUT_VEIL 15      // metres before that gap: a curtain of leaves, snow or steam across the side road, which hides it. Karts go straight through
-#define HAS_VEIL(id) (0x75>>(id) & 1)
 #define CUT_GAP 4        // samples: the gap at the start of a short cut, which only its ramp gets a kart across
+#define VEIL_AT(r) ((r)->cut+CUT_GAP*4-1.5f)          // on the far side of that gap hangs a curtain of leaves, snow or steam that hides the road behind it. Karts fly through it
+#define HAS_VEIL(id) (0x75>>(id) & 1)
 #define MAXOBJ 220
 typedef struct { int id, nrib, nobj; Rib r[NRIB]; Obj o[MAXOBJ]; } Track;
 extern Track T;

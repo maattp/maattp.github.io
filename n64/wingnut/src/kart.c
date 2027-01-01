@@ -127,7 +127,7 @@ void kart_step(Kart *k) {
         if (was) { k->launch = .45f; if (!AR && k->hop > 0 && (g->fl & F_GAP || old.fl & F_GLIDE)) kart_trick(k);          // pressed just before the edge counts too
             if (!AR && !g->rib && g->fl & F_GAP && !(old.fl & (F_GLIDE | F_GAP))) k->v = mad(k->v, v3(0, 1, 0), fmaxf(4+.14f*u, clear_gap(k, u)-k->v.y)); if (!AR && (old.fl & F_GLIDE)) { k->glide = true; k->drift = false; k->charge = 0; k->lvl = 0; k->ev |= EV_GLIDE; } }
     }
-    if (!AR && g->rib && old.rib == g->rib && HAS_VEIL(T.id)) { float q = T.r[g->rib].cut-CUT_VEIL; if (old.s < q && g->s >= q) k->ev |= EV_VEIL; }
+    if (!AR && g->rib && old.rib == g->rib && HAS_VEIL(T.id)) { float q = VEIL_AT(&T.r[g->rib]); if (old.s < q && g->s >= q) k->ev |= EV_VEIL; }
     if (!AR && g->rib && g->fl & F_GAP) k->cut = 9; if (k->cut > 6 && k->gnd) { k->ev |= EV_CUT; k->cut = 0; }          // over the gap and down
     if (k->trick) k->tspin += DT;
     if (g->fl & F_MAG && !AR) k->mag = .3f;
