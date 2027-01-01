@@ -27,7 +27,7 @@ Also: press gas on the "1" of the countdown for a rocket start; holding it from 
 Left and right on the title screen set the number of players. Two players share the screen top and bottom or side by side (OPTIONS); three and four get a quarter each.
 With three or four players a race has 6 karts unless you ask for more.
 
-**Tracks:** every one but Cloudtop Circuit has a short cut behind a jump: hit the blue ramp at speed and it saves one to six seconds; miss it and you are set back on the road. Rings lead the way through the glides, with arrows where the way turns, and give a boost.
+**Tracks:** every one but Cloudtop Circuit has a short cut behind a jump: look for a dirt track with a wooden ramp and something hanging across it, hit the ramp at speed and it saves one to six seconds; miss it and you are set back on the road. The short cuts are not on the map. Rings lead the way through the glides, with arrows where the way turns, and give a boost.
 
 **Items:** names show when you get one. LIGHTNING makes everybody else small, a SUPER STAR makes you untouchable, a BUBBLE SHIELD takes one hit, a PAINT BOMB covers the screens of those in front. In battles every item pops balloons. When something of yours hits somebody, you are told who.
 
@@ -42,7 +42,7 @@ With three or four players a race has 6 karts unless you ask for more.
 | Magma Works | a factory over lava, steeply banked |
 | Cloudtop Circuit | in the sky, with a full roll; two laps |
 
-**Battle courses:** three balloons each, two and a half minutes.
+**Battle courses:** three balloons each, two and a half minutes, then sudden death: the boxes refill faster and the last one with a balloon wins. When you are out you watch the others; A changes whom.
 
 | | |
 |---|---|
