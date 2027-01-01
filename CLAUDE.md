@@ -332,6 +332,18 @@ room on the worker — no worker changes needed).
 **`apps/pwa/CAPABILITIES.md` records what the iPhone PWA can do, with measured
 numbers — read it before building a performance-sensitive game or app here.**
 
+## Boilover 64 (N64 game)
+
+### Version Management
+
+**IMPORTANT:** Bump `BUILD` in `/n64/boilover/src/game.h` with every new ROM: it names the file
+(`boilover-vN.z64`, committed; `git rm` the old one) and is shown on the title and benchmark pages.
+
+Co-op kitchen game for 1-4 players for a real Nintendo 64 (libdragon + Tiny3D), not part of the
+website. Rules and CPU chefs (`src/sim.c`, `src/bot.c`) also compile on a PC: after changing them or
+a kitchen run `tools/sim.sh`, then `tools/stars.sh`. The camera must never move: hidden triangles are
+left out of the kitchens at build time. Read `n64/boilover/README.md` first.
+
 ## Photos App
 
 ### Known Limitations
