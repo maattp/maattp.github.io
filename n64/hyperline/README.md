@@ -58,7 +58,7 @@ Emulators do not time the graphics chip like the real one does. Numbers from a r
 ## Status
 
 The autopilot finishes all twenty tracks, on the PC and with the console's own arithmetic in the gopher64 emulator.
-Build 1 ran on a real console: 58.4 to 59.8 fps, but only by cutting the view distance to almost nothing. Builds 2 to 4 have a new renderer for that;
+Build 1 ran on a real console: 58.4 to 59.8 fps, but only by cutting the view distance to almost nothing. Builds 2 to 5 have a new renderer for that;
 it is **not yet measured on a real N64**.
 
 ## Building

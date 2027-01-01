@@ -5,7 +5,7 @@
 #include <t3d/t3dmath.h>
 #include "core.h"
 #include "gen.h"
-#define BUILD 4
+#define BUILD 5
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
