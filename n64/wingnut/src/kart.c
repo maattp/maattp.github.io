@@ -48,7 +48,7 @@ static float clear_gap(const Kart *k, float u) {           // the climb that car
 void kart_step(Kart *k) {
     Input in = k->in; k->scrape *= .85f;
     #define DOWN(x) if (k->x > 0) { k->x -= DT; if (k->x < 0) k->x = 0; }
-    if (k->rocket > 0 && k->rocket <= DT && !AR && k->g.fl & F_GAP) { const Rib *r = &T.r[k->g.rib]; int i = k->g.idx; while (i > 0 && r->s[i].fl & F_GAP) i--; if (r->s[i].fl & F_GLIDE) { k->rocket = 0; k->glide = true; k->ev |= EV_GLIDE; } else k->rocket = DT*1.5f; }          // it never gives out over a hole: on with the glider, or on to the road
+    if (k->rocket > 0 && k->rocket <= DT && !AR && k->g.fl & (F_GAP | F_GLIDE)) { const Rib *r = &T.r[k->g.rib]; int i = k->g.idx; while (i > 0 && r->s[i].fl & F_GAP) i--; if (r->s[i].fl & F_GLIDE && k->g.fl & F_GAP) { k->rocket = 0; k->glide = true; k->ev |= EV_GLIDE; } else k->rocket = DT*1.5f; }          // it never gives out over a hole: on with the glider, or on to the road
     DOWN(boost) DOWN(star) DOWN(shrink) DOWN(bubble) DOWN(splat) DOWN(inv) DOWN(cut) DOWN(rocket) DOWN(hop) DOWN(launch) DOWN(mag)
     if (k->resp > 0) { respawn(k); return; }
     if (k->out) { k->v = mul(k->v, .95f); k->tspin += DT*4; }
