@@ -108,137 +108,6 @@ def voiced(ch, lo):          # the chord's notes, packed just above lo
     r, k = ch; return sorted((r+i-lo) % 12+lo for i in k)
 
 
-def tune(name, s):
-    rng = np.random.default_rng(zlib.crc32(name.encode())); st = 60/s['bpm']/4; N = int(round(SR*st*16*32)); dry, wet, duck = np.zeros(N), np.zeros(N), np.zeros(N); sw = s.get('swing', 0)*st; cache = {}
-    def put(bus, x, at, g):
-        i = int(round(at*SR)) % N; n = min(len(x), N); e = min(n, N-i); bus[i:i+e] += x[:e]*g
-        if n > e: bus[:n-e] += x[e:n]*g
-    def play(ins, m, bar, step, dur, g, rev=.2, ducked=False):
-        d = max(.04, dur*st*s.get('gate', {}).get(ins, .94)); k = (ins, m, round(d, 3))
-        if k not in cache: cache[k] = globals()['i_'+ins](hz(m), d)
-        at = (bar*16+step)*st+(sw if int(step) % 4 == 2 and s.get('sw8') else sw if int(step) % 2 == 1 and not s.get('sw8') else 0)+rng.normal(0, .0012); g *= 1+rng.normal(0, .05); put(duck if ducked else dry, cache[k], at, g); put(wet, cache[k], at, g*rev)
-    def hit(ch_, bar, step, g=1): k = ('d', ch_); cache.setdefault(k, drum(ch_)); at = (bar*16+step)*st+(sw if (step % 4 == 2 if s.get('sw8') else step % 2) else 0); put(dry, cache[k], at, g*s.get('dr', .5)); put(wet, cache[k], at, g*(0 if ch_ in 'kKhox' else .09))
-    ca, cb = s['A'].split(), s['B'].split(); ma, mb = s['a'].split('|'), s['b'].split('|'); assert len(ca) == len(cb) == len(ma) == len(mb) == 8, name
-    for bar in range(32):
-        sec, b = bar//8, bar % 8; B = sec == 2; ch = chord((cb if B else ca)[b]); nx = chord(((cb if B else ca)+[(s['B'] if sec == 1 else s['A']).split()[0]])[b+1]); P = s['parts'][sec]
-        # drums
-        pat = s['drums'][P.get('drums', 0)]; fill = b == 7 and sec != 3 or bar == 31
-        for c_, p in pat.items():
-            for i, x in enumerate(p[(bar*16) % len(p):][:16] if len(p) > 16 else p):
-                if fill and i >= 8 and c_ not in 'kKhoxj': continue
-                if x != '.': hit(c_, bar, i, {'x': 1, 'o': .55, '-': .3}[x])
-        if fill:
-            for i, c_ in s['fill']: hit(c_, bar, i, .9)
-        if b == 0: hit('C', bar, 0, .8 if sec else .6)
-        # bass
-        for i, d, n in s['bass'][P.get('bass', 0)]:
-            r = ch[0]; r = r if r >= s.get('blo', 38) else r+12; r -= 12 if r-12 >= s.get('blo', 38)-2 else 0; third = ch[1][1] if len(ch[1]) > 2 else 7
-            m = r+{'1': 0, '3': third, '5': 7, '8': 12, '6': 9, '7': 10, 'n': 0, '4': 5, '2': 2}[n[0]]; m = nx[0]+(-1 if (nx[0]-r) % 12 > 6 else 1 if nx[0] != r else -1)+(12 if nx[0] < s.get('blo', 38)-2 else 0) if n[0] == 'n' else m
-            play(s['bins'], m-12*(n.endswith('_')), bar, i, d, s.get('bg', .42), .03)
-        # chords and figures
-        for ins, lo, pt, g, rev in P.get('comp', []):
-            v = voiced(ch, lo)
-            for i, d, w in pt:
-                for m in ([v[j % len(v)]+12*(j//len(v)) for j in ([w] if isinstance(w, int) else w)] if w != 'all' else v): play(ins, m, bar, i, d, g, rev, ins in ('pad', 'super', 'strings', 'arp'))
-        # tune, its echo and its second voice
-        for ins, tr, g, rev, second in P.get('lead', []):
-            i = 0
-            for tok in (mb if B else ma)[b].split():
-                n, d = tok.split(':'); d = int(d)
-                if n != '-':
-                    m = midi(n)+tr
-                    if second: c_ = [x for o in range(1, 9) for x in [ch[0]+k+12*(o-2) for k in ch[1]] if x <= m-3]; m = max(c_)
-                    play(ins, m, bar, i, d, g, rev)
-                    if s.get('echo'): play(ins, m, bar, i+s['echo'][0], d, g*s['echo'][1], rev)
-                i += d
-            assert i == 16, (name, sec, b, i)
-    if s.get('pump'):        # everything soft breathes with the kick
-        t = np.arange(N)/SR % (4*st); duck *= 1-s['pump']*np.exp(-t/(st*1.3))
-    tr_ = T(1.5 if s.get('hall') else .8); ir = noise(tr_, 42)*np.exp(-tr_/(.33 if s.get('hall') else .15)); ir = filt(ir, 350, 4200); H = np.zeros(N); H[int(.018*SR):int(.018*SR)+len(ir)] = ir/np.sqrt((ir**2).sum())
-    mix = filt(dry+duck+np.fft.irfft(np.fft.rfft(wet)*np.fft.rfft(H), N), 38); mix += .9*filt(mix, 1700); mix *= .21/np.sqrt((mix**2).mean()); mix = np.tanh(mix*1.25)/1.05; save(name, mix, .88)
-    return name, N/SR
-
-
-E8 = [(i, 2, 'all') for i in range(0, 16, 2)]
-def roll(*o): return [(i*16//len(o), 2, k) for i, k in enumerate(o)]
-OFF = [(i, 1.6, 'all') for i in (2, 6, 10, 14)]; HOLD = [(0, 15.6, 'all')]
-FILL1 = [(8, 's'), (10, 's'), (11, 's'), (12, 'U'), (13, 'U'), (14, 't'), (15, 'T')]; FILL2 = [(8, 'u'), (9, 'u'), (10, 'U'), (11, 'U'), (12, 't'), (13, 't'), (14, 'T'), (15, 'T')]; FILL3 = [(8, 's'), (11, 's'), (12, 's'), (13, 's'), (14, 's'), (15, 's')]
-
-SONGS = {
- # menu: bright arcade funk, slap bass and brass
- 'music0': dict(bpm=146, A='D G A D Bm G A A', B='G A F#m Bm G A D D', bins='slap', bg=.31, dr=.50, blo=38,
-  a='F#5:3 A5:3 D6:4 C#6:2 A5:4|B5:3 A5:3 G5:4 D5:2 G5:4|A5:3 C#6:3 E6:4 D6:2 C#6:4|D6:6 A5:2 F#5:4 -:4|D6:3 C#6:3 B5:4 F#5:2 B5:4|B5:3 A5:3 G5:4 B5:2 D6:4|C#6:4 B5:2 C#6:2 E6:4 C#6:4|A5:8 -:2 A4:2 B4:2 D5:2',
-  b='D6:6 B5:2 G5:4 B5:4|E6:6 C#6:2 A5:4 C#6:4|C#6:4 A5:2 C#6:2 F#6:4 E6:4|D6:8 B5:4 F#5:4|G5:2 B5:2 D6:4 B5:2 D6:2 G6:4|F#6:2 E6:2 C#6:4 E6:8|F#6:6 E6:2 D6:4 A5:4|D6:8 -:2 A4:2 B4:2 D5:2',
-  bass=[[(0, 2, '1'), (2, 1, '8'), (3, 1, '1'), (6, 2, '5'), (8, 2, '1'), (10, 1, '8'), (11, 1, '1'), (12, 2, '6'), (14, 2, 'n')]], fill=FILL1, drums=[{'k': 'x..x..x.x..x....', 's': '....x..-....x..-', 'h': 'x-x-x-x-x-x-x-x-', 'o': '..............x.'}, {'k': 'x..x..x.x..x....', 's': '....x..o....x..o', 'c': '....x.......x...', 'h': 'x.xox.xox.xox.xo', 'o': '..x...x...x...x.'}],
-  parts=[dict(comp=[('clav', 55, [(i, 1, 'all') for i in (2, 5, 7, 10, 13)], .11, .08), ('brass', 58, [(0, 1.5, 'all'), (3, 1.5, 'all')], .07, .2)], lead=[('square', 0, .20, .25, False), ('marimba', 0, .2, .2, False)]), dict(drums=1, comp=[('clav', 55, [(i, 1, 'all') for i in (2, 5, 7, 10, 13)], .11, .08), ('organ', 55, OFF, .07, .15)], lead=[('brass', -12, .25, .25, False), ('square', 0, .11, .25, True)]),
-   dict(drums=1, comp=[('strings', 58, HOLD, .07, .35), ('guitar', 52, E8, .08, .15)], lead=[('lead', -12, .22, .3, False), ('bell', 0, .09, .3, False)]), dict(drums=1, comp=[('brass', 58, [(0, 1.5, 'all'), (3, 1.5, 'all'), (11, 2, 'all')], .09, .2), ('clav', 55, [(i, 1, 'all') for i in (2, 5, 7, 10, 13)], .11, .08)], lead=[('square', 0, .18, .25, False), ('brass', -12, .18, .25, False), ('marimba', 0, .16, .2, False)])]),
- # Sunflower Run: bluegrass at full tilt
- 'music1': dict(bpm=154, A='G G C G G Em D D', B='C G C G A7 A7 D D7', bins='upright', bg=.27, dr=.46,
-  a='D5:2 E5:2 G5:4 B5:2 A5:2 G5:4|E5:2 G5:2 D5:6 -:2 B4:2 D5:2|E5:4 G5:2 E5:2 C5:4 E5:4|D5:8 B4:2 D5:2 G5:4|B5:2 B5:2 A5:2 G5:2 A5:4 G5:2 E5:2|G5:4 E5:2 D5:2 B4:4 D5:4|A4:2 B4:2 D5:4 F#5:2 E5:2 D5:4|A5:6 F#5:2 D5:4 -:4',
-  b='G5:4 E5:4 C5:2 E5:2 G5:4|D5:4 B4:4 G4:2 B4:2 D5:4|E5:2 E5:2 G5:2 A5:2 G5:4 E5:4|D5:12 -:4|C#5:4 E5:4 A5:4 G5:4|F#5:2 G5:2 A5:8 -:4|F#5:4 A5:4 D6:4 C6:4|A5:2 C6:2 B5:2 A5:2 F#5:4 D5:4',
-  bass=[[(0, 4, '1'), (4, 4, '5_'), (8, 4, '1'), (12, 4, '5_')], [(0, 4, '1'), (4, 4, '3'), (8, 4, '5'), (12, 4, 'n')]], fill=FILL3, drums=[{'k': 'x.......x.......', 'b': '..x-..x-..x-..x-', 'x': 'x-x-x-x-x-x-x-x-'}, {'k': 'x.......x.......', 's': '..o-x.o-..o-x.o-', 'x': 'x-x-x-x-x-x-x-x-', 'h': '..x...x...x...x.'}],
-  parts=[dict(comp=[('banjo', 55, [(i, 1, k) for i, k in enumerate((0, 1, 2, 4, 1, 2, 0, 4, 1, 2, 0, 4, 1, 2, 4, 2))], .17, .12)], lead=[('fiddle', 0, .24, .25, False)]), dict(drums=1, bass=1, comp=[('banjo', 55, [(i, 1, k) for i, k in enumerate((0, 1, 2, 4, 1, 2, 0, 4, 1, 2, 0, 4, 1, 2, 4, 2))], .13, .12), ('guitar', 50, OFF, .10, .1)], lead=[('fiddle', 0, .22, .25, False), ('fiddle', 0, .15, .25, True)]),
-   dict(drums=1, comp=[('guitar', 50, OFF, .12, .1), ('pad', 55, HOLD, .05, .3)], lead=[('banjo', 0, .34, .15, False), ('whistle', -12, .15, .4, False)]), dict(drums=1, bass=1, comp=[('banjo', 55, [(i, 1, k) for i, k in enumerate((0, 1, 2, 4, 1, 2, 0, 4, 1, 2, 0, 4, 1, 2, 4, 2))], .15, .12), ('guitar', 50, OFF, .11, .1)], lead=[('fiddle', 0, .21, .25, False), ('guitar', 0, .22, .2, False), ('fiddle', 0, .13, .25, True)])]),
- # Coconut Cove: calypso, steel drums and congas
- 'music2': dict(bpm=134, A='C C F G C Am F G', B='F G Em Am F G C C7', bins='slap', bg=.28, dr=.44,
-  a='E5:3 G5:3 E5:2 C5:3 D5:3 E5:2|G5:6 E5:2 -:2 C5:2 D5:2 E5:2|F5:3 A5:3 F5:2 D5:4 F5:4|E5:3 D5:3 B4:2 D5:8|E5:3 G5:3 C6:2 B5:3 G5:3 E5:2|A5:6 G5:2 E5:4 C5:4|D5:3 F5:3 A5:2 G5:3 F5:3 D5:2|B4:4 D5:4 G5:6 -:2',
-  b='A5:4 C6:2 A5:2 F5:4 A5:4|G5:4 B5:2 G5:2 D5:4 G5:4|E5:3 G5:3 B5:2 A5:3 G5:3 E5:2|A5:10 -:2 G5:2 A5:2|C6:3 A5:3 F5:2 A5:4 C6:4|B5:3 G5:3 D5:2 G5:4 B5:4|C6:6 G5:2 E5:4 G5:4|C6:8 -:2 C5:2 D5:2 E5:2',
-  bass=[[(0, 3, '1'), (3, 3, '5_'), (6, 2, '1'), (8, 3, '1'), (11, 3, '5'), (14, 2, 'n')]], fill=[(8, 'n'), (9, 'n'), (10, 'm'), (11, 'n'), (12, 'u'), (13, 'U'), (14, 't'), (15, 's')], drums=[{'k': 'x...x...x...x...', 'n': '..x...xx..x...x.', 'm': '......o...o....x', 'x': 'x-xox-xox-xox-xo', 'r': 'x..x..x...x.x...'}, {'k': 'x...x...x...x...', 's': '...x..x....x..x.', 'n': '..x...xx..x...x.', 'x': 'x-xox-xox-xox-xo', 'o': '..x...x...x...x.'}],
-  parts=[dict(comp=[('guitar', 55, [(2, 1, 'all'), (3, 1, 'all'), (6, 1, 'all'), (10, 1, 'all'), (11, 1, 'all'), (14, 1, 'all')], .11, .12)], lead=[('steel', 0, .30, .3, False)]), dict(drums=1, comp=[('guitar', 55, OFF, .11, .12), ('marimba', 60, roll(0, 1, 2, 1, 3, 2, 1, 2), .16, .2)], lead=[('steel', 0, .27, .3, False), ('steel', 0, .18, .3, True)]),
-   dict(drums=1, comp=[('pad', 55, HOLD, .07, .3), ('marimba', 60, roll(0, 1, 2, 1, 3, 2, 1, 2), .18, .2)], lead=[('brass', -12, .22, .3, False), ('steel', 0, .2, .3, False)]), dict(drums=1, comp=[('guitar', 55, OFF, .11, .12), ('marimba', 60, roll(0, 1, 2, 1, 3, 2, 1, 2), .15, .2), ('brass', 58, [(0, 1.5, 'all'), (3, 1.5, 'all')], .07, .2)], lead=[('steel', 0, .28, .3, False), ('flute', 0, .15, .3, False)])]),
- # Copper Canyon: surf guitar rides into a western
- 'music3': dict(bpm=162, A='Em Em G D C C B7 Em', B='Am Em Am Em C D B7 B7', bins='sub', bg=.42, dr=.5, blo=40, hall=True, echo=(3, .25),
-  a='E4:2 B4:2 E5:8 D5:2 B4:2|E5:10 -:2 G5:2 F#5:2|G5:4 D5:4 B4:4 D5:4|F#5:6 E5:2 D5:8|E5:4 G5:2 E5:2 C5:4 E5:4|G5:6 F#5:2 E5:4 C5:4|D#5:4 F#5:4 B5:4 A5:4|G5:2 F#5:2 E5:8 -:4',
-  b='C6:6 B5:2 A5:4 E5:4|B5:6 A5:2 G5:4 E5:4|A5:2 B5:2 C6:4 B5:4 A5:4|G5:8 E5:4 -:4|E5:2 G5:2 C6:4 B5:4 G5:4|A5:4 F#5:4 D5:4 F#5:4|B5:6 A5:2 F#5:4 D#5:4|B4:4 D#5:4 F#5:4 A5:4',
-  bass=[[(0, 2, '1'), (2, 1, '1'), (3, 1, '1'), (4, 2, '1'), (6, 2, '5'), (8, 2, '1'), (10, 1, '1'), (11, 1, '1'), (12, 2, '8'), (14, 2, '5')]], fill=FILL2, drums=[{'k': 'x.......x.......', 't': 'x.oox.oox.oox.oo', 'x': '..x...x...x...x.'}, {'k': 'x..x..x.x..x..x.', 's': '....x.......x..o', 'h': 'x.xxx.xxx.xxx.xx', 'w': 'x.......x.......'}],
-  parts=[dict(comp=[('guitar', 52, [(0, 2, 'all'), (2, 1, 'all'), (3, 1, 'all'), (4, 2, 'all'), (8, 2, 'all'), (10, 1, 'all'), (11, 1, 'all'), (12, 2, 'all')], .07, .2)], lead=[('twang', 0, .36, .45, False)]), dict(drums=1, comp=[('guitar', 52, OFF, .11, .2), ('choir', 55, HOLD, .07, .5)], lead=[('twang', 0, .33, .4, False), ('brass', -12, .16, .4, True)]),
-   dict(drums=1, comp=[('strings', 55, HOLD, .09, .5), ('guitar', 52, E8, .06, .2)], lead=[('whistle', -12, .30, .6, False), ('twang', -12, .22, .4, False)]), dict(drums=1, comp=[('choir', 55, HOLD, .09, .5), ('guitar', 52, OFF, .11, .2)], lead=[('twang', 0, .32, .4, False), ('brass', 0, .15, .4, False), ('brass', -12, .13, .4, True)])]),
- # Neon Nights: bright city pop at full speed
- 'music4': dict(bpm=156, A='D E C#m F#m D E A A', B='F#m D A E F#m D E E7', bins='slap', bg=.31, dr=.52, pump=.35, echo=(3, .2),
-  a='F#5:3 F#5:1 A5:2 D6:4 C#6:2 A5:4|B5:3 B5:1 G#5:2 E5:4 G#5:2 B5:4|C#6:3 B5:3 G#5:4 E5:2 G#5:4|A5:6 F#5:2 C#5:2 F#5:2 G#5:2 A5:2|F#5:3 F#5:1 A5:2 D6:4 E6:2 F#6:4|E6:3 D6:3 B5:4 G#5:2 B5:4|C#6:6 A5:2 E5:4 A5:4|A5:8 -:2 C#5:2 D5:2 E5:2',
-  b='C#6:4 A5:4 C#6:2 D6:2 C#6:4|D6:6 A5:2 F#5:4 A5:4|E6:4 C#6:4 A5:4 C#6:4|B5:10 -:2 G#5:2 A5:2|C#6:2 C#6:2 F#6:4 E6:2 C#6:2 A5:4|D6:4 F#6:4 E6:4 D6:4|E6:3 B5:3 G#5:2 B5:3 E6:3 G#6:2|E6:8 D6:4 B5:4',
-  bass=[[(0, 2, '1'), (2, 1, '8'), (3, 1, '1'), (6, 1, '8'), (8, 2, '1'), (10, 1, '8'), (11, 1, '5'), (13, 1, '8'), (14, 2, 'n')]], blo=38, fill=[(8, 'S'), (11, 'S'), (12, 'U'), (13, 'U'), (14, 't'), (15, 'T')], drums=[{'K': 'x...x...x...x...', 'S': '....x.......x...', 'h': 'x-oxx-oxx-oxx-ox'}, {'K': 'x...x...x...x.x.', 'S': '....x.......x...', 'c': '....x.......x..o', 'h': 'x-oxx-oxx-oxx-ox', 'o': '..x...x...x...x.'}],
-  parts=[dict(comp=[('super', 57, [(0, 1.5, 'all'), (3, 1.5, 'all'), (6, 1.5, 'all'), (10, 1.5, 'all')], .07, .2), ('arp', 64, [(i, 1, k) for i, k in enumerate((0, 2, 1, 3, 4, 3, 1, 2)*2)], .09, .2)], lead=[('square', 0, .20, .25, False), ('bell', 0, .07, .3, False)]), dict(drums=1, comp=[('super', 57, [(0, 1.5, 'all'), (3, 1.5, 'all'), (6, 1.5, 'all'), (10, 1.5, 'all')], .07, .2), ('clav', 57, [(2, 1, 'all'), (5, 1, 'all'), (13, 1, 'all')], .1, .1)], lead=[('brass', -12, .23, .25, False), ('square', 0, .13, .25, True)]),
-   dict(drums=1, comp=[('pad', 57, HOLD, .09, .3), ('arp', 64, [(i, 1, k) for i, k in enumerate((0, 2, 1, 3, 4, 3, 1, 2)*2)], .12, .2)], lead=[('super', 0, .2, .3, False), ('bell', 0, .07, .3, False)]), dict(drums=1, comp=[('super', 57, OFF, .08, .2), ('arp', 64, [(i, 1, k) for i, k in enumerate((0, 1, 2, 3, 2, 1, 2, 3)*2)], .1, .2)], lead=[('square', 0, .18, .25, False), ('brass', -12, .17, .25, False), ('bell', 0, .08, .3, False)])]),
- # Frostbite Pass: bells, pizzicato and sleigh bells
- 'music5': dict(bpm=146, A='F Bb C F Dm Gm C C', B='Bb C Am Dm Bb C F F', bins='upright', bg=.28, dr=.44, hall=True,
-  a='C5:2 F5:2 A5:2 C6:2 A5:4 F5:4|D5:2 F5:2 Bb5:4 A5:2 G5:2 F5:4|E5:2 G5:2 C6:4 Bb5:4 G5:4|A5:8 F5:4 -:4|D5:2 F5:2 A5:2 D6:2 C6:4 A5:4|Bb5:4 D6:2 Bb5:2 G5:4 Bb5:4|C6:4 Bb5:2 A5:2 G5:4 E5:4|G5:8 C5:2 D5:2 E5:4',
-  b='D6:6 C6:2 Bb5:4 F5:4|E5:4 G5:4 C6:8|C6:6 Bb5:2 A5:4 E5:4|F5:4 A5:4 D6:8|F6:4 D6:4 Bb5:4 D6:4|E6:4 C6:4 G5:4 C6:4|A5:4 C6:4 F6:8|F6:4 -:4 C5:2 D5:2 E5:4',
-  bass=[[(0, 4, '1'), (4, 4, '5_'), (8, 4, '1'), (12, 2, '5_'), (14, 2, 'n')], [(0, 2, '1'), (2, 2, '8'), (4, 2, '5'), (6, 2, '8'), (8, 2, '1'), (10, 2, '8'), (12, 2, '5'), (14, 2, 'n')]], fill=FILL3, drums=[{'k': 'x.......x.......', 'j': 'x.o.x.o.x.o.x.o.', 'r': '....x.......x...'}, {'k': 'x.....x.x.......', 's': '....x..o....x.oo', 'j': 'x.o.x.o.x.o.x.o.', 'h': '..x...x...x...x.'}],
-  parts=[dict(comp=[('pizz', 57, OFF, .22, .25)], lead=[('bell', 0, .24, .4, False), ('pizz', 0, .2, .3, False)]), dict(drums=1, bass=1, comp=[('pizz', 57, OFF, .2, .25), ('strings', 55, HOLD, .07, .4)], lead=[('bell', 0, .18, .4, False), ('flute', 0, .22, .4, False), ('flute', 0, .14, .4, True)]),
-   dict(drums=1, bass=1, comp=[('harp', 60, [(i, 2, k) for i, k in zip(range(0, 16, 2), (0, 1, 2, 3, 4, 3, 2, 1))], .16, .3), ('choir', 57, HOLD, .07, .5)], lead=[('strings', 0, .22, .45, False), ('brass', -12, .18, .4, False)]), dict(drums=1, bass=1, comp=[('pizz', 57, OFF, .2, .25), ('brass', 53, [(0, 2, 'all'), (6, 1, 'all'), (8, 2, 'all')], .07, .3)], lead=[('bell', 0, .2, .4, False), ('strings', 0, .18, .4, False), ('flute', 0, .14, .4, True)])]),
- # Mossy Ruins: pan flute over log drums
- 'music6': dict(bpm=140, A='Dm Dm C Dm F G Dm Dm', B='Bb C Dm Dm Bb C A A', bins='sub', bg=.42, dr=.48, hall=True, blo=38, echo=(3, .22),
-  a='D5:4 F5:2 G5:2 A5:6 G5:2|F5:2 G5:2 D5:8 -:4|C5:2 E5:2 G5:6 E5:2 C5:4|D5:12 -:4|F5:2 G5:2 A5:4 C6:4 A5:4|B5:4 A5:2 G5:2 D5:4 G5:4|A5:6 G5:2 F5:2 E5:2 D5:4|D5:10 -:6',
-  b='D6:6 C6:2 Bb5:4 F5:4|G5:4 C6:4 E6:4 C6:4|D6:4 A5:4 F5:4 A5:4|D6:12 -:4|Bb5:4 A5:2 Bb5:2 D6:4 Bb5:4|C6:4 Bb5:2 C6:2 E6:4 G5:4|A5:4 C#6:4 E6:8|A5:2 G5:2 E5:2 C#5:2 A4:8',
-  bass=[[(0, 3, '1'), (3, 3, '1'), (6, 2, '5'), (8, 3, '1'), (11, 1, '7_'), (12, 2, '8'), (14, 2, '5')]], fill=FILL2, drums=[{'T': 'x.....x...x.....', 'n': '..x..x..x..x..x.', 'm': '....x..x....x..x', 'x': 'x-x-x-x-x-x-x-x-'}, {'k': 'x.....x.x.x.....', 's': '....x.......x...', 'n': '..x..x..x..x..x.', 'm': '....x..x....x..x', 'x': 'xoxoxoxoxoxoxoxo', 'U': '......x.......xo'}],
-  parts=[dict(comp=[('marimba', 50, [(i, 1, k) for i, k in zip((0, 2, 3, 5, 6, 8, 10, 11, 13, 14), (0, 2, 1, 2, 3, 0, 2, 1, 2, 3))], .26, .2)], lead=[('flute', 0, .32, .5, False)]), dict(drums=1, comp=[('marimba', 50, [(i, 1, k) for i, k in zip((0, 2, 3, 5, 6, 8, 10, 11, 13, 14), (0, 2, 1, 2, 3, 0, 2, 1, 2, 3))], .24, .2), ('choir', 50, HOLD, .07, .5)], lead=[('flute', 0, .28, .5, False), ('flute', 0, .18, .4, True), ('marimba', 0, .14, .2, False)]),
-   dict(drums=1, comp=[('choir', 53, HOLD, .11, .5), ('harp', 62, [(i, 1, k) for i, k in enumerate((0, 1, 2, 3, 4, 3, 2, 1)*2)], .10, .3)], lead=[('brass', -12, .24, .4, False), ('flute', 0, .2, .4, False)]), dict(drums=1, comp=[('marimba', 50, [(i, 1, k) for i, k in zip((0, 2, 3, 5, 6, 8, 10, 11, 13, 14), (0, 2, 1, 2, 3, 0, 2, 1, 2, 3))], .24, .2), ('strings', 50, HOLD, .08, .4)], lead=[('strings', 0, .2, .4, False), ('flute', 0, .22, .5, False), ('brass', -12, .12, .4, True)])]),
- # Magma Works: metal
- 'music7': dict(bpm=168, A='Em F Em F Em G F B7', B='C D Em Em Am Bb B7 B7', bins='acid', bg=.26, dr=.56, blo=40,
-  a='E5:2 E5:2 B5:4 Bb5:2 A5:2 G5:4|F5:4 A5:4 C6:6 A5:2|B5:4 G5:4 E5:4 G5:4|F5:2 G5:2 A5:4 F5:8|E5:2 E5:2 B5:4 D6:4 B5:4|D6:4 B5:2 G5:2 D5:8|C6:4 A5:4 F5:4 A5:4|B5:4 F#5:4 D#5:8',
-  b='E6:6 D6:2 C6:4 G5:4|F#5:4 A5:4 D6:8|B5:4 E6:4 G6:4 E6:4|B5:12 -:4|C6:6 B5:2 A5:4 E5:4|D6:4 Bb5:4 F5:4 Bb5:4|B5:4 D#6:4 F#6:4 D#6:4|B5:8 A5:4 F#5:4',
-  bass=[[(i, 1 if i % 4 else 2, '1') for i in (0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15)], [(i, 2, '1') for i in range(0, 16, 2)]], fill=[(8, 's'), (9, 's'), (10, 'u'), (11, 'u'), (12, 'U'), (13, 'U'), (14, 'T'), (15, 'T')], drums=[{'K': 'x.xxx.xxx.xxx.xx', 's': '....x.......x...', 'h': 'x...x...x...x...'}, {'K': 'x.x...x.x.x...x.', 's': '....x.......x..o', 'o': 'x...x...x...x...', 'h': '..x...x...x...x.'}],
-  parts=[dict(comp=[('mute', 40, [(i, 1, 0) for i in (0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15)], .34, .06)], lead=[('solo', -12, .22, .25, False)]), dict(comp=[('mute', 40, [(i, 1, 0) for i in (0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15)], .33, .06), ('organ', 52, HOLD, .07, .3)], lead=[('solo', -12, .22, .25, False), ('organ', 0, .16, .3, False)]),
-   dict(drums=1, bass=1, comp=[('dist', 40, [(0, 7.5, 0), (8, 7.5, 0)], .22, .12), ('choir', 55, HOLD, .09, .4)], lead=[('solo', -12, .23, .3, False), ('brass', -12, .14, .3, True)]), dict(drums=1, bass=1, comp=[('dist', 40, [(0, 3, 0), (3, 3, 0), (6, 2, 0), (8, 3, 0), (11, 3, 0), (14, 2, 0)], .20, .1), ('organ', 52, HOLD, .06, .3)], lead=[('solo', 0, .18, .3, False), ('solo', -12, .13, .25, True), ('organ', 0, .12, .3, False)])]),
- # Cloudtop Circuit: trance in the sky
- 'music8': dict(bpm=150, A='G A F#m Bm G A D D', B='Bm G D A G A Bb C', bins='sub', bg=.26, dr=.5, pump=.6, hall=True, blo=38, echo=(3, .28),
-  a='D5:4 G5:4 B5:6 A5:2|A5:4 E5:4 C#5:4 E5:4|F#5:4 A5:4 C#6:6 B5:2|B5:8 F#5:4 D5:4|G5:4 B5:4 D6:6 C#6:2|C#6:4 A5:4 E5:4 A5:4|F#5:4 A5:4 D6:8|D6:6 -:2 A5:4 B5:4',
-  b='D6:6 C#6:2 B5:4 F#5:4|B5:6 A5:2 G5:4 D5:4|A5:4 F#5:4 A5:4 D6:4|E6:8 C#6:4 A5:4|B5:4 D6:4 G6:6 F#6:2|E6:4 C#6:4 A5:8|F6:6 D6:2 Bb5:4 D6:4|E6:6 G6:2 E6:4 C6:4',
-  bass=[[(i, 1.8, '1') for i in (2, 6, 10, 14)], [(i, 1, '1') for i in (1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15)]], fill=FILL3, drums=[{'K': 'x...x...x...x...', 'o': '..x...x...x...x.', 'x': 'x-x-x-x-x-x-x-x-'}, {'K': 'x...x...x...x...', 'c': '....x.......x...', 's': '....o.......o..-', 'o': '..x...x...x...x.', 'h': 'x-xxx-xxx-xxx-xx'}],
-  parts=[dict(comp=[('strings', 55, HOLD, .10, .5), ('arp', 62, [(i, 1, k) for i, k in enumerate((0, 1, 2, 3, 4, 3, 2, 1)*2)], .13, .3)], lead=[('bell', 0, .13, .5, False), ('lead', 0, .15, .4, False)]), dict(drums=1, bass=1, comp=[('pad', 55, HOLD, .11, .5), ('arp', 62, [(i, 1, k) for i, k in enumerate((0, 1, 2, 3, 4, 3, 2, 1)*2)], .13, .3)], lead=[('super', 0, .22, .4, False), ('strings', 0, .12, .4, True)]),
-   dict(drums=1, bass=1, comp=[('choir', 57, HOLD, .09, .5), ('super', 57, [(0, 3, 'all'), (3, 3, 'all'), (6, 4, 'all'), (10, 3, 'all'), (13, 3, 'all')], .055, .3)], lead=[('super', 0, .23, .45, False), ('bell', 0, .08, .5, False)]), dict(drums=1, bass=1, comp=[('super', 57, OFF, .06, .3), ('arp', 62, [(i, 1, k) for i, k in enumerate((0, 1, 2, 3, 4, 3, 2, 1)*2)], .12, .3), ('strings', 55, HOLD, .07, .4)], lead=[('super', 0, .21, .4, False), ('super', 0, .11, .4, True), ('bell', 12, .05, .5, False)])]),
- # Battle: breakbeat funk
- 'music9': dict(bpm=138, swing=.12, A='Cm Cm Ab Bb Cm Cm Ab G', B='Fm Cm Fm G Ab Bb G G', bins='slap', bg=.31, dr=.52, blo=36,
-  a='C5:2 Eb5:2 F5:2 F#5:2 G5:4 -:2 C5:2|Bb5:2 G5:2 F5:2 Eb5:2 C5:6 -:2|C5:2 Eb5:2 Ab5:4 G5:2 Eb5:2 C5:4|D5:4 F5:4 Bb5:6 -:2|C6:2 C6:2 Bb5:2 G5:2 F5:4 Eb5:2 F5:2|G5:2 F5:2 Eb5:2 C5:2 Bb4:4 C5:4|Ab5:6 G5:2 Eb5:4 C5:4|D5:4 G5:4 B5:4 -:4',
-  b='C6:6 Ab5:2 F5:4 Ab5:4|G5:6 Eb5:2 C5:8|F5:2 G5:2 Ab5:4 C6:4 Ab5:4|B5:4 G5:4 D5:4 G5:4|C6:4 Eb6:4 C6:4 Ab5:4|D6:4 F6:4 D6:4 Bb5:4|G5:2 B5:2 D6:4 F6:4 D6:4|G5:8 -:8',
-  bass=[[(0, 2, '1'), (3, 1, '1'), (5, 1, '8'), (6, 1, '7'), (7, 1, '5'), (10, 2, '1'), (12, 1, '3'), (13, 1, '4'), (14, 2, '5')], [(0, 1, '1'), (2, 1, '8'), (3, 1, '1'), (6, 2, '5'), (8, 1, '1'), (10, 1, '8'), (11, 1, '7'), (13, 1, '5'), (14, 2, 'n')]], fill=FILL1, drums=[{'k': 'x.x.......xx....', 's': '....x..o.o..x..o', 'h': 'x.x.x.x.x.x.x.x.'}, {'k': 'x.x.......xx..x.', 's': '....x..o.o..x..o', 'h': 'xoxoxoxoxox.xoxo', 'o': '...........x....', 'w': '..x..x..x..x..x.'}],
-  parts=[dict(comp=[('clav', 55, [(i, 1, 'all') for i in (2, 5, 7, 10, 13)], .12, .08)], lead=[('square', 0, .22, .2, False)]), dict(drums=1, bass=1, comp=[('clav', 55, [(i, 1, 'all') for i in (2, 5, 7, 10, 13)], .11, .08), ('brass', 58, [(0, 1.3, 'all'), (3, 1.3, 'all'), (11, 2.5, 'all')], .09, .25)], lead=[('solo', -12, .19, .2, False), ('square', 0, .1, .2, True)]),
-   dict(drums=1, comp=[('organ', 55, HOLD, .07, .25), ('clav', 55, [(i, 1, 'all') for i in (2, 5, 7, 10, 13)], .11, .08)], lead=[('brass', -12, .25, .3, False), ('brass', -12, .15, .3, True)]), dict(drums=1, bass=1, comp=[('brass', 58, [(0, 1.3, 'all'), (3, 1.3, 'all'), (11, 2.5, 'all')], .10, .25), ('clav', 55, [(i, 1, 'all') for i in (2, 5, 7, 10, 13)], .11, .08)], lead=[('square', 0, .18, .2, False), ('brass', -12, .16, .2, False)])]),
-}
-
-
-# ---- effects
 def seqn(ins, ns, gap, d, g=1.): x = np.zeros(int(SR*(gap*len(ns)+1.4))); [x.__setitem__(slice(int(SR*gap*i), int(SR*gap*i)+len(q)), x[int(SR*gap*i):int(SR*gap*i)+len(q)]+q*g) for i, q in enumerate(globals()['i_'+ins](hz(midi(n)), d) for n in ns)]; e = np.flatnonzero(np.abs(x) > .004*np.abs(x).max()); return x[:e[-1]+1]
 def lay(*xs): n = max(len(x)+int(SR*o) for x, o in xs); y = np.zeros(n); [y.__setitem__(slice(int(SR*o), int(SR*o)+len(x)), y[int(SR*o):int(SR*o)+len(x)]+x) for x, o in xs]; return y
 def sweep(a, b, d, c=3., sh=0): t = T(d); f = b+(a-b)*np.exp(-t*c/d); p = np.cumsum(f)/SR; return np.sin(pi2*p)+sh*np.sin(pi2*2*p)+sh*.5*np.sin(pi2*3*p)
@@ -272,10 +141,9 @@ def effects():
     tq = T(.85); save('horn', np.tanh(sum(harm(f, tq, saw, 3200, .3) for f in (311, 392, 466, 622))*1.1)*ends(tq, .012, .12)*(1-.3*((tq > .18) & (tq < .22))), .85)
     save('pop', lay((sweep(1500, 300, .09, 3)*np.exp(-T(.09)/.03), 0), (filt(noise(T(.14), 14), 1500)*np.exp(-T(.14)/.02), 0), (sweep(700, 1600, .12, -1.2)*np.exp(-T(.12)/.05)*.5, .05)), .75)
     save('glide', lay((whoosh(.9, 500, 2400, .5, 15)*1.2*np.sin(np.pi*T(.9)/.9), 0), (seqn('harp', ['D5', 'F#5', 'A5', 'D6', 'F#6'], .05, .4)*.5, .04)), .75); save('fall', sweep(1300, 170, 1.05, 1.6, .2)*(1+.25*np.sin(pi2*9*T(1.05)))*ends(T(1.05), .02, .2), .6)
+    tz = T(.8); save('slip', lay((np.sin(pi2*np.cumsum(620+420*np.sin(pi2*(1.3*tz+2.4*tz*tz)))/SR)*np.exp(-tz/.35)*.6, .05), (filt(noise(T(.35), 21), 300, 2600)*np.exp(-T(.35)/.09)*1.3, 0), (filt(noise(tz, 22), 1100, 2400)*np.exp(-tz/.3)*.5, .08)), .8)          # a splash and a skid that whoops
+    save('tag', lay((seqn('bell', ['G5', 'D6'], .09, .3), 0), (seqn('marimba', ['G5', 'D6'], .09, .2)*.7, 0))[:int(SR*.6)]*np.exp(-T(.6)/.22), .7)
     save('warn', lay(*[(i_square(hz(m), .1), i*.12) for i, m in enumerate((81, 75)*4)]), .6); save('star', lay((seqn('super', ['C5', 'E5', 'G5', 'C6', 'D6', 'F6', 'A6', 'C7'], .055, .12), 0), (i_bell(hz(96), .8)*.5, .42)), .75)
 
 
-def job(n): return effects() or ('effects', 0) if n == 'effects' else tune(n, SONGS[n])
-if __name__ == '__main__':
-    with Pool() as p:
-        for r in p.imap_unordered(job, only or [*SONGS, 'effects']): print(*r)
+if __name__ == '__main__': effects()

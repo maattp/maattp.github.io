@@ -56,7 +56,7 @@ void pose_add(const Pose *q) {
 }
 void pose_kart(const Kart *k, int slot) {
     Pose q = { .p = k->p, .f = k->f, .up = k->up, .steer = k->steer, .squash = 1, .scale = 1, .slot = slot, .body = k->body }; float u = dot(k->v, k->f);
-    wheel[slot] = fmodf(wheel[slot]+u*DT*2/.34f, 2*PI); q.spin = wheel[slot]; headt[slot] += (k->steer-headt[slot])*.25f; q.steer = headt[slot];
+    wheel[slot] = fmodf(wheel[slot]+(frozen ? 0 : u*DT*2/.34f), 2*PI); q.spin = wheel[slot]; headt[slot] += (k->steer-headt[slot])*.25f; q.steer = headt[slot];
     glid[slot] += ((k->glide ? 1 : 0)-glid[slot])*.25f; q.glide = glid[slot]; magt[slot] += ((k->mag > 0 ? 1 : 0)-magt[slot])*.2f; q.mag = magt[slot];
     q.lean = k->steer*(k->glide ? .35f : .05f)*(k->drift ? 0 : 1); if (k->drift) { q.yaw = -k->dd*(.24f+.1f*k->steer*k->dd); q.lean = -k->dd*.07f; }
     if (k->hop > 0) { float t = k->hop/.22f; q.p = mad(q.p, k->up, fm_sinf(t*PI)*.42f); }
@@ -66,10 +66,10 @@ void pose_kart(const Kart *k, int slot) {
     static float tk[NKART], td[NKART]; static bool had[NKART]; if (k->trick && !had[slot]) { tk[slot] = TRICK_T; td[slot] = k->trick; } had[slot] = k->trick;
     if (tk[slot] > 0) { float x = 1-tk[slot]/TRICK_T, y = x*(1.5f-.5f*x), up = fm_sinf(x*PI); tk[slot] = fmaxf(0, tk[slot]-2*DT); q.yaw += td[slot]*y*2*PI; q.lean += td[slot]*up*.25f; q.p = mad(q.p, k->up, up*.5f); q.scale = 1+.12f*up; q.glide = glid[slot] = 0; }
     if (k->boost > 0 && k->gnd) q.pitch += .05f*fminf(1, k->boost*2); if (k->ev & EV_LAND) q.squash = .8f;
-    if (k->shrink > 0) q.scale = .58f; if (k->star > 0) q.flash = 1+k->star; if (k->inv > 0 && k->spin <= 0 && k->tumble <= 0 && (frame_no & 3) < 1) q.flash = -1; if (k->rocket > 0) q.p = mad(q.p, k->up, .3f); if (!AR && k->gnd && k->g.fl & F_MAG) { const Smp *m = &T.r[k->g.rib].s[k->g.idx]; q.p = mad(q.p, k->up, fminf(.5f, 1.4f*(1-dot(m->n, m[1].n))*fabsf(k->g.lat)+.02f*fabsf(k->g.lat))); }          // the drawn road is flat triangles, the real one twists
-    q.p = mad(q.p, k->up, k->gnd ? .012f*((frame_no+slot) & 1)*fminf(1, fabsf(u)/15) : 0); pose_add(&q); __typeof__(ps[0]) *o = &ps[npose-1];
+    if (k->shrink > 0) q.scale = .58f; if (k->star > 0) q.flash = 1+k->star; if (k->inv > 0 && k->spin <= 0 && k->tumble <= 0 && (anim_no & 3) < 1) q.flash = -1; if (k->rocket > 0) q.p = mad(q.p, k->up, .3f); if (!AR && k->gnd && k->g.fl & F_MAG) { const Smp *m = &T.r[k->g.rib].s[k->g.idx]; q.p = mad(q.p, k->up, fminf(.5f, 1.4f*(1-dot(m->n, m[1].n))*fabsf(k->g.lat)+.02f*fabsf(k->g.lat))); }          // the drawn road is flat triangles, the real one twists
+    q.p = mad(q.p, k->up, k->gnd ? .012f*((anim_no+slot) & 1)*fminf(1, fabsf(u)/15) : 0); pose_add(&q); __typeof__(ps[0]) *o = &ps[npose-1];
     if (k->held) { V3 t = mad(mad(k->p, k->f, -1.9f), k->up, k->held == IT_GREASE ? .2f : .6f); o->hk = k->held == IT_GREASE ? W_GREASE : k->held == IT_HORNET ? W_HORNET : k->held == IT_BARREL ? W_BARREL : W_HUB; o->held = gfx_mat(o->l, k->up, o->f, t, MU*(o->hk == W_GREASE ? .7f : 1)); }
-    if (R.mode == M_BATTLE) for (int i = 0; i < k->balloons && i < 3; i++) { float a = frame_no*.06f+i*2+slot; V3 b = add(add(mad(k->p, o->f, -.55f-.1f*i), mul(o->l, (i-1)*.5f)), v3(fm_sinf(a)*.08f, 2.0f+fm_cosf(a*1.3f)*.07f+(i == 1 ? .25f : 0), 0)); o->bal[i] = gfx_mat(o->l, v3(0, 1, 0), o->f, b, MU*.62f); }
+    if (R.mode == M_BATTLE) for (int i = 0; i < k->balloons && i < 3; i++) { float a = anim_no*.06f+i*2+slot; V3 b = add(add(mad(k->p, o->f, -.55f-.1f*i), mul(o->l, (i-1)*.5f)), v3(fm_sinf(a)*.08f, 2.0f+fm_cosf(a*1.3f)*.07f+(i == 1 ? .25f : 0), 0)); o->bal[i] = gfx_mat(o->l, v3(0, 1, 0), o->f, b, MU*.62f); }
     if (k->resp > 0 && k->resp < 1.5f) { o->held = gfx_mat(o->l, k->up, o->f, mad(k->p, k->up, 2.1f), MU); o->hk = W_DRONE; }
 }
 static int around(V3 e, V3 l, V3 u, V3 f) {             // e: from the thing to the camera. One of the 8 ways tools/gen.py prepared, or 8 for all of it
@@ -79,7 +79,7 @@ void kart_draw_all(void) {
     if (off & OFF_KARTS) return; mode_mesh(); t3d_matrix_push_pos(1); bool tint = false; float a = (nviews > 2 ? .1f : nviews > 1 ? 6.3f : 7+2*detail), b = (nviews > 2 ? 6.5f+3*detail : nviews > 1 ? 8+5*detail : 11+7*detail), c = nviews > 2 ? 7.5f+10*detail : nviews > 1 ? 12+13*detail : 20+18*detail, far = nviews > 2 ? 120 : 260;
     for (int i = 0; i < npose; i++) {
         __typeof__(ps[0]) *o = &ps[i]; const Kart *k = &K[o->q.slot]; float d = len(sub(o->c, CAM.pos)); if (d > far || (d < 3.8f && o->q.slot != rider(vw->id)) || !sphere_seen(o->c, 2.6f)) continue; if (k->resp > 1.5f && !AR && npose == nk) continue; if (o->q.flash < 0) continue;
-        Rec *r = rc[o->q.slot].r; V3 e = sub(CAM.pos, o->c); int w = around(e, o->l, o->u, o->f); if (o->q.flash > 0) { float h = frame_no*.45f; rdpq_set_prim_color(RGBA32(155+100*fm_sinf(h), 155+100*fm_sinf(h+2), 155+100*fm_sinf(h+4), 255)); tint = true; } else if (tint) { rdpq_set_prim_color(WHITE); tint = false; }
+        Rec *r = rc[o->q.slot].r; V3 e = sub(CAM.pos, o->c); int w = around(e, o->l, o->u, o->f); if (o->q.flash > 0) { float h = anim_no*.45f; rdpq_set_prim_color(RGBA32(155+100*fm_sinf(h), 155+100*fm_sinf(h+2), 155+100*fm_sinf(h+4), 255)); tint = true; } else if (tint) { rdpq_set_prim_color(WHITE); tint = false; }
         t3d_matrix_set(o->m, true); if (d < a) { run_way(&r[R_K0], w); run_way(&r[R_TORSO], w); t3d_matrix_set(o->head, true); run_way(&r[R_HEAD], around(sub(CAM.pos, o->hc), o->hl, o->u, o->hf)); for (int q = 0; q < 4; q++) { t3d_matrix_set(o->w[q], true); run_way(&r[q & 2 ? R_WR : R_WF], dot(sub(CAM.pos, o->wc[q]), o->wx[q]) < 0); } }
         else if (d < b) { run_way(&r[nviews > 2 && detail < .5f ? R_K2 : R_K1], w); run_way(&r[R_D1], w); } else if (d < c) { run_way(&r[R_K2], w); run_way(&r[R_D2], w); } else run_way(&r[R_TINY], w);
         if (o->gl) { t3d_matrix_set(o->gl, true); run(&r[R_GLIDER]); } if (d < (nviews > 2 ? 32 : 70)) for (int q = 0; q < 3; q++) if (o->bal[q]) { t3d_matrix_set(o->bal[q], true); run(&r[R_BALLOON]); }
@@ -94,7 +94,7 @@ static struct { V3 p; T3DMat4FP *m; int8_t k; float r; } tg[NTH]; static int ntg
 static bool close_(V3 p, float r) { for (int v = 0; v < nviews; v++) { V3 d = sub(p, views[v].cam.pos); if (dot(d, d) < r*r) return true; } return false; }
 void things_prepare(void) {
     ntg = nnut = 0; if (off & OFF_ITEMS) return; if (!AR && haz_theme != theme_id) { rspq_wait(); haz_theme = theme_id; rec(&wr[W_HAZ], ZM[theme_id], DPAL[8], 0, 0); }
-    float a = frame_no*.07f, s = fm_sinf(a), c = fm_cosf(a), far = nviews > 2 ? 60 : nviews > 1 ? 80 : 130; V3 l = v3(c, 0, -s), f = v3(s, 0, c), u = v3(0, 1, 0), t = norm(v3(s*.5f, 1, c*.5f)), tl = norm(cross(t, f)), tf = cross(tl, t);
+    float a = anim_no*.07f, s = fm_sinf(a), c = fm_cosf(a), far = nviews > 2 ? 60 : nviews > 1 ? 80 : 130; V3 l = v3(c, 0, -s), f = v3(s, 0, c), u = v3(0, 1, 0), t = norm(v3(s*.5f, 1, c*.5f)), tl = norm(cross(t, f)), tf = cross(tl, t);
     #define ADD(pt, mat, kd, rad) do { if (ntg < NTH) { tg[ntg].p = pt; tg[ntg].m = mat; tg[ntg].k = kd; tg[ntg++].r = rad; } } while (0)
     for (int i = 0; i < nabox; i++) if (AR && abox[i].t <= 0 && close_(abox[i].p, far)) ADD(abox[i].p, gfx_mat(tl, t, tf, abox[i].p, MU*.72f), -1, 1.3f);
     if (!AR) for (int i = 0; i < T.nobj; i++) {
@@ -102,7 +102,7 @@ void things_prepare(void) {
         if (!close_(o->p, far)) continue; if (o->kind == O_BOX) ADD(o->p, gfx_mat(tl, t, tf, o->p, MU*.72f), -1, 1.3f); else if (nnut < 110) nut[nnut++] = o->p;
     }
     for (int i = 0; i < NENT; i++) { const Ent *e = &E[i]; if (!e->kind || e->kind == E_BLAST || !close_(e->p, far*1.4f)) continue; V3 n = e->g.n, fw = e->v; if (AR || n.y > .9f) n = u; fw = mad(fw, n, -dot(fw, n)); fw = dot(fw, fw) > .1f ? norm(fw) : f; V3 lf = cross(n, fw);
-        static const int8_t M[] = {0, W_GREASE, W_HUB, W_HORNET, W_BARREL, W_KING}; if (e->kind == E_HUB) { lf = l; fw = f; n = u; } if (e->kind == E_BARREL && e->life < 1 && frame_no & 2) { lf = mul(lf, 1.15f); } ADD(e->p, gfx_mat(lf, n, fw, e->p, MU*(e->kind == E_KING ? 2 : 1.15f)), M[e->kind], 2); }
+        static const int8_t M[] = {0, W_GREASE, W_HUB, W_HORNET, W_BARREL, W_KING}; if (e->kind == E_HUB) { lf = l; fw = f; n = u; } if (e->kind == E_BARREL && e->life < 1 && anim_no & 2) { lf = mul(lf, 1.15f); } ADD(e->p, gfx_mat(lf, n, fw, e->p, MU*(e->kind == E_KING ? 2 : 1.15f)), M[e->kind], 2); }
 }
 void things_draw(void) {
     float far = nviews > 2 ? 60 : nviews > 1 ? 80 : 130; bool any = false; t3d_matrix_push_pos(1);
@@ -110,7 +110,7 @@ void things_draw(void) {
     any = false; for (int i = 0; i < ntg; i++) { V3 d = sub(tg[i].p, CAM.pos); if (tg[i].k == -1 || dot(d, d) > far*far*2 || !sphere_seen(tg[i].p, tg[i].r)) continue; if (!any) { any = true; mode_mesh(); } t3d_matrix_set(tg[i].m, true); run(&wr[(int)tg[i].k]); }
     t3d_matrix_pop(1);
     if (nnut) {
-        V3 f = norm(sub(CAM.at, CAM.pos)), r = norm(cross(f, CAM.up)), u = cross(r, f); float sq = fabsf(fm_cosf(frame_no*.1f))*.35f+.65f; T3DVertPacked *v = NULL; int n = 0; r = mul(r, .55f*sq); u = mul(u, .55f);
+        V3 f = norm(sub(CAM.at, CAM.pos)), r = norm(cross(f, CAM.up)), u = cross(r, f); float sq = fabsf(fm_cosf(anim_no*.1f))*.35f+.65f; T3DVertPacked *v = NULL; int n = 0; r = mul(r, .55f*sq); u = mul(u, .55f);
         for (int i = 0; i < nnut && n < 16; i++) { V3 d = sub(nut[i], CAM.pos); float q = dot(d, d); if (q > far*far*.7f || dot(d, f) < 1 || !sphere_seen(nut[i], .6f)) continue; if (!v && !(v = gfx_verts(64))) break; for (int k = 0; k < 4; k++) vert(v, n*4+k, mul(add(nut[i], add(mul(r, k & 1 ? 1 : -1), mul(u, k & 2 ? 1 : -1))), WU), k & 1 ? 32 : 0, k & 2 ? 0 : 32, 0xFFFFFFFF); n++; }
         if (n) {
             rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_persp(true); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_antialias(AA_NONE); rdpq_mode_zbuf(true, true); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,TEX0), (0,0,0,TEX0))); rdpq_mode_alphacompare(1); rdpq_mode_end(); rdpq_sync_load(); rdpq_sync_tile(); surface_t s = surface_make_linear((void *)ic_nut, FMT_RGBA16, 32, 32); rdpq_tex_upload(TILE0, &s, NULL);

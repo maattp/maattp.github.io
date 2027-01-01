@@ -14,7 +14,7 @@ static void use_items(Kart *k, Input *in) {
     for (int i = 0; i < nk; i++) { const Kart *q = &K[i]; if (q == k || q->out || q->resp > 0) continue; V3 d = sub(q->p, k->p); float l = len(d), a = aim(k, q->p); if (fabsf(a) < .2f && l < near && fabsf(dot(d, k->up)) < 2) near = l; if (fabsf(a) > 2.8f && l < behind) behind = l; if (it == IT_HORN && l < 9) go = true; }
     if (it == IT_TURBO || it == IT_TURBO3) go = k->gnd && fabsf(k->steer) < .3f && k->boost <= 0; else if (it == IT_GREASE) go = behind < 22; else if (it == IT_HUB || it == IT_HUB3 || it == IT_BARREL) go = near < (it == IT_BARREL ? 24 : 34); else if (it == IT_HORNET) go = k->rank > 1 || behind < 15;
     else if (it != IT_HORN) go = it != IT_KING || k->rank > 1;
-    k->use_t = it == IT_GREASE || it == IT_HORNET ? .5f+rnd()*2 : .15f; if (go) { in->item = !k->itwas; k->ai_t = .6f+rnd()*(k->cnt[0] > 1 ? .8f : 2); }
+    k->use_t = it == IT_GREASE || it == IT_HORNET ? .5f+rnd()*2 : .15f; if (go) { in->item = !k->itwas; k->ai_t = AR ? .3f+rnd()*.5f : .6f+rnd()*(k->cnt[0] > 1 ? .8f : 2); }
 }
 static Input battle(Kart *k) {
     Input in = {0}; k->lane_t -= DT; int here = k->g.idx; if (here < 0) return in; V3 to; const Kart *foe = NULL; float fd = 1e9f;
@@ -46,7 +46,7 @@ static void think(Kart *k) {            // a few times a second: which line to t
     }
     for (int i = 0; i < NENT; i++) if (E[i].kind == E_GREASE || E[i].kind == E_BARREL) { int di = E[i].g.idx-me; if (T.r[rb].loop && di < 0) di += N; if (E[i].g.rib != rb || di > 6) continue; float l = E[i].g.lat; if (fabsf(l-k->g.lat) < 2 && k->skill > .3f) lane = (l > 0 ? l-3.5f : l+3.5f)/hw; }
     k->lane += (clampf(lane, -.95f, .95f)-k->lane)*.5f;
-    if (k->want < 0) k->want = T.nrib > 1 && rnd() < .45f ? 1+(int)(rnd()*(T.nrib-1)) : 0;
+    if (k->want < 0) k->want = T.nrib > 1 && rnd() < .3f ? 1+(int)(rnd()*(T.nrib-1)) : 0;
     if (k->g.fl & F_GAP && !rb) k->lane *= .6f;
     float front = -1e9f; for (int i = 0; i < nk; i++) if (K[i].human) front = fmaxf(front, K[i].dist);          // nobody gets lost at the front or the back
     float p = k->human ? 1 : .95f+.05f*k->skill; if (front > -1e8f && !k->human) { float d = k->dist-front; p *= d > 0 ? 1-.05f*clampf((d-15)/60, 0, 1) : 1+.05f*clampf((-d-30)/90, 0, 1); } if (!k->human) p *= R.cls == 0 ? .945f : R.cls == 1 ? .975f : 1; k->pace = p;

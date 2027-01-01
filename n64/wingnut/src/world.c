@@ -309,6 +309,15 @@ static void chunk_scene(Chunk *c, int rib, int a, int b) {
             quad(BA(-1.5f, 0), BA(1.5f, 0), BA(-1.5f, 2), BA(1.5f, 2), dk, dk, dk, dk); o = mad(o, s->t, -.07f); float x0 = -d*.6f, x1 = d*.7f, w = .45f; quad(BA(x0-w, .25f), BA(x0+w, .25f), BA(x1-w, 1), BA(x1+w, 1), ye, ye, ye, ye); quad(BA(x1-w, 1), BA(x1+w, 1), BA(x0-w, 1.75f), BA(x0+w, 1.75f), ye, ye, ye, ye); } }
     }
     for (int i = a; i < b; i++) for (int q = 0; q < T.nobj; q++) if (T.o[q].kind == O_RAMP && T.o[q].rib == rib && T.o[q].idx == i) { const Obj *o = &T.o[q]; V3 p[4]; for (int k = 0; k < 4; k++) p[k] = rib_at(rib, o->s+(k & 2 ? 4.2f : 0), o->lat+(k & 1 ? 2.1f : -2.1f), k & 2 ? 1.15f : .02f); V3 l2 = rib_at(rib, o->s+4.2f, o->lat-2.1f, -.1f), r2 = rib_at(rib, o->s+4.2f, o->lat+2.1f, -.1f); uint32_t x = C(60, 150, 255), y = C(190, 240, 255); quad(p[0], p[1], p[2], p[3], x, x, y, y); for (int k = 0; k < 2; k++) { V3 A = lerp3(p[0], p[2], .25f+k*.38f), B = lerp3(p[1], p[3], .25f+k*.38f), D = lerp3(p[0], p[2], .42f+k*.38f), F = lerp3(p[1], p[3], .42f+k*.38f); V3 n = mul(T.r[rib].s[i].n, .06f); quad(add(A, n), add(B, n), add(D, n), add(F, n), C(255, 255, 255), C(255, 255, 255), C(255, 255, 255), C(255, 255, 255)); } quad(l2, p[0], p[2], p[0], x, x, y, x); quad(p[1], r2, p[1], p[3], x, x, x, y); quad(r2, l2, p[3], p[2], dim(x, .6f), dim(x, .6f), dim(y, .6f), dim(y, .6f)); }
+    for (int q = 0; q < T.nobj && qn < MAXQ-12; q++) if (T.o[q].kind == O_RING && T.o[q].rib == rib && T.o[q].idx >= a && T.o[q].idx < b) {          // a ring to fly through, and an arrow on top of it where the next one lies to the side
+        const Obj *o = &T.o[q]; const Smp *s = &R_->s[o->idx], *z = &R_->s[o->idx+7 < R_->n ? o->idx+7 : R_->n]; V3 up = v3(0, 1, 0), rt = norm(v3(s->r.x, 0, s->r.z)); uint32_t g = C(255, 200, 40), y = C(255, 246, 170), og = C(255, 120, 30);
+        #define RP(r, t) mad(mad(o->p, rt, (r)*cosf(t)), up, (r)*sinf(t))
+        for (int k = 0; k < 8; k++) { float t0 = k*PI/4, t1 = t0+PI/4; quad(RP(3, t0), RP(3.8f, t0), RP(3, t1), RP(3.8f, t1), k & 1 ? y : g, k & 1 ? g : og, k & 1 ? g : y, k & 1 ? og : g); }
+        float side = dot(sub(z->p, s->p), rt); if (fabsf(side) > 2.5f) { float d = side > 0 ? 1 : -1; V3 c0 = mad(mad(o->p, up, 4.1f), s->t, -.05f); uint32_t dk = C(40, 36, 64), ye = C(255, 220, 50);
+            #define RA(x, h) mad(mad(c0, rt, x), up, h)
+            quad(RA(-2.6f, 0), RA(2.6f, 0), RA(-2.6f, 2.6f), RA(2.6f, 2.6f), dk, dk, dk, dk); c0 = mad(c0, s->t, -.1f);
+            for (int k = -1; k <= 1; k += 2) { float m = k*1.15f, x0 = m-d*.5f, x1 = m+d*.5f, w = .45f; quad(RA(x0-w, .3f), RA(x0+w, .3f), RA(x1-w, 1.3f), RA(x1+w, 1.3f), ye, ye, ye, ye); quad(RA(x1-w, 1.3f), RA(x1+w, 1.3f), RA(x0-w, 2.3f), RA(x0+w, 2.3f), ye, ye, ye, ye); } }
+    }
     int nn = quads_end(&c->b[M_PROPS][0]); if (nn) { c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; } V3 lo = qlo, hi = qhi; bool had = nn;
     uint32_t seed = rs; for (int pass = 0; pass < 2; pass++) { rs = seed; far_ = pass;
     static const uint8_t WANT[8] = {4, 6, 4, 5, 5, 5, 4, 5}; int want = rib ? 2 : WANT[theme_id];
@@ -400,6 +409,10 @@ void world_load_track(int id, int nv) {
     }
     build_sky(); mini_build(); rspq_flush(); struct mallinfo mi = mallinfo(); debugf("track %d: %d chunks, heap %d K\n", id, nch, mi.uordblks/1024);
 }
+static void toy_blocks(V3 o) {          // a pile of giant toy blocks, for the fort that is made of them
+    static const uint8_t B[5][3] = {{236, 70, 60}, {60, 130, 250}, {70, 200, 80}, {255, 200, 50}, {180, 90, 230}}; int n = 1+(int)(rn()*3); float z = 5+rn()*3; o.y = -2;
+    for (int k = 0; k < n; k++) { const uint8_t *b = B[(int)(rn()*5) % 5]; float a = rn()*1.5f, s = sinf(a)*z, c = cosf(a)*z; block(o, v3(c, 0, s), v3(0, 2*z, 0), v3(-s, 0, c), C(b[0]*.72f, b[1]*.72f, b[2]*.72f), C(b[0], b[1], b[2]), C(255, 250, 236)); o.y += 2*z; z *= .78f; }
+}
 void world_load_arena(int id) {
     if (loaded == 100+id && AR) { arena_build(id); mini_build(); return; } loaded = 100+id; clear_world(); arena_build(id); theme_id = AR->theme; th = &THEMES[theme_id]; textures();
     for (int cz = 0; cz < 4; cz++) for (int cx = 0; cx < 4; cx++) {
@@ -411,7 +424,6 @@ void world_load_arena(int id) {
             V3 p[4] = { v3(m.x-h, CY(-1, 1), m.z+h), v3(m.x+h, CY(1, 1), m.z+h), v3(m.x-h, CY(-1, -1), m.z-h), v3(m.x+h, CY(1, -1), m.z-h) }; for (int a = 0; a < 4; a++) vert(v, n*4+a, wu(p[a]), a & 1 ? 64 : 0, a & 2 ? 0 : 64, q); n++;
             if (k == '<' || k == '>' || k == '^' || k == 'v') {          // a ramp, with arrows that point up it
                 n--; for (int a = 0; a < 4; a++) { int x = a & 1, z = !(a & 2), up = k == '>' ? x : k == '<' ? !x : k == 'v' ? z : !z, side = k == '<' || k == '>' ? z : x; float l = fminf(1, .55f+.45f*sh); vert(u_, nu*4+a, wu(p[a]), side*32, up ? 0 : 32, rgba(255*l, 255*l, 255*l, 255)); } nu++; }
-            if (k == '=') { for (int a = 0; a < 4; a++) vert(e, ne*4+a, wu(add(lerp3(m, p[a], .55f), v3(0, .04f, 0))), a & 1 ? 32 : 0, a & 2 ? 32 : 0, 0xFFFFFFFF); ne++; }
             static const int DX[] = {1, -1, 0, 0}, DZ[] = {0, 0, 1, -1};
             for (int d = 0; d < 4; d++) {          // where the neighbour is lower there is a face, and round the outside a wall
                 int x = i+DX[d], z = j+DZ[d]; V3 s = v3(DZ[d] ? DZ[d] : 0, 0, DX[d] ? -DX[d] : 0);       // to the right, seen from outside looking in
@@ -420,16 +432,17 @@ void world_load_arena(int id) {
                 V3 ao = add(ai, v3(DX[d]*.1f, 0, DZ[d]*.1f)), bo = add(bi, v3(DX[d]*.1f, 0, DZ[d]*.1f)); la = arena_h(ao.x, ao.z, -99, NULL); lb = arena_h(bo.x, bo.z, -99, NULL); if (ya-la < .15f && yb-lb < .15f) continue; la = fminf(la, ya); lb = fminf(lb, yb);
                 vert(w, nw*4, wu(v3(a.x, la, a.z)), 0, (ya-la)*8, f); vert(w, nw*4+1, wu(v3(b.x, lb, b.z)), 64, (yb-lb)*8, f); vert(w, nw*4+2, wu(v3(a.x, ya, a.z)), 0, 0, f); vert(w, nw*4+3, wu(v3(b.x, yb, b.z)), 64, 0, f); nw++;
             }
-            float dk = arena_deck(t); if (dk < 0) continue; const float TH = .5f; uint32_t lit = AR->tint ? rgba(255, 236, 190, 255) : dk > 1.5f*STOREY ? rgba(150, 232, 236, 255) : rgba(255, 214, 140, 255), und = rgba(96, 98, 118, 255);          // a deck: top, underside, and an edge where it ends
+            float dk = arena_deck(t); if (dk < 0) continue; const float TH = .5f; uint32_t lit = AR->tint ? dk > 1.5f*STOREY ? rgba(255, 150, 90, 255) : rgba(255, 232, 150, 255) : dk > 1.5f*STOREY ? rgba(150, 232, 236, 255) : rgba(255, 214, 140, 255), und = rgba(96, 98, 118, 255);          // a deck: top, underside, and an edge where it ends
             for (int a = 0; a < 4; a++) { V3 o = v3(m.x+(a & 1 ? h : -h), dk, m.z+(a & 2 ? -h : h)); vert(v, n*4+a, wu(o), a & 1 ? 64 : 0, a & 2 ? 0 : 64, lit); vert(w, nw*4+a, wu(v3(o.x, dk-TH, m.z+(a & 2 ? h : -h))), a & 1 ? 64 : 0, a & 2 ? 0 : 64, und); } n++; nw++;
+            if (arena_lanes(t)) for (int l = -1; l <= 1; l += 2) { V3 f = arena_along(t) ? v3(l, 0, 0) : v3(0, 0, l), r = v3(-f.z, 0, f.x), o = add(v3(m.x, dk+.05f, m.z), mul(r, h*.45f)); for (int a = 0; a < 4; a++) vert(e, ne*4+a, wu(add(o, add(mul(r, (a & 1 ? 1 : -1)*h*.34f), mul(f, (a & 2 ? 1 : -1)*h*.6f)))), a & 1 ? 32 : 0, a & 2 ? 32 : 0, 0xFFFFFFFF); ne++; }
             for (int d = 0; d < 4; d++) {
                 int x = i+DX[d], z = j+DZ[d]; if (x < 0 || z < 0 || x >= GRID || z >= GRID || fabsf(arena_deck(z*GRID+x)-dk) < .1f) continue; V3 s = v3(DZ[d] ? DZ[d] : 0, 0, DX[d] ? -DX[d] : 0), c0 = v3(m.x+DX[d]*h, dk, m.z+DZ[d]*h); V3 oo = add(c0, v3(DX[d]*.1f, 0, DZ[d]*.1f)); if (fabsf(arena_h(oo.x, oo.z, -99, NULL)-dk) < .3f) continue;
-                V3 a = mad(c0, s, -h), b = mad(c0, s, h), u = v3(0, -TH, 0); uint32_t f = AR->tint ? rgba(255, 236, 190, 255) : rgba(255, 190, 90, 255); vert(w, nw*4, wu(add(a, u)), 0, 6, f); vert(w, nw*4+1, wu(add(b, u)), 64, 6, f); vert(w, nw*4+2, wu(a), 0, 0, f); vert(w, nw*4+3, wu(b), 64, 0, f); nw++;
+                V3 a = mad(c0, s, -h), b = mad(c0, s, h), u = v3(0, -TH, 0); uint32_t f = AR->tint ? dk > 1.5f*STOREY ? rgba(255, 120, 60, 255) : rgba(255, 210, 90, 255) : rgba(255, 190, 90, 255); vert(w, nw*4, wu(add(a, u)), 0, 6, f); vert(w, nw*4+1, wu(add(b, u)), 64, 6, f); vert(w, nw*4+2, wu(a), 0, 0, f); vert(w, nw*4+3, wu(b), 64, 0, f); nw++;
             }
         }
         soup_split(&c->b[M_ROAD][0], v, n); soup_split(&c->b[M_WALL][0], w, nw); soup(&c->b[M_VERGE][0], u_, nu); for (int l = 1; l < 3; l++) { c->b[M_VERGE][l] = c->b[M_VERGE][0]; c->b[M_ROAD][l] = c->b[M_ROAD][0]; c->b[M_WALL][l] = c->b[M_WALL][0]; }
         if (ne) { rspq_block_begin(); rspq_block_run(tx_pad); t3d_vert_load(e, 0, ne*4); t3d_quad_draw_unindexed(0, ne); t3d_tri_sync(); c->spec = rspq_block_end(); c->nspec = ne*2; }
-        c->c = v3((cx-1.5f)*4*TILE, 4, (cz-1.5f)*4*TILE); c->r = 28; rs = cz*77+cx*13+id*991+5; rn(); rn(); rn(); qn = 0; if (cx == 0 || cx == 3 || cz == 0 || cz == 3) for (int k = 0; k < 2; k++) { V3 o = v3((cx-1.5f)*4*TILE, -.5f, (cz-1.5f)*4*TILE), d = norm(v3(cx == 0 ? -1 : cx == 3 ? 1 : 0, 0, cz == 0 ? -1 : cz == 3 ? 1 : 0)); o = add(mad(o, d, 38+rn()*16), v3((rn()-.5f)*24, 0, (rn()-.5f)*24)); if (fabsf(o.x) < 84 && fabsf(o.z) < 84) continue; V3 q = fabsf(d.x) > .5f ? v3(-d.x, 0, 0) : v3(0, 0, -d.z); scene_prop(o, norm(q)); }
+        c->c = v3((cx-1.5f)*4*TILE, 4, (cz-1.5f)*4*TILE); c->r = 3.2f*TILE; rs = cz*77+cx*13+id*991+5; rn(); rn(); rn(); qn = 0; if (cx == 0 || cx == 3 || cz == 0 || cz == 3) for (int k = 0; k < 2; k++) { V3 o = v3((cx-1.5f)*4*TILE, -.5f, (cz-1.5f)*4*TILE), d = norm(v3(cx == 0 ? -1 : cx == 3 ? 1 : 0, 0, cz == 0 ? -1 : cz == 3 ? 1 : 0)); o = add(mad(o, d, 4*TILE+4+rn()*16), v3((rn()-.5f)*24, 0, (rn()-.5f)*24)); if (fabsf(o.x) < 8*TILE+12 && fabsf(o.z) < 8*TILE+12) continue; V3 q = fabsf(d.x) > .5f ? v3(-d.x, 0, 0) : v3(0, 0, -d.z); if (AR->tint) toy_blocks(o); else scene_prop(o, norm(q)); }
         int nt = quads_end(&c->b[M_PROPS][1]); if (nt) { c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; }
     }
     build_sky(); mini_build(); rspq_flush();
@@ -466,7 +479,7 @@ void world_draw(void) {
         float th_ = tanf(CAM.fov*(PI/360)); float ln = fabsf(norm(cross(f, CAM.up)).y), tw = th_*(1+ln*vw->asp), ta = th_*(vw->asp+ln); bool level = ln < .2f && CAM.up.y > 0 && fh > .3f; int dm = (nviews > 2)+(level && atan2f(f.y, fh)+atanf(tw) < .4f ? 2 : 0);          // ln: how far the camera leans; tw, ta: the picture's half height and width with that
         for (int i = 0; i < SIDES; i++) { float a = (i+.5f)*2*PI/SIDES; if (fm_sinf(a)*f.x+fm_cosf(a)*f.z >= lim*fh) { rspq_block_run(dome[dm][i]); stat_tris += 14-(dm & 1 ? 4 : 0)-(dm & 2); if (cloud[i] && nviews < 3) { rspq_block_run(cloud[i]); stat_tris += 6; } } }
         V3 sd = norm(v3(th->sund[0], th->sund[1]*.55f, th->sund[2])); if (dot(sd, f) > .35f) { mode_blend(false, true); i4_tex(tx_glow); rspq_block_run(sun); }
-        float fl = frame_no*(1/30.f)*th->flow; V3 O = v3(floorf(CAM.pos.x/16)*16+fmodf(fl, 16), -.3f, floorf(CAM.pos.z/16)*16+fmodf(fl*.6f, 16)); bool fit = level && CAM.pos.y > .5f; t3d_matrix_set(gfx_mat(X, Y, Z, O, fit ? 2 : 1), true); rdpq_set_fog_color(RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); mode_tex(false, false); t3d_fog_set_enabled(false); rspq_block_run(tx_ground); if (!fit || !ground_fit(f, fh, tw, ta, O)) { if (fit) t3d_matrix_set(gfx_mat(X, Y, Z, O, 1), true); rspq_block_run(nviews > 2 ? ground2 : ground); stat_tris += nviews > 2 ? 18 : 50; } t3d_matrix_pop(1);
+        float fl = anim_no*(1/30.f)*th->flow; V3 O = v3(floorf(CAM.pos.x/16)*16+fmodf(fl, 16), -.3f, floorf(CAM.pos.z/16)*16+fmodf(fl*.6f, 16)); bool fit = level && CAM.pos.y > .5f; t3d_matrix_set(gfx_mat(X, Y, Z, O, fit ? 2 : 1), true); rdpq_set_fog_color(RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); mode_tex(false, false); t3d_fog_set_enabled(false); rspq_block_run(tx_ground); if (!fit || !ground_fit(f, fh, tw, ta, O)) { if (fit) t3d_matrix_set(gfx_mat(X, Y, Z, O, 1), true); rspq_block_run(nviews > 2 ? ground2 : ground); stat_tris += nviews > 2 ? 18 : 50; } t3d_matrix_pop(1);
     } else { gfx_full(); gfx_view(vw->id); hud_mode(); fill(vw->x0, vw->y0, vw->x1, vw->y1, RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); rdpq_set_fog_color(RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); }
     sec(SEC_SKY);
     rspq_flush(); vf = f; vr = norm(cross(f, CAM.up)); vu = cross(vr, f); ty = tanf(CAM.fov*(PI/360)); tx = ty*vw->asp; kx = sqrtf(1+tx*tx); ky = sqrtf(1+ty*ty);

@@ -28,17 +28,19 @@ extern uint32_t rng; static inline float rnd(void) { rng = rng*1664525+101390422
 // ---- tracks: a closed road plus side roads, each a ribbon of cross-sections about 4 m apart
 enum { F_WL = 1, F_WR = 2, F_GAP = 4, F_GLIDE = 8, F_MAG = 16, F_ICE = 32, F_TUN = 64, F_BRIDGE = 128, F_CLL = 256, F_CLR = 512, F_MUD = 1024, F_W = 3, F_CL = 768 };   // wall left, right; no road; glider launch; road that holds you; slippery; tunnel; no hillside below; cliff left, right; slow
 typedef struct { int16_t x, z, y; uint8_t hw; int16_t bank; uint8_t sl, sr; uint16_t fl; } Cp;       // control point: half width and shoulders in quarter metres, flags hold until the next one
-enum { O_PAD, O_RAMP, O_BOX, O_NUTS, O_HAZ, O_KINDS };
+enum { O_PAD, O_RAMP, O_RING, O_BOX, O_NUTS, O_HAZ, O_KINDS };
 typedef struct { uint8_t kind, rib; float at, lat; int8_t n; float par; } ObjDef;     // at: control point number and fraction; lat: -1..1 across the road; n: how many; par: hazards: seconds per sweep, 0 stands still
-typedef struct { const Cp *cp; int n; float a, b; } Branch;            // leaves the main road at control point a, returns at b
+typedef struct { const Cp *cp; int n; float a, b, cut; } Branch;            // leaves the main road at control point a, returns at b
 typedef struct { const char *name; uint8_t theme, music; const Cp *cp; int ncp; Branch br[2]; int nbr; const ObjDef *ob; int nob; } TrackDef;
 #define NTRK 8
 #define NRIB 3
 #define MAXS 400
 typedef struct { V3 p, r, n, t; float s, hw, sl, sr; uint16_t fl; } Smp;                // centre, right, up, along
-typedef struct { int n; bool loop; float len, a, b; Smp s[MAXS+1]; float cps[64]; } Rib;            // a, b: where on the main road this one starts and ends, metres
+typedef struct { int n; bool loop; float len, a, b, cut; Smp s[MAXS+1]; float cps[64]; } Rib;            // a, b: where on the main road this one starts and ends, metres
 extern const TrackDef TRACKS[NTRK];
 typedef struct { uint8_t kind, rib; int16_t idx; float s, lat, par, ph; V3 p; } Obj;              // placed objects, metres
+#define RING_H 3.2f
+#define CUT_GAP 4        // samples: the gap at the start of a short cut, which only its ramp gets a kart across
 #define MAXOBJ 220
 typedef struct { int id, nrib, nobj; Rib r[NRIB]; Obj o[MAXOBJ]; } Track;
 extern Track T;
@@ -47,15 +49,15 @@ void track_build(int id);
 // ---- arenas: a grid of square tiles with heights and ramps
 #define NARENA 4
 #define GRID 16
-#define TILE 9.0f
+#define TILE ((float)AR->tile)        // metres
 #define STOREY 3.6f
 #define NODES (GRID*GRID*2)         // a place to stand: the ground of a tile, or GRID*GRID more for the deck above it
-typedef struct { const char *name; uint8_t theme, tint; const char *h[GRID], *k[GRID], *d[GRID]; } ArenaDef;     // h: height 0-4; k: '.' floor, ^ v < > ramp up to the next storey, o item box, x nothing, s start, = boost pad; d: a deck one can drive on and under, 1-4 its height, a-d the same with an item box
+typedef struct { const char *name; uint8_t theme, tint, tile; const char *h[GRID], *k[GRID], *d[GRID]; } ArenaDef;     // h: height 0-4; k: '.' floor, ^ v < > ramp up to the next storey, o item box, x nothing, s start, d: a deck one can drive on and under, 1-4 its height, a-d the same with an item box, A-D with a boost lane in each direction
 extern const ArenaDef ARENAS[NARENA]; extern const ArenaDef *AR;              // AR: the arena in use, or NULL on a track
 float arena_h(float x, float z, float y, V3 *n); // height of the floor for somebody at height y (below a deck or on it; -99 the ground); n may be NULL
 float arena_deck(int tile);                      // height of the deck over a tile, or -99
 int arena_tile(float x, float z);                // index or -1
-int arena_node(V3 p);
+int arena_node(V3 p); bool arena_lanes(int t), arena_along(int t);
 V3 arena_mid(int node);
 int arena_step(int node, int dir);               // where a kart gets by driving to the next tile (0 +x, 1 -x, 2 +z, 3 -z), or -1
 void arena_build(int id);
@@ -76,18 +78,18 @@ typedef struct { const char *name; int8_t spd, acc, wgt, hnd; } Stat4; extern co
 enum { IT_NONE, IT_TURBO, IT_TURBO3, IT_GREASE, IT_HUB, IT_HUB3, IT_HORNET, IT_BARREL, IT_BUBBLE, IT_SPLAT, IT_HORN, IT_STAR, IT_STORM, IT_KING, IT_ROCKET, IT_N };
 extern const char *const ITEMS[IT_N];
 typedef struct { float steer, pitch; bool gas, brake, drift, item, look; } Input;       // pitch: stick, +1 pulled back
-enum { EV_HOP = 1, EV_MT = 2, EV_BOOST = 4, EV_LAND = 8, EV_WALL = 16, EV_BUMP = 32, EV_TRICK = 64, EV_GLIDE = 128, EV_HIT = 256, EV_NUT = 512, EV_BOX = 1024, EV_THROW = 2048, EV_FALL = 4096, EV_LAP = 8192, EV_FIN = 16384, EV_BLOCK = 32768, EV_POP = 65536, EV_SPLAT = 1<<17, EV_STORM = 1<<18, EV_STAR = 1<<19, EV_HORN = 1<<20, EV_ROCKET = 1<<21, EV_OUT = 1<<22, EV_GOT = 1<<23, EV_SLIP = 1<<24, EV_KING = 1<<25 };
+enum { EV_HOP = 1, EV_MT = 2, EV_BOOST = 4, EV_LAND = 8, EV_WALL = 16, EV_BUMP = 32, EV_TRICK = 64, EV_GLIDE = 128, EV_HIT = 256, EV_NUT = 512, EV_BOX = 1024, EV_THROW = 2048, EV_FALL = 4096, EV_LAP = 8192, EV_FIN = 16384, EV_BLOCK = 32768, EV_POP = 65536, EV_SPLAT = 1<<17, EV_STORM = 1<<18, EV_STAR = 1<<19, EV_HORN = 1<<20, EV_ROCKET = 1<<21, EV_OUT = 1<<22, EV_GOT = 1<<23, EV_SLIP = 1<<24, EV_KING = 1<<25, EV_CUT = 1<<26 };
 typedef struct {
     Pos g; V3 p, v, f, up; Input in, was; uint32_t ev; uint8_t id, drv, body; bool human, gnd, drift, glide, out, itwas; int8_t dd;        // dd: which way the drift goes
-    float vmax, acc, wgt, hnd, steer, charge, boost, air, trick, hop, tspin, spin, tumble, star, shrink, bubble, rocket, splat, inv, resp, slip, launch, roll, mag, scrape, held_t, roul; int lvl;
-    int nuts, lap, rank, balloons, score; float dist, safe, best, last, lap0, fin; bool done; uint8_t item[2], cnt[2], held, hitby;
+    float vmax, acc, wgt, hnd, steer, charge, boost, air, trick, hop, tspin, spin, tumble, star, shrink, bubble, rocket, splat, inv, cut, resp, slip, launch, roll, mag, scrape, held_t, roul; int lvl;
+    int nuts, lap, rank, balloons, score; float dist, safe, best, last, lap0, fin; bool done; uint8_t item[2], cnt[2], held, hitby, hitw;
     // drivers' brains
     float pace, lane, lane_t, ai_t, skill, stuck, rev, use_t, calm; int8_t want; int16_t goal;
 } Kart;
 extern Kart K[NKART]; extern int nk;
 void kart_init(Kart *k, int id, int drv, int body, bool human);
 void kart_step(Kart *k);
-bool kart_hit(Kart *k, int hard, int by);          // 0 spin, 1 blown up; false if it did nothing
+float kart_leap(const Kart *k, float s, float u); bool kart_hit(Kart *k, int hard, int by);          // 0 spin, 1 blown up; false if it did nothing
 void kart_boost(Kart *k, float secs); void kart_trick(Kart *k);
 #define TRICK_T .6f          // how long the turn in the air takes
 V3 kart_right(const Kart *k);

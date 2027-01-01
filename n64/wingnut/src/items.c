@@ -1,12 +1,12 @@
 // Boxes, nuts, and everything that can be thrown, dropped or let loose.
 #include "core.h"
 Ent E[NENT]; float box_t[MAXOBJ]; ABox abox[24]; int nabox;
-const char *const ITEMS[IT_N] = {"", "TURBO CAN", "TURBO CANS", "GREASE", "HUBCAP", "HUBCAPS", "HORNET", "BOOM BARREL", "BUBBLE", "MUD SPLAT", "AIR HORN", "SUPER BOLT", "STORM CELL", "KING HORNET", "ROCKET"};
+const char *const ITEMS[IT_N] = {"", "TURBO CAN", "TURBO CANS", "OIL SLICK", "HUBCAP", "HUBCAPS", "HORNET", "BOOM BARREL", "BUBBLE SHIELD", "PAINT BOMB", "AIR HORN", "SUPER STAR", "LIGHTNING", "KING HORNET", "ROCKET"};
 //                                 turbo x3  gre hub x3  hor bar bub spl horn star storm king rocket     out of 100, by how far back you are
 static const uint8_t ODDS[5][IT_N] = {
     {0, 8, 0, 34, 20, 0, 0, 6, 20, 0, 12, 0, 0, 0, 0}, {0, 18, 4, 14, 16, 8, 18, 10, 8, 2, 2, 0, 0, 0, 0}, {0, 16, 16, 4, 6, 14, 22, 8, 4, 6, 0, 3, 0, 1, 0},
     {0, 6, 32, 0, 0, 10, 16, 6, 0, 8, 0, 12, 4, 4, 2}, {0, 0, 32, 0, 0, 0, 6, 0, 0, 4, 0, 26, 12, 6, 14} };
-static const uint8_t BODDS[IT_N] = {0, 12, 4, 16, 14, 10, 14, 14, 8, 0, 4, 4, 0, 0, 0};
+static const uint8_t BODDS[IT_N] = {0, 0, 0, 14, 20, 18, 20, 16, 0, 0, 8, 7, 3, 0, 0};
 
 void items_reset(void) {
     memset(E, 0, sizeof E); memset(box_t, 0, sizeof box_t); nabox = 0;
@@ -49,7 +49,7 @@ void item_use(Kart *k) {
         case IT_SPLAT: k->ev |= EV_SPLAT; for (int i = 0; i < nk; i++) if (K[i].rank < k->rank && !K[i].done && K[i].star <= 0) K[i].splat = 5; break;
         case IT_HORN: k->ev |= EV_HORN; for (int i = 0; i < nk; i++) if (&K[i] != k && len(sub(K[i].p, k->p)) < 11) kart_hit(&K[i], 1, k->id); for (int i = 0; i < NENT; i++) if (E[i].kind && E[i].kind != E_BLAST && len(sub(E[i].p, k->p)) < 15) E[i].kind = 0; { Ent *e = spawn(E_BLAST, k->id, k->p, &k->g); e->life = .5f; e->rad = 11; e->armed = false; } break;
         case IT_STAR: k->star = 7.5f; k->spin = k->tumble = k->shrink = 0; k->ev |= EV_STAR; break;
-        case IT_STORM: k->ev |= EV_STORM; for (int i = 0; i < nk; i++) { Kart *q = &K[i]; if (q == k || q->done) continue; if (q->star > 0 || q->rocket > 0) continue; if (kart_hit(q, 0, k->id)) q->shrink = 3+3.f*(nk-q->rank)/nk; } break;
+        case IT_STORM: k->ev |= EV_STORM; for (int i = 0; i < nk; i++) { Kart *q = &K[i]; if (q == k || q->done) continue; if (q->star > 0 || q->rocket > 0) continue; if (kart_hit(q, 0, k->id)) q->shrink = 4+4.f*(nk-q->rank)/nk; } break;
         case IT_KING: { Ent *e = spawn(E_KING, k->id, mad(k->p, k->up, 3), &k->g); e->life = 30; k->ev |= EV_KING; break; }
         case IT_ROCKET: k->rocket = 4.5f; k->glide = false; k->spin = k->tumble = k->shrink = 0; k->ev |= EV_ROCKET; break;
         default: throw_it(k, it);
@@ -99,7 +99,7 @@ static void ent_step(Ent *e) {
         if (k->held && e->kind != E_GREASE && len(sub(tail(k), e->p)) < 1.5f) { k->held = 0; used(k); k->ev |= EV_BLOCK; if (e->kind == E_BARREL) e->life = 0; else end(e); return; }
         if (dot(d, d) > r*r) continue;
         if (e->kind == E_BARREL) { if (e->age > .25f) e->life = .001f; return; }
-        kart_hit(k, 0, e->owner); end(e); return;
+        if (kart_hit(k, 0, e->owner)) k->hitw = e->kind; end(e); return;
     }
     if (e->kind == E_HUB || e->kind == E_HORNET) for (int i = 0; i < NENT; i++) { Ent *q = &E[i]; if (q == e || !q->kind || q->kind > E_BARREL) continue; if (len(sub(q->p, e->p)) < 1.3f) { if (q->kind == E_BARREL) q->life = .001f; else end(q); end(e); return; } }
 }
@@ -110,12 +110,13 @@ void items_step(void) {
     for (int i = 0; i < nabox; i++) { if (abox[i].t > 0) { abox[i].t -= DT; continue; } for (int q = 0; q < nk; q++) if (!K[q].out && len(sub(K[q].p, abox[i].p)) < 2) { item_give(&K[q]); abox[i].t = 4; break; } }
     for (int q = 0; q < nk; q++) {
         Kart *k = &K[q]; if (k->resp > 0) continue;
-        if (AR) { int t = k->g.idx; if (t >= 0 && t < GRID*GRID && k->gnd && AR->k[t/GRID][t % GRID] == '=' && k->boost < .5f) kart_boost(k, .9f); continue; }
+        if (AR) { int t = k->g.idx-GRID*GRID; if (t >= 0 && k->gnd && k->boost < .5f && arena_lanes(t)) { V3 m = arena_mid(t+GRID*GRID), d = sub(k->p, m); bool x = arena_along(t); float s = x ? d.z : -d.x; if (fabsf(s) > .5f && dot(k->f, x ? v3(s, 0, 0) : v3(0, 0, s)) > .5f*fabsf(s)) kart_boost(k, .9f); } continue; }          // keep to the right: each lane boosts one way only
         for (int i = 0; i < T.nobj; i++) {
             const Obj *o = &T.o[i]; if (o->rib != k->g.rib) continue; int di = o->idx-k->g.idx; if (di > 2 || di < -2) { if (T.r[o->rib].loop && abs(di) > T.r[o->rib].n-3) {} else continue; }
+            if (o->kind == O_RING) { float ds = k->g.s-o->s; if (!k->gnd && ds >= 0 && ds < 2.5f && fabsf(k->g.lat) < 4 && fabsf(k->g.h+.5f-RING_H) < 4 && k->boost < .5f) { kart_boost(k, .8f); k->ev |= EV_NUT; } continue; }
             if (o->kind == O_PAD || o->kind == O_RAMP) {
                 float ds = k->g.s-o->s; if (ds < 0 || ds > 5 || fabsf(k->g.lat-o->lat) > 2.3f || !k->gnd) continue;
-                if (o->kind == O_PAD) { if (k->boost < .5f) kart_boost(k, 1); } else if (k->launch <= 0) { float u = dot(k->v, k->f); if (u > 6) { k->v = mad(k->v, k->g.n, 3+u*.27f); k->p = mad(k->p, k->g.n, .3f); k->gnd = false; k->launch = .5f; if (k->hop > 0) kart_trick(k); k->drift = false; k->charge = 0; k->lvl = 0; } }
+                if (o->kind == O_PAD) { if (k->boost < .5f) kart_boost(k, o->rib ? 1.7f : 1); } else if (k->launch <= 0) { float u = dot(k->v, k->f); if (u > 6) { float up = 3+u*.27f; if (o->rib) up = fmaxf(up, kart_leap(k, o->s, u)); k->v = mad(k->v, k->g.n, up); k->p = mad(k->p, k->g.n, .3f); k->gnd = false; k->launch = .5f; if (k->hop > 0) kart_trick(k); k->drift = false; k->charge = 0; k->lvl = 0; } }
                 continue;
             }
             if (box_t[i] > 0) continue;

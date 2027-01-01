@@ -59,6 +59,11 @@ void track_build(int id) {
     T.id = id; T.nrib = 1+d->nbr; T.nobj = 0; rib_build(&T.r[0], d->cp, d->ncp, true);
     for (int b = 0; b < d->nbr; b++) {           // the first and last point of a side road are put on the main road at a and b
         static Cp c[40]; const Branch *q = &d->br[b]; Rib *r = &T.r[b+1]; int n = q->n; memcpy(c, q->cp, n*sizeof(Cp)); r->a = cps_at(&T.r[0], q->a); r->b = cps_at(&T.r[0], q->b); rib_build(r, c, n, false);
+        r->cut = q->cut;
+#ifdef SCAN
+        r->cut = SCAN_AT;
+#endif
+        int g = rib_idx(b+1, r->cut, NULL); for (int i = g; i < g+CUT_GAP; i++) r->s[i].fl = F_GAP;
     }
     uint32_t keep = rng; rng = 77+id;
     for (int i = 0; i < d->nob; i++) {
@@ -69,6 +74,10 @@ void track_build(int id) {
             e->kind = o->kind; e->rib = o->rib; e->s = q; e->lat = l*a->hw; e->par = o->par; e->ph = o->kind == O_HAZ ? k*.37f+i*.21f : rnd(); e->p = rib_at(o->rib, q, e->lat, o->kind == O_BOX ? 1.1f : o->kind == O_NUTS ? .8f : 0);
         }
     }
+    for (int b = 1; b < T.nrib; b++) {          // a short cut has to be jumped into; past the gap everything in it is quick
+        const Rib *r = &T.r[b]; float g = r->s[rib_idx(b, r->cut, NULL)].s, at[5] = {g-5.5f, g+CUT_GAP*4+14, g+CUT_GAP*4+44, r->len-34, g+CUT_GAP*4+28}; static const uint8_t kd[5] = {O_RAMP, O_PAD, O_PAD, O_PAD, O_BOX};
+        for (int k = 0; k < 5 && T.nobj < MAXOBJ; k++) { if (k == 2 && at[2] > at[3]-20) continue; Obj *e = &T.o[T.nobj++]; *e = (Obj){ .kind = kd[k], .rib = b, .idx = rib_idx(b, at[k], NULL), .s = at[k], .p = rib_at(b, at[k], 0, k == 4 ? 1.1f : 0) }; } }
+    const Rib *m = &T.r[0]; for (int i = 1; i < m->n; i++) if (m->s[i].fl & F_GAP && m->s[i-1].fl & F_GLIDE) for (int k = i+5; k+3 < m->n && m->s[k].fl & m->s[k+3].fl & F_GAP && T.nobj < MAXOBJ; k += 7) { Obj *e = &T.o[T.nobj++]; *e = (Obj){ .kind = O_RING, .idx = k, .s = m->s[k].s, .p = rib_at(0, m->s[k].s, 0, RING_H) }; }          // rings show the way through every glide
     rng = keep;
 }
 
@@ -108,7 +117,7 @@ void pos_find(Pos *g, V3 p) {
 // ---- arenas
 static int hq(int x, int z) { return x < 0 || z < 0 || x >= GRID || z >= GRID ? 9 : AR->h[z][x]-'0'; }
 int arena_tile(float x, float z) { int i = (int)floorf(x/TILE+GRID/2), j = (int)floorf(z/TILE+GRID/2); return i < 0 || j < 0 || i >= GRID || j >= GRID ? -1 : j*GRID+i; }
-float arena_deck(int t) { if (t < 0) return -99; char c = AR->d[t/GRID][t % GRID]; return c == '.' ? -99 : (c >= 'a' ? c-'a'+1 : c-'0')*STOREY; }
+float arena_deck(int t) { if (t < 0) return -99; char c = AR->d[t/GRID][t % GRID]; return c == '.' ? -99 : (c >= 'a' ? c-'a'+1 : c >= 'A' ? c-'A'+1 : c-'0')*STOREY; }
 #define UNDER .95f            // a deck less than this above the feet is the floor, a higher one is a ceiling
 int arena_node(V3 p) { int t = arena_tile(p.x, p.z); float d = arena_deck(t); return d > 0 && p.y+UNDER >= d ? t+GRID*GRID : t; }
 V3 arena_mid(int t) { int c = t % (GRID*GRID); float x = (c % GRID-GRID/2+.5f)*TILE, z = (c/GRID-GRID/2+.5f)*TILE; return v3(x, t >= GRID*GRID ? arena_deck(c) : arena_h(x, z, -99, NULL), z); }
@@ -122,4 +131,6 @@ int arena_step(int t, int d) {          // downhill is always possible, uphill o
     static const int dx[] = {1, -1, 0, 0}, dz[] = {0, 0, 1, -1}; int c = t % (GRID*GRID), i = c % GRID+dx[d], j = c/GRID+dz[d]; if (hq(i, j) == 9) return -1;
     V3 a = arena_mid(t); a.x += dx[d]*TILE*.49f; a.z += dz[d]*TILE*.49f; a.y = arena_h(a.x, a.z, a.y, NULL); V3 b = add(a, v3(dx[d]*TILE*.02f, 0, dz[d]*TILE*.02f)); return arena_h(b.x, b.z, a.y, NULL) < a.y+.6f ? arena_node(b) : -1;
 }
+bool arena_lanes(int t) { return AR->d[t/GRID][t % GRID] >= 'A' && AR->d[t/GRID][t % GRID] <= 'D'; }
+bool arena_along(int t) { return t % GRID && arena_deck(t-1) == arena_deck(t); }           // does this bridge run along x?
 void arena_build(int id) { AR = &ARENAS[id]; T.nobj = 0; T.nrib = 0; }

@@ -1,12 +1,13 @@
 // Few channels on purpose: every playing channel costs time in every frame.
 #include "game.h"
-enum { CH_MUS, CH_ENG, CH_SKID = CH_ENG+NV, CH_WIND, CH_FX, CH_N = CH_FX+3 };
+enum { CH_MUS, CH_MUS_R, CH_ENG,          // the music is stereo and takes two
+     CH_SKID = CH_ENG+NV, CH_WIND, CH_FX, CH_N = CH_FX+3 };
 static wav64_t eng, skid, wind, mus, fx[S_N]; static int cur = -1, nfx; static bool live[CH_N]; static float vol_[NV], rpm_[NV], sk[NV], wd[NV];
-static const char *FN[S_N] = {"move", "ok", "back", "beep", "go", "nut", "box", "got", "boost", "turbo", "jump", "land", "bump", "hit", "boom", "throw", "lap", "win", "lose", "storm", "horn", "pop", "glide", "fall", "warn", "star"};
+static const char *FN[S_N] = {"move", "ok", "back", "beep", "go", "nut", "box", "got", "boost", "turbo", "jump", "land", "bump", "hit", "boom", "throw", "lap", "win", "lose", "storm", "horn", "pop", "glide", "fall", "warn", "star", "slip", "tag"};
 static void open_(wav64_t *w, const char *n, bool loop) { char b[40]; sprintf(b, "rom:/%s.wav64", n); wav64_open(w, b); if (loop) wav64_set_loop(w, true); }
 void snd_init(void) {
     audio_init(22050, AUDIO_INIT_LATENCY_MS(120)); mixer_init(CH_N); for (int i = 0; i < S_N; i++) open_(&fx[i], FN[i], false); open_(&eng, "engine", true); open_(&skid, "skid", true); open_(&wind, "wind", true);
-    for (int i = 0; i < NV; i++) mixer_ch_set_limits(CH_ENG+i, 16, 48000, 0); mixer_ch_set_limits(CH_SKID, 16, 32000, 0); mixer_ch_set_limits(CH_WIND, 16, 32000, 0); mixer_ch_set_limits(CH_MUS, 16, 32000, 0); mixer_set_vol(.85f);       // the last lap plays the tune faster than recorded: going over a limit stops the console
+    for (int i = 0; i < NV; i++) mixer_ch_set_limits(CH_ENG+i, 16, 48000, 0); mixer_ch_set_limits(CH_SKID, 16, 32000, 0); mixer_ch_set_limits(CH_WIND, 16, 32000, 0); mixer_ch_set_limits(CH_MUS, 16, 32000, 0); mixer_ch_set_limits(CH_MUS_R, 16, 32000, 0); mixer_set_vol(.85f);       // the last lap plays the tune faster than recorded: going over a limit stops the console
 }
 // A buffer lasts 23 ms and a picture 33. With too few buffers the sound ran dry in every frame, which no counter shows: slow, buzzing music (up to build 5).
 // So there are five, and loading a track calls this as well. snd_dry counts how often it ran dry: 149 of 150 frames before, 0 after, in ares. gopher64 cannot show it.

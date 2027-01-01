@@ -5,7 +5,7 @@
 #include <t3d/t3dmath.h>
 #include "core.h"
 #include "gen.h"
-#define BUILD 11
+#define BUILD 12
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -18,7 +18,8 @@
 typedef struct { V3 pos, at, up; float fov; } Camera;
 typedef struct { Camera cam; int x0, y0, x1, y1, id; float asp; } View;
 #define NV 4                    // up to four players, each with a view
-extern View *vw; extern View views[NV]; extern int nviews, frame_no, stat_tris; extern float detail, rush[NV];       // rush: how hard each view is being boosted, 0 to 1.4
+extern View *vw; extern View views[NV]; extern int nviews, frame_no, anim_no, stat_tris; extern bool frozen;          // anim_no stands still while the game is paused
+extern float detail, rush[NV];       // rush: how hard each view is being boosted, 0 to 1.4
 extern float detail;       // detail 0..1: how far and how finely the world is drawn, lowered before a frame can be late
 #define CAM (vw->cam)
 void gfx_init(void);
@@ -84,7 +85,7 @@ extern int place_of[NKART];
 void read_input(int port, Input *in);
 
 // ---- hud.c
-void hud_race(void); void hud_event(int v, const Kart *k); void hud_reset(void); void hud_map(const uint8_t *px, int x, int y, int size, bool dots); void hud_step(void); const char *ord(int n);
+void hud_race(void); void hud_tag(int v, const Kart *k); void hud_event(int v, const Kart *k); void hud_reset(void); void hud_map(const uint8_t *px, int x, int y, int size, bool dots); void hud_step(void); const char *ord(int n);
 
 // ---- menu.c
 void menu_run(void); extern const int CUP_PTS[NKART]; extern const color_t PC[NV];
@@ -95,7 +96,7 @@ extern Save sv; extern bool sv_ok;
 void save_load(void); void save_store(void);
 
 // ---- snd.c
-enum { S_MOVE, S_OK, S_BACK, S_BEEP, S_GO, S_NUT, S_BOX, S_GOT, S_BOOST, S_TURBO, S_JUMP, S_LAND, S_BUMP, S_HIT, S_BOOM, S_THROW, S_LAP, S_WIN, S_LOSE, S_STORM, S_HORN, S_POP, S_GLIDE, S_FALL, S_WARN, S_STAR, S_N };
+enum { S_MOVE, S_OK, S_BACK, S_BEEP, S_GO, S_NUT, S_BOX, S_GOT, S_BOOST, S_TURBO, S_JUMP, S_LAND, S_BUMP, S_HIT, S_BOOM, S_THROW, S_LAP, S_WIN, S_LOSE, S_STORM, S_HORN, S_POP, S_GLIDE, S_FALL, S_WARN, S_STAR, S_SLIP, S_TAG, S_N };
 void snd_init(void); void snd_update(void); void snd_play(int id, float vol); int snd_tune(void); void snd_music(int id, bool fast); void snd_kart(int v, const Kart *k); void snd_quiet(void); void snd_event(const Kart *k, float vol);
 
 // ---- diag.c

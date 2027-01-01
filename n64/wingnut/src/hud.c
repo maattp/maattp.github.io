@@ -1,14 +1,18 @@
 // What the players read while driving.
 #include "game.h"
-static const uint8_t *const IC[IT_N] = ICONS; static struct { char s[20]; float t; color_t c; bool big; } msg[NV]; static float wrong[NV];
+static const uint8_t *const IC[IT_N] = ICONS; static struct { char s[20]; float t; color_t c; const uint8_t *face; } msg[NV]; static float wrong[NV];
 const char *ord(int n) { return n == 1 ? "ST" : n == 2 ? "ND" : n == 3 ? "RD" : "TH"; }
 void hud_reset(void) { memset(msg, 0, sizeof msg); memset(wrong, 0, sizeof wrong); }
-static void say(int v, float t, color_t c, const char *s) { strncpy(msg[v].s, s, 19); msg[v].t = t; msg[v].c = c; }
+static void say(int v, float t, color_t c, const char *s) { strncpy(msg[v].s, s, 19); msg[v].t = t; msg[v].c = c; msg[v].face = NULL; }
 void hud_event(int v, const Kart *k) {
     char b[20]; if (k->ev & EV_LAP) { if (k->lap == R.laps-1) say(v, 2, YEL, "FINAL LAP!"); else { sprintf(b, "LAP %d", k->lap+1); say(v, 1.6f, WHITE, b); } }
     if (k->ev & EV_GLIDE) say(v, .9f, CYAN, "GLIDE!"); if (k->ev & EV_SLIP) say(v, .8f, CYAN, "SLIPSTREAM!"); if (k->ev & EV_BLOCK) say(v, .9f, GREEN, "BLOCKED!"); if (k->ev & EV_OUT) say(v, 3, RED, "OUT!");
+    if (k->ev & EV_GOT && k->item[0] && msg[v].t <= 0) say(v, .9f, WHITE, ITEMS[k->item[0]]);
+    if (k->ev & EV_CUT) say(v, 1.2f, YEL, "SHORT CUT!"); if (k->ev & EV_HIT && k->hitw == E_GREASE) say(v, 1.1f, RGBA32(200, 150, 255, 255), "SLIPPED!");
     if (k->ev & EV_HIT && k->hitby < nk && K[k->hitby].human && k->hitby != k->id) { sprintf(b, "HIT BY P%d", k->hitby-rider(0)+1); say(v, 1.2f, PC[(k->hitby-rider(0)) & 3], b); }
 }
+// Somebody ran into something of player v's: it may be far behind, so it is told here, with the face of who it was
+void hud_tag(int v, const Kart *k) { static const uint8_t *const FC[NDRV] = FACES; char b[20]; sprintf(b, k->hitw == E_GREASE ? "%s SLIPPED!" : "GOT %s!", DRIVERS[k->drv].name); say(v, 1.7f, GREEN, b); msg[v].face = FC[k->drv]; }
 void hud_step(void) { for (int v = 0; v < NV; v++) { if (msg[v].t > 0) msg[v].t -= 1/30.f; if (v < R.nhuman && !AR && R.count <= 0) { const Kart *k = &K[rider(v)]; bool w = len(k->v) > 4 && dot(k->v, k->g.f) < -3 && k->resp <= 0 && k->spin <= 0 && !k->done; wrong[v] = w ? wrong[v]+1/30.f : 0; } } }
 void hud_map(const uint8_t *px, int x, int y, int size, bool dots) {
     hud_mode(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,TEX0), (0,0,0,TEX0))); rdpq_mode_filter(FILTER_BILINEAR); rdpq_sync_load(); rdpq_sync_tile(); surface_t s = surface_make_linear((void *)px, FMT_IA8, 64, 64); rdpq_tex_upload(TILE0, &s, NULL);
@@ -16,12 +20,12 @@ void hud_map(const uint8_t *px, int x, int y, int size, bool dots) {
     for (int r = nk; r > 0; r--) for (int i = 0; i < nk; i++) { const Kart *q = &K[i]; if (q->rank != r || q->out) continue; float a, b; mini_pos(q->p, &a, &b); int X = x+a*kx, Y = y+b*k; const uint8_t *c = DPAL[q->drv][0]; if (q->human) { int v = i-rider(0); fill(X-3, Y-3, X+3, Y+3, RGBA32(0, 0, 0, 255)); fill(X-2, Y-2, X+2, Y+2, R.nhuman > 1 ? PC[v & 3] : WHITE); } else { fill(X-2, Y-2, X+2, Y+2, RGBA32(0, 0, 0, 255)); fill(X-1, Y-1, X+1, Y+1, RGBA32(c[0], c[1], c[2], 255)); } }
     for (int i = 0; i < NENT; i++) if (E[i].kind == E_KING) { float a, b; mini_pos(E[i].p, &a, &b); fill(x+a*kx-2, y+b*k-2, x+a*kx+2, y+b*k+2, (frame_no>>2) & 1 ? RED : YEL); }
 }
-static void splat(const View *w, float t) {        // mud on the glass
-    hud_mode(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,PRIM), (TEX0,0,PRIM,0))); rdpq_mode_filter(FILTER_BILINEAR); rdpq_set_scissor(w->x0, w->y0, w->x1, w->y1); i4_tex(tx_smoke); int W = w->x1-w->x0, H = w->y1-w->y0, a = 235*clampf(t, 0, 1); rdpq_set_prim_color(RGBA32(92, 60, 28, a));
-    static const float S[6][3] = {{.28f,.35f,.42f}, {.66f,.28f,.36f}, {.5f,.6f,.34f}, {.18f,.72f,.3f}, {.82f,.62f,.38f}, {.45f,.12f,.24f}}; for (int i = 0; i < 6; i++) { float x = w->x0+S[i][0]*W, y = w->y0+(S[i][1]+(5-t)*.03f)*H, r = S[i][2]*H*.62f; rdpq_texture_rectangle_scaled(TILE0, x-r, y-r, x+r, y+r, 0, 0, 32, 32); }
+static void splat(const View *w, float t) {        // paint on the glass
+    hud_mode(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,PRIM), (TEX0,0,PRIM,0))); rdpq_mode_filter(FILTER_BILINEAR); rdpq_set_scissor(w->x0, w->y0, w->x1, w->y1); i4_tex(tx_splat); int W = w->x1-w->x0, H = w->y1-w->y0, a = 235*clampf(t, 0, 1); 
+    static const float S[6][3] = {{.28f,.35f,.46f}, {.66f,.28f,.40f}, {.5f,.6f,.38f}, {.18f,.72f,.33f}, {.82f,.62f,.42f}, {.45f,.12f,.27f}}; static const uint8_t P[6][3] = {{255, 60, 150}, {255, 205, 30}, {40, 200, 255}, {120, 225, 60}, {160, 90, 255}, {255, 130, 30}}; for (int i = 0; i < 6; i++) { rdpq_set_prim_color(RGBA32(P[i][0], P[i][1], P[i][2], a)); float x = w->x0+S[i][0]*W, y = w->y0+(S[i][1]+(5-t)*.03f)*H, r = S[i][2]*H*.62f; rdpq_texture_rectangle_scaled(TILE0, x-r, y-r, x+r, y+r, 0, 0, 32, 32); }
     gfx_full(); rdpq_set_mode_standard(); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); hud_mode();
 }
-static void slot(int x, int y, int it, float z, int cnt, bool roul) { int h = 32*z/2+2, w = sv.wide ? h*.82f+1 : h; fill(x-w, y-h, x+w, y+h, RGBA32(12, 10, 32, 150)); if (roul) it = 1+((frame_no>>1)*5) % (IT_N-1); if (it) icon(IC[it], x, y, z); if (cnt > 1 && !roul) txt(F_SMALL, 2, x+w, y+h-12, WHITE, "X%d", cnt); }
+static void slot(int x, int y, int it, float z, int cnt, bool roul) { int h = 32*z/2+2, w = sv.wide ? h*.82f+1 : h; fill(x-w, y-h, x+w, y+h, RGBA32(12, 10, 32, 150)); if (roul) it = 1+((anim_no>>1)*5) % (IT_N-1); if (it) icon(IC[it], x, y, z); if (cnt > 1 && !roul) txt(F_SMALL, 2, x+w, y+h-12, WHITE, "X%d", cnt); }
 void hud_race(void) {
     char b[24]; bool solo = nviews == 1, small = nviews > 2;
     for (int v = 0; v < nviews; v++) if (K[rider(v)].splat > 0) splat(&views[v], K[rider(v)].splat); hud_mode();
@@ -41,7 +45,7 @@ void hud_race(void) {
         if (k->drift && k->lvl) { static const uint32_t L[4] = {0, 0x50B0FFFF, 0xFFA030FF, 0xE060FFFF}; (void)L; }
         if (R.count > 0) { if (R.count <= 180) txt(F_BIG, 1, cx, cy-(solo ? 50 : 34), R.count > 60 ? YEL : RED, "%d", (R.count+59)/60); } else if (R.clock < .9f && R.nhuman) txt(F_BIG, 1, cx, cy-(solo ? 50 : 34), GREEN, "GO!");
         else if (k->done) { if (k->human) txt(small ? F_MED : F_BIG, 1, cx, my, YEL, "FINISH!"); } else if (R.over && AR && !k->out) txt(small ? F_MED : F_BIG, 1, cx, my, YEL, k->rank == 1 ? "WIN!" : "FINISH!");
-        else if (wrong[v] > .6f && (frame_no>>3) & 1) txt(F_MED, 1, cx, my, RED, "WRONG WAY"); else if (msg[v].t > 0) txt(small ? F_SMALL : F_MED, 1, cx, my, msg[v].c, "%s", msg[v].s);
+        else if (wrong[v] > .6f && (frame_no>>3) & 1) txt(F_MED, 1, cx, my, RED, "WRONG WAY"); else if (msg[v].t > 0) { txt(small ? F_SMALL : F_MED, 1, cx, my, msg[v].c, "%s", msg[v].s); if (msg[v].face) icon(msg[v].face, cx, my-(small ? 9 : 14), small ? .6f : .9f); }
         if (v < NV && k->human) for (int i = 0; i < NENT; i++) { const Ent *e = &E[i]; if (e->kind == E_KING && k->rank == 1 && len(sub(e->p, k->p)) < 90 && (frame_no>>2) & 1) { txt(F_MED, 1, cx, y1-(small ? 34 : 46), RED, "! KING !"); break; } if (e->kind == E_HORNET && e->target == k->id && len(sub(e->p, k->p)) < 40 && (frame_no>>2) & 1) { txt(F_MED, 1, cx, y1-(small ? 34 : 46), YEL, "!"); break; } }
     }
     if (R.mode == M_BATTLE) { int t = fmaxf(0, BATTLE_SECS-R.clock); int ty = nviews == 1 ? MY-2 : SCRH/2-10; if (nviews > 1) fill(140, ty, 180, ty+20, RGBA32(12, 10, 32, 255)); txt(F_MED, 1, 160, ty, t < 30 ? RED : WHITE, "%d:%02d", t/60, t % 60); }

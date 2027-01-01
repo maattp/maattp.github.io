@@ -1,7 +1,7 @@
 // Frames, views, per-frame memory, letters. One graphics-chip cycle per pixel everywhere: see README, "Drawing laws".
 #include "game.h"
 #include <stdarg.h>
-static T3DViewport vps[NV]; View views[NV], *vw = views; int nviews = 1, frame_no, stat_tris; float detail = 1;
+static T3DViewport vps[NV]; View views[NV], *vw = views; int nviews = 1, frame_no, anim_no; bool frozen; int stat_tris; float detail = 1;
 #define NMAT 420
 #define NVERT 4800
 static T3DMat4FP *mats; static T3DVertPacked *dyn; static int nmat, nvert, fi;
@@ -20,7 +20,7 @@ int gfx_begin(void) {
     int d = vis_n-vis_done, st = 2;                         // three pictures let a frame start a little early or late; two fields behind is a missed frame
     if (d >= 4) st = d > 8 ? 8 : d;
     if (d > 10 || d < -4) vis_done = vis_n; else vis_done += st;
-    diag_begin(st); frame_no++; fi = frame_no % FBS; nmat = nvert = 0; stat_tris = 0;
+    diag_begin(st); frame_no++; anim_no += !frozen; fi = frame_no % FBS; nmat = nvert = 0; stat_tris = 0;
     // fill mode only here, before anything else in the frame: the depth buffer
     surface_t *z = display_get_zbuf(); rdpq_attach(fb, z); rdpq_sync_pipe(); rdpq_set_color_image(z); rdpq_set_mode_fill(color_from_packed16(0xFFFC)); rdpq_fill_rectangle(0, 0, SCRW, SCRH); rdpq_sync_pipe(); rdpq_set_color_image(fb);
     t3d_frame_start(); diag_gpu(); return st;

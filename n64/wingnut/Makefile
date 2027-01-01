@@ -20,11 +20,15 @@ all: $(ROM).z64
 src/gen.c: tools/gen.py
 	python3 tools/gen.py
 $(OBJS): src/gen.c $(MAKEFILE_LIST)
-build/audio.ok: tools/audiogen.py
+build/music.ok: tools/music.py tools/songs.py
+	mkdir -p build/wav build/fs
+	python3 tools/music.py build/wav
+	$(N64_AUDIOCONV) --wav-compress 1 -o build/fs build/wav/music*.wav
+	touch $@
+build/audio.ok: tools/audiogen.py build/music.ok
 	mkdir -p build/wav build/fs
 	python3 tools/audiogen.py build/wav
-	$(N64_AUDIOCONV) --wav-compress 1 -o build/fs build/wav/music*.wav
-	$(N64_AUDIOCONV) --wav-compress 0 -o build/fs $(addprefix build/wav/,$(addsuffix .wav,engine skid wind move ok back beep go nut box got boost turbo jump land bump hit boom throw lap win lose storm horn pop glide fall warn star))
+	$(N64_AUDIOCONV) --wav-compress 0 -o build/fs $(addprefix build/wav/,$(addsuffix .wav,engine skid wind move ok back beep go nut box got boost turbo jump land bump hit boom throw lap win lose storm horn pop glide fall warn star slip tag))
 	touch $@
 $(BUILD_DIR)/$(ROM).dfs: build/audio.ok
 ifdef TEST

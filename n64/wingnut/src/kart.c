@@ -16,7 +16,7 @@ bool kart_hit(Kart *k, int hard, int by) {
     if (k->star > 0 || k->rocket > 0 || k->inv > 0 || k->resp > 0 || k->out) return false;
     if (k->bubble > 0) { k->bubble = 0; k->inv = .8f; k->ev |= EV_POP; return false; }
     if (hard) { k->tumble = 1.5f; k->v = mad(mul(k->v, .25f), k->up, 11); k->gnd = false; } else { k->spin = 1.15f; k->v = mul(k->v, .55f); }
-    k->drift = k->glide = false; k->charge = k->boost = k->hop = k->trick = 0; k->lvl = 0; k->inv = hard ? 3 : 2.6f; k->nuts = k->nuts > 3 ? k->nuts-3 : 0; k->held = 0; k->ev |= EV_HIT; k->hitby = by;
+    k->drift = k->glide = false; k->charge = k->boost = k->hop = k->trick = 0; k->lvl = 0; k->inv = hard ? 3 : 2.6f; k->nuts = k->nuts > 3 ? k->nuts-3 : 0; k->held = 0; k->ev |= EV_HIT; k->hitby = by; k->hitw = 0;
     if (R.mode == M_BATTLE && !R.over) { if (k->balloons > 0) k->balloons--; if (by < nk && by != k->id) K[by].score++; if (!k->balloons) { k->out = true; k->ev |= EV_OUT; } }
     return true;
 }
@@ -24,6 +24,7 @@ static void fall(Kart *k) {
     k->ev |= EV_FALL; k->resp = 2.1f; k->drift = k->glide = false; k->boost = k->charge = k->star = k->rocket = k->spin = k->tumble = k->trick = k->bubble = 0; k->lvl = 0; k->held = 0; k->nuts = k->nuts > 3 ? k->nuts-3 : 0;
     if (AR) return;
     // put back where the road goes on: beyond the gap if it was a gap
+    if (k->g.rib && k->g.s < T.r[k->g.rib].cut+CUT_GAP*4+6) { const Rib *b = &T.r[k->g.rib]; k->safe = b->a+k->g.s; k->want = 0; pos_init(&k->g, 0, k->safe); k->safe = k->g.s; return; }          // missed the jump into a short cut: back on the road, beside it
     const Rib *r = &T.r[k->g.rib]; int i = k->g.idx; for (int q = 0; q < 90 && (r->s[i].fl & (F_GAP | F_MAG) || (i < r->n && r->s[i+1].fl & F_GAP)); q++) { if (++i >= r->n) { if (r->loop) i = 0; else { i = r->n-1; break; } } }
     k->safe = r->s[i].s+1; pos_init(&k->g, k->g.rib, k->safe);
 }
@@ -36,6 +37,10 @@ static void wall(Kart *k, V3 in, float gap) {       // in: away from the wall; g
     k->p = mad(k->p, in, gap); float w = dot(k->v, in); if (w < 0) { float hard = -w; k->v = mad(k->v, in, -w*1.35f); if (hard > 5) { k->ev |= EV_WALL; k->v = mul(k->v, .82f); if (k->drift && hard > 9) { k->drift = false; k->charge = 0; k->lvl = 0; } } k->scrape = 1;
         float a = dot(k->f, in); if (a < 0) k->f = norm(mad(k->f, in, -a*.14f)); }      // and the nose comes round, so nobody stays stuck
 }
+float kart_leap(const Kart *k, float s, float u) {          // off the ramp of a short cut: enough to get over if the kart is at speed
+    const Rib *r = &T.r[k->g.rib]; int i = rib_idx(k->g.rib, s, NULL), q = i; while (q < i+4 && !(r->s[q].fl & F_GAP)) q++; if (q == i+4 || u < CLASS_V[R.cls]*.72f) return 0; while (r->s[q].fl & F_GAP) q++;
+    V3 d = sub(r->s[q].p, k->p); float t = (sqrtf(d.x*d.x+d.z*d.z)+3)/u; return d.y/t+12.5f*t;
+}
 static float clear_gap(const Kart *k, float u) {           // the climb that carries a kart across the gap ahead, so that the slow class gets over too
     const Rib *r = &T.r[k->g.rib]; int i = k->g.idx, n = 0; while (r->s[i % r->n].fl & F_GAP && n++ < 30) i++; if (u < 9) return 0;
     V3 d = sub(r->s[i % r->n].p, k->p); float t = (sqrtf(d.x*d.x+d.z*d.z)+2.5f)/u; return fminf(d.y/t+12.5f*t, 13);
@@ -43,7 +48,7 @@ static float clear_gap(const Kart *k, float u) {           // the climb that car
 void kart_step(Kart *k) {
     Input in = k->in; k->scrape *= .85f;
     #define DOWN(x) if (k->x > 0) { k->x -= DT; if (k->x < 0) k->x = 0; }
-    DOWN(boost) DOWN(star) DOWN(shrink) DOWN(bubble) DOWN(splat) DOWN(inv) DOWN(rocket) DOWN(hop) DOWN(launch) DOWN(mag)
+    DOWN(boost) DOWN(star) DOWN(shrink) DOWN(bubble) DOWN(splat) DOWN(inv) DOWN(cut) DOWN(rocket) DOWN(hop) DOWN(launch) DOWN(mag)
     if (k->resp > 0) { respawn(k); return; }
     if (k->out) { k->v = mul(k->v, .95f); k->tspin += DT*4; }
     if (k->spin > 0 || k->tumble > 0 || k->out) { in.gas = in.brake = in.drift = false; in.steer = 0; k->drift = false; }
@@ -119,8 +124,9 @@ void kart_step(Kart *k) {
     } else {
         k->gnd = false;
         if (was) { k->launch = .45f; if (!AR && k->hop > 0 && (g->fl & F_GAP || old.fl & F_GLIDE)) kart_trick(k);          // pressed just before the edge counts too
-            if (!AR && g->fl & F_GAP && !(old.fl & (F_GLIDE | F_GAP))) k->v = mad(k->v, v3(0, 1, 0), fmaxf(4+.14f*u, clear_gap(k, u)-k->v.y)); if (!AR && (old.fl & F_GLIDE)) { k->glide = true; k->drift = false; k->charge = 0; k->lvl = 0; k->ev |= EV_GLIDE; } }
+            if (!AR && !g->rib && g->fl & F_GAP && !(old.fl & (F_GLIDE | F_GAP))) k->v = mad(k->v, v3(0, 1, 0), fmaxf(4+.14f*u, clear_gap(k, u)-k->v.y)); if (!AR && (old.fl & F_GLIDE)) { k->glide = true; k->drift = false; k->charge = 0; k->lvl = 0; k->ev |= EV_GLIDE; } }
     }
+    if (!AR && g->rib && k->gnd && old.s < T.r[g->rib].cut+CUT_GAP*4 && g->s >= T.r[g->rib].cut+CUT_GAP*4) { if (k->cut <= 0) k->ev |= EV_CUT; k->cut = 6; }
     if (k->trick) k->tspin += DT;
     if (g->fl & F_MAG && !AR) k->mag = .3f;
     V3 up = k->gnd ? g->n : !AR && g->fl & F_MAG ? g->n : k->glide ? norm(add(v3(0, 1, 0), mul(kart_right(k), k->steer*.3f))) : v3(0, 1, 0); k->up = norm(lerp3(k->up, up, k->gnd ? !AR && g->fl & F_MAG ? .5f : .28f : .07f)); k->f = norm(mad(k->f, k->up, -dot(k->f, k->up)));

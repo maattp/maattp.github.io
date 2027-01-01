@@ -18,7 +18,7 @@ void cam_step(int v, const Kart *k, bool back) {
         V3 w = i ? lerp3(eye, k->p, .5f) : eye; Pos g = k->g; pos_find(&g, w); bool tw = k->g.fl & F_MAG; float need = i ? tw ? 1.9f : 1.2f : tw ? 2.9f : 1.9f; if (g.road && !(g.fl & F_GAP) && g.h > -6 && g.h < need) eye = mad(eye, g.n, (need-g.h)*(i ? 2 : 1)); }
     c->fix = lerp3(c->fix, sub(eye, e0), !AR && k->g.fl & F_MAG ? .6f : .25f); eye = add(e0, c->fix);
     views[v].cam.pos = eye; views[v].cam.at = mad(mad(c->p, o, 4), c->up, 1.05f);
-    if (shake[v] > .01f) { float a = frame_no*2.4f, am = shake[v]*.25f; views[v].cam.pos = add(views[v].cam.pos, v3(sinf(a)*am, cosf(a*1.3f)*am, 0)); shake[v] *= .84f; }          // hits and blasts only: a shake for speed looked terrible
+    if (shake[v] > .01f) { float a = anim_no*2.4f, am = frozen ? 0 : shake[v]*.25f; views[v].cam.pos = add(views[v].cam.pos, v3(sinf(a)*am, cosf(a*1.3f)*am, 0)); shake[v] *= .84f; }          // hits and blasts only: a shake for speed looked terrible
 }
 void read_input(int port, Input *in) {
     joypad_inputs_t j = joypad_get_inputs(port); float x = clampf(j.stick_x/66.f, -1, 1), y = clampf(j.stick_y/66.f, -1, 1); x = fabsf(x) < .1f ? 0 : (fabsf(x)-.1f)/.9f*(x < 0 ? -1 : 1); if (j.btn.d_left) x = -1; if (j.btn.d_right) x = 1; if (j.btn.d_up) y = 1; if (j.btn.d_down) y = -1;
@@ -36,7 +36,7 @@ static void scene(void) {
 static void steps(int n, const Input *in, bool heard) {
     for (int i = 0; i < n; i++) {
         int c0 = R.count; race_step(in); if (heard && c0 > 0 && R.count < c0) { if (c0 == 181 || c0 == 121 || c0 == 61) snd_play(S_BEEP, .8f); if (c0 == 1) snd_play(S_GO, .9f); }
-        for (int q = 0; q < nk; q++) { const Kart *k = &K[q]; if (!k->ev) continue; fx_events(k); int v = q-hum0; if (!heard || v < 0 || v >= nviews) continue; snd_event(k, 1); hud_event(v, k);
+        for (int q = 0; q < nk; q++) { const Kart *k = &K[q]; if (!k->ev) continue; fx_events(k); if (heard && k->ev & EV_HIT && k->hitby < nk && k->hitby != q && k->hitby >= hum0 && k->hitby-hum0 < nviews) { hud_tag(k->hitby-hum0, k); snd_play(S_TAG, .8f); } int v = q-hum0; if (!heard || v < 0 || v >= nviews) continue; snd_event(k, 1); hud_event(v, k);
             if (k->ev & (EV_HIT | EV_FALL)) { shake[v] = 1; rumble(v, .45f); } if (k->ev & (EV_WALL | EV_BUMP)) { shake[v] = fmaxf(shake[v], .4f); rumble(v, .12f); } if (k->ev & (EV_BOOST | EV_LAND)) rumble(v, .14f); if (k->ev & EV_HORN) shake[v] = .8f; }
         if (heard) for (int e = 0; e < NENT; e++) if (E[e].kind == E_BLAST && E[e].armed && E[e].age < DT*1.5f) for (int v = 0; v < nviews; v++) if (len(sub(E[e].p, views[v].cam.pos)) < 60) { snd_play(S_BOOM, .9f); shake[v] = fmaxf(shake[v], .5f); break; }
     }
@@ -58,7 +58,7 @@ static void results(const Setup *s, float t, int rec) {
 int play(const Setup *s) {
     extern int test_skip; load(s); gfx_split(s->nhum); int mus = s->mode == M_BATTLE ? 9 : TRACKS[s->track].music; snd_music(-1, false); gfx_resync();
     for (int i = 0; i < test_skip && !R.over; i++) { Input in[NV] = {0}; for (int v = 0; v < s->nhum; v++) in[v] = ai_drive(&K[hum0+v]); race_step(in); }
-    extern int test_side; if (test_side && T.nrib > 1 && !AR) { Kart *k = &K[hum0]; pos_init(&k->g, 1, test_side > 0 ? test_side : T.r[1].len+test_side); k->p = k->g.c; k->f = k->g.f; k->up = k->g.n; k->v = mul(k->f, 20); k->gnd = true; }
+    extern int test_side; if (test_side && T.nrib > 1 && !AR) { Kart *k = &K[hum0]; if (test_side > 0) { pos_init(&k->g, 0, T.r[1].a-test_side); k->want = 1; } else pos_init(&k->g, 1, T.r[1].len+test_side); k->p = k->g.c; k->f = k->g.f; k->up = k->g.n; k->v = mul(k->f, 20); k->gnd = true; }
     bool paused = false; int psel = 0, out = -1, rec = 0; float over = 0; bool lastlap = false, resulted = false;
     while (out < 0) {
         int st = gfx_begin(); joypad_poll(); Input in[NV] = {0}; bool start = false, a = false, b = false; int dy = 0;
@@ -73,6 +73,7 @@ int play(const Setup *s) {
             if (R.over) { over += st/60.f; if (over > 2.2f && !resulted) { resulted = true; for (int i = 0; i < nk; i++) place_of[i] = K[i].rank; bool won = false; for (int v = 0; v < s->nhum; v++) won |= K[hum0+v].rank <= (s->n > 3 ? 3 : 1); snd_play(won ? S_WIN : S_LOSE, .9f); snd_music(0, false);
                 if (s->mode != M_BATTLE) { float bt = 1e9f, bl = 1e9f; for (int v = 0; v < s->nhum; v++) { const Kart *k = &K[hum0+v]; if (k->done) bt = fminf(bt, k->fin); if (k->best > 0) bl = fminf(bl, k->best); } uint16_t *B = &sv.best[s->track], *L = &sv.lap[s->track]; if (test_auto) bt = bl = 1e9f; if (s->laps >= (s->track == 7 ? 2 : 3) && bt < 600 && (!*B || bt*100 < *B)) { *B = bt*100; rec |= 2; } if (bl < 600 && (!*L || bl*100 < *L)) { *L = bl*100; rec |= 1; } if (rec) save_store(); } } }
         }
+        frozen = paused && out < 0;
         for (int v = 0; v < nviews; v++) { if (!paused) cam_step(v, &K[hum0+v], in[v].look); if (!paused && !resulted) snd_kart(v, &K[hum0+v]); } if (resulted) snd_quiet(); rumble_step(paused || resulted); sec(SEC_SIM); snd_update(); sec(SEC_SND);
         scene(); if (!(off & OFF_HUD) && !resulted) hud_race();
         if (paused) { static const char *o[] = {"RESUME", "RESTART", "QUIT"}; hud_mode(); box(100, 74, 220, 166); txt(F_MED, 1, 160, 79, YEL, "PAUSED"); for (int i = 0; i < 3; i++) txt(F_MED, 1, 160, 102+i*20, i == psel ? YEL : WHITE, "%s", o[i]); }
