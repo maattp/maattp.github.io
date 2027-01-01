@@ -77,7 +77,7 @@ def song(name, sg):
             for b in range(N):
                 fill = sec.get('fill', 'small' if N > 4 else None) if b == N-1 else 'small' if b % 4 == 3 and N > 4 else None; rows = dict(q.split(':') for q in sg['dr'][pat].split())
                 if fill: f = dict(q.split(':') for q in FILLS[sg.get('fills', {}).get(fill, fill)].split()); first = min(min((i for i, c in enumerate(v) if c != '.'), default=16) for v in f.values()); first = 8 if fill != 'small' else 12
-                for d in set(rows) | (set(f) if fill else set()):
+                for d in sorted(set(rows) | (set(f) if fill else set())):
                     row = rows.get(d, '.'*16)*(1 if len(rows.get(d, '.'*16)) >= 16 else 2); row = row[(b*16) % len(row):][:16]
                     if fill and d not in ('hxtagJkKc' if fill == 'small' else 'hxtagJ'): row = row[:first]+f.get(d, '.'*16)[first:]
                     for i, c in enumerate(row):
