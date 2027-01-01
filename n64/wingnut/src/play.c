@@ -1,5 +1,6 @@
 // A race or a battle from the grid to the results, and the demonstration the menus and the benchmark use.
 #include "game.h"
+int watching[NV] = {-1, -1, -1, -1};          // whom a player who is out looks at
 int place_of[NKART]; bool test_auto; int test_laps; static int hum0; int rider(int v) { return hum0+v; }
 static struct { V3 dir, up, p, fix; float dist, fov, orb, look, spd; } cs[NV]; static float shake[NV], rum[NV]; float rush[NV];
 void cams_reset(void) { memset(cs, 0, sizeof cs); memset(shake, 0, sizeof shake); }
@@ -61,8 +62,8 @@ int play(const Setup *s) {
     extern int test_side; if (test_side && T.nrib > 1 && !AR) { Kart *k = &K[hum0]; if (test_side > 0) { pos_init(&k->g, 0, T.r[1].a-test_side); k->want = 1; } else pos_init(&k->g, 1, T.r[1].len+test_side); k->p = k->g.c; k->f = k->g.f; k->up = k->g.n; k->v = mul(k->f, 20); k->gnd = true; }
     bool paused = false; int psel = 0, out = -1, rec = 0; float over = 0; bool lastlap = false, resulted = false;
     while (out < 0) {
-        int st = gfx_begin(); joypad_poll(); Input in[NV] = {0}; bool start = false, a = false, b = false; int dy = 0;
-        for (int v = 0; v < s->nhum; v++) { read_input(v, &in[v]); if (test_auto) { in[v] = ai_drive(&K[hum0+v]); in[v].look = false; } joypad_buttons_t p = joypad_get_buttons_pressed(v); start |= p.start; a |= p.a; b |= p.b; int sy = joypad_get_axis_pressed(v, JOYPAD_AXIS_STICK_Y); dy += (p.d_down || sy < 0)-(p.d_up || sy > 0); }
+        int st = gfx_begin(); joypad_poll(); Input in[NV] = {0}; bool start = false, a = false, b = false, next[NV] = {0}; int dy = 0;
+        for (int v = 0; v < s->nhum; v++) { read_input(v, &in[v]); if (test_auto) { in[v] = ai_drive(&K[hum0+v]); in[v].look = false; } joypad_buttons_t p = joypad_get_buttons_pressed(v); start |= p.start; a |= p.a; next[v] = p.a; b |= p.b; int sy = joypad_get_axis_pressed(v, JOYPAD_AXIS_STICK_Y); dy += (p.d_down || sy < 0)-(p.d_up || sy > 0); }
         for (int v = 0; v < s->nhum && !resulted; v++) if (!joypad_is_connected(v) && !test_auto && !paused) { static int gone[NV]; if (++gone[v] > 20) { paused = true; gone[v] = 0; snd_quiet(); } } 
         if (start && !resulted && !paused) { paused = true; psel = 0; snd_play(S_OK, .6f); snd_quiet(); } else if (paused) {
             int np = 3; psel = (psel+dy+np) % np; if (dy) snd_play(S_MOVE, .6f); if (start || b) paused = false; else if (a) { snd_play(S_OK, .6f); if (psel == 0) paused = false; if (psel == 1) out = END_AGAIN; if (psel == 2) out = END_QUIT; } }
@@ -74,7 +75,7 @@ int play(const Setup *s) {
                 if (s->mode != M_BATTLE) { float bt = 1e9f, bl = 1e9f; for (int v = 0; v < s->nhum; v++) { const Kart *k = &K[hum0+v]; if (k->done) bt = fminf(bt, k->fin); if (k->best > 0) bl = fminf(bl, k->best); } uint16_t *B = &sv.best[s->track], *L = &sv.lap[s->track]; if (test_auto) bt = bl = 1e9f; if (s->laps >= (s->track == 7 ? 2 : 3) && bt < 600 && (!*B || bt*100 < *B)) { *B = bt*100; rec |= 2; } if (bl < 600 && (!*L || bl*100 < *L)) { *L = bl*100; rec |= 1; } if (rec) save_store(); } } }
         }
         frozen = paused && out < 0;
-        for (int v = 0; v < nviews; v++) { if (!paused) { const Kart *k = &K[hum0+v]; static int see[NV]; static float gone_[NV]; if (k->out) { gone_[v] += st/60.f; if (gone_[v] > 2.5f) { if (see[v] < 0 || K[see[v]].out) { float best = 1e9f; for (int i = 0; i < nk; i++) { float l = len(sub(K[i].p, k->p)); if (!K[i].out && l < best) { best = l; see[v] = i; } } } if (see[v] >= 0) k = &K[see[v]]; } } else { gone_[v] = 0; see[v] = -1; }          // out of the battle: watch somebody who is not
+        for (int v = 0; v < nviews; v++) { if (!paused) { const Kart *k = &K[hum0+v]; int *see = watching; static float gone_[NV]; if (k->out) { gone_[v] += st/60.f; if (gone_[v] > 2.5f) { if (next[v] && see[v] >= 0) { int q = see[v]; do q = (q+1) % nk; while (K[q].out && q != see[v]); see[v] = q; } if (see[v] < 0 || K[see[v]].out) { float best = 1e9f; for (int i = 0; i < nk; i++) { float l = len(sub(K[i].p, k->p)); for (int o = 0; o < nviews; o++) if (o != v && K[hum0+o].out && see[o] == i) l += 500; if (!K[i].out && l < best) { best = l; see[v] = i; } } } if (see[v] >= 0) k = &K[see[v]]; } } else { gone_[v] = 0; see[v] = -1; }          // out of the battle: watch somebody who is not
             cam_step(v, k, in[v].look); } if (!paused && !resulted) snd_kart(v, &K[hum0+v]); } if (resulted) snd_quiet(); rumble_step(paused || resulted); sec(SEC_SIM); snd_update(); sec(SEC_SND);
         scene(); if (!(off & OFF_HUD) && !resulted) hud_race();
         if (paused) { static const char *o[] = {"RESUME", "RESTART", "QUIT"}; hud_mode(); box(100, 74, 220, 166); txt(F_MED, 1, 160, 79, YEL, "PAUSED"); for (int i = 0; i < 3; i++) txt(F_MED, 1, 160, 102+i*20, i == psel ? YEL : WHITE, "%s", o[i]); }

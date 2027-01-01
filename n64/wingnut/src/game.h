@@ -85,7 +85,7 @@ extern int place_of[NKART];
 void read_input(int port, Input *in);
 
 // ---- hud.c
-void hud_race(void); extern const uint32_t VEIL[8][2]; bool hud_tag(int v, const Kart *k); void hud_flash(void); void hud_event(int v, const Kart *k); void hud_reset(void); void hud_map(const uint8_t *px, int x, int y, int size, bool dots); void hud_step(void); const char *ord(int n);
+void hud_race(void); extern const uint32_t VEIL[8][2]; extern int watching[NV]; bool hud_tag(int v, const Kart *k); void hud_flash(void); void hud_event(int v, const Kart *k); void hud_reset(void); void hud_map(const uint8_t *px, int x, int y, int size, bool dots); void hud_step(void); const char *ord(int n);
 
 // ---- menu.c
 void menu_run(void); extern const int CUP_PTS[NKART]; extern const color_t PC[NV];

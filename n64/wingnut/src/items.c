@@ -6,7 +6,7 @@ const char *const ITEMS[IT_N] = {"", "TURBO CAN", "TURBO CANS", "OIL SLICK", "HU
 static const uint8_t ODDS[5][IT_N] = {
     {0, 8, 0, 34, 20, 0, 0, 6, 20, 0, 12, 0, 0, 0, 0}, {0, 18, 4, 14, 16, 8, 18, 10, 8, 2, 2, 0, 0, 0, 0}, {0, 16, 16, 4, 6, 14, 22, 8, 4, 6, 0, 3, 0, 1, 0},
     {0, 6, 32, 0, 0, 10, 16, 6, 0, 8, 0, 12, 4, 4, 2}, {0, 0, 32, 0, 0, 0, 6, 0, 0, 4, 0, 26, 12, 6, 14} };
-static const uint8_t BODDS[IT_N] = {0, 0, 0, 14, 20, 18, 20, 16, 0, 0, 8, 7, 3, 0, 0};
+static const uint8_t BODDS[IT_N] = {0, 0, 0, 15, 15, 12, 22, 16, 0, 0, 8, 7, 5, 0, 0};
 
 void items_reset(void) {
     memset(E, 0, sizeof E); memset(box_t, 0, sizeof box_t); nabox = 0;
@@ -83,6 +83,7 @@ static void ent_step(Ent *e) {
                 e->v = mul(norm(lerp3(norm(e->v), want, AR ? .06f : .14f)), sp); if (t->out || t->resp > 0) e->target = -1;
             }
             e->p = mad(e->p, e->v, DT); pos_find(g, e->p); float ride = .55f;
+            if (AR && t && (arena_h(e->p.x+(e->v.x > 0 ? .8f : -.8f), e->p.z, e->p.y, NULL) > e->p.y+.6f || arena_h(e->p.x, e->p.z+(e->v.z > 0 ? .8f : -.8f), e->p.y, NULL) > e->p.y+.6f)) { e->p = mad(e->p, e->v, -DT); e->p.y += 14*DT; pos_find(g, e->p); break; }          // a hornet after somebody flies up a wall
             if (AR) { bool hit = false; if (arena_h(e->p.x+(e->v.x > 0 ? .6f : -.6f), e->p.z, e->p.y, NULL) > e->p.y+1.2f) { e->v.x *= -1; hit = true; } if (arena_h(e->p.x, e->p.z+(e->v.z > 0 ? .6f : -.6f), e->p.y, NULL) > e->p.y+1.2f) { e->v.z *= -1; hit = true; } if (hit) { if (e->kind == E_HORNET || ++e->armed > 6) { end(e); return; } e->p = mad(e->p, e->v, DT*2); } if (g->h > ride) e->p.y -= fminf(g->h-ride, 14*DT); else e->p.y += fminf(ride-g->h, .8f); }
             else {
                 if (g->lat < -g->el+.6f || g->lat > g->er-.6f) { float s = g->lat < 0 ? 1 : -1; if (!(g->fl & (s > 0 ? F_WL : F_WR)) && !(g->fl & F_GAP)) { end(e); return; } float w = dot(e->v, g->r); if (w*s < 0) { e->v = mad(e->v, g->r, -2*w); if (e->kind == E_HORNET && e->target < 0) { end(e); return; } } e->p = mad(e->p, g->r, s*.3f); e->life -= .5f; }
@@ -95,7 +96,7 @@ static void ent_step(Ent *e) {
             if (l < 30) e->p = mad(e->p, mul(d, 1/l), cv*2.2f*DT); else { float s = pos_main(g)+14; V3 a = rib_at(0, s, 0, 3.2f); g->rib = 0; e->p = mad(e->p, norm(sub(a, e->p)), cv*2.5f*DT); }
             e->v = d; if (g->rib) pos_init(g, 0, pos_main(g)); pos_find(g, e->p); if (e->age > 26) end(e);
             return; }
-        case E_BLAST: if (e->armed && e->age > .05f && e->age < .3f) for (int i = 0; i < nk; i++) if (len(sub(K[i].p, e->p)) < e->rad*.8f) kart_hit(&K[i], 1, e->owner, e->target); return;
+        case E_BLAST: if (e->armed && e->age > .05f && e->age < .3f) for (int i = 0; i < nk; i++) if (i != e->owner && len(sub(K[i].p, e->p)) < e->rad*.8f) kart_hit(&K[i], 1, e->owner, e->target); return;
     }
     for (int i = 0; i < nk; i++) {          // what it runs into
         Kart *k = &K[i]; if (k->resp > 0 || k->out || (i == e->owner && e->age < .6f)) continue; V3 d = sub(mad(k->p, k->up, .5f), e->p); float r = k->star > 0 ? 2.2f : e->kind == E_GREASE ? 1.25f : 1.5f;
@@ -110,7 +111,7 @@ void items_step(void) {
     for (int i = 0; i < nk; i++) kart_items(&K[i]);
     for (int i = 0; i < NENT; i++) if (E[i].kind) ent_step(&E[i]);
     for (int i = 0; i < T.nobj; i++) if (box_t[i] > 0) box_t[i] -= DT;
-    for (int i = 0; i < nabox; i++) { if (abox[i].t > 0) { abox[i].t -= DT; continue; } for (int q = 0; q < nk; q++) if (!K[q].out && len(sub(K[q].p, abox[i].p)) < 2) { item_give(&K[q]); abox[i].t = 4; break; } }
+    for (int i = 0; i < nabox; i++) { if (abox[i].t > 0) { abox[i].t -= DT; continue; } for (int q = 0; q < nk; q++) if (!K[q].out && len(sub(K[q].p, abox[i].p)) < 2) { item_give(&K[q]); abox[i].t = R.clock > BATTLE_SECS ? 1.5f : 4; break; } }
     for (int q = 0; q < nk; q++) {
         Kart *k = &K[q]; if (k->resp > 0) continue;
         if (AR) { int t = k->g.idx-GRID*GRID; if (t >= 0 && k->gnd && k->boost < .5f && arena_lanes(t)) { V3 m = arena_mid(t+GRID*GRID), d = sub(k->p, m); bool x = arena_along(t); float s = x ? d.z : -d.x; if (fabsf(s) > .5f && dot(k->f, x ? v3(s, 0, 0) : v3(0, 0, s)) > .5f*fabsf(s)) kart_boost(k, .9f); } continue; }          // keep to the right: each lane boosts one way only

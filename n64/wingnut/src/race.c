@@ -30,7 +30,7 @@ static void slip(Kart *k) {
 }
 static void places(void) {
     for (int i = 0; i < nk; i++) { int r = 1; const Kart *a = &K[i]; for (int j = 0; j < nk; j++) { if (i == j) continue; const Kart *b = &K[j]; bool up;
-        if (R.mode == M_BATTLE) { int x = a->balloons*100+a->score, y = b->balloons*100+b->score; up = y > x || (y == x && (b->fin > a->fin || (b->fin == a->fin && j < i))); }
+        if (R.mode == M_BATTLE) { int x = a->balloons*100+a->score, y = b->balloons*100+b->score; if (a->out != b->out) up = a->out; else if (a->out && fabsf(a->fin-b->fin) > .01f) up = b->fin > a->fin; else up = y > x || (y == x && (b->human > a->human || (b->human == a->human && j < i))); }
         else if (a->done || b->done) up = b->done && (!a->done || b->fin < a->fin || (b->fin == a->fin && j < i)); else up = b->dist > a->dist || (b->dist == a->dist && j < i);
         r += up; } K[i].rank = r; }
 }
@@ -51,7 +51,7 @@ void race_step(const Input *human) {
     places();
     if (R.mode == M_BATTLE) {
         int alive = 0, hum = 0; for (int i = 0; i < nk; i++) { alive += !K[i].out; hum += K[i].human && !K[i].out; if (!K[i].out) K[i].fin = R.clock; }
-        if (!R.last && R.clock > BATTLE_SECS-30) { R.last = true; for (int i = 0; i < nk; i++) if (K[i].balloons > 1) K[i].balloons = 1; }          // so that somebody wins
-        if (alive <= 1 || (!hum && R.nhuman) || R.clock > BATTLE_SECS) R.over = true;
+        if (!R.last && R.clock > BATTLE_SECS-40) { R.last = true; for (int i = 0; i < nk; i++) if (K[i].balloons > 1) K[i].balloons = 1; }          // so that somebody wins
+        if (alive <= 1 || (!hum && R.nhuman) || R.clock > BATTLE_SECS+60) R.over = true;
     } else { int left = 0, any = 0; for (int i = 0; i < nk; i++) { left += K[i].human && !K[i].done; any += !K[i].done; } if (R.nhuman ? !left : !any) R.over = true; }
 }

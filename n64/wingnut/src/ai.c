@@ -16,6 +16,7 @@ static void use_items(Kart *k, Input *in) {
     else if (it != IT_HORN) go = it != IT_KING || k->rank > 1;
     k->use_t = it == IT_GREASE || it == IT_HORNET ? .5f+rnd()*2 : .15f; if (go) { in->item = !k->itwas; k->ai_t = AR ? .3f+rnd()*.5f : .6f+rnd()*(k->cnt[0] > 1 ? .8f : 2); }
 }
+static float since[8];
 static Input battle(Kart *k) {
     Input in = {0}; k->lane_t -= DT; int here = k->g.idx; if (here < 0) return in; V3 to; const Kart *foe = NULL; float fd = 1e9f;
     for (int i = 0; i < nk; i++) if (&K[i] != k && !K[i].out && K[i].resp <= 0) { float l = len(sub(K[i].p, k->p)); if (l < fd) { fd = l; foe = &K[i]; } }
@@ -24,10 +25,12 @@ static Input battle(Kart *k) {
         bool need = !k->item[0] || !foe;
         if (need) { if (bx[I] < 0 || bx[I] >= nabox || abox[bx[I]].t > .7f || R.clock > till[I]) { bx[I] = -1; float best = 1e9f; for (int i = 0; i < nabox; i++) { if (abox[i].t > .7f) continue; float l = (20+len(sub(abox[i].p, k->p)))*(.4f+rnd()*1.6f); if (l < best) { best = l; bx[I] = i; } } till[I] = R.clock+9; } fo[I] = -1; if (bx[I] >= 0) goal = arena_node(abox[bx[I]].p); }
         else { bx[I] = -1; if (fo[I] < 0 || K[fo[I]].out || K[fo[I]].resp > 0 || R.clock > till[I]) { float best = 1e9f; for (int i = 0; i < nk; i++) { if (i == I || K[i].out) continue; float l = (15+len(sub(K[i].p, k->p)))*(.4f+rnd()*1.6f); if (l < best) { best = l; fo[I] = i; } } till[I] = R.clock+8; } goal = K[fo[I]].g.idx; }
+        if (since[I] > 5) { goal = -1; since[I] = 0; bx[I] = fo[I] = -1; till[I] = 0; }          // getting nowhere: off to somewhere else
         if (goal < 0) goal = (int)(rnd()*GRID*GRID); k->goal = next_tile(here, goal);
     }
     to = arena_mid(k->goal < 0 ? here : k->goal); if (foe && k->item[0] && fd < 16 && fabsf(foe->p.y-k->p.y) < 1) to = foe->p;
-    float a = aim(k, to); in.steer = clampf(a*2, -1, 1); float u = dot(k->v, k->f); float l = len(sub(to, k->p)), want = fabsf(a) < .6f ? 99 : l < 9 ? 4.5f : 10; in.gas = u < want; in.brake = u > want+1.5f;
+    float a = aim(k, to); in.steer = clampf(a*2, -1, 1); float u = dot(k->v, k->f); float l = len(sub(to, k->p)), want = fabsf(a) < .6f ? 99 : l < 9 ? 4.5f : 10; if (fabsf(a) > 1.1f && l < 7) { in.steer = 0; want = 12; } in.gas = u < want; in.brake = u > want+1.5f;          // too near to turn to: drive on first, rather than round and round it
+    static V3 spot[8]; if (R.clock < 1 || len(sub(spot[k->id], k->p)) > 9) { spot[k->id] = k->p; since[k->id] = 0; } else since[k->id] += DT; if (since[k->id] > 4 && k->item[0]) in.item = (int)(R.clock*8) & 1;
     if (u < 3 && k->rev <= 0 && k->resp <= 0 && k->spin <= 0 && k->tumble <= 0) { k->stuck += DT; if (k->stuck > .5f) { k->rev = .7f; k->stuck = 0; } } else k->stuck = 0;
     if (k->rev > 0) { k->rev -= DT; in.gas = false; in.brake = true; in.steer = -in.steer; }
     use_items(k, &in); return in;

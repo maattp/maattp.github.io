@@ -4,7 +4,7 @@
 typedef struct { T3DVertPacked *v; int16_t *ix; struct Bt { uint16_t v, ix; uint8_t nv, ni; } *b; const Mesh *m; } Rec;         // batches: first corner and index, how many; each way of looking at the mesh has its own, listed in m->s
 static const Mesh *const KM[NBODY][3] = KART_MESH, *const WM[NBODY][2] = WHEEL_MESH, *const HM[NDRV] = HEAD_MESH, *const DM[NDRV][2] = DRV_MESH, *const ZM[8] = HAZ_MESH;
 enum { R_K0, R_K1, R_K2, R_TORSO, R_D1, R_D2, R_HEAD, R_WF, R_WR, R_GLIDER, R_BALLOON, R_TINY, R_N };
-static struct { Rec r[R_N]; int drv, body; } rc[NKART];
+static struct { Rec r[R_N]; int drv, body, pc; } rc[NKART];
 enum { W_HUB, W_GREASE, W_HORNET, W_BARREL, W_KING, W_DRONE, W_HAZ, W_N }; static Rec wr[W_N]; static int haz_theme = -1; static rspq_block_t *cube, *mo_mesh, *tx_cube; static T3DVertPacked *cubev;
 static void unrec(Rec *r) { if (!r->v) return; free(r->b); free_uncached(r->v); free_uncached(r->ix); memset(r, 0, sizeof *r); }
 static void rec(Rec *r, const Mesh *m, const uint8_t (*pal)[3], float oy, float oz) {
@@ -19,9 +19,10 @@ static void rec(Rec *r, const Mesh *m, const uint8_t (*pal)[3], float oy, float 
 static void run_way(const Rec *r, int w) { const uint16_t *s = r->m->s+w*3; const struct Bt *b = r->b+s[0]; for (int i = 0; i < s[1]; i++, b++) { if (b->nv) t3d_vert_load(r->v+b->v, 0, b->nv); t3d_tri_draw_strip_and_sync(r->ix+b->ix, b->ni); } stat_tris += s[2]; }
 static void run(const Rec *r) { run_way(r, r->m->ways); }
 void racer_look(int s, int d, int b) {
-    if (rc[s].r[0].v && rc[s].drv == d && rc[s].body == b) return; rspq_wait(); rc[s].drv = d; rc[s].body = b; Rec *r = rc[s].r; const KartGeo *g = &KGEO[b]; const uint8_t (*p)[3] = DPAL[d];
+    int pc = R.mode == M_BATTLE && R.nhuman > 1 && s < nk && K[s].human ? s-rider(0) : -1;          // with several players the balloons have the players' colours
+    if (rc[s].r[0].v && rc[s].drv == d && rc[s].body == b && rc[s].pc == pc) return; rspq_wait(); rc[s].pc = pc; rc[s].drv = d; rc[s].body = b; Rec *r = rc[s].r; const KartGeo *g = &KGEO[b]; const uint8_t (*p)[3] = DPAL[d];
     for (int i = 0; i < 3; i++) rec(&r[R_K0+i], KM[b][i], p, 0, 0); rec(&r[R_TORSO], &md_torso, p, g->sy, g->sz); rec(&r[R_D1], DM[d][0], p, g->sy, g->sz); rec(&r[R_D2], DM[d][1], p, g->sy, g->sz); rec(&r[R_HEAD], HM[d], p, 0, 0);
-    rec(&r[R_WF], WM[b][0], p, 0, 0); rec(&r[R_WR], WM[b][1], p, 0, 0); rec(&r[R_GLIDER], &md_glider, p, 0, 0); static uint8_t bp[16][3]; memcpy(bp, p, 48); if (p[0][0]+p[0][1]+p[0][2] < 200) memcpy(bp[0], p[1], 3); rec(&r[R_BALLOON], &md_balloon, bp, 0, 0); rec(&r[R_TINY], &md_tiny, bp, 0, 0);
+    rec(&r[R_WF], WM[b][0], p, 0, 0); rec(&r[R_WR], WM[b][1], p, 0, 0); rec(&r[R_GLIDER], &md_glider, p, 0, 0); static uint8_t bp[16][3]; memcpy(bp, p, 48); if (p[0][0]+p[0][1]+p[0][2] < 200) memcpy(bp[0], p[1], 3); static uint8_t bb[16][3]; memcpy(bb, bp, 48); if (pc >= 0) { bb[0][0] = PC[pc & 3].r; bb[0][1] = PC[pc & 3].g; bb[0][2] = PC[pc & 3].b; } rec(&r[R_BALLOON], &md_balloon, bb, 0, 0); rec(&r[R_TINY], &md_tiny, bp, 0, 0);
 }
 void mode_mesh(void) { rspq_block_run(mo_mesh); uint8_t a[4] = {th->amb[0], th->amb[1], th->amb[2], 255}, s[4] = {th->sun[0], th->sun[1], th->sun[2], 255}; T3DVec3 d = {{th->sund[0], th->sund[1], th->sund[2]}}; t3d_vec3_norm(&d); t3d_light_set_ambient(a); t3d_light_set_directional(0, s, &d); t3d_light_set_count(1); t3d_fog_set_enabled(false); rdpq_set_prim_color(WHITE); }
 void model_init(void) {
