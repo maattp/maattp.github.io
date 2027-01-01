@@ -15,17 +15,24 @@ flash cart that names saves after the ROM starts a new save with each version.
 
 ## Controls
 
+LA is the A button on the left pad, RB the B button on the right pad, and so on.
+
 | | Two controllers | One controller |
 |---|---|---|
 | Move / look | left stick / right stick | C buttons / stick |
 | Aim / fire | **left Z / right Z** | R / Z |
-| Use, buy, reload | A | A |
-| Swap gun | B | B |
-| Jump / crouch, slide | C up / C down | D up / D down |
-| Knife / grenade | C right or R / C left or L | L / D left |
+| Use, buy, reload | RA | A |
+| Swap gun | RB | B |
+| Jump | LA | D up |
+| Crouch, or slide while sprinting | hold LA | D down |
+| Knife | LB | L |
+| Grenade | right Start | D left |
+| Pause | left Start | Start |
 | Sprint | push the left stick fully forward | walk forward |
 
-With two controllers the buttons work on either pad. Port 1 is the left hand; Options > Swap controllers reverses them.
+With two controllers nothing needs the C buttons, D-pad, L or R: with a hand on each middle grip they are out of reach. Keep it that way.
+The left thumb has to leave the stick for LA and LB, so the player keeps moving for up to a second while one is pressed.
+Port 1 is the left hand; Options > Swap controllers reverses them. In menus A, B and the sticks work on either pad.
 Look speed, aim help and inverted look are in Options too.
 
 ## Frame rate and bug reports
@@ -67,7 +74,13 @@ right after Start (PC and RA both 0). The cause is unproven. v4 removes two susp
 stack) and USB logging, and adds a crash page (`src/crash.c`) that fits on one photo: registers, stack, and where each chip was last
 writing. Keep the ELF of every release, its addresses are needed to read that page. `loop` in `tools/shoot.sh` starts and quits shifts.
 
-**Measured on the console (v3)**, ms a frame on the platform: 50.6 in all; map 19, zombies 11, sound 8, sky 5, gun 5, effects 3. Drawing a
+**Command queue:** libdragon's default queue of graphics commands (two 2 KB halves) fills in the middle of a frame, and then the CPU stands still
+until the graphics chip catches up. Apply `tools/libdragon-queue.patch` (two 32 KB halves) to libdragon and `make install` before building.
+
+**Flat things on walls** (signs, posters, gun outlines, bullet marks) are 1-2 cm off the wall, closer than the depth buffer can tell apart.
+Draw them with `mnear` / `BL_WALL` (see `near_matrix` in `world.c`), or they flicker.
+
+**Measured on the console (v3)**; v4 measured within half a millisecond of it except sound 5.9 and sky 3.6, ms a frame on the platform: 50.6 in all; map 19, zombies 11, sound 8, sky 5, gun 5, effects 3. Drawing a
 quarter of the pixels saves only 13, so the number of things drawn matters more than their size.
 
 **Drawing laws**, learned on a real console by Apex 64: every pixel in one RDP cycle, so no hardware mipmaps (`world.c` picks a

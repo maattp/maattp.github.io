@@ -1,7 +1,7 @@
 // The station: portal visibility, drawing, collision and the walking field the zombies follow.
 #include "game.h"
 typedef struct { uint16_t cell, first, n; int16_t lo[3], hi[3], pad; } Chunk;
-static Chunk *ck; static int nck, npart; static PartTab *pt; static rspq_block_t **pblk, *mblk[M_COUNT]; static uint16_t *ptris; T3DMat4FP *mworld;
+static Chunk *ck; static int nck, npart; static PartTab *pt; static rspq_block_t **pblk, *mblk[M_COUNT]; static uint16_t *ptris; T3DMat4FP *mworld, *mnear;
 Node *node; int nnode; float door_open[NDOOR]; uint8_t door_bought[NDOOR]; sprite_t *matspr[M_COUNT];
 static const uint8_t NOMIP[] = MAT_NOMIP; static int cfirst[NCELL], ccount[NCELL];
 
@@ -174,13 +174,19 @@ bool world_visible(vec3 p, float r) {
     float s = r/w*SCRH*vp.matProj.m[1][1]*.5f+2; const Rect *v = &vr[c]; return x+s > v->x0 && x-s < v->x1 && y+s > v->y0 && y-s < v->y1;
 }
 
+// Signs, posters and painted windows lie a finger's width off their wall, less than the depth buffer can tell apart across a room, so they
+// flickered. Shrinking them a little towards the eye leaves them in the same place on the screen and puts them clearly in front. The scale is
+// a whole number of the matrix's 1/65536 steps, or its rounding would shift things by centimetres.
+static void near_matrix(void) { const float one = 65536*RU/VU, k = (int)(one*.985f)/one; float R[9]; gfx_rot_y(R, 0); mnear = gfx_mat(); gfx_trs(mnear, R, vmul(cam.pos, 1-k), k/VU); }
+static bool on_wall(int m) { return m == M_WINDOW || m == M_POSTERS || m == M_SIGN; }
 void world_see(void) {
+    near_matrix();
     memset(vis, 0, sizeof vis); norder = 0; int c0 = cell_at(cam.pos); Rect FULL = { 0, 0, SCRW, SCRH }; if (diag.off & DG_SMALL) FULL = (Rect){ SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4 }; flood(c0, FULL, 0, 1u << c0); skyseen = false; skyr = (Rect){ 1e9f, 1e9f, -1e9f, -1e9f };
     for (int i = 0; i < norder; i++) if (CELL[order[i]].sky) { Rect *v = &vr[order[i]]; skyseen = true; skyr.x0 = fminf(skyr.x0, v->x0); skyr.y0 = fminf(skyr.y0, v->y0); skyr.x1 = fmaxf(skyr.x1, v->x1); skyr.y1 = fmaxf(skyr.y1, v->y1); }
 }
 void world_draw(void) {
     if (diag.off & DG_WORLD) return;
-    mode_world(); t3d_matrix_push(mworld); bool shade_only = false;
+    mode_world(); t3d_matrix_push(mworld); bool shade_only = false, close = false;
     for (int i = 0; i < norder; i++) {
         int c = order[i]; const Rect *v = &vr[c]; planes(v); if (cfirst[c] < 0) continue; bool any = false; static uint8_t seen[64], at[64], lv[64]; static float ds[64]; int n = 0;
         for (int k = 0; k < ccount[c] && n < 64; k++) { const Chunk *q = &ck[cfirst[c]+k]; if (!box_seen(q->lo, q->hi)) continue; float d = chunk_dist(q); int j = n++; for (; j > 0 && ds[j-1] > d; j--) { ds[j] = ds[j-1]; seen[j] = seen[j-1]; } ds[j] = d; seen[j] = cfirst[c]+k; }   // nearest first, so that it hides what is behind it
@@ -188,6 +194,7 @@ void world_draw(void) {
         for (;;) {       // every visible chunk lists its materials in order, so walk them together and bind each texture once
             int m = 999; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (at[k] < q->n && pt[q->first+at[k]].mat < m) m = pt[q->first+at[k]].mat; }
             if (m == 999) break; if (!any) { rdpq_set_scissor(v->x0, v->y0, v->x1, v->y1); any = true; }
+            if (on_wall(m) != close) { close = !close; t3d_matrix_pop(1); t3d_matrix_push(close ? mnear : mworld); }
             if (matspr[m]) { if (shade_only) { rdpq_sync_pipe(); rdpq_mode_combiner(CB_WORLD); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); shade_only = false; } }
             else if (!shade_only) { rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_end(); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK | T3D_FLAG_NO_LIGHT); shade_only = true; }
             for (int l = 0; l < NLV; l++) { bool bound = false; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (lv[k] != l) continue;

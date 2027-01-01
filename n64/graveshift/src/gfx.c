@@ -101,7 +101,7 @@ void bb_begin(int s, int blend) {
     if (ia) rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (TEX0,0,SHADE,0))); else rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (TEX0,0,SHADE,0)));
     rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_fog(0); rdpq_mode_mipmap(MIPMAP_NONE, 0); rdpq_mode_tlut(TLUT_NONE);
     rdpq_mode_zbuf(true, false); rdpq_mode_zmode(blend == BL_DECAL ? ZMODE_DECAL : ZMODE_STANDARD); rdpq_mode_antialias(AA_NONE); rdpq_mode_alphacompare(0); rdpq_mode_end();
-    rdpq_sprite_upload(TILE0, spr[s], NULL); t3d_fog_set_enabled(false); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_NO_LIGHT); bbn = 0; bbv = NULL; t3d_matrix_push(mworld);
+    rdpq_sprite_upload(TILE0, spr[s], NULL); t3d_fog_set_enabled(false); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_NO_LIGHT); bbn = 0; bbv = NULL; t3d_matrix_push(blend == BL_WALL ? mnear : mworld);
 }
 void bb_quad(vec3 a, vec3 b, vec3 c, vec3 d, color_t col) {
     if (bbnone || (!bbv && !(bbv = gfx_verts(56)))) { bbnone = true; return; }

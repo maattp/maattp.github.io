@@ -207,12 +207,12 @@ wall('z', 14, 14.4, 0, 34.4, 0, 7.8, [(9, 12, 0, 2.8), (26, 28.4, 0, 2.7)], hi=(
 for c, x0, x1, bb, hs, yb in ((HALL, 0, 16, hallb, [(9, 12, 0, 2.8)], 0), (CAFE, 16.4, 34, cafeb, [(26, 28.4, 0, 2.7)], 0), (OFFICE, 16.4, 34, offb, [], 4)):
     for top, m, t in bb: surf(c, m, (x1, yb, 14), (0, 0, -1), x1-x0, top-yb, t, [(x1-h[1], x1-h[0], h[2]-yb, h[3]-yb) for h in hs]); yb = top
 door(HALL, PLAT, 'z', 14.2, 9, 12, 0, 2.8, 750); door(CAFE, PLAT, 'z', 14.2, 26, 28.4, 0, 2.7, 750)
-floor(PLAT, 'concrete', 0, 14.4, 34, 19.6, 0, (1.08, 1.04, 1.)); floor(PLAT, 'gravel', 0, 19.6, 34, 25, 0); surf(PLAT, 'solid', (0, .012, 19.3), (0, 1, 0), 34, .22, (.95, .75, .22), grid=4)
+floor(PLAT, 'concrete', 0, 14.4, 34, 19.6, 0, (1.08, 1.04, 1.), holes=[(-1, 99, 4.95, 5.17)]); floor(PLAT, 'gravel', 0, 19.6, 34, 25, 0); surf(PLAT, 'solid', (-.05, 0, 19.3), (0, 1, 0), 34.1, .22, (.95, .75, .22))
 for z in (20.9, 22.7): box(PLAT, 0, 0, z, 34, .09, z+.09, 'metal', (1.3, 1.1, .95), faces='NST', solid_=False, grid=8)
 fence = [(3.4, 'brick', (1.0, .95, .9))]
 wall('x', -T, 0, 14.4, 25.4, 0, 3.4, [hw(16.6)], lo=(EXTW, fence, (14.4, 25.4)), hi=(PLAT, fence, (14.4, 25)), jamb=('brick', W1)); window(PLAT, EXTW, 'x', -T/2, 16.6, -1)
 wall('z', 25, 25.4, 0, 40, 0, 3.4, lo=(PLAT, fence, (0, 34)))
-box(PLAT, 0, 4.15, 14.4, 34, 4.4, 18.9, 'corrug', (.95, .85, .75), faces='NT', solid_=True, grid=GRID); ceil(PLAT, 'planks', 0, 14.4, 34, 18.9, 4.15, (1.15, 1.05, .95), e=0); surf(PLAT, 'panel', (0, 3.9, 18.92), (0, 0, 1), 34, .55, (1.5, 1.35, 1.1), grid=4, scale=(32, 58))
+box(PLAT, 0, 4.15, 14.4, 34, 4.4, 18.9, 'corrug', (.95, .85, .75), faces='T', solid_=True, grid=GRID); ceil(PLAT, 'planks', 0, 14.4, 34, 18.9, 4.15, (1.15, 1.05, .95), e=0); surf(PLAT, 'panel', (0, 3.9, 18.92), (0, 0, 1), 34, .55, (1.5, 1.35, 1.1), grid=4, scale=(32, 58))
 for x in (3, 9.8, 16.6, 23.4, 30.2): cyl(PLAT, x, 18.5, 0, 4.15, .14, 'metal', (.75, 1.1, 1.0), 6, False); box(PLAT, x-.22, 0, 18.28, x+.22, .35, 18.72, 'metal', (.75, 1.1, 1.), faces='NSEWT', solid_=False)
 for x in (6.4, 20): surf(PLAT, 'sign', (x-1.5, 5.0, 14.42), (0, 0, 1), 3, 1.5, grid=None, fit=(.5, .5, 63.5, 31.5))
 for x in (4.8, 21.8, 30.6): lamp(x, 4.0, 16.4, (.9, .7, .44), 5)

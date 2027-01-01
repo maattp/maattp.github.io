@@ -51,9 +51,10 @@ void zombie_update(float dt) {
         switch (z->state) {
         case ZS_RISE: rate = z->kind == ZK_BOSS ? 18 : 26+gm.round; if (z->frame >= ZANIM[ZA_RISE].n-1) { z->state = ZS_WALK; z->t = 0; z->think_t = 0; } break;
         case ZS_WALK: {
+            z->rest_t -= dt;
             z->think_t -= dt; if (z->think_t <= 0) think(z); if (z->state != ZS_WALK) break; setanim(z, gait(z)); float sp = z->crawler ? fminf(1.1f, z->speed) : z->speed; if (z->hit_t > 0) sp *= .55f; rate = 24*CLAMPF(sp/NATURAL[z->anim]/z->scale, .6f, 1.7f);
             vec3 t = z->direct ? pl.pos : z->target; float tx = t.x-z->pos.x, tz = t.z-z->pos.z, l = sqrtf(tx*tx+tz*tz); if (l > .08f) turn(z, atan2f(tx, tz), dt*(sp > 3 ? 9 : 6)); if (!z->direct && l < .3f && z->think_t > .03f) z->think_t = .02f;
-            float reach = z->kind == ZK_BOSS ? 1.9f : 1.25f; bool can = d < reach && fabsf(v.y) < 1.2f && !gm.over && !pl.down;
+            float reach = z->kind == ZK_BOSS ? 1.9f : 1.25f; bool can = d < reach && fabsf(v.y) < 1.2f && !gm.over && !pl.down && z->rest_t <= 0;
             if (can) { z->state = ZS_ATTACK; z->t = 0; z->hitdone = false; setanim(z, z->crawler ? ZA_CRAWL : z->type & 2 ? ZA_ATTACKA : ZA_ATTACKB); z->frame = 0; snd_at(S_ATK0+(rand() & 1), z->pos, .85f); break; }
             float hold = pl.down && d < 1.7f ? 0 : 1; if (l > .05f) { z->pos.x += (fm_sinf(z->yaw)*.45f+tx/l*.55f)*sp*dt*hold; z->pos.z += (fm_cosf(z->yaw)*.45f+tz/l*.55f)*sp*dt*hold; }
             // keep a body's width between them
@@ -64,9 +65,9 @@ void zombie_update(float dt) {
         } break;
         case ZS_ATTACK: {
             turn(z, atan2f(v.x, v.z), dt*7); int n = ZANIM[z->crawler ? ZA_CRAWL : z->anim].n; rate = z->kind == ZK_BOSS ? 17 : z->kind == ZK_HOUND ? 30 : 21+fminf(8, z->speed); if (z->crawler) n = 16;
-            if (!z->hitdone && z->frame > n*.46f) { z->hitdone = true; float reach = z->kind == ZK_BOSS ? 2.4f : 1.65f; if (d < reach && fabsf(v.y) < 1.4f) player_hurt(z->kind == ZK_BOSS ? 70 : z->kind == ZK_HOUND ? 28 : 40, z->pos); if (z->kind == ZK_BOSS) { pl.shake = fmaxf(pl.shake, .5f); snd_at(S_LAND, z->pos, 1); } }
+            if (!z->hitdone && z->frame > n*.46f) { z->hitdone = true; float reach = z->kind == ZK_BOSS ? 2.4f : 1.65f; if (d < reach && fabsf(v.y) < 1.4f) player_hurt(z->kind == ZK_BOSS ? 70 : z->kind == ZK_HOUND ? pl.hurt_t < .45f ? 0 : 16+3*(gm.round-5)/6 : 40, z->pos); if (z->kind == ZK_BOSS) { pl.shake = fmaxf(pl.shake, .5f); snd_at(S_LAND, z->pos, 1); } }
             if (d > .8f && !z->hitdone && z->speed > 2) { z->pos.x += v.x/d*z->speed*.45f*dt; z->pos.z += v.z/d*z->speed*.45f*dt; move_circle(&z->pos, .26f, 1.5f, .46f, false); }
-            if (z->frame >= n-1) { z->state = ZS_WALK; z->t = 0; z->think_t = 0; }
+            if (z->frame >= n-1) { z->state = ZS_WALK; z->t = 0; z->think_t = 0; if (z->kind == ZK_HOUND) z->rest_t = 1.2f; }       // a hound draws breath between bites
         } break;
         case ZS_TEAR: {
             const Window *w = &WIN[z->win]; float inx = w->xaxis ? -w->sign : 0, inz = w->xaxis ? 0 : -w->sign; turn(z, atan2f(inx, inz), dt*7); rate = z->kind == ZK_BOSS ? 24 : 15+fminf(6, gm.round*.5f);

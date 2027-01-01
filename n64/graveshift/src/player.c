@@ -16,12 +16,18 @@ void input_update(float dt) {
     #define H(k) (hl.k || hr.k)
     if (two_pads) {
         in.mx = a.x; in.my = a.y; in.lx = b.x; in.ly = b.y; in.aim = hl.z; in.fire = hr.z; in.fire_p = pR.z;
-        in.use = H(a); in.use_p = in.reload_p = P(a); in.swap_p = P(b); in.jump_p = P(c_up) || P(d_up); in.crouch_p = P(c_down) || P(d_down); in.nade_p = P(c_left) || P(d_left) || P(l); in.melee_p = P(c_right) || P(d_right) || P(r);
+        // Only what a thumb or finger reaches with a hand on each middle grip: the sticks, Z, A, B and, at a stretch, Start.
+        in.use = hr.a; in.use_p = in.reload_p = pR.a; in.swap_p = pR.b; in.nade_p = pR.start; in.melee_p = pL.b; in.jump_p = pL.a;
+        static float ah; static bool arm; if (pL.a) { ah = 0; arm = !pl.crouch; } else if (!hl.a) arm = false; if (arm && (ah += dt) > .3f && pl.ground) { arm = false; in.crouch_p = true; }     // held: crouch, or slide out of a sprint
+        // The left thumb has to leave the stick to reach A and B, so the walk carries on as it was until the thumb is back.
+        static Stick keep; static float age = 9, ct; static bool coast; float m = sqrtf(a.x*a.x+a.y*a.y), k = sqrtf(keep.x*keep.x+keep.y*keep.y); age += dt;
+        if (!coast && m > .4f && (m > k-.1f || age > .2f)) { keep = a; age = 0; } if ((pL.a || pL.b) && age < .3f) { coast = true; ct = 0; }
+        if (coast) { ct += dt; if (ct > 1.1f || m > .5f && ct > .15f || (!hl.a && !hl.b && ct > .35f)) { coast = false; age = 9; } else { in.mx = keep.x; in.my = keep.y; in.coast = true; } }
     } else {                          // one pad: stick looks, C buttons walk
         in.lx = b.x; in.ly = b.y; in.mx = (hr.c_right ? 1 : 0)-(hr.c_left ? 1 : 0); in.my = (hr.c_up ? 1 : 0)-(hr.c_down ? 1 : 0); if (in.mx != 0 && in.my != 0) { in.mx *= .75f; in.my *= .75f; } in.aim = hr.r; in.fire = hr.z; in.fire_p = pR.z;
         in.use = hr.a; in.use_p = in.reload_p = pR.a; in.swap_p = pR.b; in.melee_p = pR.l; in.nade_p = pR.d_left; in.jump_p = pR.d_up; in.crouch_p = pR.d_down;
     }
-    in.start_p = P(start); in.a = P(a); in.b = P(b);
+    in.start_p = pL.start; in.a = P(a) || (two_pads && pR.start); in.b = P(b);
     static float rep; static int lastd; int d = a.y > .5f || b.y > .5f || H(d_up) ? 1 : a.y < -.5f || b.y < -.5f || H(d_down) ? 2 : a.x < -.5f || b.x < -.5f || H(d_left) ? 3 : a.x > .5f || b.x > .5f || H(d_right) ? 4 : 0; rep -= dt;
     if (d && (d != lastd || rep <= 0)) { rep = d != lastd ? .38f : .13f; in.up = d == 1; in.dn = d == 2; in.lf = d == 3; in.rt = d == 4; } lastd = d;
     rum_t -= dt; bool on = rum_t > 0 && (rum_s > .7f || (frame_no & 1)); if (on != rum_on) { rum_on = on; for (int i = 0; i < 2; i++) if (joypad_get_rumble_supported(i)) joypad_set_rumble_active(i, on); } if (rum_t <= 0) rum_s = 0;
@@ -30,7 +36,7 @@ void input_update(float dt) {
 float player_maxhp(void) { return pl.perks >> PK_HIDE & 1 ? 250 : 100; }
 void player_reset(void) { memset(&pl, 0, sizeof pl); pl.pos = (vec3)START_POS; pl.yaw = PI; pl.eye = 1.62f; pl.hp = 100; pl.points = 500; pl.nades = 2; pl.stamina = 1; pl.ground = true; pl.hurt_t = 9; }
 void player_hurt(float d, vec3 from) {
-    if (pl.down || pl.revive_t > 0 || gm.over || diag.run) return; pl.hp -= d; pl.hurt_t = 0; pl.vig = 1; pl.shake = fmaxf(pl.shake, .55f); vec3 v = vsub(from, pl.pos); pl.hitdir = wrapa(atan2f(v.x, v.z)-pl.yaw); pl.hit_t = 1; input_rumble(1, .22f); snd_play(S_HURT0+(rand() & 1), .8f);
+    if (d <= 0 || pl.down || pl.revive_t > 0 || gm.over || diag.run) return; pl.hp -= d; pl.hurt_t = 0; pl.vig = 1; pl.shake = fmaxf(pl.shake, .55f); vec3 v = vsub(from, pl.pos); pl.hitdir = wrapa(atan2f(v.x, v.z)-pl.yaw); pl.hit_t = 1; input_rumble(1, .22f); snd_play(S_HURT0+(rand() & 1), .8f);
     if (pl.hp > 0) return;
     if (pl.perks >> PK_WIND & 1) { pl.down = true; pl.dead_t = 0; pl.hp = 1; pl.perks = 0; hud_banner("SECOND WIND", COL_CYAN); } else { pl.hp = 0; pl.down = true; gm.over = true; gm.over_t = 0; }
 }
@@ -58,7 +64,7 @@ void player_update(float dt) {
         pl.yaw = wrapa(pl.yaw-in.lx*cv*base*(1+.55f*turn)*dt); pl.pitch = CLAMPF(pl.pitch+in.ly*cv*base*.68f*(sv.invert ? -1 : 1)*dt, -1.35f, 1.35f);
         // --- move
         bool stride = pl.perks >> PK_STRIDE & 1; static float fwd_t; fwd_t = in.my > .88f && fabsf(in.mx) < .55f ? fwd_t+dt : 0; static float taps; static bool wasf; taps -= dt; bool f = in.my > .8f; bool dbl = false; if (f && !wasf) { if (taps > 0) dbl = true; taps = .32f; } wasf = f;
-        bool can = in.my > .7f && !in.aim && !in.fire && wp.state != WS_RELOAD && wp.state != WS_MELEE && wp.state != WS_THROW && pl.slide_t <= 0; if (!pl.sprint && can && pl.stamina > .25f && ((sv.autosprint && fwd_t > .32f) || dbl)) { pl.sprint = true; pl.crouch = false; } if (!can || pl.stamina <= 0) pl.sprint = false;
+        bool can = in.my > .7f && !in.aim && !in.fire && wp.state != WS_RELOAD && wp.state != WS_MELEE && wp.state != WS_THROW && pl.slide_t <= 0; if (!pl.sprint && can && pl.stamina > .25f && ((sv.autosprint && fwd_t > .32f) || dbl)) { pl.sprint = true; pl.crouch = false; } static float ago; ago = pl.sprint ? 0 : ago+dt; if (in.coast && can && pl.stamina > 0 && ago < .3f) pl.sprint = true; if (!can || pl.stamina <= 0) pl.sprint = false;
         pl.stamina = CLAMPF(pl.stamina+(pl.sprint ? -dt/(stride ? 9.f : 4.5f) : dt/3.5f), 0, 1);
         if (in.crouch_p) { if (pl.sprint && pl.ground) { pl.slide_t = .62f; pl.crouch = true; pl.vel = vmul(V3(fm_sinf(pl.yaw), 0, fm_cosf(pl.yaw)), stride ? 9.4f : 8.4f); pl.sprint = false; snd_play(S_SWING, .5f); } else pl.crouch = !pl.crouch; }
         if (in.jump_p && pl.ground) { if (pl.crouch) pl.crouch = false; else { pl.vel.y = 4.7f; pl.ground = false; } }

@@ -18,18 +18,19 @@ static bool pay(int n) { if (pl.points < n) { snd_play(S_DENY, .4f); return fals
 // ------------------------------------------------------------------ rounds
 static float round_hp(int r) { float h = r < 10 ? 50+100*r : 950; for (int i = 10; i <= r; i++) h *= 1.1f; return h; }
 static int round_count(int r) { static const int C[] = { 6, 8, 13, 18, 24, 27, 28, 28, 29, 33 }; return r <= 10 ? C[r-1] : (int)(.09f*r*r-.0029f*r+23.96f); }
+static int hunt_no(void) { int h = (gm.round-5)/6; return h > 4 ? 4 : h; }      // 0 for the first hound round: each hunt is a bigger, faster pack
 static void next_round(void) {
-    gm.round++; gm.special = gm.round >= 5 && (gm.round-5) % 6 == 0; gm.boss_due = gm.round >= 8 && gm.round % 4 == 0; gm.total = gm.left = gm.special ? 8+gm.round : round_count(gm.round); gm.spawned = gm.drops = gm.repair_pts = 0; gm.spawn_t = 2.5f; gm.intro_t = 3.5f; gm.alive_cap = gm.special ? 6 : gm.round < 3 ? 8 : gm.round < 6 ? 14 : 20; pl.nades = pl.nades+2 > 4 ? 4 : pl.nades+2;
+    gm.round++; gm.special = gm.round >= 5 && (gm.round-5) % 6 == 0; gm.boss_due = gm.round >= 8 && gm.round % 4 == 0; gm.total = gm.left = gm.special ? 8+4*hunt_no() : round_count(gm.round); gm.spawned = gm.drops = gm.repair_pts = 0; gm.spawn_t = 2.5f; gm.intro_t = 3.5f; gm.alive_cap = gm.special ? 3+hunt_no() : gm.round < 3 ? 8 : gm.round < 6 ? 14 : 20; pl.nades = pl.nades+2 > 4 ? 4 : pl.nades+2;
     if (gm.special) { hud_banner("THE HUNT", COL_RED); snd_say(S_SIREN, .8f); snd_music(MUS_HUNT); } else { char b[24]; sprintf(b, "ROUND %d", gm.round); hud_banner(gm.round == 1 ? "THE SHIFT BEGINS" : b, COL_RED); snd_say(gm.round == 1 ? S_VSHIFT : S_START, .9f); }
 }
 static void spawn_one(void) {
-    int r = gm.round; if (gm.special) { if (zombie_spawn(ZK_HOUND, 90+round_hp(r)*.35f, 5.4f+frand()*.7f)) gm.spawned++; return; }
+    int r = gm.round; if (gm.special) { if (zombie_spawn(ZK_HOUND, 70+round_hp(r)*.12f, 4.4f+.3f*hunt_no()+frand()*.5f)) gm.spawned++; return; }
     if (gm.boss_due && gm.spawned > gm.total/3) { if (zombie_spawn(ZK_BOSS, round_hp(r)*12, 2.3f+r*.04f)) { gm.boss_due = false; gm.left++; gm.total++; gm.spawned++; hud_banner("THE STATIONMASTER", COL_CYAN); } return; }
     float f = frand(), run = CLAMPF((r-3)*.28f, 0, 1), spr = CLAMPF((r-6)*.18f, 0, .85f), sp = f < spr ? 4.3f+frand()*.8f : f < run ? 2.5f+frand()*1.0f : .95f+frand()*.45f+fminf(.4f, r*.05f); if (zombie_spawn(ZK_WALKER, round_hp(r), sp)) gm.spawned++;
 }
 static void rounds(float dt) {
     gm.intro_t -= dt; if (gm.inter_t > 0) { gm.inter_t -= dt; if (gm.inter_t <= 0) next_round(); return; } int alive = zombie_alive();
-    gm.spawn_t -= dt; if (gm.spawned < gm.total && alive < gm.alive_cap && gm.spawn_t <= 0) { spawn_one(); gm.spawn_t = gm.special ? 1.1f : fmaxf(.35f, 2.1f*powf(.92f, gm.round-1)); }
+    gm.spawn_t -= dt; if (gm.spawned < gm.total && alive < gm.alive_cap && gm.spawn_t <= 0) { spawn_one(); gm.spawn_t = gm.special ? 1.9f-.2f*hunt_no() : fmaxf(.35f, 2.1f*powf(.92f, gm.round-1)); }
     if (gm.spawned >= gm.total && !alive) { gm.inter_t = 9; snd_say(S_CLEAR, .9f); if (gm.special) snd_music(MUS_AMB); }
 }
 void game_drop(vec3 p, int kind) { for (int i = 0; i < 6; i++) if (!dr[i].on) { dr[i] = (Drop){ p, 26, kind, true }; snd_at(S_DROP, p, 1); return; } }
@@ -97,7 +98,7 @@ static void props(void) {
     if (gm.charger_state) weapon_draw_world(gm.charger_slot.gun, vadd((vec3)CHARGER_POS, V3(-.35f, 1.35f+.06f*fm_sinf(gm.time*9), 0)), gm.time*3, 1.1f, gm.charger_t > 1.5f);
 }
 static void signs(void) {
-    for (int i = 0; i < NWALLBUY; i++) { const WallBuy *w = &WALLBUY[i]; vec3 c = V3(w->x+w->nx*.02f, w->y, w->z+w->nz*.02f); if (!world_visible(vadd(c, V3(w->nx*.3f, 0, w->nz*.3f)), .9f) || dist2d(c, cam.pos) > 22) continue; spr[SP_CUSTOM] = gicon[w->gun]; bb_begin(SP_CUSTOM, BL_DECAL); vec3 r = V3(w->nz*.82f, 0, -w->nx*.82f), u = V3(0, .41f, 0); bb_quad(vadd(vsub(c, r), u), vadd(vadd(c, r), u), vsub(vsub(c, r), u), vsub(vadd(c, r), u), RGBA32(255, 250, 236, 255)); bb_end(); }
+    for (int i = 0; i < NWALLBUY; i++) { const WallBuy *w = &WALLBUY[i]; vec3 c = V3(w->x+w->nx*.02f, w->y, w->z+w->nz*.02f); if (!world_visible(vadd(c, V3(w->nx*.3f, 0, w->nz*.3f)), .9f) || dist2d(c, cam.pos) > 22) continue; spr[SP_CUSTOM] = gicon[w->gun]; bb_begin(SP_CUSTOM, BL_WALL); vec3 r = V3(w->nz*.82f, 0, -w->nx*.82f), u = V3(0, .41f, 0); bb_quad(vadd(vsub(c, r), u), vadd(vadd(c, r), u), vsub(vsub(c, r), u), vsub(vadd(c, r), u), RGBA32(255, 250, 236, 255)); bb_end(); }
     bool any = false; for (int i = 0; i < 6; i++) if (dr[i].on && (dr[i].t > 6 || (int)(dr[i].t*6) & 1)) { if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bb_draw(vadd(dr[i].p, V3(0, .95f, 0)), .75f, .75f, 0, RGBA32(80, 255, 120, 210)); }
     for (int i = 0; i < NGLOW; i++) { const Glow *g = &GLOW[i]; vec3 p = V3(g->x, g->y, g->z); float d = vlen(vsub(p, cam.pos)); if (d > 24 || !world_visible(p, .5f)) continue; if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bb_draw(p, .55f, .55f, 0, RGBA32(g->r, g->g, g->b, 130)); }
     for (int i = 0; i < NPERK; i++) if (gm.power || PERKSPOT[i].perk == PK_WIND) { const PerkSpot *q = &PERKSPOT[i]; vec3 p = V3(q->fx+q->nx*.15f, q->y+1.75f, q->fz+q->nz*.15f); if (dist2d(p, cam.pos) > 18 || !world_visible(p, .8f)) continue; if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bb_draw(p, .8f, .5f, 0, RGBA32(PKC[q->perk][0], PKC[q->perk][1], PKC[q->perk][2], 120)); }

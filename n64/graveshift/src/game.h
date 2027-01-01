@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 4                     // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 5                     // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -63,7 +63,7 @@ void mesh_free(Mesh *m);
 rspq_block_t *part_record(const uint8_t *blob, const Batch *b, int n, int seg);
 bool gfx_project(vec3 p, float *x, float *y, float *w);
 void quad_vert(T3DVertPacked *v, int i, vec3 p, float s, float t, uint32_t rgba);
-enum { BL_ALPHA, BL_ADD, BL_DECAL };
+enum { BL_ALPHA, BL_ADD, BL_DECAL, BL_WALL };
 void bb_begin(int sprite, int blend);           // batched world-space quads
 void bb_draw(vec3 p, float w, float h, float rot, color_t c);
 void bb_quad(vec3 a, vec3 b, vec3 c, vec3 d, color_t col);           // a b / c d with texture 0,0 1,0 / 0,1 1,1
@@ -98,7 +98,7 @@ void world_load(void);
 void world_reset(void);
 void world_see(void);                           // works out which areas are in view: before anything that asks world_visible
 void world_draw(void);
-extern T3DMat4FP *mworld;
+extern T3DMat4FP *mworld, *mnear;
 void world_draw_sky(void);
 void world_bind(int mat);                       // texture for a world material
 bool world_visible(vec3 p, float r);            // in a visible cell and on screen
@@ -141,7 +141,7 @@ typedef struct {
     vec3 pos, vel; float yaw, pitch, eye, hp, hurt_t, stamina, slide_t, step_d, fall_v, shake, dead_t, revive_t; bool ground, crouch, sprint; float vig, hitdir, hit_t; int perks, nades, points, kills, heads, cell; bool down;
 } Player;
 extern Player pl;
-typedef struct { float mx, my, lx, ly; bool aim, fire, fire_p, reload_p, use, use_p, swap_p, jump_p, crouch_p, nade_p, melee_p, start_p, sprint; bool up, dn, lf, rt, a, b; } Input;
+typedef struct { float mx, my, lx, ly; bool aim, fire, fire_p, reload_p, use, use_p, swap_p, jump_p, crouch_p, nade_p, melee_p, start_p, coast; bool up, dn, lf, rt, a, b; } Input;
 extern Input in; extern bool two_pads;
 void input_update(float dt);
 void input_rumble(float strength, float time);
@@ -156,7 +156,7 @@ float player_maxhp(void);
 enum { ZS_FREE, ZS_RISE, ZS_WALK, ZS_TEAR, ZS_CLIMB, ZS_ATTACK, ZS_DIE };
 enum { ZK_WALKER, ZK_HOUND, ZK_BOSS };
 typedef struct {
-    int state, kind, type, pal, anim, win, node; vec3 pos, push; float yaw, t, frame, speed, hp, maxhp, atk_t, voice_t, sink, stuck_t, hit_t, scale, think_t; vec3 last, target; bool crawler, headless, direct, hitdone; float legdmg; uint8_t cell; vec3 light;
+    int state, kind, type, pal, anim, win, node; vec3 pos, push; float yaw, t, frame, speed, hp, maxhp, atk_t, voice_t, sink, stuck_t, rest_t, hit_t, scale, think_t; vec3 last, target; bool crawler, headless, direct, hitdone; float legdmg; uint8_t cell; vec3 light;
 } Zombie;
 extern Zombie zs[MAXZ];
 void zombie_init(void);
