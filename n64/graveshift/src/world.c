@@ -33,7 +33,7 @@ static void bind_record(int m) {
 }
 static void bind_level(int m, int k) { if (nlev[m]) rspq_block_run(lblk[m][k < nlev[m] ? k : nlev[m]-1]); }
 int world_lod; void world_bind(int m) { bind_level(m, world_lod); }
-static float chunk_dist(const Chunk *q) { float e = 0; for (int i = 0; i < 3; i++) { float c = cam.pos.v[i]*VU, d = fmaxf(0, fmaxf(q->lo[i]-c, c-q->hi[i])); e += d*d; } return sqrtf(e)/VU*cam.fov/52; }
+static float chunk_dist(const Chunk *q) { float e = 0; for (int i = 0; i < 3; i++) { float c = cam.pos.v[i]*VU, d = fmaxf(0, fmaxf(q->lo[i]-c, c-q->hi[i])); e += d*d; } return sqrtf(e)/VU*cam.fov/52*(view.half ? 1.4f : 1); }
 // What can be seen from each half-metre square, worked out on the PC by tools/vis.c. None while the eye is somewhere unusual: then everything is drawn.
 typedef struct { int16_t x, z, y; uint16_t row; } Square; static Square *sq; static int nsq, vrow; static const uint8_t *vrows, *pvs; bool pvs_off;
 static void find_view(void) {
@@ -126,8 +126,8 @@ void flow_update(vec3 goal, bool finish) {
     if (finish) frun = false;
     do {
         uint16_t *d = fd[!fcur];
-        if (!frun) { int s = node_at(goal); if (s < 0) return; memset(d, 255, nnode*2); d[s] = 0; fq[0] = s; fh = 0; ft = 1; frun = true; }
-        int budget = finish ? 1 << 30 : 900;
+        if (!frun) { int s = node_at(goal); if (s < 0) return; memset(d, 255, nnode*2); d[s] = 0; fq[0] = s; fh = 0; ft = 1; frun = true; if (gm.players > 1 && !plr(!me)->down) { s = node_at(plr(!me)->pos); if (s >= 0 && d[s]) { d[s] = 0; fq[ft++] = s; } } }
+        int budget = finish ? 1 << 30 : 300;       // the whole map every few frames: whoever sees the player walks straight at them anyway
         while (fh < ft && budget--) {
             int n = fq[fh++], v = d[n]+1; const Node *q = &node[n];
             for (int k = 0; k < 4; k++) { int m = q->nb[k]; if (m >= 0 && d[m] == 0xFFFF && node_ok(m)) { d[m] = v; fq[ft++] = m; } }
@@ -157,7 +157,7 @@ static bool portal_rect(const Portal *p, const Rect *in, Rect *out) {
     const float W = .08f*RU; Rect r = { 1e9f, 1e9f, -1e9f, -1e9f }; int n = 0;
     for (int i = 0; i < 4; i++) {
         const float *q = c[i].v, *s = c[(i+1) & 3].v; float x, y;
-#define ADD(X, Y) x = ((X)*.5f+.5f)*SCRW; y = (.5f-(Y)*.5f)*SCRH; r.x0 = fminf(r.x0, x); r.x1 = fmaxf(r.x1, x); r.y0 = fminf(r.y0, y); r.y1 = fmaxf(r.y1, y); n++
+#define ADD(X, Y) x = view.x+((X)*.5f+.5f)*view.w; y = view.y+(.5f-(Y)*.5f)*view.h; r.x0 = fminf(r.x0, x); r.x1 = fmaxf(r.x1, x); r.y0 = fminf(r.y0, y); r.y1 = fmaxf(r.y1, y); n++
         if (q[3] >= W) { ADD(q[0]/q[3], q[1]/q[3]); }
         if ((q[3] >= W) != (s[3] >= W)) { float t = (W-q[3])/(s[3]-q[3]); ADD((q[0]+(s[0]-q[0])*t)/W, (q[1]+(s[1]-q[1])*t)/W); }
     }
@@ -174,7 +174,7 @@ static void flood(int c, Rect r, int depth, uint32_t path) {
 }
 static float pl4[5][4];       // side planes of a cell's rectangle, and the near side
 static void planes(const Rect *r) {
-    float l = r->x0/SCRW*2-1, rr = r->x1/SCRW*2-1, t = 1-r->y0/SCRH*2, b = 1-r->y1/SCRH*2; const T3DMat4 *m = &vp.matCamProj;
+    float l = (r->x0-view.x)/view.w*2-1, rr = (r->x1-view.x)/view.w*2-1, t = 1-(r->y0-view.y)/view.h*2, b = 1-(r->y1-view.y)/view.h*2; const T3DMat4 *m = &vp.matCamProj;
     for (int c = 0; c < 4; c++) { float x = m->m[c][0], y = m->m[c][1], w = m->m[c][3]; pl4[0][c] = x-l*w; pl4[1][c] = rr*w-x; pl4[2][c] = y-b*w; pl4[3][c] = t*w-y; pl4[4][c] = w; }
 }
 static bool box_seen(const int16_t *lo, const int16_t *hi) {
@@ -182,7 +182,7 @@ static bool box_seen(const int16_t *lo, const int16_t *hi) {
 }
 bool world_visible(vec3 p, float r) {
     int c = cell_at(vadd(p, V3(0, .6f, 0))); if (!vis[c]) return false; float x, y, w; vec3 d = vsub(p, cam.pos); if (vdot(d, d) < 4) return true; if (!gfx_project(p, &x, &y, &w)) return false;
-    float s = r/w*SCRH*vp.matProj.m[1][1]*.5f+2; const Rect *v = &vr[c]; return x+s > v->x0 && x-s < v->x1 && y+s > v->y0 && y-s < v->y1;
+    float s = r/w*view.h*vp.matProj.m[1][1]*.5f+2; const Rect *v = &vr[c]; return x+s > v->x0 && x-s < v->x1 && y+s > v->y0 && y-s < v->y1;
 }
 
 // Signs, posters and painted windows lie a finger's width off their wall, less than the depth buffer can tell apart across a room, so they
@@ -212,7 +212,7 @@ bool world_hidden(vec3 lo, vec3 hi) {
 void world_see(void) {
     if (gm.train) { near_matrix(); memset(vis, 0, sizeof vis); vis[C_YARD] = 1; vr[C_YARD] = skyr = (Rect){ 0, 0, SCRW, SCRH }; norder = nocc = 0; skyseen = true; return; }
     near_matrix(); occluders(); find_view();
-    memset(vis, 0, sizeof vis); norder = 0; int c0 = cell_at(cam.pos); Rect FULL = { 0, 0, SCRW, SCRH }; if (diag.off & DG_SMALL) FULL = (Rect){ SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4 }; flood(c0, FULL, 0, 1u << c0); skyseen = false; skyr = (Rect){ 1e9f, 1e9f, -1e9f, -1e9f };
+    memset(vis, 0, sizeof vis); norder = 0; int c0 = cell_at(cam.pos); Rect FULL = { view.x, view.y, view.x+view.w, view.y+view.h }; if (diag.off & DG_SMALL) FULL = (Rect){ SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4 }; flood(c0, FULL, 0, 1u << c0); skyseen = false; skyr = (Rect){ 1e9f, 1e9f, -1e9f, -1e9f };
     for (int i = 0; i < norder; i++) if (CELL[order[i]].sky) { Rect *v = &vr[order[i]]; skyseen = true; skyr.x0 = fminf(skyr.x0, v->x0); skyr.y0 = fminf(skyr.y0, v->y0); skyr.x1 = fmaxf(skyr.x1, v->x1); skyr.y1 = fmaxf(skyr.y1, v->y1); }
 }
 void world_draw(void) {

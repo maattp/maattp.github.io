@@ -237,6 +237,26 @@ body('zbody0', (92, 100, 128), (170, 44, 40), (76, 74, 92), (152, 164, 122), 120
 body('zbody1', (236, 128, 40), (232, 226, 170), (74, 86, 112), (170, 156, 132), 124, 1)
 body('zbody2', (130, 48, 48), (226, 186, 92), (92, 80, 70), (142, 162, 142), 128, 2)
 
+# ------------------------------------------------------------------ the players: armoured guards in two colours, on the same layouts
+def guard(k, main, light, glow):
+    dark = tuple(int(v*.55) for v in main); cloth = (62, 64, 74); cl2 = (44, 46, 54); metal = (150, 152, 158); n = noise(64, 64, 9, 150+k, 3, .5)
+    im = Image.new('RGB', (512, 512), main); d = ImageDraw.Draw(im); Q = lambda *a: [int(v*8) for v in a]
+    for o in (0, 32):       # chest and back plates, belt with pouches
+        d.rectangle(Q(o, 20.5, o+32, 32), fill=cloth); d.rectangle(Q(o, 27, o+32, 30), fill=(40, 34, 30)); [d.rounded_rectangle(Q(o+x, 25, o+x+5, 31), 8, fill=(84, 78, 66)) for x in (3, 9, 18, 24)]
+        d.polygon(Q(o+4, 1, o+13, 1, o+15, 4, o+17, 4, o+19, 1, o+28, 1, o+30, 14, o+26, 20, o+6, 20, o+2, 14), fill=light); d.polygon(Q(o+5, 2, o+12.5, 2, o+14.5, 5, o+17.5, 5, o+19.5, 2, o+27, 2, o+28.8, 13.6, o+25, 19, o+7, 19, o+3.2, 13.6), fill=main)
+        d.line(Q(o+4, 12, o+28, 12), fill=dark, width=8); d.line(Q(o+16, 5, o+16, 19), fill=dark, width=6)
+    d.rounded_rectangle(Q(20, 6, 26, 10), 8, fill=glow); d.rectangle(Q(36, 6, 60, 9), fill=light); d.rectangle(Q(36, 14, 60, 15), fill=dark); d.ellipse(Q(45, 15.5, 51, 20), fill=glow)
+    d.rectangle(Q(0, 32, 20, 64), fill=cloth); d.rectangle(Q(0, 49, 20, 60), fill=main); d.rectangle(Q(0, 53, 20, 54), fill=dark); d.rectangle(Q(0, 32, 20, 37), fill=main)
+    d.rectangle(Q(20, 32, 32, 46), fill=light); d.rectangle(Q(21, 33.5, 31, 44), fill=main); d.rectangle(Q(21, 37, 31, 38.5), fill=dark); d.rectangle(Q(20, 46, 32, 64), fill=cl2); [d.line(Q(23+j*2.4, 52, 23+j*2.4, 62), fill=(24, 24, 30), width=5) for j in range(3)]
+    d.rectangle(Q(32, 32, 64, 64), fill=cloth); d.rectangle(Q(38, 33.5, 58, 40), fill=main); d.rounded_rectangle(Q(40, 42, 56, 48), 12, fill=light); d.rectangle(Q(38, 49.5, 58, 56), fill=main); d.rectangle(Q(47.4, 49.5, 48.6, 56), fill=dark); d.rectangle(Q(32, 57.5, 64, 64), fill=cl2); d.rectangle(Q(32, 62.4, 64, 64), fill=(22, 22, 26))
+    a = np.asarray(im.resize((64, 64), Image.LANCZOS), float)*(.82+.34*n)[..., None]; ci4(f'sbody{k}', a, dither=4)
+    im = Image.new('RGB', (512, 512), main); d = ImageDraw.Draw(im); d.rectangle(Q(0, 56, 64, 64), fill=cl2); d.rectangle(Q(29, 0, 35, 22), fill=light); d.rectangle(Q(0, 46, 64, 47), fill=dark)
+    d.polygon(Q(13, 25, 51, 25, 53, 34, 46, 42, 37, 44, 27, 44, 18, 42, 11, 34), fill=dark); d.polygon(Q(14.5, 26.5, 49.5, 26.5, 51, 33.5, 45, 40.5, 37, 42.5, 27, 42.5, 19, 40.5, 13, 33.5), fill=glow)
+    d.polygon(Q(16, 27.5, 48, 27.5, 49, 31, 15, 31), fill=tuple(min(255, int(v*.35+168)) for v in glow)); d.polygon(Q(20, 37, 44, 37, 42, 41.5, 22, 41.5), fill=tuple(int(v*.55) for v in glow))
+    [d.rectangle(Q(24+j*4.4, 49, 26.6+j*4.4, 55), fill=(30, 30, 36)) for j in range(4)]; d.rectangle(Q(0, 22, 9, 36), fill=metal); d.rectangle(Q(55, 22, 64, 36), fill=metal)
+    ci4(f'shead{k}', np.asarray(im.resize((64, 64), Image.LANCZOS), float)*(.86+.26*n)[..., None], dither=3)
+guard(0, (206, 66, 40), (244, 150, 84), (255, 206, 92)); guard(1, (48, 98, 196), (128, 184, 244), (120, 240, 236))
+
 # ------------------------------------------------------------------ effects
 y, x = np.mgrid[0:32, 0:32]; rr = np.hypot(x-15.5, y-15.5)/16; n = noise(32, 32, 6, 140, 4, .6); th = np.arctan2(y-15.5, x-15.5)
 gray('glow.i8', 255*np.clip(1-rr, 0, 1)**2.2)

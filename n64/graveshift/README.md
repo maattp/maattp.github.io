@@ -8,6 +8,7 @@ A first-person round-based zombies game for the Nintendo 64, set in a closed-dow
 - One map in six areas (waiting hall, platform, café, office, engine shed, yard) behind shutters you pay to open
 - 12 guns, each with an overcharged version; wall guns, the Lost Property mystery box, grenades, a knife
 - 5 perk machines, a power switch, the Overcharger, boarded windows to repair, 5 power-ups
+- **Two players:** zombies together on a split screen, with last stand and revives; two to four controllers
 - **Night Express:** hold an open wagon at the back of a moving train, for points
 - **Shooting Range:** Gun Run (60 seconds, a new gun every 5 hits) and free practice with every gun
 - A hound round at round 5 and every 6 after it, and the Stationmaster from round 8, every fourth round
@@ -36,6 +37,7 @@ A left button costs steering for a moment and a right one costs aiming, so each 
 the more frequent ones are on B, which is easier to hit than A. While LB is held at a window you can turn round, shoot and reload.
 The left thumb leaves the stick for the knife, so the player keeps moving for up to a second while LA is pressed. There is no jump or crouch.
 Port 1 is the left hand; Options > Swap controllers reverses them. In menus A, B and the sticks work on either pad.
+With two players, four pads give ports 1 and 2 to player 1 and 3 and 4 to player 2; three give player 1 two; two give one each.
 Look speed, aim help and inverted look are in Options too.
 
 ## Frame rate and bug reports
@@ -72,10 +74,21 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 | `src/zombie.c` `weapon.c` `player.c` | enemies, guns, movement, controls and aim help |
 | `src/game.c` | rounds, doors, machines, power-ups |
 | `src/range.c` `train.c` | Shooting Range, Night Express |
+| `src/duo.c` | two players: whose turn it is, pads, the body the other one sees, co-op rules |
+| `tools/soldiergen.py` | that body: upper half and legs are animated apart and joined at the hips |
 | `src/diag.c` | frame timing, readout, benchmark |
 
 **Visibility table:** a change to `tools/mapgen.py` or `tools/vis.c` rebuilds the map, which takes about 2 minutes. Afterwards run the `hide` mode of
 `tools/shoot.sh`: it draws random views with and without the table and reports pictures that differ. Single stray pixels are expected, holes are not.
+
+**Two players:** `pl`, `wp`, `in`, `cam` and `my` always belong to the current player, and `ply(i)` swaps them, so the code that looks after "the player"
+serves both. Anything else that is per player goes in `Mine`, never in a static. With one player nothing is swapped. The world is simulated once and drawn
+twice (`view_set`); use `view`, not the screen size, for anything drawn inside a player's half. 2D drawing switches perspective off and `view_set` puts it
+back. Test with `coop` in `tools/shoot.sh`; about 1 MB of memory is left while two play.
+
+**Comparing benchmarks:** frames wait for the TV, so a change of half a millisecond can show up as 1.5 ms or as nothing, and two builds that do the same
+work differ by up to 5% in a row. Compare `cpu=` and its parts as well as `ms=`, and do not trust one build: a debug print was once enough to hide or make
+a "slowdown". Sound costs 1.5 to 3 ms of processor time.
 
 **Crashes on the console** (open): v3 crashed twice on a real N64, never in the emulator: on the results page after some minutes, and
 right after Start (PC and RA both 0). The cause is unproven. v4 removes two suspects, compressed sound (unpacked through a buffer on the

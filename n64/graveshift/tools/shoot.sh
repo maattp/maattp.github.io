@@ -1,7 +1,8 @@
 #!/bin/bash
 # tools/shoot.sh OUTPREFIX "mode x y z yaw pitch gun round zombies flags act" "t1 t2 ..." [display] [keyscript]
 #   mode   boot = normal start, still = no spawning, play = rounds run, drops = one of each power-up, bench = benchmark then its results, loop = start and quit over and over, sim = automated play, fight = the same with a player who can be hurt,
-#          hide = random views with and without the visibility table (round = seed), range and train = those modes (act 12 = bot)
+#          hide = random views with and without the visibility table (round = seed), range and train = those modes (act 12 = bot),
+#          coop = two players (act 12 = bots, 13 = bots that can die and help, 11 = player 2 goes down, 15 / 16 = one circles the other to show its body, flag 8192 = no drawing, as fast as it goes)
 #          sim needs a position inside a room, e.g. 8 0 9
 #   flags  1 power and doors, 2 full readout, 4 RDP validator, 8 4:3, 16 overcharged, 32 fps, 64 all perks, 128 antialiasing, 256 bare windows, 512 log every draw of one frame, 1024 crash on purpose
 #   act    1 aim, 2 fire, 3 both, 4 reload, 5 use, 6 knife, 7 grenade, 8 hounds, 9 boss, 10 walk about, 11 die, 12 aimbot

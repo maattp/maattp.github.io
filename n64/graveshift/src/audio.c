@@ -16,8 +16,11 @@ static void start(int id, float l, float r) {
     if (id > S_OC && mixer_ch_playing(CH_FX+b) && bs > v) return; float k = sv.sfx/10.f; wav64_play(&w[id], CH_FX+b); if (pitch != 1) mixer_ch_set_freq(CH_FX+b, 22050*pitch); mixer_ch_set_vol(CH_FX+b, fminf(1, l)*k, fminf(1, r)*k); cv[b] = v; ct[b] = frame_no;
 }
 void snd_play(int id, float vol) { start(id, vol*.8f, vol*.8f); }
+static bool heard(const Camera *c, vec3 p, float vol, float *l, float *r) {
+    vec3 d = vsub(p, c->pos); float k = vlen(d); if (k > 32) return false; float a = vol/(1+k*k*.018f), pan = CLAMPF(vdot(d, c->r)/fmaxf(k, .6f), -1.f, 1.f)*.6f; *l = a*(1-pan)*.85f; *r = a*(1+pan)*.85f; return true;
+}
 void snd_at(int id, vec3 p, float vol) {
-    vec3 d = vsub(p, cam.pos); float l = vlen(d); if (l > 32) return; float a = vol/(1+l*l*.018f), pan = CLAMPF(vdot(d, cam.r)/fmaxf(l, .6f), -1.f, 1.f)*.6f; start(id, a*(1-pan)*.85f, a*(1+pan)*.85f);
+    float l = 0, r = 0; bool on = heard(&cam, p, vol, &l, &r); if (gm.players > 1) { float a, b; if (heard(&other[!me].cam, p, vol, &a, &b)) { on = true; l = fmaxf(l, a); r = fmaxf(r, b); } } if (on) start(id, l, r);
 }
 void snd_ding(vec3 p, float q) { pitch = q; snd_at(S_DING, vmad(cam.pos, vsub(p, cam.pos), .5f), 1); pitch = 1; }      // pitch: up to 1
 void snd_say(int id, float vol) { if (diag.off & DG_SOUND) return; float k = sv.sfx/10.f*vol; wav64_play(&w[id], CH_SAY); mixer_ch_set_vol(CH_SAY, k, k); }

@@ -7,9 +7,11 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 8                     // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 9                     // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
+extern struct View { int x, y, w, h; bool half; } view;     // the part of the screen being drawn: all of it with one player
+#define HALFK .68f                  // half a screen shows more than half the height, and more to the sides
 #define FBS 3
 #define RU 16.0f                    // render units per metre
 #define VU 64.0f                    // world vertex units per metre
@@ -43,6 +45,7 @@ typedef struct { uint16_t mat, n; uint32_t off; } PartTab;
 typedef struct { uint8_t *data, *blob; PartTab *tab; int n; rspq_block_t *blk[16]; } Mesh;
 typedef struct { vec3 pos, f, r, u; float yaw, pitch, roll, fov; } Camera;                        // fov: vertical, degrees
 typedef struct { float x0, y0, x1, y1; } Rect;
+void view_set(int i);                           // 0 top, 1 bottom, -1 all of it
 extern T3DViewport vp; extern Camera cam;
 extern int frame_no, stat_tris, stat_zdraw;
 enum { SP_GLOW, SP_PUFF, SP_FLASH, SP_HOLE, SP_SPLAT, SP_TRACER, SP_SHADOW, SP_VIG, SP_CHROME, SP_CLOUDS, SP_SKYLINE, SP_LOGO, SP_ICONS, SP_CUSTOM, SP_COUNT };
@@ -127,13 +130,14 @@ void weapon_reset(void);
 void weapon_update(float dt);
 void weapon_draw(void);
 void weapon_draw_world(int gun, vec3 pos, float yaw, float scale, bool oc);
+vec3 weapon_draw_held(int gun, bool oc, vec3 pos, const float R[9], float scale, vec3 l);      // in somebody's hands; returns the muzzle
 void weapon_give(int gun); void weapon_set(int gun, bool oc);      // swaps in a full gun at once
 void weapon_refill(void);
 int weapon_mag(const Slot *s); int weapon_reserve(const Slot *s);
 const char *weapon_name(const Slot *s);
 bool gun_scope(int g); bool gun_dot(int g);
 void explode(vec3 p, float r, float dmg);
-void nades_update(float dt); void nades_draw(void);
+void nades_reset(void); void nades_update(float dt); void nades_draw(void);
 
 // ------------------------------------------------------------------ player.c
 enum { PK_HIDE, PK_HANDS, PK_TAP, PK_WIND, PK_STRIDE, NPERKS };
@@ -142,7 +146,25 @@ typedef struct {
 } Player;
 extern Player pl;
 typedef struct { float mx, my, lx, ly; bool aim, fire, fire_p, reload_p, use, use_p, swap_p, nade_p, melee_p, start_p, coast; bool up, dn, lf, rt, a, b; } Input;
-extern Input in; extern bool two_pads;
+extern Input in;
+typedef struct { float x, y; } Stick;
+// Everything else that belongs to one player. With two players, ply() swaps pl, wp, in, cam and this for the other one's, so all code
+// that looks after "the player" serves both. With one player nothing is ever swapped.
+typedef struct {
+    int pad[2]; bool two;                                                                           // ports of the left and right hand; two: has both
+    Stick keep; float age, ct, rep; bool coast; int lastd; float rum_t, rum_s; bool rum_on;         // input
+    bool was_aim, wasf; int lt; float lty, ltp, turn, fwd_t, taps, ago, step_off, hb;               // player_update
+    vec3 sl; float ly, lp, sx, sy;                                                                  // gun in view
+    struct { float t; int v; float dx; } pop[8]; int npop; float mark_t, ban_t, shown_pts; int mark_k; char ban[40]; color_t ban_c;     // hud
+    bool last, rise, out, up; Weapon kept; float bleed, mend, mended;                                // two players: down with a pistol, will get up alone, out until the next round, helped up; the guns from before, time left, help so far
+    char prompt[48]; float use_t; int mending;                                                      // game.c: use
+} Mine;
+extern Mine my; extern int me;
+#define two_pads my.two
+void ply(int i); void ply_start(int n);         // makes player i the current one; a new game for n players
+int ply_near(vec3 p);                           // whom a zombie at p goes for
+Player *plr(int i); Mine *mine(int i);          // either one, current or not
+typedef struct { Player pl; Weapon wp; Input in; Camera cam; Mine my; } Both; extern Both other[2];      // the one who is not current
 void input_update(float dt);
 void input_rumble(float strength, float time);
 void player_reset(void);
@@ -189,7 +211,7 @@ void fx_chunk(int kind, vec3 p, vec3 v);
 
 // ------------------------------------------------------------------ game.c
 enum { PU_AMMO, PU_INSTA, PU_DOUBLE, PU_NUKE, PU_CARP, NPU };
-typedef struct { int round, left, alive_cap, special; float spawn_t, inter_t, intro_t, time; bool power, over; float insta_t, double_t, over_t; int planks[NWIN]; float plank_t[NWIN], plank_a[NWIN][6]; int box_at, box_state, box_gun, box_uses; float box_t; int charger_state; Slot charger_slot; float charger_t; char prompt[56]; float use_t; int repair_pts, drops, spawned, total, wind_buys, tool; bool demo, range, train, boss_due, paused; float box_lid, msg_t; vec3 last_drop; } Game;
+typedef struct { int round, left, alive_cap, special; float spawn_t, inter_t, intro_t, time; bool power, over; float insta_t, double_t, over_t; int planks[NWIN]; float plank_t[NWIN], plank_a[NWIN][6]; int box_at, box_state, box_gun, box_uses; float box_t; int charger_state; Slot charger_slot; int charger_own, box_own; float charger_t; int repair_pts, drops, spawned, total, wind_buys, tool; int players; bool duel, shout, demo, range, train, boss_due, paused; float box_lid, msg_t, dt; vec3 last_drop; } Game;
 extern Game gm;
 extern Mesh *m_plank, *m_shutter, *m_boxbase, *m_boxlid, *m_grenade, *m_lever, *m_gib;
 void game_load(void);
@@ -197,13 +219,22 @@ void game_start(void);
 void game_update(float dt);
 void game_draw(void);
 void game_scene(void);                          // everything but the heads-up display
-void game_run(void);                            // plays until the player quits or dies
+void game_run(bool two);                            // plays until the player quits or dies
 void game_points(int n);
 void game_killed(Zombie *z, int how, int zone);
 void game_drop(vec3 p, int kind);
 int game_plank_tear(int w, vec3 from);
 
 void game_prop(Mesh *m, const float R[9], vec3 p, int light, vec3 l);      // light: 0 from the floor, 1 bright, 2 = l
+// ------------------------------------------------------------------ duo.c: two players
+extern const color_t PCOL[2];
+void duo_pads(int *l, int *r); int duo_ready(void);     // ports of the current player; how many players have a pad
+void duo_begin(void);
+void duo_step(float dt); void duo_draw_fx(void); void hud_name(int i, const char *s, color_t c, bool always); void coop_over(void); void coop_reset(void); void demo_begin(void); void demo_step(float dt);
+void coop_player(float dt); void coop_down(void); void coop_round(void); bool coop_help(void); void coop_hud(void); void duo_draw(void);
+void body_load(void); void body_free(void);
+// ------------------------------------------------------------------ duel.c: one against one
+void duel_hud(void); void duel_blast(vec3 p, float r, float dmg);
 // ------------------------------------------------------------------ train.c
 #define WAGON_Y 1.25f
 enum { TZ_CHASE, TZ_LEAP, TZ_ABOARD, TZ_WAIT, TZ_ROOF };        // what one of the dead is doing on the train, kept in Zombie.win
@@ -250,7 +281,7 @@ void snd_music(int id);
 void snd_stop_all(void);
 
 // ------------------------------------------------------------------ save.c
-typedef struct { uint32_t magic; uint8_t sens, assist, invert, swap, wide, aa, diag, music, sfx, rumble, cap, autosprint, bright, pad; uint16_t best_train, best_round, best_range; /* tens of points */ uint32_t best_points, kills, heads, games; uint32_t check; } Save;
+typedef struct { uint32_t magic; uint8_t sens, assist, invert, swap, wide, aa, diag, music, sfx, rumble, cap, autosprint, bright, best_coop; uint16_t best_train, best_round, best_range; /* tens of points */ uint32_t best_points, kills, heads, games; uint32_t check; } Save;
 extern Save sv;
 void save_load(void);
 void save_write(void);

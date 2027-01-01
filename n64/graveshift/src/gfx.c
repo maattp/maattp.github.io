@@ -2,30 +2,31 @@
 // The pixel pipe is what runs out first on the console, so every mode here is one cycle per pixel: fog goes through the ordinary blender
 // (it needs no read of the frame buffer) and mipmapping picks the nearest level.
 #include "game.h"
-T3DViewport vp; Camera cam; int frame_no, stat_tris, stat_zdraw; sprite_t *spr[SP_COUNT];
-#define NMAT 160
-#define NVERT 1600
+struct View view = { 0, 0, SCRW, SCRH, false }; T3DViewport vp; Camera cam; int frame_no, stat_tris, stat_zdraw; sprite_t *spr[SP_COUNT];
+#define NMAT 320       // two views need twice the room
+#define NVERT 2800
 static T3DMat4FP *mats; static T3DVertPacked *dyn; static int nmat, nvert, fi;
 static const char *SPN[SP_COUNT] = { "glow.i8", "puff.ia8", "flash.ia8", "hole.ia8", "splat.ia8", "tracer.i4", "shadow.i4", "vig.i4", "chrome.i4", "clouds.i4", "skyline.i4", "logo.rgba16", "icons.ia4" };
 
 sprite_t *load_spr(const char *name) { char b[48]; sprintf(b, "rom:/%s.sprite", name); return sprite_load(b); }
 void gfx_init(void) {
     display_init(RESOLUTION_320x240, DEPTH_16_BPP, FBS, GAMMA_NONE, FILTERS_RESAMPLE);
-    rdpq_init(); t3d_init((T3DInitParams){}); vp = t3d_viewport_create_buffered(FBS*2);
+    rdpq_init(); t3d_init((T3DInitParams){}); vp = t3d_viewport_create_buffered(FBS*4); t3d_viewport_set_area(&vp, 0, 0, SCRW, SCRH);
     mats = malloc_uncached(sizeof(T3DMat4FP)*NMAT*FBS); dyn = malloc_uncached(sizeof(T3DVertPacked)*NVERT/2*FBS);
     for (int i = 0; i < SP_CUSTOM; i++) spr[i] = load_spr(SPN[i]);
 }
-float gfx_aspect(void) { return sv.wide ? 16.f/9 : 4.f/3; }
+float gfx_aspect(void) { float a = sv.wide ? 16.f/9 : 4.f/3; return view.half ? a*2 : a; }
+void view_set(int i) { view = i < 0 ? (struct View){ 0, 0, SCRW, SCRH, false } : (struct View){ 0, i*(SCRH/2), SCRW, SCRH/2, true }; rdpq_sync_pipe(); rdpq_mode_persp(true); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); scissor_full(); }       // the other player's readout was drawn without perspective
 
 void gfx_begin(void) {
     static int cap = -1; int want = diag.run ? 60 : sv.cap ? 60 : 30; if (want != cap) { cap = want; display_set_fps_limit(want == 60 ? 0 : 30); }
-    frame_no++; fi = frame_no % FBS; nmat = nvert = 0; stat_tris = stat_zdraw = 0;
+    frame_no++; fi = frame_no % FBS; view = (struct View){ 0, 0, SCRW, SCRH, false }; nmat = nvert = 0; stat_tris = stat_zdraw = 0;
     // The video output's own antialiasing pass reads extra memory for every line, so it only runs when there are smoothed edges for it to use.
     static int vaa = 0; int va = sv.aa || (diag.off & DG_AA); if (va != vaa) { vaa = va; vi_write_begin(); vi_set_aa_mode(va ? VI_AA_MODE_RESAMPLE_FETCH_ALWAYS : VI_AA_MODE_RESAMPLE); vi_set_divot(va); vi_set_dedither(va); vi_write_end(); }
     diag_wait(); surface_t *fb = display_get(); diag_begin(); rdpq_attach(fb, display_get_zbuf());
     t3d_frame_start(); rdpq_mode_antialias(AA_NONE); rdpq_clear(RGBA32(104, 78, 62, 255)); rdpq_clear_z(ZBUF_MAX); scissor_full();
 }
-void scissor_full(void) { if (diag.off & DG_SMALL) rdpq_set_scissor(SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4); else rdpq_set_scissor(0, 0, SCRW, SCRH); }
+void scissor_full(void) { if (diag.off & DG_SMALL) rdpq_set_scissor(SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4); else rdpq_set_scissor(view.x, view.y, view.x+view.w, view.y+view.h); }
 float frame_dt(void) { static uint32_t last; uint32_t t = TICKS_READ(); float d = last ? TICKS_DISTANCE(last, t)/(float)TICKS_PER_SECOND : .033f; last = t; return CLAMPF(d, .004f, .085f); }
 void gfx_end(void) { hud_flush(); diag_overlay(); diag_detach(); }
 T3DMat4FP *gfx_mat(void) { assertf(nmat < NMAT, "matrices"); return &mats[fi*NMAT+nmat++]; }
@@ -36,11 +37,12 @@ void gfx_camera(void) {
     cam.f = V3(sy*cp, sp, cy*cp); vec3 r = V3(-cy, 0, sy), u = V3(-sy*sp, cp, -cy*sp); float c = fm_cosf(cam.roll), s = fm_sinf(cam.roll);
     cam.r = vadd(vmul(r, c), vmul(u, s)); cam.u = vsub(vmul(u, c), vmul(r, s));
     vec3 e = vmul(cam.pos, RU), t = vmad(e, cam.f, RU);
-    t3d_viewport_set_perspective(&vp, cam.fov*PI/180, gfx_aspect(), .14f*RU, 78*RU); t3d_viewport_look_at(&vp, &e, &t, &cam.u); t3d_viewport_attach(&vp);
+    float f = cam.fov*PI/180; if (view.half) f = 2*atanf(tanf(f/2)*HALFK); t3d_viewport_set_area(&vp, view.x, view.y, view.w, view.h);
+    t3d_viewport_set_perspective(&vp, f, gfx_aspect(), .14f*RU, 78*RU); t3d_viewport_look_at(&vp, &e, &t, &cam.u); t3d_viewport_attach(&vp);
 }
 bool gfx_project(vec3 p, float *x, float *y, float *w) {
     vec3 q = vmul(p, RU); T3DVec4 o; t3d_mat4_mul_vec3(&o, &vp.matCamProj, &q); *w = o.v[3]/RU; if (o.v[3] < .1f*RU) return false;
-    *x = (o.v[0]/o.v[3]*.5f+.5f)*SCRW; *y = (.5f-o.v[1]/o.v[3]*.5f)*SCRH; return true;
+    *x = view.x+(o.v[0]/o.v[3]*.5f+.5f)*view.w; *y = view.y+(.5f-o.v[1]/o.v[3]*.5f)*view.h; return true;
 }
 void gfx_rot_y(float R[9], float a) { float c = fm_cosf(a), s = fm_sinf(a); R[0] = c; R[1] = 0; R[2] = -s; R[3] = 0; R[4] = 1; R[5] = 0; R[6] = s; R[7] = 0; R[8] = c; }
 void gfx_euler(float R[9], float y, float p, float r) {

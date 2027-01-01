@@ -17,13 +17,14 @@ const GunSpec GUNS[NGUN] = {
     { "THUMPER", "EARTHSHAKER", 1000, 130, 3.0f, .015f, 2.4f, 44, .24f, .90f, 1.0f, 6, 42, 1, 1, 0, 0, 1, {.125f, -.165f, .28f} },
 };
 Weapon wp; static Mesh *gm_[NGUN]; static T3DViewport gvp;
-typedef struct { vec3 p, v; float t; bool on, shell; float dmg, spin; } Nade; static Nade nd[8];
+typedef struct { vec3 p, v; float t; bool on, shell; float dmg, spin; int own; } Nade; static Nade nd[8];
 
 int weapon_mag(const Slot *s) { int m = GUNS[s->gun].mag; return s->oc ? m+(m+1)/2 : m; }
 int weapon_reserve(const Slot *s) { int m = GUNS[s->gun].reserve; return s->oc ? m*3/2 : m; }
 const char *weapon_name(const Slot *s) { return s->oc ? GUNS[s->gun].oc : GUNS[s->gun].name; }
-void weapon_init(void) { for (int i = 0; i < NGUN; i++) { char b[16]; sprintf(b, "gun%d", i); gm_[i] = mesh_load(b); } gvp = t3d_viewport_create_buffered(FBS*3); }
-void weapon_reset(void) { memset(&wp, 0, sizeof wp); memset(nd, 0, sizeof nd); wp.slot[0] = (Slot){ G_KESTREL, GUNS[0].mag, 40, false }; wp.slot[1].gun = -1; wp.state = WS_RAISE; wp.dur = .5f; }
+void weapon_init(void) { for (int i = 0; i < NGUN; i++) { char b[16]; sprintf(b, "gun%d", i); gm_[i] = mesh_load(b); } gvp = t3d_viewport_create_buffered(FBS*4); t3d_viewport_set_area(&gvp, 0, 0, SCRW, SCRH); }
+void nades_reset(void) { memset(nd, 0, sizeof nd); }
+void weapon_reset(void) { memset(&wp, 0, sizeof wp); wp.slot[0] = (Slot){ G_KESTREL, GUNS[0].mag, 40, false }; wp.slot[1].gun = -1; wp.state = WS_RAISE; wp.dur = .5f; }
 static Slot *cur(void) { return &wp.slot[wp.cur]; }
 static void to_state(int s, float d) { wp.state = s; wp.t = 0; wp.dur = d; }
 
@@ -40,6 +41,7 @@ void explode(vec3 p, float r, float dmg) {
     fx_explosion(p); snd_at(S_BOOM, p, 1.4f); float d = dist2d(p, pl.pos)+fabsf(p.y-pl.pos.y-1)*.5f; if (d < 12) { pl.shake = fmaxf(pl.shake, 1.2f*(1-d/12)); input_rumble(1, .3f); }
     for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE || z->state == ZS_DIE) continue; vec3 c = vadd(z->pos, V3(0, .9f, 0)), v = vsub(c, p); float q = vlen(v); if (q > r) continue; vec3 n; vec3 dn = vmul(v, 1/fmaxf(q, .1f)); if (q > .8f && raycast(p, dn, q-.4f, &n) < q-.45f) continue; zombie_damage(z, dmg*(1-.65f*q/r), 1, c, dn, DM_BLAST); }
     if (gm.range) { range_blast(p, r); return; } if (gm.train) { train_blast(p, r); return; }
+    if (gm.duel) { duel_blast(p, r, dmg); return; }
     if (d < r*.6f) player_hurt(28*(1-d/(r*.6f))+6, p);
 }
 static void arc_fire(float dmg) {
@@ -59,7 +61,7 @@ static void fire(void) {
     if (s->gun == G_STAG) wp.pump = 1; if (s->gun == G_LONGBOW) wp.pump = 1;
     vec3 rt = muzzle(); range_shot();
     if (s->gun == G_STORM) { arc_fire(dmg); return; }
-    if (s->gun == G_THUMPER) { for (int i = 0; i < 8; i++) if (!nd[i].on) { nd[i] = (Nade){ rt, vadd(vmul(cam.f, 24), V3(0, 1.6f, 0)), 3, true, true, dmg, 0 }; break; } return; }
+    if (s->gun == G_THUMPER) { for (int i = 0; i < 8; i++) if (!nd[i].on) { nd[i] = (Nade){ rt, vadd(vmul(cam.f, 24), V3(0, 1.6f, 0)), 3, true, true, dmg, 0, me }; break; } return; }
     float spr = (g->spread*(1-wp.ads*(g->pellets > 1 ? .35f : .94f))+wp.bloom*.03f); int nh = 0; uint32_t credited = 0;
     for (int p = 0; p < g->pellets; p++) {
         float a = frand()*2*PI, q = sqrtf(frand())*spr*(gfx_aspect() > 1.5f ? 1 : 1); vec3 d = vadd(cam.f, vadd(vmul(cam.r, fm_cosf(a)*q), vmul(cam.u, fm_sinf(a)*q))); d = vmul(d, 1/vlen(d)); vec3 n; float w = raycast(cam.pos, d, 60, &n); ZHit h[6]; int c = zombie_ray(cam.pos, d, w, h, 6), left = g->pen+(s->oc ? 1 : 0); float dm = dmg, end = w;
@@ -77,13 +79,13 @@ static void melee(void) {
     const Zombie *b = NULL; float best = 2.1f; for (int i = 0; i < MAXZ; i++) { const Zombie *z = &zs[i]; if (z->state == ZS_FREE || z->state == ZS_DIE) continue; vec3 v = vsub(z->pos, pl.pos); float d = sqrtf(v.x*v.x+v.z*v.z); if (d < best && fabsf(v.y) < 1.4f && (v.x*fm_sinf(pl.yaw)+v.z*fm_cosf(pl.yaw))/fmaxf(d, .1f) > .72f) { best = d; b = z; } }
     if (b) { vec3 at = vadd(b->pos, V3(0, b->crawler ? .3f : 1.3f, 0)); game_points(10); fx_blood(at, cam.f, 1.6f); zombie_damage((Zombie *)b, 160, 1, at, cam.f, DM_MELEE); snd_play(S_STAB, .9f); hud_marker(1); input_rumble(.8f, .1f); }
 }
-static void throw_nade(void) { for (int i = 0; i < 8; i++) if (!nd[i].on) { pl.nades--; nd[i] = (Nade){ vadd(cam.pos, vadd(vmul(cam.f, .4f), vmul(cam.r, -.15f))), vadd(vadd(vmul(cam.f, 13), V3(0, 3.2f, 0)), vmul(pl.vel, .5f)), 1.9f, true, false, 900+gm.round*60, 0 }; break; } }
+static void throw_nade(void) { for (int i = 0; i < 8; i++) if (!nd[i].on) { pl.nades--; nd[i] = (Nade){ vadd(cam.pos, vadd(vmul(cam.f, .4f), vmul(cam.r, -.15f))), vadd(vadd(vmul(cam.f, 13), V3(0, 3.2f, 0)), vmul(pl.vel, .5f)), 1.9f, true, false, 900+gm.round*60, 0, me }; break; } }
 void nades_update(float dt) {
     for (int i = 0; i < 8; i++) if (nd[i].on) {
         Nade *n = &nd[i]; n->t -= dt; n->spin += dt*9; n->v.y -= (n->shell ? 7 : 12)*dt; float sp = vlen(n->v), l = sp*dt; vec3 d = vmul(n->v, 1/fmaxf(sp, .01f)), nn; float t = raycast(n->p, d, l+.05f, &nn); bool boom = n->t <= 0; ZHit h;
         if (n->shell && zombie_ray(n->p, d, l+.1f, &h, 1)) boom = true; if (gm.range && n->shell) { float rt; int zn; if (range_ray(n->p, d, l+.1f, &rt, &zn) >= 0) boom = true; } if (gm.train && n->shell) { float rt; int zn; if (train_ray(n->p, d, l+.1f, &rt, &zn) >= 0) boom = true; }
         if (t < l+.05f) { n->p = vmad(n->p, d, fmaxf(0, t-.05f)); if (n->shell) boom = true; else { float k = vdot(n->v, nn); if (k < -1.5f) snd_at(S_BOUNCE, n->p, .5f); n->v = vmul(vmad(n->v, nn, -1.42f*k), nn.y > .5f ? .62f : .75f); } } else n->p = vmad(n->p, n->v, dt);
-        if (boom) { n->on = false; explode(vadd(n->p, V3(0, .1f, 0)), n->shell ? 3.6f : 4.6f, n->dmg); }
+        if (boom) { n->on = false; if (gm.players > 1) ply(n->own); explode(vadd(n->p, V3(0, .1f, 0)), n->shell ? 3.6f : 4.6f, n->dmg); }
     }
 }
 void nades_draw(void) { bool any = false; for (int i = 0; i < 8; i++) if (nd[i].on) { if (!any) { mode_lit(node_light(nd[i].p), V3(0, 0, 0)); rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK); any = true; } T3DMat4FP *m = gfx_mat(); float R[9]; gfx_euler(R, nd[i].spin, nd[i].spin*.7f, 0); gfx_trs(m, R, nd[i].p, (nd[i].shell ? .7f : 1.f)/256); t3d_matrix_push(m); rspq_block_run(m_grenade->blk[0]); t3d_matrix_pop(1); } }
@@ -92,8 +94,8 @@ void weapon_update(float dt) {
     Slot *s = cur(); const GunSpec *g = &GUNS[s->gun]; float rl = pl.perks >> PK_HANDS & 1 ? .5f : 1; wp.t += dt; wp.cool -= dt; wp.flash -= dt; float before = wp.t-dt;
     wp.slide = fmaxf(0, wp.slide-dt*(g->autofire ? 14 : 9)); if (wp.pump > 0) { float o = wp.pump; wp.pump -= dt*(s->gun == G_LONGBOW ? 1.25f : 1.9f); if (o > .72f && wp.pump <= .72f) snd_play(S_PUMP, .7f); }
     wp.bloom = fmaxf(0, wp.bloom-dt*2.6f); wp.kickv -= wp.kick*340*dt; wp.kickv *= expf(-20*dt); wp.kick += wp.kickv*dt;
-    bool busy = wp.state != WS_READY; bool aim = in.aim && !pl.down && (wp.state == WS_READY || wp.state == WS_RAISE) && !pl.sprint && !(s->gun == G_LONGBOW && wp.pump > .15f); wp.ads = CLAMPF(wp.ads+(aim ? dt : -dt)/g->adstime, 0, 1); wp.sprint = approach(wp.sprint, pl.sprint && !busy ? 1 : 0, dt*11);
-    if (pl.down) return;
+    bool busy = wp.state != WS_READY; bool aim = in.aim && (!pl.down || my.last) && (wp.state == WS_READY || wp.state == WS_RAISE) && !pl.sprint && !(s->gun == G_LONGBOW && wp.pump > .15f); wp.ads = CLAMPF(wp.ads+(aim ? dt : -dt)/g->adstime, 0, 1); wp.sprint = approach(wp.sprint, pl.sprint && !busy ? 1 : 0, dt*11);
+    if (pl.down && !my.last) return;
 #define AT(f) (before < (f)*wp.dur && wp.t >= (f)*wp.dur)
     switch (wp.state) {
     case WS_READY:
@@ -149,14 +151,17 @@ static void gun_state(vec3 l, vec3 dir) {
 void weapon_draw_world(int gun, vec3 pos, float yaw, float scale, bool oc) {
     vec3 l = vadd(node_light(pos), V3(.25f, .25f, .25f)); gun_state(l, V3(-.4f, .8f, -.3f)); float R[9]; gfx_rot_y(R, yaw); parts(gun, oc, R, pos, scale, NULL, NULL, 0x18, l); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0);
 }
+vec3 weapon_draw_held(int gun, bool oc, vec3 pos, const float R[9], float scale, vec3 l) {
+    gun_state(l, V3(-.4f, .8f, -.3f)); parts(gun, oc, R, pos, scale, NULL, NULL, 0x18, l); t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0); const GunGeo *q = &GUNGEO[gun]; return V3(pos.x+(R[3]*q->my+R[6]*q->mz)*scale, pos.y+(R[4]*q->my+R[7]*q->mz)*scale, pos.z+(R[5]*q->my+R[8]*q->mz)*scale);
+}
 void weapon_draw(void) {
     if (diag.off & DG_GUN) return; Slot *s = cur(); if (s->gun < 0) return; const GunSpec *g = &GUNS[s->gun]; const GunGeo *q = &GUNGEO[s->gun]; float a = smooth(wp.ads); if (q->scope && a > .96f) return;
-    vec3 l = node_light(pl.pos); static vec3 sl = {{.8f, .8f, .8f}}; for (int i = 0; i < 3; i++) sl.v[i] = approach(sl.v[i], l.v[i], .15f); l = sl; if (wp.flash > 0) l = vadd(l, V3(.5f, .4f, .2f));
+    vec3 l = node_light(pl.pos); for (int i = 0; i < 3; i++) my.sl.v[i] = approach(my.sl.v[i], l.v[i], .15f); l = my.sl; if (wp.flash > 0) l = vadd(l, V3(.5f, .4f, .2f));
     // hold position, then everything that moves it
     float bobx = fm_sinf(wp.bob)*.010f*(1-a*.85f)*wp.swayx, boby = -fabsf(fm_cosf(wp.bob))*.011f*(1-a*.85f)*wp.swayx; float kz = wp.kick*.055f; if (kz > .06f) kz = .06f;
     vec3 p = V3(lerpf(g->hold[0], 0, a)+bobx, lerpf(g->hold[1], -q->sight, a)+boby-kz*.10f, lerpf(g->hold[2], .27f, a)-kz);
-    static float ly, lp; float dy = wrapa(pl.yaw-ly), dp = pl.pitch-lp; ly = pl.yaw; lp = pl.pitch; static float sx, sy; sx = approach(sx, CLAMPF(dy*.55f, -.05f, .05f), .25f); sy = approach(sy, CLAMPF(dp*.5f, -.04f, .04f), .25f);
-    float yaw = sx*(1-a*.7f)+.030f*(1-a), pitch = -wp.kick*.040f*(1-a*.65f)+sy*(1-a*.7f), roll = sx*1.2f*(1-a)-.05f*(1-a); p.x += sx*.10f*(1-a); 
+    float dy = wrapa(pl.yaw-my.ly), dp = pl.pitch-my.lp; my.ly = pl.yaw; my.lp = pl.pitch; my.sx = approach(my.sx, CLAMPF(dy*.55f, -.05f, .05f), .25f); my.sy = approach(my.sy, CLAMPF(dp*.5f, -.04f, .04f), .25f);
+    float yaw = my.sx*(1-a*.7f)+.030f*(1-a), pitch = -wp.kick*.040f*(1-a*.65f)+my.sy*(1-a*.7f), roll = my.sx*1.2f*(1-a)-.05f*(1-a); p.x += my.sx*.10f*(1-a); 
     vec3 off[5] = {0}; float rot[5][3] = {0}; float t = wp.dur > 0 ? CLAMPF(wp.t/wp.dur, 0, 1) : 1; uint32_t hide = 0;
     float sp = wp.sprint; yaw += sp*.75f; pitch += sp*.32f; p.y -= sp*.045f; p.x -= sp*.03f; roll -= sp*.25f;
     off[2].z = -wp.slide*(s->gun == G_KESTREL ? .034f : s->gun == G_STAG || s->gun == G_BRUTE || s->gun == G_VIPER ? 0 : .040f); if (s->gun == G_KESTREL && s->mag == 0 && wp.state != WS_RELOAD) off[2].z = -.034f;
@@ -175,10 +180,10 @@ void weapon_draw(void) {
     }
     if (pl.down) { roll += .5f; p.y -= .03f; }
     // The gun goes first, squeezed into the nearest third of the depth range: nothing can poke through it and the world behind it costs nothing.
-    t3d_viewport_set_perspective(&gvp, 50*PI/180, gfx_aspect(), .05f*RU, 3*RU); const float K = .36f; T3DMat4 pr = gvp.matProj; for (int c = 0; c < 4; c++) pr.m[c][2] = K*pr.m[c][2]+(K-1)*pr.m[c][3];
+    if (view.half) p.x *= 1+.5f*(1-a); t3d_viewport_set_area(&gvp, view.x, view.y, view.w, view.h); t3d_viewport_set_perspective(&gvp, (view.half ? 42 : 50)*PI/180, gfx_aspect(), .05f*RU, 3*RU); const float K = .36f; T3DMat4 pr = gvp.matProj; for (int c = 0; c < 4; c++) pr.m[c][2] = K*pr.m[c][2]+(K-1)*pr.m[c][3];
     t3d_viewport_look_at(&gvp, &(T3DVec3){{0, 0, 0}}, &(T3DVec3){{0, 0, -1}}, &(T3DVec3){{0, 1, 0}}); t3d_viewport_set_projection_matrix(&gvp, &pr); t3d_viewport_attach(&gvp);
     gun_state(l, V3(-.45f, .80f, .40f)); float R[9]; gfx_euler(R, PI+yaw, pitch, roll); vec3 pos = V3(p.x, p.y, -p.z); parts(s->gun, s->oc, R, pos, 1, off, rot, hide, l);
-    vec3 mz = pos; float mo[3] = { 0, q->my, q->mz }; for (int c = 0; c < 3; c++) for (int j = 0; j < 3; j++) mz.v[j] += R[c*3+j]*mo[c]; T3DVec4 o; vec3 e = vmul(mz, RU); t3d_mat4_mul_vec3(&o, &gvp.matCamProj, &e); wp.muzzlex = (o.v[0]/o.v[3]*.5f+.5f)*SCRW; wp.muzzley = (.5f-o.v[1]/o.v[3]*.5f)*SCRH;
+    vec3 mz = pos; float mo[3] = { 0, q->my, q->mz }; for (int c = 0; c < 3; c++) for (int j = 0; j < 3; j++) mz.v[j] += R[c*3+j]*mo[c]; T3DVec4 o; vec3 e = vmul(mz, RU); t3d_mat4_mul_vec3(&o, &gvp.matCamProj, &e); wp.muzzlex = view.x+(o.v[0]/o.v[3]*.5f+.5f)*view.w; wp.muzzley = view.y+(.5f-o.v[1]/o.v[3]*.5f)*view.h;
     t3d_state_set_vertex_fx(T3D_VERTEX_FX_NONE, 0, 0); rdpq_sync_pipe();
 }
 bool gun_scope(int g) { return GUNGEO[g].scope; } bool gun_dot(int g) { return GUNGEO[g].dot; }

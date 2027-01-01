@@ -36,6 +36,11 @@ $(GEN)/zombie.ok: tools/zombiegen.py tools/meshlib.py
 	$(PY) tools/zombiegen.py $(GEN)/z/zombie.zmb $(GEN)/zombie_gen.h
 	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/z/zombie.zmb
 	@touch $@
+$(GEN)/soldier.ok: tools/soldiergen.py tools/zombiegen.py tools/meshlib.py
+	@mkdir -p $(GEN)/z $(FS)
+	$(PY) tools/soldiergen.py $(GEN)/z $(GEN)/soldier_gen.h
+	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/z/soldier_up.zmb $(GEN)/z/soldier_leg.zmb
+	@touch $@
 MIPTEX := brick plaster tile floorhall floorcafe concrete planks panel corrug gravel grass steel ceil metal hedge
 $(GEN)/tex.ok: tools/texgen.py
 	@mkdir -p $(GEN)/tex $(FS)
@@ -49,7 +54,7 @@ $(GEN)/audio.ok: tools/audiogen.py
 	$(N64_AUDIOCONV) --wav-compress 0 -o $(FS) $(GEN)/wav     # not packed: unpacking costs time on every frame a sound plays
 	@touch $@
 
-ASSETS := $(addprefix $(GEN)/,map.ok gun.ok zombie.ok tex.ok audio.ok)
+ASSETS := $(addprefix $(GEN)/,map.ok gun.ok zombie.ok soldier.ok tex.ok audio.ok)
 OBJS := $(SRC:src/%.c=$(BUILD_DIR)/src/%.o)
 $(OBJS): $(ASSETS) $(MAKEFILE_LIST)
 $(BUILD_DIR)/$(ROM).dfs: $(ASSETS)

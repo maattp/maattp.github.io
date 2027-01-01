@@ -9,7 +9,7 @@ void game_load(void) {
     for (int i = 0; i < NGUN; i++) { char b[24]; sprintf(b, "icon%d.i4", i); gicon[i] = load_spr(b); }
 }
 void game_start(void) {
-    memset(&gm, 0, sizeof gm); memset(dr, 0, sizeof dr); world_reset(); zombie_reset(); fx_reset(); hud_reset(); player_reset(); weapon_reset(); leverk = 0;
+    me = 0; memset(&gm, 0, sizeof gm); gm.players = 1; nades_reset(); memset(dr, 0, sizeof dr); world_reset(); zombie_reset(); fx_reset(); hud_reset(); player_reset(); weapon_reset(); leverk = 0;
     for (int w = 0; w < NWIN; w++) { gm.planks[w] = 6; for (int i = 0; i < 6; i++) gm.plank_a[w][i] = srand1()*.13f; } gm.box_at = 1+rand() % 2; gm.inter_t = 4; flow_update(pl.pos, true);
 }
 void game_points(int n) { if (gm.train) return; if (gm.double_t > 0 && n > 0) n *= 2; pl.points += n; hud_popup(n); }
@@ -20,7 +20,7 @@ static float round_hp(int r) { float h = r < 10 ? 50+100*r : 950; for (int i = 1
 static int round_count(int r) { static const int C[] = { 6, 8, 13, 18, 24, 27, 28, 28, 29, 33 }; return r <= 10 ? C[r-1] : (int)(.09f*r*r-.0029f*r+23.96f); }
 static int hunt_no(void) { int h = (gm.round-5)/6; return h > 4 ? 4 : h; }      // 0 for the first hound round: each hunt is a bigger, faster pack
 static void next_round(void) {
-    gm.round++; gm.special = gm.round >= 5 && (gm.round-5) % 6 == 0; gm.boss_due = gm.round >= 8 && gm.round % 4 == 0; gm.total = gm.left = gm.special ? 8+4*hunt_no() : round_count(gm.round); gm.spawned = gm.drops = gm.repair_pts = 0; gm.spawn_t = 2.5f; gm.intro_t = 3.5f; gm.alive_cap = gm.special ? 3+hunt_no() : gm.round < 3 ? 8 : gm.round < 6 ? 12 : gm.round < 9 ? 15 : gm.round < 12 ? 18 : 20; pl.nades = pl.nades+2 > 4 ? 4 : pl.nades+2;
+    gm.round++; gm.special = gm.round >= 5 && (gm.round-5) % 6 == 0; gm.boss_due = gm.round >= 8 && gm.round % 4 == 0; gm.total = gm.left = gm.special ? 8+4*hunt_no() : round_count(gm.round); if (gm.players > 1) gm.total = gm.left = gm.total*4/3; gm.spawned = gm.drops = gm.repair_pts = 0; gm.spawn_t = 2.5f; gm.intro_t = 3.5f; gm.alive_cap = gm.special ? 3+hunt_no() : gm.round < 3 ? 8 : gm.round < 6 ? 12 : gm.round < 9 ? 15 : gm.round < 12 ? 18 : 20; if (gm.players > 1) { coop_round(); if (gm.alive_cap > 16) gm.alive_cap = 16; } else pl.nades = pl.nades+2 > 4 ? 4 : pl.nades+2;
     if (gm.special) { hud_banner("THE HUNT", COL_RED); snd_say(S_SIREN, .8f); snd_music(MUS_HUNT); } else { char b[24]; sprintf(b, "ROUND %d", gm.round); hud_banner(gm.round == 1 ? "THE SHIFT BEGINS" : b, COL_RED); snd_say(gm.round == 1 ? S_VSHIFT : S_START, .9f); }
 }
 static void spawn_one(void) {
@@ -43,24 +43,23 @@ void game_killed(Zombie *z, int how, int zone) {
 }
 static void collect(int k) {
     static const char *N[] = { "MAX AMMO", "INSTA-KILL", "DOUBLE POINTS", "NUKE", "CARPENTER" }; hud_banner(N[k], COL_YEL); snd_play(S_GRAB, .9f); snd_say(S_VAMMO+k, 1);
-    if (k == PU_AMMO) { weapon_refill(); for (int i = 0; i < 2; i++) if (wp.slot[i].gun >= 0) wp.slot[i].mag = weapon_mag(&wp.slot[i]); } if (k == PU_INSTA) gm.insta_t = 30; if (k == PU_DOUBLE) gm.double_t = 30;
-    if (k == PU_NUKE) { pl.shake = 1.2f; pl.vig = 0; snd_play(S_BOOM, 1); for (int i = 0; i < MAXZ; i++) if (zs[i].state != ZS_FREE && zs[i].state != ZS_DIE) zombie_damage(&zs[i], zs[i].kind == ZK_BOSS ? zs[i].maxhp*.3f : 1e7f, 1, zs[i].pos, V3(0, 0, 1), DM_NUKE); game_points(400); }
+    if (k == PU_AMMO) for (int p = 0; p < gm.players; p++) { if (gm.players > 1) ply(!me); weapon_refill(); for (int i = 0; i < 2; i++) if (wp.slot[i].gun >= 0) wp.slot[i].mag = weapon_mag(&wp.slot[i]); } if (k == PU_INSTA) gm.insta_t = 30; if (k == PU_DOUBLE) gm.double_t = 30;
+    if (k == PU_NUKE) { pl.shake = 1.2f; pl.vig = 0; snd_play(S_BOOM, 1); for (int i = 0; i < MAXZ; i++) if (zs[i].state != ZS_FREE && zs[i].state != ZS_DIE) zombie_damage(&zs[i], zs[i].kind == ZK_BOSS ? zs[i].maxhp*.3f : 1e7f, 1, zs[i].pos, V3(0, 0, 1), DM_NUKE); for (int p = 0; p < gm.players; p++) { if (gm.players > 1) ply(!me); game_points(400); } }
     if (k == PU_CARP) { for (int w = 0; w < NWIN; w++) { gm.planks[w] = 6; gm.plank_t[w] = .4f; } snd_play(S_HAMMER, .9f); game_points(200); }
 }
 int game_plank_tear(int w, vec3 from) { if (gm.planks[w] <= 0) return 0; int k = --gm.planks[w]; const Window *q = &WIN[w]; vec3 p = q->xaxis ? V3(q->p, .9f+k*.25f, q->mid) : V3(q->mid, .9f+k*.25f, q->p); fx_chunk(CH_PLANK, vadd(p, V3(q->xaxis ? -q->sign*.4f : 0, 0, q->xaxis ? 0 : -q->sign*.4f)), V3(q->xaxis ? -q->sign*1.8f : srand1(), 1.6f, q->xaxis ? srand1() : -q->sign*1.8f)); snd_at(S_BOARD, p, .8f); return gm.planks[w]; }
 
 // ------------------------------------------------------------------ things to press A on
 static float at(vec3 p, float reach) { vec3 v = vsub(p, pl.pos); if (v.y > 2.6f || v.y < -1.0f) return -1; float d = sqrtf(v.x*v.x+v.z*v.z); if (d > reach) return -1; if (d > .7f && (v.x*fm_sinf(pl.yaw)+v.z*fm_cosf(pl.yaw))/d < .35f) return -1; return d; }
-#define SAY(...) snprintf(gm.prompt, sizeof gm.prompt, __VA_ARGS__)
+#define SAY(...) snprintf(my.prompt, sizeof my.prompt, __VA_ARGS__)
 static vec3 window_spot(int w) { const Window *q = &WIN[w]; return q->xaxis ? V3(q->p-q->sign*.4f, 1, q->mid) : V3(q->mid, 1, q->p-q->sign*.4f); }
-static int mending = -1;
 static void repair(int w, float dt) {
-    SAY("HOLD A  REPAIR"); mending = in.use ? w : -1; if (in.use) { in.reload_p = false; gm.use_t += dt; if (gm.use_t > (pl.perks >> PK_HANDS & 1 ? .4f : .7f)) { gm.use_t = 0; gm.planks[w]++; gm.plank_t[w] = .22f; snd_play(S_HAMMER, .8f); if (gm.repair_pts < 40+10*gm.round) { gm.repair_pts += 10; game_points(10); } } } else gm.use_t = .3f;
+    SAY("HOLD A  REPAIR"); my.mending = in.use ? w : -1; if (in.use) { in.reload_p = false; my.use_t += dt; if (my.use_t > (pl.perks >> PK_HANDS & 1 ? .4f : .7f)) { my.use_t = 0; gm.planks[w]++; gm.plank_t[w] = .22f; snd_play(S_HAMMER, .8f); if (gm.repair_pts < 40+10*gm.round) { gm.repair_pts += 10; game_points(10); } } } else my.use_t = .3f;
 }
 static void use(float dt) {
-    gm.prompt[0] = 0; if (pl.down || gm.over || gm.demo) { mending = -1; return; }
+    my.prompt[0] = 0; if (pl.down || gm.over || gm.demo) { my.mending = -1; return; } if (gm.players > 1 && coop_help()) return;
     // Once begun, a repair goes on for as long as the button is held, so the player can look round and shoot meanwhile.
-    if (!in.use) mending = -1; if (mending >= 0 && gm.planks[mending] < 6) { vec3 p = window_spot(mending); if (dist2d(p, pl.pos) < 1.7f && fabsf(pl.pos.y+1-p.y) < 1.5f) { repair(mending, dt); return; } } mending = -1;
+    if (!in.use) my.mending = -1; if (my.mending >= 0 && gm.planks[my.mending] < 6) { vec3 p = window_spot(my.mending); if (dist2d(p, pl.pos) < 1.7f && fabsf(pl.pos.y+1-p.y) < 1.5f) { repair(my.mending, dt); return; } } my.mending = -1;
     bool free_ = wp.state == WS_READY || wp.state == WS_RAISE || wp.state == WS_RELOAD; float t;
     for (int i = 0; i < NDOOR; i++) if (!door_bought[i]) { const Door *d = &DOOR[i]; vec3 p = d->xaxis ? V3(d->p, d->y0, CLAMPF(pl.pos.z, d->a0, d->a1)) : V3(CLAMPF(pl.pos.x, d->a0, d->a1), d->y0, d->p); if (at(p, 1.5f) >= 0) { SAY("A  OPEN SHUTTER  %d", d->price); if (in.use_p) { in.reload_p = false; if (pay(d->price)) { door_bought[i] = 1; snd_at(S_DOOR, vadd(p, V3(0, 1.4f, 0)), 1); } } return; } }
     for (int i = 0; i < NWALLBUY; i++) { const WallBuy *w = &WALLBUY[i]; if (at(V3(w->x, w->y, w->z), 1.8f) < 0) continue; Slot *own = NULL; for (int k = 0; k < 2; k++) if (wp.slot[k].gun == w->gun) own = &wp.slot[k]; int price = own ? own->oc ? 4500 : w->price/2 : w->price; if (own && own->reserve >= weapon_reserve(own)) { SAY("%s  FULL", weapon_name(own)); return; }
@@ -68,23 +67,29 @@ static void use(float dt) {
     for (int i = 0; i < NPERK; i++) { const PerkSpot *q = &PERKSPOT[i]; int k = q->perk; if (at(V3(q->fx, q->y+1, q->fz), 1.35f) < 0) continue; if (pl.perks >> k & 1) { SAY("%s", PKNAME[k]); return; } if (k == PK_WIND && gm.wind_buys >= 3) { SAY("SOLD OUT"); return; } if (!gm.power && k != PK_WIND) { SAY("NEEDS POWER"); return; }
         SAY("A  %s  %d", PKNAME[k], PKPRICE[k]); if (in.use_p && free_) { in.reload_p = false; if (pay(PKPRICE[k])) { pl.perks |= 1 << k; if (k == PK_WIND) gm.wind_buys++; if (k == PK_HIDE) pl.hp = 250; wp.state = WS_DRINK; wp.t = 0; wp.dur = 1.5f; snd_play(S_PERK, .7f); snd_say(S_DRINK, .9f); hud_banner(PKNAME[k], RGBA32(PKC[k][0], PKC[k][1], PKC[k][2], 255)); } } return; }
     if (!gm.power && at((vec3)POWER_POS, 1.8f) >= 0) { SAY("A  TURN ON THE POWER"); if (in.use_p) { in.reload_p = false; gm.power = true; snd_say(S_POWER, 1); hud_banner("POWER RESTORED", COL_YEL); pl.shake = .4f; } return; }
-    { const BoxSpot *b = &BOXSPOT[gm.box_at]; if (at(V3(b->x, b->y+.6f, b->z), 1.7f) >= 0 && gm.box_state != 3) { if (gm.box_state == 0) { SAY("A  LOST PROPERTY BOX  950"); if (in.use_p && free_) { in.reload_p = false; if (pay(950)) { gm.box_state = 1; gm.box_t = 0; gm.box_uses++; snd_say(S_BOX, .9f); } } return; } if (gm.box_state == 2) { SAY("A  TAKE %s", GUNS[gm.box_gun].name); if (in.use_p && free_) { in.reload_p = false; weapon_give(gm.box_gun); gm.box_state = 0; } return; } } }
-    if (at((vec3)CHARGER_POS, 2.1f) >= 0) { Slot *s = &wp.slot[wp.cur]; if (!gm.power) { SAY("OVERCHARGER  NEEDS POWER"); return; } if (gm.charger_state) return; if (s->oc) { SAY("ALREADY OVERCHARGED"); return; } SAY("A  OVERCHARGE  5000"); if (in.use_p && free_) { in.reload_p = false; if (pay(5000)) { gm.charger_state = 1; gm.charger_t = 0; gm.charger_slot = *s; wp.state = WS_DRINK; wp.t = 0; wp.dur = 3.2f; snd_say(S_CHARGE, 1); } } return; }
+    { const BoxSpot *b = &BOXSPOT[gm.box_at]; if (at(V3(b->x, b->y+.6f, b->z), 1.7f) >= 0 && gm.box_state != 3) { if (gm.box_state == 0) { SAY("A  LOST PROPERTY BOX  950"); if (in.use_p && free_) { in.reload_p = false; if (pay(950)) { gm.box_state = 1; gm.box_t = 0; gm.box_uses++; gm.box_own = me; snd_say(S_BOX, .9f); } } return; } if (gm.box_state == 2) { SAY("A  TAKE %s", GUNS[gm.box_gun].name); if (in.use_p && free_) { in.reload_p = false; weapon_give(gm.box_gun); gm.box_state = 0; } return; } } }
+    if (at((vec3)CHARGER_POS, 2.1f) >= 0) { Slot *s = &wp.slot[wp.cur]; if (!gm.power) { SAY("OVERCHARGER  NEEDS POWER"); return; } if (gm.charger_state) return; if (s->oc) { SAY("ALREADY OVERCHARGED"); return; } SAY("A  OVERCHARGE  5000"); if (in.use_p && free_) { in.reload_p = false; if (pay(5000)) { gm.charger_state = 1; gm.charger_own = me; gm.charger_t = 0; gm.charger_slot = *s; wp.state = WS_DRINK; wp.t = 0; wp.dur = 3.2f; snd_say(S_CHARGE, 1); } } return; }
     for (int w = 0; w < NWIN; w++) if (gm.planks[w] < 6 && at(window_spot(w), 1.55f) >= 0) { repair(w, dt); return; }
-    (void)t; gm.use_t = .3f;
+    (void)t; my.use_t = .3f;
 }
 static void machines(float dt) {
     for (int i = 0; i < NDOOR; i++) if (door_bought[i] && door_open[i] < 1) door_open[i] = fminf(1, door_open[i]+dt/1.3f); for (int w = 0; w < NWIN; w++) gm.plank_t[w] = fmaxf(0, gm.plank_t[w]-dt); leverk = approach(leverk, gm.power ? 1 : 0, dt*6); gm.box_t += dt;
     if (gm.box_state == 1) { static int last; int k = (int)(gm.box_t*(11-gm.box_t*2.4f)); if (k != last) { last = k; int g; do g = rand() % NGUN; while (g == gm.box_gun); gm.box_gun = g; } if (gm.box_t > 3.4f) {
-            if (gm.box_uses > 3 && frand() < .28f) { gm.box_state = 3; gm.box_t = 0; game_points(950); snd_say(S_BOXGONE, 1); hud_banner("THE BOX MOVES ON", COL_CYAN); }
+            if (gm.box_uses > 3 && frand() < .28f) { gm.box_state = 3; gm.box_t = 0; if (gm.players > 1) ply(gm.box_own); game_points(950); snd_say(S_BOXGONE, 1); hud_banner("THE BOX MOVES ON", COL_CYAN); }
             else { int g; do { g = rand() % NGUN; if (!GUNS[g].boxgun && frand() < .45f) g = 7+rand() % 5; } while (g == wp.slot[0].gun || g == wp.slot[1].gun || g == G_KESTREL); gm.box_gun = g; gm.box_state = 2; gm.box_t = 0; } } }
     else if (gm.box_state == 2 && gm.box_t > 9) gm.box_state = 0; else if (gm.box_state == 3 && gm.box_t > 4) { gm.box_at = (gm.box_at+1+rand() % (NBOXSPOT-1)) % NBOXSPOT; gm.box_state = gm.box_uses = 0; }
     gm.box_lid = approach(gm.box_lid, gm.box_state ? 1 : 0, dt*6);
-    if (gm.charger_state) { gm.charger_t += dt; if (frame_no % 5 == 0) fx_spark(vadd((vec3)CHARGER_POS, V3(-.4f+srand1()*.3f, 1.3f, srand1()*.4f)), 2, RGBA32(120, 255, 240, 255)); if (gm.charger_t > 3) { Slot *s = &wp.slot[wp.cur]; s->oc = true; s->mag = weapon_mag(s); s->reserve = weapon_reserve(s); gm.charger_state = 0; hud_banner(weapon_name(s), COL_CYAN); snd_play(S_OC, .9f); } }
+    if (gm.charger_state) { gm.charger_t += dt; if (frame_no % 5 == 0) fx_spark(vadd((vec3)CHARGER_POS, V3(-.4f+srand1()*.3f, 1.3f, srand1()*.4f)), 2, RGBA32(120, 255, 240, 255)); if (gm.charger_t > 3) { if (gm.players > 1) ply(gm.charger_own); Slot *s = &wp.slot[wp.cur]; s->oc = true; s->mag = weapon_mag(s); s->reserve = weapon_reserve(s); gm.charger_state = 0; hud_banner(weapon_name(s), COL_CYAN); snd_play(S_OC, .9f); } }
     gm.insta_t = fmaxf(0, gm.insta_t-dt); gm.double_t = fmaxf(0, gm.double_t-dt);
-    for (int i = 0; i < 6; i++) if (dr[i].on) { dr[i].t -= dt; if (dr[i].t <= 0) dr[i].on = false; else if (!pl.down && dist2d(dr[i].p, pl.pos) < 1.15f && fabsf(dr[i].p.y-pl.pos.y) < 1.4f) { dr[i].on = false; collect(dr[i].kind); } }
+    for (int i = 0; i < 6; i++) if (dr[i].on) { dr[i].t -= dt; if (dr[i].t <= 0) dr[i].on = false; else for (int p = 0; p < gm.players && dr[i].on; p++) { if (gm.players > 1) ply(p); if (!pl.down && dist2d(dr[i].p, pl.pos) < 1.15f && fabsf(dr[i].p.y-pl.pos.y) < 1.4f) { dr[i].on = false; collect(dr[i].kind); } } }
+}
+static void update_two(float dt) {
+    gm.dt = dt; gm.time += dt; if (gm.over) gm.over_t += dt;
+    for (int i = 0; i < 2; i++) { ply(i); coop_player(dt); if (my.out) continue; bool rl = in.reload_p; use(dt); if (two_pads) in.reload_p = rl; player_update(dt); weapon_update(dt); }
+    duo_step(dt); ply(0); gm.shout = true; if (!gm.over) rounds(dt); ply(0); machines(dt); gm.shout = false; nades_update(dt); ply(ply_near(V3(0, 0, 0))); flow_update(pl.pos, false); zombie_update(dt); fx_update(dt); for (int i = 0; i < 2; i++) { ply(i); hud_update(dt); } ply(0);
 }
 void game_update(float dt) {
+    if (gm.players > 1) { update_two(dt); return; }
     if (gm.range || gm.train) { gm.time += dt; if (gm.range) range_input(dt); else train_input(dt); player_update(dt); weapon_update(dt); if (gm.range) range_update(dt); else train_update(dt); nades_update(dt); if (gm.train) zombie_update(dt); fx_update(dt); hud_update(dt); score_pops_update(dt); return; }
     gm.time += dt; if (gm.over) gm.over_t += dt; if (!gm.demo) { { bool rl = in.reload_p; use(dt); if (two_pads) in.reload_p = rl; } player_update(dt); weapon_update(dt); } if (!diag.run && !gm.demo && !gm.over) rounds(dt); machines(dt); nades_update(dt); flow_update(pl.pos, false); zombie_update(dt); fx_update(dt); hud_update(dt);
 }
@@ -122,15 +127,19 @@ static void signs(void) {
 }
 static void muzzle_flash(void) { if (wp.flash <= 0 || gm.demo || diag.off & (DG_GUN | DG_FX)) return; hud_2d(); bool oc = wp.slot[wp.cur].oc; float s = (GUNS[wp.slot[wp.cur].gun].kick > 2 ? 40 : 27)*(1-.35f*wp.ads)*(.8f+.4f*frand()), x = wp.muzzlex, y = wp.muzzley; rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,PRIM,0), (TEX0,0,PRIM,0))); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_end(); rdpq_set_prim_color(oc ? RGBA32(130, 255, 240, 255) : wp.slot[wp.cur].gun == G_STORM ? RGBA32(140, 210, 255, 255) : RGBA32(255, 236, 200, 255)); rdpq_sprite_upload(TILE0, spr[SP_FLASH], NULL); rdpq_texture_rectangle_scaled(TILE0, x-s*.8f, y-s, x+s*.8f, y+s, 0, 0, 32, 32); }
 void game_scene(void) {
-    prof_t = TICKS_READ(); gfx_camera(); world_see(); if (!gm.demo && !gm.over) { weapon_draw(); t3d_viewport_attach(&vp); } PROF(PR_GUN); snd_update(); zombie_draw(); PROF(PR_ZOMBIE); snd_update(); PROF(PR_SND);
-    props(); world_draw(); PROF(PR_WORLD); world_draw_sky(); PROF(PR_SKY); signs(); if (!(diag.off & DG_FX)) zombie_draw_fx(); fx_draw(); muzzle_flash(); PROF(PR_FX); snd_update(); PROF(PR_SND);
+    prof_t = TICKS_READ(); gfx_camera(); world_see(); if (!gm.demo && !gm.over) { weapon_draw(); t3d_viewport_attach(&vp); } PROF(PR_GUN); snd_update(); zombie_draw(); if (gm.players > 1) duo_draw(); PROF(PR_ZOMBIE); snd_update(); PROF(PR_SND);
+    props(); world_draw(); PROF(PR_WORLD); world_draw_sky(); PROF(PR_SKY); signs(); if (!(diag.off & DG_FX)) zombie_draw_fx(); if (gm.players > 1) duo_draw_fx(); fx_draw(); muzzle_flash(); PROF(PR_FX); snd_update(); PROF(PR_SND);
 }
-void game_draw(void) { game_scene(); if (!gm.demo) hud_draw(); PROF(PR_HUD); }
-void game_run(void) {
-    game_start(); snd_music(MUS_AMB); diag_reset(); frame_dt(); int pause = 0;
+void game_draw(void) {
+    if (gm.players > 1 && !gm.demo) {        // whoever is out until the next round leaves the whole screen to the other
+        int o0 = mine(0)->out && !gm.over, o1 = mine(1)->out && !gm.over; for (int i = 0; i < 2; i++) { if (i ? o1 : o0) continue; ply(i); view_set(o0 || o1 ? -1 : i); game_scene(); hud_draw(); } ply(0); view_set(-1); if (!o0 && !o1) { hud_2d(); fill(0, SCRH/2-1, SCRW, SCRH/2+1, RGBA32(0, 0, 0, 255)); } PROF(PR_HUD); return; }
+    game_scene(); if (!gm.demo) hud_draw(); PROF(PR_HUD); }
+void game_run(bool two) {
+    game_start(); if (two) { body_load(); coop_reset(); duo_begin(); } snd_music(MUS_AMB); diag_reset(); frame_dt(); int pause = 0;
     for (;;) {
-        gfx_begin(); prof_t = TICKS_READ(); float dt = frame_dt(); input_update(dt); if (!pause) { game_update(dt); if (in.start_p && !gm.over) { pause = 1; in.start_p = in.a = false; snd_play(S_UI, .8f); } } PROF(PR_SIM); snd_update(); PROF(PR_SND); game_draw();
-        if (pause) { int r = menu_pause(); if (r == 1) pause = 0; if (r == 2) { gfx_end(); break; } }
-        gfx_end(); if (gm.over && gm.over_t > 3.2f) { menu_over(); return; }
-    } snd_stop_all();
+        gfx_begin(); prof_t = TICKS_READ(); float dt = frame_dt(); for (int i = 0; i < gm.players; i++) { if (gm.players > 1) ply(i); input_update(dt); } if (gm.players > 1) ply(0);
+        if (!pause) { int who = -1; for (int i = 0; i < gm.players; i++) if ((i == me ? in : other[i].in).start_p) who = i; game_update(dt); if (who >= 0 && !gm.over) { pause = who+1; if (gm.players > 1) ply(who); in.start_p = in.a = false; snd_play(S_UI, .8f); } } PROF(PR_SIM); snd_update(); PROF(PR_SND); game_draw();
+        if (pause) { if (gm.players > 1) ply(pause-1); int r = menu_pause(); if (r == 1) pause = 0; if (r == 2) { gfx_end(); break; } }
+        gfx_end(); if (gm.over && gm.over_t > 3.2f) { if (two) { coop_over(); body_free(); } else menu_over(); return; }
+    } snd_stop_all(); if (two) { gm.players = 1; ply(0); body_free(); }
 }

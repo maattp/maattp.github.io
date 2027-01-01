@@ -73,7 +73,7 @@ static void think(Zombie *z) {
 
 void zombie_update(float dt) {
     for (int i = 0; i < MAXZ; i++) {
-        Zombie *z = &zs[i]; if (z->state == ZS_FREE) continue; z->t += dt; z->hit_t -= dt; vec3 v = vsub(pl.pos, z->pos); float d = sqrtf(v.x*v.x+v.z*v.z); int an = z->anim; float rate = 24;
+        Zombie *z = &zs[i]; if (z->state == ZS_FREE) continue; if (gm.players > 1) ply(ply_near(z->pos)); z->t += dt; z->hit_t -= dt; vec3 v = vsub(pl.pos, z->pos); float d = sqrtf(v.x*v.x+v.z*v.z); int an = z->anim; float rate = 24;
         if (z->state != ZS_DIE) { z->voice_t -= dt; if (z->voice_t < 0) { z->voice_t = (z->speed > 2.5f ? 3.5f : 5.5f)+frand()*6; if (d < 22) snd_at(z->speed > 4 && frand() < .3f ? S_SCREAM : S_GROAN0+rand() % 6, z->pos, .75f); } }
         if (gm.train) { z->think_t += 0; if (z->state == ZS_WALK) train_zombie(z, dt, &rate); else if (z->state == ZS_DIE) { float fl = z->win == TZ_ABOARD || (fabsf(z->pos.x) < 1.5f && fabsf(z->pos.z) < 4.5f && z->pos.y > WAGON_Y-.1f) ? WAGON_Y : z->win == TZ_WAIT ? 1 : 0; z->pos.y = fmaxf(fl, z->pos.y-5*dt); if (fl != WAGON_Y) { z->pos.z -= 12*dt; z->sink = 0; if (z->pos.z < -45) z->state = ZS_FREE; } } }
         switch (gm.train && z->state == ZS_WALK ? -1 : z->state) {
@@ -145,7 +145,7 @@ void zombie_draw(void) {
     memset(seen, 0, sizeof seen); if (diag.off & DG_ZOMBIES) return; int near = 0, any = 0;
     for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE) continue; if (!world_visible(vadd(z->pos, V3(0, .9f*z->scale, 0)), 1.1f*z->scale)) continue; { float r = z->state == ZS_DIE || z->crawler || z->kind == ZK_HOUND ? 1.7f : 1.2f*z->scale; if (world_hidden(V3(z->pos.x-r, z->pos.y, z->pos.z-r), V3(z->pos.x+r, z->pos.y+2.3f*z->scale, z->pos.z+r))) continue; } zdist[i] = vlen(vsub(z->pos, cam.pos)); seen[i] = 2; any++; }
     if (!any) return;
-    for (;;) { int b = -1; float bd = 5; for (int i = 0; i < MAXZ; i++) if (seen[i] == 2 && zdist[i] < bd) { bd = zdist[i]; b = i; } if (b < 0 || near++ >= 3) break; seen[b] = 1; }       // the nearest few get the full model
+    for (;;) { int b = -1; float bd = view.half ? 3.5f : 5; for (int i = 0; i < MAXZ; i++) if (seen[i] == 2 && zdist[i] < bd) { bd = zdist[i]; b = i; } if (b < 0 || near++ >= (view.half ? 2 : 3)) break; seen[b] = 1; }       // the nearest few get the full model
     mode_lit(V3(1, 1, 1), V3(0, 0, 0)); static T3DMat4FP *mt[MAXZ];
     for (int part = 0; part < 2; part++) for (int p = 0; p < 3; p++) {
         bool bound = false; for (int i = 0; i < MAXZ; i++) {
