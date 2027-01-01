@@ -1,0 +1,65 @@
+diff --git a/src/t3d/rsp/rsp_tiny3d.S b/src/t3d/rsp/rsp_tiny3d.S
+index 42e2e34..d61663c 100644
+--- a/src/t3d/rsp/rsp_tiny3d.S
++++ b/src/t3d/rsp/rsp_tiny3d.S
+@@ -29,7 +29,7 @@
+ #define MATRIX_SIZE 0x40
+ #define DRAW_TRIS 1
+ #define DP_STATUS_END_VALID 512
+-#define RDPQ_DYNAMIC_BUFFER_SIZE 65536
++#define RDPQ_DYNAMIC_BUFFER_SIZE 262144
+ #include <rsp_queue.inc>
+ #include <rdpq_macros.h>
+ #include "./rspq_triangle_rspl.inc"
+diff --git a/src/t3d/rsp/rsp_tiny3d.rspl b/src/t3d/rsp/rsp_tiny3d.rspl
+index 7432dd0..b38704c 100644
+--- a/src/t3d/rsp/rsp_tiny3d.rspl
++++ b/src/t3d/rsp/rsp_tiny3d.rspl
+@@ -60,7 +60,7 @@
+ 
+ // RDPQ Stuff (@TODO: move RDPQ_Send back into libdragon)
+ #define DP_STATUS_END_VALID 512
+-#define RDPQ_DYNAMIC_BUFFER_SIZE 65536
++#define RDPQ_DYNAMIC_BUFFER_SIZE 262144
+ 
+ include "rsp_queue.inc"
+ include "rdpq_macros.h"
+diff --git a/src/t3d/rsp/rsp_tiny3d_clipping.S b/src/t3d/rsp/rsp_tiny3d_clipping.S
+index a2b2b9a..b653d88 100644
+--- a/src/t3d/rsp/rsp_tiny3d_clipping.S
++++ b/src/t3d/rsp/rsp_tiny3d_clipping.S
+@@ -29,7 +29,7 @@
+ #define LIGHT_SIZE 16
+ #define DRAW_TRIS 1
+ #define DP_STATUS_END_VALID 512
+-#define RDPQ_DYNAMIC_BUFFER_SIZE 65536
++#define RDPQ_DYNAMIC_BUFFER_SIZE 262144
+ #define CLIP_BUFFER_XOR 0x100
+ #define CLIP_BUFFER_SIZE 252
+ #define CLIP_FAN_ASYNC_MAX_SIZE 145
+diff --git a/src/t3d/rsp/rspq_triangle.rspl b/src/t3d/rsp/rspq_triangle.rspl
+index af5c115..5e63690 100644
+--- a/src/t3d/rsp/rspq_triangle.rspl
++++ b/src/t3d/rsp/rspq_triangle.rspl
+@@ -23,7 +23,7 @@
+ #define VTX_ATTR_INVWf     0x22
+ 
+ #define RDP_CMD_MAX_SIZE 176
+-#define RDPQ_DYNAMIC_BUFFER_SIZE 65536
++#define RDPQ_DYNAMIC_BUFFER_SIZE 262144
+ 
+ state
+ {
+diff --git a/src/t3d/rsp/rspq_triangle_rspl.inc b/src/t3d/rsp/rspq_triangle_rspl.inc
+index 2cc46ae..c7eefa6 100644
+--- a/src/t3d/rsp/rspq_triangle_rspl.inc
++++ b/src/t3d/rsp/rspq_triangle_rspl.inc
+@@ -342,7 +342,7 @@ RDPQ_Triangle_Send_Async:
+   sb $t3, 0($t4)                                     ## L:642  |     11 | @Barrier("cb-stash") store(prim_size:u8, color_dmem, 0x00); ## Barrier: 0x2
+   lw $t1, %lo(RDPQ_DYNAMIC_BUFFERS + 0)              ## L:632  |     12 | u32<$t1> otherBuff = load(RDPQ_DYNAMIC_BUFFERS, 0);
+   sw $a0, %lo(0 + RDPQ_DYNAMIC_BUFFERS)($zero)       ## L:633  |     13 | store(rdramCur, RDPQ_DYNAMIC_BUFFERS, 0);
+-  lui $at, 0x01                                      ## L:644  |     14 | rdramSentinel = rdramCur + 65536;
++  lui $at, 0x04                                      ## L:644  |     14 | rdramSentinel = rdramCur + 65536;
+   sw $t1, %lo(4 + RDPQ_DYNAMIC_BUFFERS)($zero)       ## L:634  |     15 | store(otherBuff, RDPQ_DYNAMIC_BUFFERS, 4);
+   or $a3, $zero, $ra                                 ## L:630  |     16 | u32<$a3> savedRA = RA;
+   or $a1, $zero, $a0                                 ## L:645  |     17 | u32<$a1> rdramCurCopy = rdramCur;
