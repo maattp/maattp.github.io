@@ -8,7 +8,7 @@ static void test_run(void) {
     extern int bench_from, bench_to; extern float bench_secs; extern bool grand_prix(int, int);
     if (m == 1) { bench = osd & 32 ? 2 : osd & 4 ? 0 : 1; for (;;) demo(t, 100, 1, n, each); }
     if (m == 2) { bench_from = s; bench_to = to; if (t) bench_secs = t; bench_run(); debugf("END\n"); for (;;) { gfx_begin(); hud_mode(); bench_page(); gfx_end(); } }
-    if (m == 3 || m == 5) { if (m == 5) { test_side = s; s = 300; } test_skip = s; Setup q = { .mode = t >= 100 ? M_BATTLE : M_RACE, .track = t % 100, .laps = 3, .cls = 1, .nhum = n, .n = NKART }; for (int i = 0; i < NKART; i++) q.e[i] = (Entry){ (i+3) % NDRV, (i+4) % NBODY, i >= NKART-n }; for (;;) play(&q); }
+    if (m == 3 || m == 5) { if (m == 5) { test_side = s; s = 300; } test_skip = s; Setup q = { .mode = t >= 100 ? M_BATTLE : M_RACE, .track = t % 100, .laps = 3, .cls = osd & 1024 ? 0 : osd & 2048 ? 2 : 1, .nhum = n, .n = NKART }; for (int i = 0; i < NKART; i++) q.e[i] = (Entry){ (i+3) % NDRV, (i+4) % NBODY, i >= NKART-n }; for (;;) play(&q); }
     if (m == 4) { extern int test_laps; if (osd & 512) test_laps = 1; test_skip = s; grand_prix(t, n); debugf("CUP DONE\n"); }
 }
 #endif

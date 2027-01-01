@@ -29,7 +29,7 @@ enum { M_ROAD, M_VERGE, M_WALL, M_CLIFF, M_SOLID, M_PROPS, M_SPEC, M_N };       
 typedef struct { V3 n; float d; } Plane;
 #define NST 5
 typedef struct Piece { struct Piece *next; V3 c; float r; T3DVertPacked *v; Plane *pl; uint8_t *np; int16_t *ix[NST]; uint8_t ni[NST], nt[NST], ns; int16_t nv; } Piece;      // ns 0: loose quads; np: how many planes per strip or quad
-typedef struct { V3 c, pc; float r, pr; Piece *b[M_N][3], *more; rspq_block_t *spec; int nspec; } Chunk;
+typedef struct { V3 c, pc; float r, pr; Piece *b[M_N][3], *more, *post; rspq_block_t *spec; int nspec; } Chunk;
 static Chunk ch[MAXC]; static int nch;
 #define SIDES 12
 static rspq_block_t *dome[SIDES], *cloud[SIDES], *ground, *ground2, *sun; static rspq_block_t *tx_up[M_N][3], *tx_ground; static rspq_block_t *mo_tex, *mo_shade, *mo_decal, *tx_pad, *tx_chk;
@@ -214,6 +214,25 @@ static void chunk_lod(Chunk *c, int rib, int a, int b, int lod) {
     if (anyb) { grid_begin(&g, nr, 4); EACH uint32_t q = theme_id == 7 ? rgba(200, 210, 255, 255) : s->fl & F_MAG ? rgba(150, 90, 230, 255) : theme_id == 1 || theme_id == 5 ? rgba(150, 110, 70, 255) : rgba(140, 136, 150, 255); vert(g.v, b_, AT(-el-.5f, -.1f), 0, 0, q); vert(g.v, b_+1, AT(-el+.6f, -1.3f), 0, 0, dim(q, .55f)); vert(g.v, b_+2, AT(er-.6f, -1.3f), 0, 0, dim(q, .55f)); vert(g.v, b_+3, AT(er+.5f, -.1f), 0, 0, q); }
         if (lod < 2) PIECES(M_SOLID, {1, 0, nob}, {2, 1, nob}, {3, 2, nob}); else { PIECES(M_SOLID, {1, 0, nob}); PIECES(M_SOLID, {3, 2, nob}); } }
 }
+#define BEND(i) (dot(sub(R_->s[(i)+1].t, R_->s[(i)-1].t), R_->s[i].r)/(R_->s[(i)+1].s-R_->s[(i)-1].s))
+static void pole(V3 o, const Smp *s, float e, float w, float h, uint32_t lo, uint32_t hi) {        // the three sides that can be seen from the road
+    V3 R = mul(s->r, w), F = mul(s->t, w), y = mul(s->n, h), I = mul(R, -e), a[3] = { sub(sub(o, R), F), add(add(o, R), F), add(add(o, I), mul(F, e)) }, b[3] = { sub(add(o, R), F), add(sub(o, R), F), sub(add(o, I), mul(F, e)) };
+    for (int i = 0; i < 3; i++) { float k = i == 2 ? .8f : 1; uint32_t l = dim(lo, k), t = dim(hi, k); quad(a[i], b[i], add(a[i], y), add(b[i], y), l, l, t, t); }
+}
+static bool road_over(V3 p, int rib, int at) {         // does another road, or this one further on, pass here?
+    for (int q = 0; q < T.nrib; q++) for (int i = 0; i < T.r[q].n; i++) { int g = abs(i-at); if (T.r[q].loop && g > T.r[q].n/2) g = T.r[q].n-g; if (q == rib && g < 7) continue; const Smp *s = &T.r[q].s[i]; V3 d = sub(p, s->p); float w = s->hw+fmaxf(s->sl, s->sr)+.7f; if (fabsf(d.y) < 9 && d.x*d.x+d.z*d.z < w*w) return true; } return false;
+}
+static void chunk_posts(Chunk *c, int rib, int a, int b) {       // evenly spaced, right at the edge of the road: what goes past close by is what makes speed show
+    static const uint8_t K_[8][9] = { {236,236,240, 255,255,255, 226,50,44}, {150,108,66, 206,160,104, 70,220,210}, {120,70,44, 176,110,70, 255,210,60}, {40,36,70, 74,66,120, 70,230,255}, {214,40,48, 240,70,70, 255,255,255}, {112,108,90, 176,170,136, 255,206,80}, {44,40,48, 84,78,88, 255,200,40}, {206,200,250, 250,250,255, 255,150,220} };
+    const Rib *R_ = &T.r[rib]; const uint8_t *q = K_[theme_id]; uint32_t lo = C(q[0], q[1], q[2]), hi = C(q[3], q[4], q[5]), cap = C(q[6], q[7], q[8]); qn = 0;
+    for (int i = a; i < b; i++) { if (i & 1 || i < 2 || i > R_->n-3) continue; const Smp *s = &R_->s[i]; if (s->n.y < .8f || (s->fl | s[1].fl | s[-1].fl) & (F_GAP | F_TUN | F_MAG)) continue;
+        for (int e = -1; e <= 1; e += 2) {
+            if (s->fl & (e < 0 ? F_CLL : F_CLR) || (e < 0 ? in_l : in_r)[rib][i]) continue; float k = BEND(i); if (i % 3 == 0 && fabsf(k) > .019f && (k > 0) == (e < 0)) continue;        // an arrow stands there
+            V3 o = mad(mad(s->p, s->r, e*(s->hw+(e < 0 ? s->sl : s->sr)+.8f)), s->n, -.5f); if (road_over(o, rib, i)) continue; bool tall = (i/2+(e > 0)*2) % 4 == 0; uint32_t cp = theme_id == 3 && i & 2 ? C(255, 70, 190) : cap; if (qn > MAXQ-12) break;
+            float h = tall ? 5 : 2.3f; pole(o, s, e, tall ? .17f : .2f, h, lo, hi); pole(mad(o, s->n, h), s, e, .26f, tall ? .3f : .5f, cp, cp);
+            if (tall) { V3 l = mad(mad(o, s->n, h+.1f), s->r, -e*1.15f), x = mul(s->r, 1), y = mul(s->n, .3f), z = mul(s->t, .22f), p = sub(sub(l, x), z), r = sub(add(l, x), z), m = add(sub(l, x), z), n = add(add(l, x), z); quad(p, r, add(p, y), add(r, y), hi, hi, cp, cp); quad(n, m, add(n, y), add(m, y), hi, hi, cp, cp); quad(m, n, p, r, cp, cp, cp, cp); } } }
+    if (qn) soup(&c->post, qb, qn); qn = 0;
+}
 static void chunk_scene(Chunk *c, int rib, int a, int b) {
     const Rib *R_ = &T.r[rib]; qn = 0; rs = a*7919+rib*99991+T.id*104729+17; for (int i = 0; i < 4; i++) rn();
     for (int i = a; i < b; i++) {
@@ -222,7 +241,6 @@ static void chunk_scene(Chunk *c, int rib, int a, int b) {
             for (int q = 0; q < 10; q++) { V3 o = mad(mad(mad(s->p, s->r, m+(q-4.5f)*h*.19f), up, 6.3f+(q & 1)*.65f), s->t, -.68f); quad(mad(o, s->r, -.095f*h), mad(o, s->r, .095f*h), mad(mad(o, s->r, -.095f*h), up, .65f), mad(mad(o, s->r, .095f*h), up, .65f), w, w, w, w); } }
         if (s->fl & (F_BRIDGE) && !(s->fl & F_GAP) && i % 6 == 3 && s->n.y > .85f && s->p.y > 3 && theme_id != 7) { bool under = false; for (int q = 0; q < T.nrib; q++) for (int k = 0; k < T.r[q].n; k++) { V3 d = sub(s->p, T.r[q].s[k].p); if (d.y > 3 && d.x*d.x+d.z*d.z < 160) under = true; } if (!under) { V3 h = norm(v3(s->t.x, 0, s->t.z)); block(v3(s->p.x, -.6f, s->p.z), v3(-h.z*1.1f, 0, h.x*1.1f), v3(0, s->p.y-.6f, 0), mul(h, .9f), C(90, 84, 90), C(170, 162, 160), 0); } }
         if (i+1 <= R_->n && R_->s[i+1].fl & F_GAP && !(s->fl & F_GAP)) for (int e = -1; e <= 1; e += 2) { V3 o = mad(s[1].p, s->r, e*(s->hw-.3f)); uint32_t y = C(255, 210, 50); block(o, mul(s->r, .25f), mul(up, 4.5f), mul(s->t, .25f), C(60, 50, 80), y, y); V3 f = mad(o, up, 3); V3 r = mul(s->r, -e*2.2f); quad(e > 0 ? add(f, r) : f, e > 0 ? f : add(f, r), e > 0 ? add(mad(f, up, 1.3f), r) : mad(f, up, 1.3f), e > 0 ? mad(f, up, 1.3f) : add(mad(f, up, 1.3f), r), y, C(255, 120, 40), y, C(255, 120, 40)); }
-        #define BEND(i) (dot(sub(R_->s[(i)+1].t, R_->s[(i)-1].t), R_->s[i].r)/(R_->s[(i)+1].s-R_->s[(i)-1].s))
         if (i > 2 && i < R_->n-2 && i % 3 == 0 && !(s->fl & (F_GAP | F_TUN | F_CL)) && s->n.y > .8f) { float k = BEND(i); if (fabsf(k) > .019f && !in_l[rib][i] && !in_r[rib][i]) {         // arrows on the outside of a hard bend
             float sd = k > 0 ? -1 : 1, d = -sd; V3 o = mad(mad(s->p, s->r, sd*(s->hw+(sd < 0 ? s->sl : s->sr)+1.1f)), up, 1.1f); uint32_t dk = C(40, 36, 64), ye = C(255, 220, 50);
             #define BA(x, y) mad(mad(o, s->r, x), up, y)
@@ -306,7 +324,7 @@ void world_load_track(int id) {
     int mark = T.r[0].n*(theme_id == 5 ? .30f : theme_id == 6 ? .42f : .1f);
     for (int q = 0; q < T.nrib; q++) for (int i = 0; i < T.r[q].n; i += ROWS) {
         assertf(nch < MAXC, "chunks"); Chunk *c = &ch[nch++]; int b = i+ROWS < T.r[q].n ? i+ROWS : T.r[q].n; V3 lo = T.r[q].s[i].p, hi = lo; float w = 0; for (int j = i; j <= b; j++) { const Smp *s = &T.r[q].s[j]; lo = v3(fminf(lo.x, s->p.x), fminf(lo.y, s->p.y), fminf(lo.z, s->p.z)); hi = v3(fmaxf(hi.x, s->p.x), fmaxf(hi.y, s->p.y), fmaxf(hi.z, s->p.z)); w = fmaxf(w, s->hw+fmaxf(s->sl, s->sr)+(s->fl & (F_TUN | F_CL) ? 16 : 4)); }
-        c->c = lerp3(lo, hi, .5f); c->r = len(sub(hi, lo))*.5f+w; c->pc = c->c; for (int l = 0; l < 3; l++) chunk_lod(c, q, i, b, l); chunk_scene(c, q, i, b); pad_block(c, q, i, b);
+        c->c = lerp3(lo, hi, .5f); c->r = len(sub(hi, lo))*.5f+w; c->pc = c->c; for (int l = 0; l < 3; l++) chunk_lod(c, q, i, b, l); chunk_scene(c, q, i, b); chunk_posts(c, q, i, b); pad_block(c, q, i, b);
         if (!q && mark >= i && mark < b) {          // the landmark gets a chunk of its own
             Chunk *m = &ch[nch]; const Smp *s = &T.r[0].s[mark]; V3 h = norm(v3(-s->t.z, 0, s->t.x)), o; bool ok = false; float cl = theme_id == 6 ? 30 : theme_id == 5 || theme_id == 2 ? 17 : 12; for (int k = 0; k < 24 && !ok; k++) { o = mad(s->p, h, (k & 1 ? 1 : -1)*(22+k*3.f)); o.y = -.5f; ok = clear_of_road(o, cl); }
             if (ok && nch < MAXC) { V3 f = mul(sub(s->p, o), 1); f.y = 0; qn = 0; landmark(o, norm(f)); quads_end(&m->b[M_PROPS][1]); m->c = m->pc = lerp3(qlo, qhi, .5f); m->r = m->pr = len(sub(qhi, qlo))*.5f; nch++; }
@@ -379,8 +397,8 @@ void world_draw(void) {
     for (int i = 1; i < n; i++) { __typeof__(it[0]) a = it[i]; int k = i; while (k && it[k-1].d > a.d) { it[k] = it[k-1]; k--; } it[k] = a; }        // near first: what is hidden costs less
     t3d_fog_set_range(far*.45f*WU, far*.97f*WU); T3DMat4FP *m0 = gfx_mat(X, Y, Z, v3(0, 0, 0), 1); t3d_matrix_push(m0); rspq_block_run(mo_tex); t3d_fog_set_enabled(true);
     for (int m = 0; m < M_SOLID; m++) { int last = -1; for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; int l = it[k].l; if (!it[k].road || !c->b[m][l]) continue; if (l != last) { t3d_tri_sync(); rspq_block_run(tx_up[m][l]); last = l; } piece_draw(c->b[m][l]); } }
-    t3d_tri_sync(); rspq_block_run(mo_shade); bool more = nviews == 1 && !(off & OFF_SCENE) && detail > .4f;
-    for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; if (it[k].road) piece_draw(c->b[M_SOLID][it[k].l]); if (it[k].prop & 2) piece_draw(c->b[M_PROPS][1]); if (it[k].prop & 4) piece_draw(c->b[M_PROPS][2]); if (it[k].prop & 1) piece_draw(c->b[M_PROPS][0]); if (more && it[k].d < pfar) piece_draw(c->more); }
+    t3d_tri_sync(); rspq_block_run(mo_shade); bool posts = nviews < 3 && !(off & OFF_SCENE), more = nviews == 1 && !(off & OFF_SCENE) && detail > .4f;
+    for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; if (it[k].road) piece_draw(c->b[M_SOLID][it[k].l]); if (it[k].prop & 2) piece_draw(c->b[M_PROPS][1]); if (it[k].prop & 4) piece_draw(c->b[M_PROPS][2]); if (it[k].prop & 1) piece_draw(c->b[M_PROPS][0]); if (more && it[k].d < pfar) piece_draw(c->more); if (posts && it[k].road && it[k].d-c->r < (nviews > 1 ? 26 : 32+26*detail)) piece_draw(c->post); }
     t3d_tri_sync();
     rspq_block_run(mo_decal); for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; if (it[k].road && c->spec && it[k].d < far*.6f) { rspq_block_run(c->spec); stat_tris += c->nspec; } }
     t3d_matrix_pop(1); sec(SEC_TRACK);

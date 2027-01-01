@@ -39,6 +39,12 @@ static void batch(int kind) {
         for (int i = 0; i < nk; i++) { const Kart *k = &K[i]; if (k->bubble <= 0 || (k->bubble < 2 && frame_no & 2)) continue; V3 c = mad(k->p, k->up, .7f), d = sub(c, CAM.pos); float a = dot(d, f); if (a < 1.5f || a > far) continue; if (!v && !(v = gfx_verts(64))) break; PUT(c, 1.75f, 0x80E0FF90) }
         for (int i = 0; i < NENT; i++) if (E[i].kind == E_BLAST) { const Ent *e = &E[i]; V3 d = sub(e->p, CAM.pos); float a = dot(d, f); if (a < -2 || a > far*2) continue; float t = fminf(1, e->age/.5f), z = e->rad*(.3f+.9f*sqrtf(t)); uint32_t al = 255*(1-t); if (!v && !(v = gfx_verts(64))) break; PUT(add(e->p, v3(0, 1, 0)), z, (e->armed ? 0xFF802000 : 0x60C0FF00) | (al*3/4)) if (!v && !(v = gfx_verts(64))) break; PUT(add(e->p, v3(0, 1, 0)), z*.6f, 0xFFF0B000 | al) }
     }
+    float ru = kind ? rush[vw->id] : 0; if (ru > .1f) {          // a boost: streaks along the way of looking, round the edge of the picture, over the road
+        int ns = nviews > 2 ? 4 : nviews > 1 ? 7 : 12; float ty = tanf(CAM.fov*(PI/360)), tx = ty*vw->asp; for (int i = 0; i < ns; i++) {
+            float h = i*.618034f, a = (-.12f+1.24f*(h-floorf(h)))*PI, t = (frame_no%64)*.0625f*(1+(i & 1))+i*.377f, z = 15-12.5f*(t-floorf(t)), R = 5.6f+(i%3)*.8f; if (!v && !(v = gfx_verts(64))) break;
+            V3 o = add(mul(r, cosf(a)*R*tx), mul(u, sinf(a)*R*ty*1.05f)), w = mul(norm(cross(o, f)), .06f+.008f*z), p = add(sub(CAM.pos, org), o); uint32_t c = 0xFFFFFF00 | (int)(fminf(1, ru)*fminf(190, (15-z)*30));
+            V3 q0 = mad(p, f, z), q1 = mad(p, f, z+4.5f); vert(v, n*4, mul(sub(q0, w), 64), 0, 32, c); vert(v, n*4+1, mul(add(q0, w), 64), 32, 32, c); vert(v, n*4+2, mul(sub(q1, w), 64), 0, 0, c); vert(v, n*4+3, mul(add(q1, w), 64), 32, 0, c); if (++n == 16) FLUSH }
+    }
     FLUSH if (on) t3d_matrix_pop(1);
 }
 void fx_draw(void) { if (off & OFF_FX) return; mode_blend(true, true); batch(0); rdpq_sync_pipe(); batch(1); }

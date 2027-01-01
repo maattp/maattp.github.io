@@ -5,7 +5,7 @@
 #include <t3d/t3dmath.h>
 #include "core.h"
 #include "gen.h"
-#define BUILD 4
+#define BUILD 5
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -18,7 +18,8 @@
 typedef struct { V3 pos, at, up; float fov; } Camera;
 typedef struct { Camera cam; int x0, y0, x1, y1, id; float asp; } View;
 #define NV 4                    // up to four players, each with a view
-extern View *vw; extern View views[NV]; extern int nviews, frame_no, stat_tris; extern float detail;       // detail 0..1: how far and how finely the world is drawn, lowered before a frame can be late
+extern View *vw; extern View views[NV]; extern int nviews, frame_no, stat_tris; extern float detail, rush[NV];       // rush: how hard each view is being boosted, 0 to 1.4
+extern float detail;       // detail 0..1: how far and how finely the world is drawn, lowered before a frame can be late
 #define CAM (vw->cam)
 void gfx_init(void);
 int gfx_begin(void);            // waits for a free picture; returns how many 60ths of a second the game has to move on

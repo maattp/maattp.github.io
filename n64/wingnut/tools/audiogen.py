@@ -252,6 +252,7 @@ def effects():
     t = T(1); e = np.zeros_like(t)          # engine: one second of whole cycles at 60 Hz firing, uneven like a small motor, so it loops
     for k, a in ((1, .7), (2, 1), (3, .65), (4, .75), (5, .35), (6, .5), (7, .2), (8, .32), (10, .22), (12, .18), (14, .1), (16, .12), (20, .07), (24, .05)): e += a*np.sin(pi2*60*k*t+k*k*.7)
     pop = sum(np.exp(-(((t-i/30) % (1/30))*30*6))*np.sin(pi2*480*((t-i/30) % (1/30))) for i in (0,)); save('engine', filt(np.tanh(e*.85+.5*pop)*(1+.16*np.sin(pi2*15*t)+.1*np.sin(pi2*30*t))+.05*filt(noise(t, 2), 300, 3000), 40, 4600), .8)
+    w = T(3); save('wind', filt(noise(w, 9), 260, 1500)*(1+.22*np.sin(pi2*w/3*2)+.14*np.sin(pi2*w/3*5+1))+.3*filt(noise(w, 10), 1800, 4200)*(1+.4*np.sin(pi2*w/3*3)), .7)
     save('skid', filt(noise(t, 3), 900, 2600)*(1+.3*np.sin(pi2*7*t))+.30*np.sin(pi2*880*t+3*np.sin(pi2*11*t))+.18*np.sin(pi2*1320*t+2*np.sin(pi2*13*t)), .6)
     save('move', i_marimba(hz(84), .1)[:int(SR*.12)]*ends(T(.12)), .5); save('ok', seqn('bell', ['E5', 'A5', 'C#6'], .045, .2)[:int(SR*.5)]*np.exp(-T(.5)[:int(SR*.5)]/.2), .6); save('back', seqn('marimba', ['A5', 'E5'], .06, .15), .55)
     save('beep', i_square(hz(69), .28)+.6*i_bell(hz(81), .3)[:int(SR*.28)], .7); save('go', lay((i_super(hz(81), .6), 0), (i_super(hz(85), .6)*.7, 0), (i_bell(hz(93), .5)*.5, 0)), .8)
