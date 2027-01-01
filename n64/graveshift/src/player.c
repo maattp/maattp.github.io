@@ -45,7 +45,9 @@ static int assist_target(float *yaw, float *pitch, float cone) {
     int best = -1; float bs = cone; for (int i = 0; i < MAXZ; i++) {
         const Zombie *z = &zs[i]; if (z->state == ZS_FREE || z->state == ZS_DIE || (z->state == ZS_RISE && z->t < .8f)) continue; float h = z->crawler ? .28f : z->kind == ZK_HOUND ? .75f : 1.25f*z->scale; vec3 v = vsub(vadd(z->pos, V3(0, h, 0)), cam.pos); float d = vlen(v); if (d > 26 || d < .3f) continue;
         float y = wrapa(atan2f(v.x, v.z)-pl.yaw), p = asinf(CLAMPF(v.y/d, -1.f, 1.f))-pl.pitch, s = sqrtf(y*y+p*p*.6f)+d*.0025f; if (s >= bs) continue; vec3 n; if (raycast(cam.pos, vmul(v, 1/d), d, &n) < d-.35f) continue; bs = s; best = i; *yaw = y; *pitch = p;
-    } return best;
+    }
+    vec3 rp; for (int i = 0; range_aim(i, &rp) || (gm.range && i < 8); i++) { if (!range_aim(i, &rp)) continue; vec3 v = vsub(rp, cam.pos); float d = vlen(v), y = wrapa(atan2f(v.x, v.z)-pl.yaw), p = asinf(CLAMPF(v.y/d, -1.f, 1.f))-pl.pitch, s = sqrtf(y*y+p*p*.6f); if (s < bs) { bs = s; best = 100+i; *yaw = y; *pitch = p; } }
+    return best;
 }
 void player_update(float dt) {
     static bool was_aim; static int lt = -1; static float lty, ltp; float ty = 0, tp = 0; pl.cell = cell_at(vadd(pl.pos, V3(0, .3f, 0)));

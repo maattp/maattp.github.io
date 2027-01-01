@@ -32,13 +32,19 @@ static void bind_record(int m) {
     }
 }
 static void bind_level(int m, int k) { if (nlev[m]) rspq_block_run(lblk[m][k < nlev[m] ? k : nlev[m]-1]); }
-void world_bind(int m) { bind_level(m, 0); }
+int world_lod; void world_bind(int m) { bind_level(m, world_lod); }
 static float chunk_dist(const Chunk *q) { float e = 0; for (int i = 0; i < 3; i++) { float c = cam.pos.v[i]*VU, d = fmaxf(0, fmaxf(q->lo[i]-c, c-q->hi[i])); e += d*d; } return sqrtf(e)/VU*cam.fov/52; }
-// Moves past parts that show the camera only their backs: the RSP would transform every vertex just to throw them away.
-static void skip_hidden(const Chunk *q, uint8_t *at) { for (; *at < q->n; ++*at) { int p = q->first+*at, f = PARTF[p].face; if (f == 6) return; float c = cam.pos.v[f >> 1]*VU; if (f & 1 ? c < PARTF[p].at : c > PARTF[p].at) return; } }
+// What can be seen from each half-metre square, worked out on the PC by tools/vis.c. None while the eye is somewhere unusual: then everything is drawn.
+typedef struct { int16_t x, z, y; uint16_t row; } Square; static Square *sq; static int nsq, vrow; static const uint8_t *vrows, *pvs; bool pvs_off;
+static void find_view(void) {
+    pvs = NULL; if (pvs_off) return; int x = (int)floorf(cam.pos.x*2), z = (int)floorf(cam.pos.z*2), a = 0, b = nsq; while (a < b) { int m = (a+b)/2; if (sq[m].x < x || (sq[m].x == x && sq[m].z < z)) a = m+1; else b = m; }
+    for (; a < nsq && sq[a].x == x && sq[a].z == z; a++) { float h = cam.pos.y-sq[a].y/32.f; if (h > 1.30f && h < 1.95f) { pvs = vrows+sq[a].row*vrow; return; } }
+}
+// Moves past parts that are out of sight, or show the camera only their backs: the RSP would transform every vertex just to throw them away.
+static void skip_hidden(const Chunk *q, uint8_t *at) { for (; *at < q->n; ++*at) { int p = q->first+*at, f = PARTF[p].face; if (pvs && !(pvs[p>>3] >> (p & 7) & 1)) continue; if (f == 6) return; float c = cam.pos.v[f >> 1]*VU; if (f & 1 ? c < PARTF[p].at : c > PARTF[p].at) return; } }
 
 void world_load(void) {
-    int sz; uint8_t *d = asset_load("rom:/station.map", &sz); uint32_t *h = (uint32_t *)d; nck = h[1]; npart = h[2]; nnode = h[3]; ck = (Chunk *)(d+h[4]); pt = (PartTab *)(d+h[5]); node = (Node *)(d+h[6]); uint8_t *blob = d+h[7];
+    int sz; uint8_t *d = asset_load("rom:/station.map", &sz); uint32_t *h = (uint32_t *)d; nck = h[1]; npart = h[2]; nnode = h[3]; ck = (Chunk *)(d+h[4]); pt = (PartTab *)(d+h[5]); node = (Node *)(d+h[6]); uint8_t *blob = d+h[7]; sq = (Square *)(d+h[8]); vrows = d+h[9]; nsq = h[10]; vrow = h[11];
     ptris = malloc(npart*2);
     for (int p = 0; p < npart; p++) { Batch *b = (Batch *)(blob+pt[p].off); ptris[p] = 0; for (int i = 0; i < pt[p].n; i++) { t3d_indexbuffer_convert((int16_t *)(blob+b[i].idx), b[i].ni); ptris[p] += b[i].ni; } }
     data_cache_hit_writeback_invalidate(d, sz); pblk = malloc(npart*sizeof(void *));
@@ -55,6 +61,7 @@ void world_load(void) {
 void world_reset(void) { memset(door_open, 0, sizeof door_open); memset(door_bought, 0, sizeof door_bought); }
 
 int cell_at(vec3 p) {
+    if (gm.train) return C_YARD;
     int best = C_HALL; float bd = 1e9f;
     for (int i = 0; i < NCELL; i++) { const Cell *c = &CELL[i]; float d = fmaxf(fmaxf(fmaxf(c->x0-p.x, p.x-c->x1), fmaxf(c->z0-p.z, p.z-c->z1)), fmaxf(c->y0-.3f-p.y, p.y-c->y1)); if (d < bd) { bd = d; best = i; } }
     return best;
@@ -64,12 +71,14 @@ int cell_at(vec3 p) {
 static inline float ramp_y(const Ramp *r, float x, float z) { float t = r->xaxis ? (x-r->x0)/(r->x1-r->x0) : (z-r->z0)/(r->z1-r->z0); return r->y0+(r->y1-r->y0)*(r->up > 0 ? t : 1-t); }
 static inline bool solid_off(const Solid *s) { return s->door >= 0 && door_open[s->door] > .55f; }
 float floor_at(float x, float y, float z) {
+    if (gm.train) return train_floor(x, y, z);
     float best = -20; int g = gidx(x, z);
     for (int k = gstart[g]; k < gstart[g+1]; k++) { const Solid *s = &SOLID[glist[k]]; if (s->y1 <= y+.45f && s->y1 > best && x > s->x0 && x < s->x1 && z > s->z0 && z < s->z1 && s->door < 0) best = s->y1; }
     for (int i = 0; i < NRAMP; i++) { const Ramp *r = &RAMP[i]; if (x > r->x0-.05f && x < r->x1+.05f && z > r->z0-.05f && z < r->z1+.05f) { float q = CLAMPF(ramp_y(r, x, z), r->y0, r->y1); if (q <= y+.45f && q > best) best = q; } }
     return best;
 }
 bool move_circle(vec3 *p, float r, float h, float step, bool player) {
+    if (gm.train) { if (player || p->y > WAGON_Y-.2f) { p->x = CLAMPF(p->x, -1.18f, 1.18f); p->z = CLAMPF(p->z, -4.1f, 3.5f); } return false; }
     bool hit = false;
     for (int it = 0; it < 2; it++) {
         int g = gidx(p->x, p->z); bool any = false;
@@ -87,6 +96,7 @@ bool move_circle(vec3 *p, float r, float h, float step, bool player) {
     return hit;
 }
 float raycast(vec3 o, vec3 d, float maxt, vec3 *n) {
+    if (gm.train) return train_cast(o, d, maxt, n);
     float ix = fabsf(d.x) < 1e-6f ? 1e6f : 1/d.x, iy = fabsf(d.y) < 1e-6f ? 1e6f : 1/d.y, iz = fabsf(d.z) < 1e-6f ? 1e6f : 1/d.z, best = maxt; int ax = -1;
     for (int i = 0; i < NSOLID; i++) {
         const Solid *s = &SOLID[i]; float a = (s->x0-o.x)*ix, b = (s->x1-o.x)*ix, t0, t1; if (a > b) { t0 = b; t1 = a; } else { t0 = a; t1 = b; } if (t1 < 0 || t0 > best) continue; int m = 0;
@@ -101,6 +111,7 @@ float raycast(vec3 o, vec3 d, float maxt, vec3 *n) {
 // ------------------------------------------------------------------ the walking field: steps to the player from everywhere, spread over several frames
 static uint16_t *fd[2], *fq; static int fcur, fh, ft; static bool frun;
 int node_at(vec3 p) {
+    if (gm.train) return -1;
     int cx = (int)floorf(p.x*2)-NX0, cz = (int)floorf(p.z*2)-NZ0, best = -1; float bd = 1e9f;
     for (int r = 0; r < 4 && best < 0; r++) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
         if (r && abs(dx) != r && abs(dz) != r) continue; int x = cx+dx, z = cz+dz; if (x < 0 || z < 0 || x >= NXW || z >= NZW) continue; int c = x*NZW+z;
@@ -108,7 +119,7 @@ int node_at(vec3 p) {
     }
     return best;
 }
-vec3 node_light(vec3 p) { static vec3 last = {{.8f, .8f, .8f}}; int n = node_at(p); if (n >= 0) last = V3(node[n].r/255.f, node[n].g/255.f, node[n].b/255.f); return last; }
+vec3 node_light(vec3 p) { if (gm.train) return train_light(); static vec3 last = {{.8f, .8f, .8f}}; int n = node_at(p); if (n >= 0) last = V3(node[n].r/255.f, node[n].g/255.f, node[n].b/255.f); return last; }
 static inline bool node_ok(int n) { return !node[n].door || door_open[node[n].door-1] > .55f; }
 void flow_update(vec3 goal, bool finish) {
     if (!fq) { fd[0] = malloc(nnode*2); fd[1] = malloc(nnode*2); fq = malloc(nnode*2); memset(fd[0], 255, nnode*2); }
@@ -179,17 +190,37 @@ bool world_visible(vec3 p, float r) {
 // a whole number of the matrix's 1/65536 steps, or its rounding would shift things by centimetres.
 static void near_matrix(void) { const float one = 65536*RU/VU, k = (int)(one*.985f)/one; float R[9]; gfx_rot_y(R, 0); mnear = gfx_mat(); gfx_trs(mnear, R, vmul(cam.pos, 1-k), k/VU); }
 static bool on_wall(int m) { return m == M_WINDOW || m == M_POSTERS || m == M_SIGN; }
+// What a wall hides: a box is out of sight when one solid wall stands between the camera and all eight of its corners (shadows of
+// boxes are convex, so this is exact). Only walls, hedges, train sides and containers count: tall, and filled by what is drawn there.
+static uint8_t wall[NSOLID]; static int nwall; static const Solid *occ[8]; static int nocc;
+static void occluders(void) {
+    if (!nwall) for (int i = 0; i < NSOLID; i++) { const Solid *s = &SOLID[i]; if (s->door < 0 && s->y0 < .15f && s->y1 > 2.5f && fmaxf(s->x1-s->x0, s->z1-s->z0) > 2.3f && !(s->y1 < 3.7f && s->y1 > 3.6f)) wall[nwall++] = i; }     // not the engine: its box is wider than its boiler
+    float sc[8]; nocc = 0; for (int i = 0; i < nwall; i++) {
+        const Solid *s = &SOLID[wall[i]]; float dx = cam.pos.x-CLAMPF(cam.pos.x, s->x0, s->x1), dz = cam.pos.z-CLAMPF(cam.pos.z, s->z0, s->z1), d = sqrtf(dx*dx+dz*dz); if (d < .1f || d > 26) continue;
+        float mx = (s->x0+s->x1)*.5f, mz = (s->z0+s->z1)*.5f, lx = s->x1-s->x0, lz = s->z1-s->z0, r = lx+lz; if ((mx-cam.pos.x)*cam.f.x+(mz-cam.pos.z)*cam.f.z < -r*.5f) continue;
+        float q = (fabsf(dz) > .01f ? lx : 0)+(fabsf(dx) > .01f ? lz : 0), k = q/(d+1); int j = nocc < 8 ? nocc++ : 8; for (; j > 0 && sc[j-1] < k; j--) if (j < 8) { sc[j] = sc[j-1]; occ[j] = occ[j-1]; } if (j < 8) { sc[j] = k; occ[j] = s; }
+    }
+}
+static bool blocked(const Solid *s, float x, float y, float z) {     // does the line from the camera to this point pass right through the box, 4 cm in from its faces?
+    const float e = .04f; float t0 = 0, t1 = .999f, o[3] = { cam.pos.x, cam.pos.y, cam.pos.z }, d[3] = { x-o[0], y-o[1], z-o[2] }, lo[3] = { s->x0+e, s->y0-1, s->z0+e }, hi[3] = { s->x1-e, s->y1-e, s->z1-e };
+    for (int i = 0; i < 3; i++) { if (fabsf(d[i]) < 1e-5f) { if (o[i] < lo[i] || o[i] > hi[i]) return false; continue; } float v = 1/d[i], a = (lo[i]-o[i])*v, b = (hi[i]-o[i])*v; if (a > b) { float t = a; a = b; b = t; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 >= t1) return false; }
+    return true;
+}
+bool world_hidden(vec3 lo, vec3 hi) {
+    for (int i = 0; i < nocc; i++) { int k = 0; for (; k < 8; k++) if (!blocked(occ[i], k & 1 ? hi.x : lo.x, k & 2 ? hi.y : lo.y, k & 4 ? hi.z : lo.z)) break; if (k == 8) return true; } return false;
+}
 void world_see(void) {
-    near_matrix();
+    if (gm.train) { near_matrix(); memset(vis, 0, sizeof vis); vis[C_YARD] = 1; vr[C_YARD] = skyr = (Rect){ 0, 0, SCRW, SCRH }; norder = nocc = 0; skyseen = true; return; }
+    near_matrix(); occluders(); find_view();
     memset(vis, 0, sizeof vis); norder = 0; int c0 = cell_at(cam.pos); Rect FULL = { 0, 0, SCRW, SCRH }; if (diag.off & DG_SMALL) FULL = (Rect){ SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4 }; flood(c0, FULL, 0, 1u << c0); skyseen = false; skyr = (Rect){ 1e9f, 1e9f, -1e9f, -1e9f };
     for (int i = 0; i < norder; i++) if (CELL[order[i]].sky) { Rect *v = &vr[order[i]]; skyseen = true; skyr.x0 = fminf(skyr.x0, v->x0); skyr.y0 = fminf(skyr.y0, v->y0); skyr.x1 = fmaxf(skyr.x1, v->x1); skyr.y1 = fmaxf(skyr.y1, v->y1); }
 }
 void world_draw(void) {
-    if (diag.off & DG_WORLD) return;
+    if (diag.off & DG_WORLD || gm.train) return;
     mode_world(); t3d_matrix_push(mworld); bool shade_only = false, close = false;
     for (int i = 0; i < norder; i++) {
         int c = order[i]; const Rect *v = &vr[c]; planes(v); if (cfirst[c] < 0) continue; bool any = false; static uint8_t seen[64], at[64], lv[64]; static float ds[64]; int n = 0;
-        for (int k = 0; k < ccount[c] && n < 64; k++) { const Chunk *q = &ck[cfirst[c]+k]; if (!box_seen(q->lo, q->hi)) continue; float d = chunk_dist(q); int j = n++; for (; j > 0 && ds[j-1] > d; j--) { ds[j] = ds[j-1]; seen[j] = seen[j-1]; } ds[j] = d; seen[j] = cfirst[c]+k; }   // nearest first, so that it hides what is behind it
+        for (int k = 0; k < ccount[c] && n < 64; k++) { const Chunk *q = &ck[cfirst[c]+k]; if (!box_seen(q->lo, q->hi)) continue; uint8_t a0 = 0; skip_hidden(q, &a0); if (a0 >= q->n) continue; float d = chunk_dist(q); int j = n++; for (; j > 0 && ds[j-1] > d; j--) { ds[j] = ds[j-1]; seen[j] = seen[j-1]; } ds[j] = d; seen[j] = cfirst[c]+k; }   // nearest first, so that it hides what is behind it
         if (!n) continue; for (int k = 0; k < n; k++) { at[k] = 0; lv[k] = ds[k] > 18 ? 2 : ds[k] > 6 ? 1 : 0; skip_hidden(&ck[seen[k]], &at[k]); }
         for (;;) {       // every visible chunk lists its materials in order, so walk them together and bind each texture once
             int m = 999; for (int k = 0; k < n; k++) { const Chunk *q = &ck[seen[k]]; if (at[k] < q->n && pt[q->first+at[k]].mat < m) m = pt[q->first+at[k]].mat; }

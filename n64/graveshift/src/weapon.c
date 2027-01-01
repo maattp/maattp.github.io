@@ -32,15 +32,18 @@ void weapon_give(int gun) {
     for (int i = 0; i < 2; i++) if (wp.slot[i].gun == gun) { at = i; n.oc = wp.slot[i].oc; n.mag = weapon_mag(&n); n.reserve = weapon_reserve(&n); }
     wp.slot[at] = n; wp.cur = at; wp.flash = wp.slide = 0; to_state(WS_RAISE, .45f); snd_play(S_BOLT, .8f);
 }
+void weapon_set(int gun, bool oc) { Slot n = { gun, 0, 0, oc }; n.mag = weapon_mag(&n); n.reserve = weapon_reserve(&n); wp.slot[0] = n; wp.slot[1].gun = -1; wp.cur = 0; wp.flash = wp.slide = wp.pump = wp.cool = wp.bloom = 0; to_state(WS_RAISE, .22f); snd_play(S_BOLT, .8f); }
 void weapon_refill(void) { for (int i = 0; i < 2; i++) if (wp.slot[i].gun >= 0) wp.slot[i].reserve = weapon_reserve(&wp.slot[i]); pl.nades = 4; }
 
 static vec3 muzzle(void) { float a = wp.ads; return vadd(cam.pos, vadd(vmul(cam.f, .75f), vadd(vmul(cam.r, .10f*(1-a)), vmul(cam.u, -.09f+.05f*a)))); }
 void explode(vec3 p, float r, float dmg) {
     fx_explosion(p); snd_at(S_BOOM, p, 1.4f); float d = dist2d(p, pl.pos)+fabsf(p.y-pl.pos.y-1)*.5f; if (d < 12) { pl.shake = fmaxf(pl.shake, 1.2f*(1-d/12)); input_rumble(1, .3f); }
     for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE || z->state == ZS_DIE) continue; vec3 c = vadd(z->pos, V3(0, .9f, 0)), v = vsub(c, p); float q = vlen(v); if (q > r) continue; vec3 n; vec3 dn = vmul(v, 1/fmaxf(q, .1f)); if (q > .8f && raycast(p, dn, q-.4f, &n) < q-.45f) continue; zombie_damage(z, dmg*(1-.65f*q/r), 1, c, dn, DM_BLAST); }
+    if (gm.range) { range_blast(p, r); return; } if (gm.train) { train_blast(p, r); return; }
     if (d < r*.6f) player_hurt(28*(1-d/(r*.6f))+6, p);
 }
 static void arc_fire(float dmg) {
+    if (gm.range && range_arc(muzzle())) return;
     vec3 d = cam.f, m = muzzle(), n; float wall = raycast(cam.pos, d, 40, &n); int hit = -1; float best = 1e9f;
     for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE || z->state == ZS_DIE) continue; vec3 v = vsub(vadd(z->pos, V3(0, 1.1f*z->scale, 0)), cam.pos); float q = vlen(v), c = vdot(v, d)/fmaxf(q, .01f); if (q < wall+.6f && c > .975f-.10f/(q+.8f) && q < best) { best = q; hit = i; } }
     if (hit < 0) { vec3 e = vmad(cam.pos, d, wall); fx_arc(m, e); fx_spark(e, 5, RGBA32(150, 230, 255, 255)); return; }
@@ -54,13 +57,15 @@ static void fire(void) {
     Slot *s = cur(); const GunSpec *g = &GUNS[s->gun]; s->mag--; bool tap = pl.perks >> PK_TAP & 1; wp.cool = 60.f/g->rpm/(tap ? 1.33f : 1); float dmg = g->dmg*(s->oc ? 2.6f : 1)*(tap ? 1.25f : 1);
     snd_play(S_GUN0+s->gun, .95f); if (s->oc) snd_play(S_OC, .55f); wp.flash = .055f; wp.slide = 1; float k = g->kick*(1-.35f*wp.ads); wp.kickv += 2.6f+k*1.6f; pl.pitch += k*.0085f*(.8f+.4f*frand()); pl.yaw += k*.0042f*srand1(); input_rumble(CLAMPF(k*.35f, .2f, 1), .06f+.02f*k);
     if (s->gun == G_STAG) wp.pump = 1; if (s->gun == G_LONGBOW) wp.pump = 1;
-    vec3 rt = muzzle();
+    vec3 rt = muzzle(); range_shot();
     if (s->gun == G_STORM) { arc_fire(dmg); return; }
     if (s->gun == G_THUMPER) { for (int i = 0; i < 8; i++) if (!nd[i].on) { nd[i] = (Nade){ rt, vadd(vmul(cam.f, 24), V3(0, 1.6f, 0)), 3, true, true, dmg, 0 }; break; } return; }
     float spr = (g->spread*(1-wp.ads*(g->pellets > 1 ? .35f : .94f))+wp.bloom*.03f); int nh = 0; uint32_t credited = 0;
     for (int p = 0; p < g->pellets; p++) {
         float a = frand()*2*PI, q = sqrtf(frand())*spr*(gfx_aspect() > 1.5f ? 1 : 1); vec3 d = vadd(cam.f, vadd(vmul(cam.r, fm_cosf(a)*q), vmul(cam.u, fm_sinf(a)*q))); d = vmul(d, 1/vlen(d)); vec3 n; float w = raycast(cam.pos, d, 60, &n); ZHit h[6]; int c = zombie_ray(cam.pos, d, w, h, 6), left = g->pen+(s->oc ? 1 : 0); float dm = dmg, end = w;
         for (int i = 0; i < c && left > 0; i++, left--) { Zombie *z = &zs[h[i].z]; vec3 at = vmad(cam.pos, d, h[i].t); float m = h[i].zone == 2 ? g->head : h[i].zone == 0 ? .75f : 1; if (g->pellets > 1) m *= CLAMPF(1.25f-h[i].t/16, .25f, 1.f); fx_blood(at, d, g->pellets > 1 ? .5f : 1); if (!(credited >> h[i].z & 1)) { credited |= 1u << h[i].z; if (z->state != ZS_DIE) game_points(10); } nh = h[i].zone == 2 ? 2 : nh ? nh : 1; zombie_damage(z, dm*m, h[i].zone, at, d, DM_BULLET); dm *= .75f; if (left == 1) end = h[i].t; }
+        if (gm.train && left > 0) { float t; int q, zn; if ((q = train_ray(cam.pos, d, end, &t, &zn)) >= 0) { train_hit(q); nh = nh ? nh : 1; end = t; } if (end == w && w < 60 && cam.pos.y+d.y*w < .1f) { if (p < 3) fx_spark(vmad(cam.pos, d, w), 2, RGBA32(214, 190, 150, 255)); w = 60; } }
+        if (gm.range) for (int q, zn; left > 0; left--) { float t; if ((q = range_ray(cam.pos, d, w, &t, &zn)) < 0) break; range_hit(q, zn, vmad(cam.pos, d, t)); nh = zn == 2 ? 2 : nh ? nh : 1; if (left == 1) end = t; }
         if (end == w && w < 60) { vec3 at = vmad(cam.pos, d, w); if (p < 4) fx_impact(at, n); if (!p) snd_at(S_IMPACT, at, .5f); }
         if (p < 3) fx_tracer(rt, vmad(cam.pos, d, end), s->oc ? RGBA32(120, 255, 236, 210) : RGBA32(255, 226, 150, 170), .014f);
     }
@@ -76,7 +81,7 @@ static void throw_nade(void) { for (int i = 0; i < 8; i++) if (!nd[i].on) { pl.n
 void nades_update(float dt) {
     for (int i = 0; i < 8; i++) if (nd[i].on) {
         Nade *n = &nd[i]; n->t -= dt; n->spin += dt*9; n->v.y -= (n->shell ? 7 : 12)*dt; float sp = vlen(n->v), l = sp*dt; vec3 d = vmul(n->v, 1/fmaxf(sp, .01f)), nn; float t = raycast(n->p, d, l+.05f, &nn); bool boom = n->t <= 0; ZHit h;
-        if (n->shell && zombie_ray(n->p, d, l+.1f, &h, 1)) boom = true;
+        if (n->shell && zombie_ray(n->p, d, l+.1f, &h, 1)) boom = true; if (gm.range && n->shell) { float rt; int zn; if (range_ray(n->p, d, l+.1f, &rt, &zn) >= 0) boom = true; } if (gm.train && n->shell) { float rt; int zn; if (train_ray(n->p, d, l+.1f, &rt, &zn) >= 0) boom = true; }
         if (t < l+.05f) { n->p = vmad(n->p, d, fmaxf(0, t-.05f)); if (n->shell) boom = true; else { float k = vdot(n->v, nn); if (k < -1.5f) snd_at(S_BOUNCE, n->p, .5f); n->v = vmul(vmad(n->v, nn, -1.42f*k), nn.y > .5f ? .62f : .75f); } } else n->p = vmad(n->p, n->v, dt);
         if (boom) { n->on = false; explode(vadd(n->p, V3(0, .1f, 0)), n->shell ? 3.6f : 4.6f, n->dmg); }
     }

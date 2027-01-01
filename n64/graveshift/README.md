@@ -8,6 +8,8 @@ A first-person round-based zombies game for the Nintendo 64, set in a closed-dow
 - One map in six areas (waiting hall, platform, café, office, engine shed, yard) behind shutters you pay to open
 - 12 guns, each with an overcharged version; wall guns, the Lost Property mystery box, grenades, a knife
 - 5 perk machines, a power switch, the Overcharger, boarded windows to repair, 5 power-ups
+- **Night Express:** hold an open wagon at the back of a moving train, for points
+- **Shooting Range:** Gun Run (60 seconds, a new gun every 5 hits) and free practice with every gun
 - A hound round at round 5 and every 6 after it, and the Stationmaster from round 8, every fourth round
 
 **Saves:** if the flash cart does not detect it, set the save type to EEPROM 4K. The version is in the ROM's file name, so a
@@ -64,11 +66,16 @@ There are no binary assets: `tools/` generates every model, texture, sound and t
 | | |
 |---|---|
 | `tools/mapgen.py` | the station: geometry, baked light, rooms and openings, collision, walking grid |
+| `tools/vis.c` | which parts of the map can be seen from each half-metre square, run by `mapgen.py` |
 | `tools/zombiegen.py` `gungen.py` `texgen.py` `audiogen.py` | zombies and their animation, guns, textures and fonts, sounds and music |
 | `src/world.c` | drawing the map room by room, collision, the way to the player |
 | `src/zombie.c` `weapon.c` `player.c` | enemies, guns, movement, controls and aim help |
 | `src/game.c` | rounds, doors, machines, power-ups |
+| `src/range.c` `train.c` | Shooting Range, Night Express |
 | `src/diag.c` | frame timing, readout, benchmark |
+
+**Visibility table:** a change to `tools/mapgen.py` or `tools/vis.c` rebuilds the map, which takes about 2 minutes. Afterwards run the `hide` mode of
+`tools/shoot.sh`: it draws random views with and without the table and reports pictures that differ. Single stray pixels are expected, holes are not.
 
 **Crashes on the console** (open): v3 crashed twice on a real N64, never in the emulator: on the results page after some minutes, and
 right after Start (PC and RA both 0). The cause is unproven. v4 removes two suspects, compressed sound (unpacked through a buffer on the

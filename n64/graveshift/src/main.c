@@ -28,6 +28,17 @@ static void test_run(void) {
             if (gm.inter_t > 0 && gm.inter_t < 8.9f) gm.inter_t = .01f; if (gm.round != r0) { if (r0 >= round) debugf("FIGHT round %d %.0fs kills=%d hits=%d damage=%.0f pileups=%d downs=%d quickest=%.1fs\n", r0, rt, pl.kills-k0, hits, dmg, worst, downs, quick); k0 = pl.kills; r0 = gm.round; rt = full = dmg = 0; hits = worst = downs = 0; quick = 99; pl.hp = lasthp = 100; if (r0 == round+act) { gm.round = round-1; gm.inter_t = .01f; r0 = round-1; } }
         }
     }
+    if (!strcmp(mode, "range")) { extern bool range_bot; range_bot = act == 12; game_start(); range_run(act == 1); return; }
+    if (!strcmp(mode, "train")) { extern bool train_bot; extern float train_leg; extern int train_view, train_round; train_leg = x; train_view = nz; train_bot = act == 12; train_round = round; game_start(); train_run(); return; }
+    if (!strcmp(mode, "hide")) {     // random views drawn with and without leaving out what walls hide: the pictures must be the same
+        extern bool pvs_off; static uint16_t keep[320*240]; int bad = 0, n = 0, by[NCELL][3] = {0}; float us = 0; gm.inter_t = 1e9f; memset(door_open, 0, sizeof door_open); if (fl & 1) for (int i = 0; i < NDOOR; i++) door_open[i] = 1; srand(round*77);
+        for (;; n++) {
+            int k; do k = rand() % nnode; while (node[k].cell >= FIRST_EXT); pl.pos = V3(node[k].x/32.f, node[k].y/32.f, node[k].z/32.f); cam.pos = vadd(pl.pos, V3(srand1()*.2f, 1.62f+srand1()*.04f, srand1()*.2f)); cam.yaw = frand()*6.28f; cam.pitch = srand1()*.25f; cam.roll = 0; cam.fov = frand() < .8f ? 52 : 36; int tr[2], diff = 0;
+            for (int p = 0; p < 2; p++) { pvs_off = !p; gfx_begin(); surface_t fb = *rdpq_get_attached(); gfx_camera(); uint32_t t = TICKS_READ(); world_see(); world_draw(); if (p) us += TICKS_TO_US(TICKS_DISTANCE(t, TICKS_READ())); tr[p] = stat_tris; rdpq_fence(); gfx_end(); rspq_wait(); volatile uint16_t *s = UncachedAddr(fb.buffer); for (int i = 0; i < 320*240; i++) { uint16_t v = s[i]; if (!p) keep[i] = v; else if (v != keep[i]) { if (diff < 3) debugf("[%d,%d %d/%d/%d>%d/%d/%d]", i % 320, i/320, keep[i]>>11, keep[i]>>6&31, keep[i]>>1&31, v>>11, v>>6&31, v>>1&31); diff++; } } }
+            int c = node[k].cell; by[c][0]++; by[c][1] += tr[0]; by[c][2] += tr[1]; if (diff) { bad++; if (bad < 12) debugf("HIDE differs by %d px at %.2f %.2f %.2f yaw %.2f pitch %.2f fov %.0f tris %d/%d\n", diff, cam.pos.x, cam.pos.y, cam.pos.z, cam.yaw, cam.pitch, cam.fov, tr[1], tr[0]); }
+            if (n % 40 == 39) { debugf("HIDE views=%d different=%d", n+1, bad); for (int i = 0; i < FIRST_EXT; i++) if (by[i][0]) debugf("  %s %d>%d", CELL[i].name, by[i][1]/by[i][0], by[i][2]/by[i][0]); debugf("\n"); }
+        }
+    }
     if (!strcmp(mode, "sim")) {      // no drawing: plays rounds as fast as the processor can, to see that every body finds its way to the player
         int r0 = gm.round; float rt = 0, slow = 0; for (int f = 0; ; f++) {
             memset(&in, 0, sizeof in); vec3 at = pl.pos; bot(f); if (act == 13 && f % 2) in.fire = false; game_update(1/20.f); pl.pos = at; pl.vel = V3(0, 0, 0); rt += .05f; snd_update(); if (f % 40 == 0) { gfx_begin(); gfx_camera(); gfx_end(); }
@@ -39,6 +50,7 @@ static void test_run(void) {
         for (int k = 0; k < 2; k++) { snd_stop_all(); if (!k) game_start(); snd_music(k ? MUS_MENU : MUS_AMB); diag_reset(); for (int f = 0, m = 2+rand() % 7; f < m; f++) { gfx_begin(); float dt = frame_dt(); input_update(dt); if (f == 1) for (int i = 0; i < 6; i++) snd_play(S_GUN0+rand() % 40, .8f); game_update(dt); snd_update(); game_draw(); gfx_end(); } }
         if (n % 50 == 0) { heap_stats_t h; sys_get_heap_stats(&h); debugf("LOOP %d heap=%d\n", n, h.used); }
     }
+    { extern bool pvs_off; pvs_off = fl & 4096; }
     diag_reset(); frame_dt(); float t = 0; int f = 0; uint32_t t0 = TICKS_READ();
     for (;;) {
         gfx_begin(); prof_t = TICKS_READ(); float dt = frame_dt(); t += dt; input_update(dt); f++;

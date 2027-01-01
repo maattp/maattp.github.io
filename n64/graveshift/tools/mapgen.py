@@ -3,6 +3,7 @@
 
   mapgen.py OUTDIR OUT.h [plan.png]     metres here, 64 units per metre in the vertex data. x east, y up, z north."""
 import math, struct, sys
+import os, subprocess
 import numpy as np
 from meshlib import Part, Blob, pack_normal
 U = 64.0; GRID = 2.6; T = .4
@@ -92,8 +93,9 @@ def wall(axis, p0, p1, a0, a1, y0, y1, holes=(), lo=None, hi=None, jamb=('plaste
             ua = (lambda a: a-b0) if flip else (lambda a: b1-a); start = b0 if flip else b1; o = (p, yb, start) if X else (start, yb, p); hs = [(min(ua(h[0]), ua(h[1])), max(ua(h[0]), ua(h[1])), h[2]-yb, h[3]-yb) for h in holes]
             surf(cell, mat, o, n, b1-b0, top-yb, tint, hs); yb = top
     c = jc if not (lo or hi) else (lo or hi)[0] if (lo or hi)[0] < EXTW else (hi or lo)[0]
+    c0 = c
     for h in holes:
-        w = p1-p0; hh = h[3]-h[2]; m, t = jamb
+        w = p1-p0; hh = h[3]-h[2]; m, t = jamb; c = OFFICE if c0 == CAFE and h[2] > 3 else c0      # an upstairs doorway belongs upstairs, or it is missing when seen from there
         if X:
             surf(c, m, (p1, h[2], h[0]), (0, 0, 1), w, hh, t, grid=None, scale=(32, 32)) if 0 else None
             surf(c, m, (p0, h[2], h[0]), (0, 0, 1), w, hh, t, grid=None); surf(c, m, (p1, h[2], h[1]), (0, 0, -1), w, hh, t, grid=None)
@@ -394,10 +396,40 @@ cnt = {}
 for i, k in enumerate(keys): c = nodes[k][0]; a = cnt.setdefault(c, [0, 0]); a[0] += 1; a[1] += i in seen
 print('nodes', len(keys), 'reached per cell', {CELLS[c][0]: '%d/%d' % (b, a) for c, (a, b) in sorted(cnt.items())}); bad = [i for i, w in enumerate(wn) if w[1] not in seen]; assert not bad, bad
 
+# ------------------------------------------------------------------ what can be seen from each square (tools/vis.c): walls hide more than half of what the doorways let through
+# Every half-metre square the player's eye can be over, including the strip along a wall that has no walking node. Doors count as open.
+spots = {}
+for (ix, iz, y), (c, _) in nodes.items():
+    if c >= EXTW: continue
+    for dx in (-1, 0, 1):
+        for dz in (-1, 0, 1): spots.setdefault((ix+dx, iz+dz), {}).setdefault(round(y*4), []).append((ix, iz, y))
+ES = np.array([s[:6] for s in solids if s[7] < 0]); eyes, squares, cand, ray = [], [], [], []
+for (ix, iz), lev in sorted(spots.items()):
+    near = [k for q in lev.values() for k in q]; todo = sorted({k[2] for k in near if k[:2] == (ix, iz)}) or sorted({k[2] for k in near})
+    for y in todo:
+        if any(s[0] == ix and s[1] == iz and abs(s[2]-y) < .1 for s in squares[-4:]): continue
+        src = [k for k in near if abs(k[2]-y) < .45]; row = len(squares); squares.append((ix, iz, y))
+        for a in range(3):
+            for b, hh in [(b, hh) for b in range(3) for hh in sorted({1.62, (1.44, 1.62, 1.80)[(a+2*b) % 3]})]:
+                e = np.array((ix*NS+a*.25, y+hh, iz*NS+b*.25))
+                if ((ES[:, 0]-.2 < e[0]) & (ES[:, 3]+.2 > e[0]) & (ES[:, 2]-.2 < e[2]) & (ES[:, 5]+.2 > e[2]) & (ES[:, 1] < y+1.4) & (ES[:, 4] > y+.5)).any(): continue
+                ray += [(len(cand), k[0]*NS+.25, k[2]+1.62, k[1]*NS+.25) for k in src]; cand.append((*e, row))
+ray = np.array(ray); i = ray[:, 0].astype(int); d = np.array(cand)[i, :3]-ray[:, 1:]; L = np.linalg.norm(d, axis=1)+1e-6; ok = np.zeros(len(cand), bool); ok[i[~blocked(ray[:, 1:], d/L[:, None], L)]] = True; eyes = [e for e, q in zip(cand, ok) if q]       # in the same room as a place to stand
+vt = []; n = 0
+for key in sorted(chunks):
+    for m in sorted(chunks[key]): p = chunks[key][m]; vt += [(*[v/U for i in t for v in p.verts[i][:3]], n, int(MATS[m[0]] in ('window', 'posters', 'sign'))) for t in p.tris]; n += 1
+here = os.path.dirname(os.path.abspath(__file__)); tmp = sys.argv[1]; exe = tmp+'/../vis'
+subprocess.run(['gcc', '-O3', '-march=native', '-ffast-math', '-fopenmp', here+'/vis.c', '-o', exe, '-lm'], check=True)
+with open(exe+'.in', 'wb') as f: f.write(struct.pack('<4i', len(vt), n, len(eyes), len(squares))); f.write(b''.join(struct.pack('<9f2i', *t) for t in vt)); f.write(b''.join(struct.pack('<3fi', *map(float, e[:3]), e[3]) for e in eyes))
+subprocess.run([exe, exe+'.in', exe+'.out'], check=True); rb = (n+31)//32*4; vb = open(exe+'.out', 'rb').read(); rows, rid = {}, []
+for i in range(len(squares)): rid.append(rows.setdefault(vb[i*rb:i*rb+rb], len(rows)))
+assert len(rows) < 65536; nt = np.array([0]*n); [nt.__setitem__(t[9], nt[t[9]]+1) for t in vt]; bits = np.unpackbits(np.frombuffer(vb, np.uint8).reshape(-1, rb), axis=1, bitorder='little')[:, :n]
+print('seen from', len(squares), 'squares,', len(eyes), 'eyes,', len(rows), 'different views, tris in all directions: mean %d max %d of %d' % ((bits*nt).sum(1).mean(), (bits*nt).sum(1).max(), nt.sum()))
 out = sys.argv[1]; al = lambda b, n=16: b+b'\0'*(-len(b) % n)
-sec = [al(b''.join(struct.pack('>HHH6h2x', *map(int, c)) for c in ct)), al(b''.join(struct.pack('>HHI', *p) for p in pt_)), al(b''.join(struct.pack('>3h4hbB4B', round((k[0]*NS+.25)*32), round(k[2]*32), round((k[1]*NS+.25)*32), *nb[i], nodes[k][0], nodes[k][1], *[int(v*255) for v in L1[i]], 0) for i, k in enumerate(keys))), bytes(blob.data)]
+sec = [al(b''.join(struct.pack('>HHH6h2x', *map(int, c)) for c in ct)), al(b''.join(struct.pack('>HHI', *p) for p in pt_)), al(b''.join(struct.pack('>3h4hbB4B', round((k[0]*NS+.25)*32), round(k[2]*32), round((k[1]*NS+.25)*32), *nb[i], nodes[k][0], nodes[k][1], *[int(v*255) for v in L1[i]], 0) for i, k in enumerate(keys))), bytes(blob.data), al(b''.join(struct.pack('>4h', s[0], s[1], round(s[2]*32), r) for s, r in zip(squares, rid))), al(b''.join(rows))]
 off = 48; hd = struct.pack('>4s3I', b'MAP1', len(ct), len(pt_), len(keys))
 for s in sec: hd += struct.pack('>I', off); off += len(s)
+hd += struct.pack('>II', len(squares), rb)
 open(out+'/station.map', 'wb').write(hd.ljust(48, b'\0')+b''.join(sec))
 tc = {}; 
 for k in chunks: tc[k[0]] = tc.get(k[0], 0)+sum(len(p.tris) for p in chunks[k].values())
@@ -437,6 +469,72 @@ def gr(): cyl(0, 0, 0, -.05, .05, .042, 'solid', (.35, .46, .28), 6, True, False
 prop('grenade', gr); prop('lever', lambda: (box(0, -.03, -.03, 0, .03, .03, .32, 'solid', (.8, .78, .74), solid_=False, faces='EWTBN'), box(0, -.12, -.04, .30, .12, .04, .38, 'solid', (.95, .2, .12), solid_=False, faces='EWTBNS')))
 def gib(): cyl(0, 0, 0, -.05, .05, .05, 'solid', (.62, .12, .10), 5, True, False, .03)
 prop('gib', gib)
+# targets for the shooting range: flat plates facing +z, their stands behind them
+def flat(pts, z, tint, back=None):
+    for s, t in ((1, tint), (-1, back)):
+        if t is None: continue
+        k = len(verts); [verts.append([0, np.array((x, y, z)), np.array((0, 0, s)), (0, 0), np.array(t, float), False, 255]) for x, y in pts]; tris.extend((M['solid'], k, k+i, k+i+1) for i in range(1, len(pts)-1))
+def circ(r, y, n=12, sx=1.): return [(math.cos((i+.5)/n*2*math.pi)*r*sx, y+math.sin((i+.5)/n*2*math.pi)*r) for i in range(n)]
+WHT, RED, DRK = (.98, .95, .88), (.95, .16, .10), (.34, .30, .28)
+def stand(h): box(0, -.04, 0, -.10, .04, h, -.04, 'solid', (.30, .31, .34), solid_=False, faces='NSEW'); box(0, -.28, 0, -.22, .28, .05, .10, 'solid', (.30, .31, .34), solid_=False, faces='NSEWT')
+def disc(): flat(circ(.44, 1.25), 0, RED, DRK); flat(circ(.32, 1.25), .03, WHT); flat(circ(.17, 1.25, 10), .06, RED); stand(.95)
+def clay(a, b): return lambda: (flat(circ(.34, 0, 10), 0, a, a), flat(circ(.19, 0, 8), .03, b), flat(circ(.19, 0, 8), -.03, a, b))
+def board():
+    S, D = (.42, .56, .36), (.27, .27, .36); flat([(-.24, 0), (.24, 0), (.28, .85), (-.28, .85)], 0, D, DRK); flat([(-.28, .85), (.28, .85), (.36, 1.42), (-.36, 1.42)], 0, (.46, .34, .28), DRK)
+    for s in (-1, 1): q = [(s*.34, 1.40), (s*.36, 1.18), (s*.66, 1.50), (s*.58, 1.66)]; flat(q if s < 0 else q[::-1], 0, S, DRK)
+    flat(circ(.20, 1.63, 10, .9), .02, S, DRK); [flat([(s*.085+x, y) for x, y in circ(.045, 1.67, 6)], .05, (1., .78, .12)) for s in (-1, 1)]; flat([(-.09, 1.52), (.09, 1.52), (.09, 1.56), (-.09, 1.56)], .05, (.25, .08, .08)); flat(circ(.17, 1.12, 10), .03, WHT); flat(circ(.085, 1.12, 8), .06, RED); stand(.4)
+def staff():
+    B, K = (.16, .42, .95), (.95, .74, .58); flat([(-.22, 0), (.22, 0), (.25, .80), (-.25, .80)], 0, (.14, .18, .36), DRK); flat([(-.25, .80), (.25, .80), (.34, 1.42), (-.34, 1.42)], 0, B, DRK)
+    for s in (-1, 1): q = [(s*.34, 1.42), (s*.30, 1.24), (s*.52, 1.50), (s*.50, 1.88), (s*.38, 1.88), (s*.38, 1.52)]; flat([q[0], q[1], q[2], q[5]] if s < 0 else [q[0], q[1], q[2], q[5]][::-1], 0, B, DRK); flat([q[5], q[2], q[3], q[4]] if s < 0 else [q[5], q[2], q[3], q[4]][::-1], 0, K, DRK)
+    flat(circ(.19, 1.63, 10, .9), .02, K, DRK); flat([(-.20, 1.70), (.20, 1.70), (.16, 1.86), (-.16, 1.86)], .05, (.10, .24, .62)); flat([(-.20, 1.06), (.20, 1.06), (.20, 1.18), (-.20, 1.18)], .03, WHT); flat([(-.06, .92), (.06, .92), (.06, 1.32), (-.06, 1.32)], .045, WHT); stand(.4)
+prop('tdisc', disc); prop('tclay', clay((1., .46, .10), (1., .80, .40))); prop('tgold', clay((1., .84, .14), (1., 1., .72))); prop('tboard', board); prop('tstaff', staff)
+def bench(): box(0, -3.5, .80, -.26, 3.5, .88, .26, 'planks', (1.1, 1., .9), solid_=False, faces='NSEWT', grid=1.8); [box(0, x-.05, 0, -.2, x+.05, .8, .2, 'solid', (.4, .3, .22), solid_=False, faces='NSEW') for x in (-3.3, -1.1, 1.1, 3.3)]; [box(0, x, .88, -.12, x+.3, 1.02, .08, 'solid', c, solid_=False, faces='NSEWT') for x, c in ((-2.9, (.30, .42, .26)), (2.5, (.30, .42, .26)), (2.1, (.62, .50, .24)))]
+prop('tbench', bench)
+# ------------------------------------------------------------------ the night express: twenty-metre stretches of line (z 0..20), the wagon and the coach ahead of it
+def cone(x, z, y0, y1, r, mat, tint, n=6):
+    a = [i/n*2*math.pi for i in range(n+1)]; k = len(verts)
+    for i, q in enumerate(a): N_ = np.array((math.sin(q), .5, math.cos(q)))/1.12; verts.append([0, np.array((x+math.sin(q)*r, y0, z+math.cos(q)*r)), N_, (i/n*64, 0), np.array(tint, float)*.75, False, 255]); verts.append([0, np.array((x, y1, z)), N_, ((i+.5)/n*64, (y1-y0)*16), np.array(tint, float), False, 255])
+    for i in range(n): tris.append((M[mat], k+2*i, k+2*i+2, k+2*i+1))
+def rtrack():
+    for x0, x1, m, t in ((-30, -3, 'grass', (1., .95, .85)), (3, 30, 'grass', (1., .95, .85)), (-3, 3, 'gravel', (.95, .9, .86))): surf(0, m, (x0, .0 if m == 'grass' else .03, 0), (0, 1, 0), x1-x0, 20, t, grid=6.7 if m == 'grass' else 5, scale=(16, 16))
+    for i in range(20): z = .25+i; surf(0, 'planks', (-1.25, .09, z), (0, 1, 0), 2.5, .30, (.55, .47, .42), grid=None, fit=(0, 0, 64, 12))
+    for x in (-.75, .75): [surf(0, 'solid', (x-.04, .20, z), (0, 1, 0), .08, 10, (.62, .62, .68), grid=None) for z in (0, 10)]; [surf(0, 'solid', (x+s*.04, .05, 10*k if s < 0 else 10*k+10), (s, 0, 0), 10, .15, (.34, .24, .20), grid=None) for s in (-1, 1) for k in (0, 1)]
+def tree(x, z, h, t=1.): box(0, x-.16, 0, z-.16, x+.16, h*.3, z+.16, 'solid', (.36, .25, .18), solid_=False, faces='NSEW'); cone(x, z, h*.22, h*.72, h*.26, 'hedge', (1.2*t, 1.25*t, .95*t)); cone(x, z, h*.50, h, h*.19, 'hedge', (1.4*t, 1.4*t, 1.05*t))
+def pole(x, z): box(0, x-.09, 0, z-.09, x+.09, 6.2, z+.09, 'solid', (.38, .28, .22), solid_=False, faces='NSEW'); box(0, x-.8, 5.5, z-.06, x+.8, 5.65, z+.06, 'solid', (.38, .28, .22), solid_=False, faces='NSTB')
+def rwood(): [tree(*q) for q in ((-7, 2, 6.5), (-11, 7, 8, .9), (-6.5, 11.5, 5.5), (-10, 16, 7.5), (7.5, 4, 7), (12, 9, 8.5, .9), (7, 14, 6), (11, 18.5, 7))]
+def fence(x, t): [box(0, x-.05, 0, z, x+.05, 1.15, z+.1, 'solid', t, solid_=False, faces='NSEW') for z in np.arange(0, 20, 2.5)]; [(surf(0, 'solid', (x+s*.02, y, 0 if s < 0 else 20), (s, 0, 0), 20, .09, t, grid=None)) for y in (.45, .9) for s in (-1, 1)]
+def rfield(): fence(-5.5, (.62, .50, .38)); fence(5.5, (.62, .50, .38)); pole(-4.6, 6); [cyl(0, x, z, 0, 1.3, .8, 'solid', (.92, .70, .34), 8, True, False) for x, z in ((-12, 5), (-15, 14), (11, 9), (16, 16))]; tree(14, 3, 6)
+def house(x, z, s, t):
+    w, d, h = 5, 6, 3.4; box(0, x-w/2, 0, z-d/2, x+w/2, h, z+d/2, 'brick', t, solid_=False, faces='NSEW', grid=6); k = len(verts); R = (.42, .24, .22)
+    for q in (-1, 1): flatq([(x-w/2-.3, h-.1, z+q*(d/2+.3)), (x+w/2+.3, h-.1, z+q*(d/2+.3)), (x+w/2+.3, h+2.1, z), (x-w/2-.3, h+2.1, z)], (0, .7, q*.7), R)
+    for q in (-1, 1): flatq([(x+q*w/2, h, z-d/2), (x+q*w/2, h, z+d/2), (x+q*w/2, h+1.9, z)], (q, 0, 0), (.80, .40, .28))
+    for zz in (z-1.6, z+1.6): surf(0, 'solid', (x-s*(w/2+.04), 1.1, zz-.5*(1 if s > 0 else -1)), (-s, 0, 0), 1, 1.2, (1., .80, .42), grid=None, emis=True)
+def flatq(p, n, t): k = len(verts); verts.extend([0, np.array(q, float), np.array(n, float), (0, 0), np.array(t, float), False, 255] for q in p); tris.extend((M['solid'], k, k+i, k+i+1) for i in range(1, len(p)-1))
+def rhouse(): house(-10, 6, -1, (1.1, 1., .95)); house(11, 13, 1, (1., 1., 1.05)); pole(-4.6, 15); tree(-8, 15, 6); tree(8, 4, 5.5); fence(5.5, (.85, .82, .76))
+def rhedge(): [box(0, s*5.2-.5, 0, 0, s*5.2+.5, 1.5, 20, 'hedge', (1.3, 1.25, 1.05), solid_=False, faces='EWT', grid=7, scale=(16, 16)) for s in (-1, 1)]; pole(-4.3, 10); tree(-9, 4, 7); tree(10, 13, 7.5); tree(13, 5, 6)
+def rtun():
+    A = [(-4, 0), (-4, 3.4), (-2.6, 5.4), (2.6, 5.4), (4, 3.4), (4, 0)]
+    for (x0, y0), (x1, y1) in zip(A, A[1:]):
+        n = np.array((y1-y0, -(x1-x0), 0.)); n = n/np.linalg.norm(n); L = math.hypot(x1-x0, y1-y0)
+        for z in (0, 5, 10, 15): k = len(verts); verts.extend([0, np.array(p, float), n, uv, np.array((1.1, 1., .95)), False, 255] for p, uv in (((x0, y0, z), (0, 0)), ((x0, y0, z+5), (160, 0)), ((x1, y1, z+5), (160, L*32)), ((x1, y1, z), (0, L*32)))); tris.extend([(M['brick'], k, k+1, k+2), (M['brick'], k, k+2, k+3)])
+    for z in (4, 14): [surf(0, 'solid', (s*3.94, 2.9, z if s > 0 else z+.9), (-s, 0, 0), .9, .28, (1., .90, .58), grid=None, emis=True) for s in (-1, 1)]
+def rport(): [surf(0, 'brick', (x, y, 0), (0, 0, 1), w, h, (1., .92, .88), grid=6) for x, y, w, h in ((-16, 0, 12, 9), (4, 0, 12, 9), (-4, 5.4, 8, 3.6))]
+def rplat():
+    surf(0, 'concrete', (2.75, 1, 0), (0, 1, 0), 4.5, 20, (1.1, 1.05, 1.), grid=5); surf(0, 'solid', (2.7, 1.01, 0), (0, 1, 0), .18, 20, (.98, .95, .85), grid=None); surf(0, 'brick', (2.7, 0, 0), (-1, 0, 0), 20, 1, (.9, .8, .75), grid=10); surf(0, 'brick', (7.2, 1, 0), (-1, 0, 0), 20, 3, (1.1, 1., .95), grid=6.7); box(0, 4.6, 3.9, 0, 7.4, 4.05, 20, 'corrug', (1., 1., .95), solid_=False, faces='WBT', grid=10)
+    for z in (3, 10, 17): box(0, 4.75, 1, z-.08, 4.91, 3.9, z+.08, 'solid', (.20, .42, .36), solid_=False, faces='NSEW'); surf(0, 'solid', (4.6, 3.6, z-.5), (-1, 0, 0), 1, .25, (1., .92, .62), grid=None, emis=True)
+    surf(0, 'posters', (7.15, 1.7, 5), (-1, 0, 0), 2, 1.5, grid=None, fit=(0, 0, 32, 32)); tree(-9, 5, 7); tree(-7, 14, 6)
+def rwagon():
+    Y = 1.25; surf(0, 'planks', (-1.5, Y, -4.5), (0, 1, 0), 3, 9, (1.05, .95, .85), grid=3); box(0, -1.5, Y-.28, -4.5, 1.5, Y, 4.5, 'solid', (.30, .18, .15), solid_=False, faces='NSEW')
+    for s in (-1, 1): box(0, s*1.5-.05, Y, -4.5, s*1.5+.05, Y+.38, 4.5, 'solid', (.52, .20, .15), solid_=False, faces='EWTNS'); [box(0, s*1.5-.08, Y, z-.06, s*1.5+.08, Y+.5, z+.06, 'solid', (.26, .26, .30), solid_=False, faces='NSEWT') for z in (-4.44, -1.5, 1.5, 4.44)]; cyl(0, s*.9, -4.7, .95, 1.10, .20, 'solid', (.30, .30, .34), 6, True, False)
+    for x0, x1 in ((-1.5, -.45), (.45, 1.5)): box(0, x0, Y, -4.55, x1, Y+.38, -4.45, 'solid', (.52, .20, .15), solid_=False, faces='NST')
+    for x, z, h in ((-1.05, 4.0, .8), (1.0, 4.05, .7)): box(0, x-.4, Y, z-.4, x+.4, Y+h, z+.4, 'crate', (1.1, 1., .9), top='crate', solid_=False, faces='NSEWT', grid=None, fit=(0, 0, 64, 64))
+    box(0, -.2, .75, 4.5, .2, .95, 5.5, 'solid', (.25, .25, .28), solid_=False, faces='EWTB')
+def rcoach():
+    for z in range(6): [surf(0, 'train', (s*1.5, .9, 5.4+z*3 if s < 0 else 8.4+z*3), (s, 0, 0), 3, 2.9, grid=None, fit=(0, 0, 64, 64)) for s in (-1, 1)]
+    surf(0, 'train', (1.5, .9, 5.4), (0, 0, -1), 3, 2.9, grid=None, fit=(0, 0, 64, 64)); surf(0, 'metal', (-1.55, 3.8, 5.3), (0, 1, 0), 3.1, 18, (.9, .9, .95), grid=6); box(0, -1.1, 3.8, 5.6, 1.1, 4.1, 23, 'metal', (1.05, 1., 1.), solid_=False, faces='SEWT', grid=6); box(0, -1.45, .5, 5.5, 1.45, .9, 23, 'solid', (.20, .20, .24), solid_=False, faces='SEW')
+def rdrum(): cyl(0, 0, 0, 0, .92, .32, 'solid', (.92, .16, .10), 8, True, False); [cyl(0, 0, 0, y, y+.14, .335, 'solid', (1., .82, .16), 8, False, False) for y in (.40,)]
+def rbag(): box(0, -.05, 0, -.05, .05, 3.3, .05, 'solid', (.32, .32, .36), solid_=False, faces='NSEW'); box(0, -.05, 3.2, -.05, .05, 3.3, .6, 'solid', (.32, .32, .36), solid_=False, faces='NSEWTB'); cyl(0, 0, .38, 2.1, 2.85, .34, 'solid', (.96, .90, .74), 8, True, False, .22); cyl(0, 0, .38, 2.36, 2.56, .35, 'solid', (.16, .46, .92), 8, False, False); cyl(0, 0, .38, 2.85, 3.2, .05, 'solid', (.5, .4, .3), 5, False, False)
+for n, f in dict(rtrack=rtrack, rwood=rwood, rfield=rfield, rhouse=rhouse, rhedge=rhedge, rtun=rtun, rport=rport, rplat=rplat, rwagon=rwagon, rcoach=rcoach, rdrum=rdrum, rbag=rbag).items(): prop(n, f)
 if len(sys.argv) > 3:
     from PIL import Image, ImageDraw
     k = 14; im = Image.new('RGB', (70*k*2, 51*k), (30, 30, 36)); d = ImageDraw.Draw(im)

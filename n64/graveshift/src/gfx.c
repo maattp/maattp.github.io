@@ -23,7 +23,7 @@ void gfx_begin(void) {
     // The video output's own antialiasing pass reads extra memory for every line, so it only runs when there are smoothed edges for it to use.
     static int vaa = 0; int va = sv.aa || (diag.off & DG_AA); if (va != vaa) { vaa = va; vi_write_begin(); vi_set_aa_mode(va ? VI_AA_MODE_RESAMPLE_FETCH_ALWAYS : VI_AA_MODE_RESAMPLE); vi_set_divot(va); vi_set_dedither(va); vi_write_end(); }
     diag_wait(); surface_t *fb = display_get(); diag_begin(); rdpq_attach(fb, display_get_zbuf());
-    t3d_frame_start(); rdpq_mode_antialias(AA_NONE); rdpq_clear(RGBA32(150, 100, 90, 255)); rdpq_clear_z(ZBUF_MAX); scissor_full();
+    t3d_frame_start(); rdpq_mode_antialias(AA_NONE); rdpq_clear(RGBA32(104, 78, 62, 255)); rdpq_clear_z(ZBUF_MAX); scissor_full();
 }
 void scissor_full(void) { if (diag.off & DG_SMALL) rdpq_set_scissor(SCRW/4, SCRH/4, SCRW*3/4, SCRH*3/4); else rdpq_set_scissor(0, 0, SCRW, SCRH); }
 float frame_dt(void) { static uint32_t last; uint32_t t = TICKS_READ(); float d = last ? TICKS_DISTANCE(last, t)/(float)TICKS_PER_SECOND : .033f; last = t; return CLAMPF(d, .004f, .085f); }

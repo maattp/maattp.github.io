@@ -37,6 +37,12 @@ void hud_marker(int k) { mark_t = k == 3 ? .30f : .16f; mark_k = k; }
 void hud_banner(const char *s, color_t c) { snprintf(ban, sizeof ban, "%s", s); ban_c = c; ban_t = 2.8f; }
 void hud_update(float dt) { for (int i = 0; i < 8; i++) pop[i].t -= dt; mark_t -= dt; ban_t -= dt; shown_pts = approach(shown_pts, pl.points, dt*14); if (fabsf(shown_pts-pl.points) < 2) shown_pts = pl.points; }
 
+// numbers that float up from where the points were won
+static struct { vec3 p; float t; int v; color_t c; } sp[8]; static int nsp;
+void score_popup(vec3 p, int v, color_t c) { sp[nsp].p = p; sp[nsp].t = .8f; sp[nsp].v = v; sp[nsp].c = c; nsp = (nsp+1) & 7; }
+void score_pops_reset(void) { memset(sp, 0, sizeof sp); } void score_pops_update(float dt) { for (int i = 0; i < 8; i++) sp[i].t -= dt; }
+void score_pops_draw(void) { for (int i = 0; i < 8; i++) if (sp[i].t > 0) { float x, y, w; if (gfx_project(sp[i].p, &x, &y, &w)) txt(F_MED, sp[i].c, 1, CLAMPF(x, 40, 280), CLAMPF(y-8-(.8f-sp[i].t)*30, 40, 200), "%+d", sp[i].v); } }
+
 static const color_t PKC[NPERKS] = { {214, 66, 52, 255}, {86, 196, 96, 255}, {240, 170, 60, 255}, {88, 190, 236, 255}, {238, 222, 90, 255} };
 static void scope(void) {
     for (int y = 0; y < SCRH; y += 4) { float d = y+2-SCRH/2, r = 104*104-d*d, w = r > 0 ? sqrtf(r)*.75f*xk() : 0; if (w <= 0) fill(0, y, SCRW, y+4, RGBA32(0, 0, 0, 255)); else { fill(0, y, 160-w, y+4, RGBA32(0, 0, 0, 255)); fill(160+w, y, SCRW, y+4, RGBA32(0, 0, 0, 255)); } }
@@ -53,6 +59,8 @@ void hud_draw(void) {
     }
     if (mark_t > 0) { color_t c = mark_k == 3 ? RGBA32(255, 60, 40, 255) : mark_k == 2 ? RGBA32(255, 200, 70, 255) : RGBA32(255, 255, 255, 255); for (int i = 0; i < 5; i++) { float a = 5+i, x = a*kx*1.1f; fill(cx-x-1, cy-a, cx-x+1, cy-a+1, c); fill(cx+x, cy-a, cx+x+2, cy-a+1, c); fill(cx-x-1, cy+a, cx-x+1, cy+a+1, c); fill(cx+x, cy+a, cx+x+2, cy+a+1, c); } }
     if (pl.hit_t > 0) { rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(0); rdpq_mode_end(); rdpq_set_prim_color(RGBA32(240, 40, 24, 255)); float a = pl.hitdir, sn = -sinf(a), cs = -cosf(a), r0 = 46, r1 = 56; float v[3][2] = { {cx+(sn*r1)*kx, cy+cs*r1}, {cx+(sn*r0-cs*13)*kx, cy+cs*r0+sn*13}, {cx+(sn*r0+cs*13)*kx, cy+cs*r0-sn*13} }; rdpq_triangle(&TRIFMT_FILL, v[0], v[1], v[2]); }
+    if (gm.range) { range_hud(); return; }
+    if (gm.train) { train_hud(); if (ban_t > 0 && (ban_t > .5f || frame_no & 1)) txt(F_MED, ban_c, 1, cx, 62, "%s", ban); return; }
     // left: round, points, perks
     float bx = SAFEX+2, by = SCRH-SAFEY-3; txt(F_BIG, gm.intro_t > 0 && frame_no/6 % 2 ? COL_WHITE : RGBA32(224, 44, 28, 255), 0, bx, by, "%d", gm.round ? gm.round : 1); float px = bx+(gm.round > 9 ? 40 : 23)*xk();
     txt(F_MED, COL_YEL, 0, px, by, "%d", (int)shown_pts); for (int i = 0; i < 8; i++) if (pop[i].t > 0) { float k = 1-pop[i].t/.9f; txt(F_SMALL, pop[i].v > 0 ? RGBA32(255, 226, 120, 255) : RGBA32(255, 90, 70, 255), 0, px+44+k*22+pop[i].dx, by-6-k*22, "%+d", pop[i].v); }

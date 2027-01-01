@@ -20,7 +20,7 @@ SRC := $(wildcard src/*.c)
 
 all: $(ROM).z64
 
-$(GEN)/map.ok: tools/mapgen.py tools/meshlib.py
+$(GEN)/map.ok: tools/mapgen.py tools/meshlib.py tools/vis.c
 	@mkdir -p $(GEN)/m $(FS)
 	$(PY) tools/mapgen.py $(GEN)/m $(GEN)/map_gen.h
 	$(N64_BINDIR)/mkasset -c 2 -w 256 -o $(FS) $(GEN)/m/*.map $(GEN)/m/*.msh

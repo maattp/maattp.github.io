@@ -23,7 +23,7 @@ static bool controls(void) {
     hud_flush(); hud_2d(); fill(48, 18, 272, 224, RGBA32(12, 10, 16, 205)); txt(F_MED, COL_WHITE, 1, 160, 38, two_pads ? "TWO CONTROLLERS" : "ONE CONTROLLER"); int n = two_pads ? ARRAY_LEN(R) : ARRAY_LEN(O); for (int i = 0; i < n; i++) { const char **r = two_pads ? R[i] : O[i]; txt(F_SMALL, COL_YEL, 0, 66, 54+i*12, "%s", r[0]); txt(F_SMALL, COL_WHITE, 2, 254, 54+i*12, "%s", r[1]); }
     txt(F_SMALL, COL_GREY, 1, 160, 206, two_pads ? "L = LEFT PAD   R = RIGHT PAD" : "PLUG IN A SECOND PAD FOR TWO STICKS"); txt(F_SMALL, COL_GREY, 1, 160, 218, "B  BACK"); return in.b || in.start_p || in.a;
 }
-static bool records(void) { hud_flush(); hud_2d(); fill(58, 40, 262, 200, RGBA32(12, 10, 16, 205)); txt(F_MED, COL_WHITE, 1, 160, 62, "RECORDS"); static const char *L[] = { "BEST ROUND", "BEST POINTS", "KILLS", "HEADSHOTS", "SHIFTS WORKED" }; uint32_t v[] = { sv.best_round, sv.best_points, sv.kills, sv.heads, sv.games }; for (int i = 0; i < 5; i++) { txt(F_SMALL, COL_GREY, 0, 78, 86+i*17, "%s", L[i]); txt(F_SMALL, COL_YEL, 2, 242, 86+i*17, "%lu", v[i]); } txt(F_SMALL, COL_GREY, 1, 160, 188, "B  BACK"); return in.b || in.a || in.start_p; }
+static bool records(void) { hud_flush(); hud_2d(); fill(58, 40, 262, 200, RGBA32(12, 10, 16, 205)); txt(F_MED, COL_WHITE, 1, 160, 62, "RECORDS"); static const char *L[] = { "BEST ROUND", "BEST POINTS", "KILLS", "HEADSHOTS", "SHIFTS WORKED", "GUN RUN", "NIGHT EXPRESS" }; uint32_t v[] = { sv.best_round, sv.best_points, sv.kills, sv.heads, sv.games, sv.best_range*10, sv.best_train*10 }; for (int i = 0; i < 7; i++) { txt(F_SMALL, COL_GREY, 0, 78, 82+i*15, "%s", L[i]); txt(F_SMALL, COL_YEL, 2, 242, 82+i*15, "%lu", v[i]); } txt(F_SMALL, COL_GREY, 1, 160, 188, "B  BACK"); return in.b || in.a || in.start_p; }
 static void logo(float y) { hud_2d(); rdpq_mode_begin(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_alphacompare(128); rdpq_mode_blender(0); rdpq_mode_filter(FILTER_POINT); rdpq_mode_end(); rdpq_sprite_blit(spr[SP_LOGO], 160-(sv.wide ? 96 : 128), y, &(rdpq_blitparms_t){ .scale_x = sv.wide ? 1 : 4/3.f }); }
 static bool pick(int *s, int n) { if (in.up) { *s = (*s+n-1) % n; snd_play(S_UI, .6f); } if (in.dn) { *s = (*s+1) % n; snd_play(S_UI, .6f); } if (in.a || in.start_p) { snd_play(S_UIOK, .8f); return true; } return false; }
 
@@ -32,10 +32,13 @@ void menu_title(void) {
     for (;;) {
         gfx_begin(); float dt = frame_dt(); input_update(dt); prof_t = TICKS_READ(); demo_step(dt); PROF(PR_SIM); snd_update(); game_draw(); int go = -1;
         if (page == 0) {
-            static const char *M[] = { "START SHIFT", "OPTIONS", "CONTROLS", "RECORDS", "BENCHMARK", "LAST RESULTS" }; int n = diag_have() ? 6 : 5; logo(22); for (int i = 0; i < n; i++) row(i, s, 112+i*18, M[i], NULL); txt(F_SMALL, two_pads ? COL_GREEN : COL_YEL, 0, SAFEX+2, 224, two_pads ? "TWO CONTROLLERS READY" : "ONE CONTROLLER"); txt(F_SMALL, COL_GREY, 2, SCRW-SAFEX-2, 224, "V%d", BUILD); if (pick(&s, n)) go = s;
+            static const char *M[] = { "START SHIFT", "NIGHT EXPRESS", "SHOOTING RANGE", "OPTIONS", "CONTROLS", "RECORDS", "BENCHMARK", "LAST RESULTS" }; int n = diag_have() ? 8 : 7; logo(22); for (int i = 0; i < n; i++) row(i, s, 106+i*14.6f, M[i], NULL); txt(F_SMALL, two_pads ? COL_GREEN : COL_YEL, 0, SAFEX+2, 224, two_pads ? "TWO CONTROLLERS READY" : "ONE CONTROLLER"); txt(F_SMALL, COL_GREY, 2, SCRW-SAFEX-2, 224, "V%d", BUILD); if (pick(&s, n)) go = s;
+        } else if (page == 4) {
+            static int q; static const char *M[] = { "GUN RUN", "FREE PRACTICE", "BACK" }; logo(22); for (int i = 0; i < 3; i++) row(i, q, 118+i*19, M[i], NULL); static const char *T[] = { "60 SECONDS  A NEW GUN EVERY 5 HITS", "ALL 12 GUNS  NO CLOCK", "" }; txt(F_SMALL, COL_GREY, 1, 160, 184, "%s", T[q]); if (q == 0 && sv.best_range) txt(F_SMALL, COL_YEL, 1, 160, 198, "BEST %d", sv.best_range*10);
+            if (in.b) page = 0; else if (pick(&q, 3)) { if (q == 2) page = 0; else go = 10+q; }
         } else if (page == 1 ? options() : page == 2 ? controls() : records()) page = 0;
-        gfx_end(); snd_update(); if (go < 0) continue; if (go >= 1 && go <= 3) { page = go; continue; }
-        if (go == 0) { snd_stop_all(); game_run(); } if (go == 4) { snd_stop_all(); diag_bench(); diag_results(); } if (go == 5) diag_results(); snd_music(MUS_MENU); demo_begin(); diag_reset(); frame_dt();
+        gfx_end(); snd_update(); if (go < 0) continue; if (go == 2) { page = 4; continue; } if (go >= 3 && go <= 5) { page = go-2; continue; }
+        if (go == 0) { snd_stop_all(); game_run(); } if (go >= 10) { snd_stop_all(); range_run(go == 11); } if (go == 1) { snd_stop_all(); train_run(); } if (go == 6) { snd_stop_all(); diag_bench(); diag_results(); } if (go == 7) diag_results(); snd_music(MUS_MENU); demo_begin(); diag_reset(); frame_dt();
     }
 }
 int menu_pause(void) {

@@ -5,14 +5,14 @@ typedef struct { vec3 p; float t; int kind; bool on; } Drop; static Drop dr[6];
 static const int PKPRICE[NPERKS] = { 2500, 3000, 2000, 500, 2000 }; static const char *PKNAME[NPERKS] = { "IRON HIDE", "QUICK HANDS", "TWIN TAP", "SECOND WIND", "LONG STRIDE" };
 static const uint8_t PKC[NPERKS][3] = { {255, 70, 50}, {90, 255, 110}, {255, 170, 60}, {90, 200, 255}, {255, 236, 90} };
 void game_load(void) {
-    world_load(); zombie_init(); weapon_init(); m_plank = mesh_load("plank"); m_shutter = mesh_load("shutter"); m_boxbase = mesh_load("boxbase"); m_boxlid = mesh_load("boxlid"); m_grenade = mesh_load("grenade"); m_lever = mesh_load("lever"); m_gib = mesh_load("gib");
+    world_load(); zombie_init(); weapon_init(); m_plank = mesh_load("plank"); m_shutter = mesh_load("shutter"); m_boxbase = mesh_load("boxbase"); m_boxlid = mesh_load("boxlid"); m_grenade = mesh_load("grenade"); m_lever = mesh_load("lever"); m_gib = mesh_load("gib"); range_load(); train_load();
     for (int i = 0; i < NGUN; i++) { char b[24]; sprintf(b, "icon%d.i4", i); gicon[i] = load_spr(b); }
 }
 void game_start(void) {
     memset(&gm, 0, sizeof gm); memset(dr, 0, sizeof dr); world_reset(); zombie_reset(); fx_reset(); hud_reset(); player_reset(); weapon_reset(); leverk = 0;
     for (int w = 0; w < NWIN; w++) { gm.planks[w] = 6; for (int i = 0; i < 6; i++) gm.plank_a[w][i] = srand1()*.13f; } gm.box_at = 1+rand() % 2; gm.inter_t = 4; flow_update(pl.pos, true);
 }
-void game_points(int n) { if (gm.double_t > 0 && n > 0) n *= 2; pl.points += n; hud_popup(n); }
+void game_points(int n) { if (gm.train) return; if (gm.double_t > 0 && n > 0) n *= 2; pl.points += n; hud_popup(n); }
 static bool pay(int n) { if (pl.points < n) { snd_play(S_DENY, .4f); return false; } pl.points -= n; hud_popup(-n); snd_play(S_CASH, .8f); return true; }
 
 // ------------------------------------------------------------------ rounds
@@ -35,6 +35,7 @@ static void rounds(float dt) {
 }
 void game_drop(vec3 p, int kind) { for (int i = 0; i < 6; i++) if (!dr[i].on) { dr[i] = (Drop){ p, 26, kind, true }; snd_at(S_DROP, p, 1); return; } }
 void game_killed(Zombie *z, int how, int zone) {
+    if (gm.train) { train_killed(z, how, zone); return; }
     if (gm.demo) return; gm.left--; pl.kills++; if (how != DM_NUKE) { game_points(how == DM_MELEE ? 130 : zone == 2 && how == DM_BULLET ? 100 : 60); if (how != DM_ARC || !(pl.kills & 1)) hud_marker(3); } if (zone == 2 && how == DM_BULLET) pl.heads++; gm.last_drop = z->pos;
     if (z->kind == ZK_BOSS) { game_points(1000); game_drop(z->pos, PU_AMMO); hud_banner("STATIONMASTER DOWN", COL_CYAN); for (int i = 0; i < NPERKS; i++) if (gm.power && !(pl.perks >> i & 1)) { pl.perks |= 1 << i; if (i == PK_HIDE) pl.hp = 250; snd_play(S_PERK, .8f); break; } return; }
     if (gm.special) { if (gm.left <= 0) game_drop(z->pos, PU_AMMO); return; }
@@ -84,6 +85,7 @@ static void machines(float dt) {
     for (int i = 0; i < 6; i++) if (dr[i].on) { dr[i].t -= dt; if (dr[i].t <= 0) dr[i].on = false; else if (!pl.down && dist2d(dr[i].p, pl.pos) < 1.15f && fabsf(dr[i].p.y-pl.pos.y) < 1.4f) { dr[i].on = false; collect(dr[i].kind); } }
 }
 void game_update(float dt) {
+    if (gm.range || gm.train) { gm.time += dt; if (gm.range) range_input(dt); else train_input(dt); player_update(dt); weapon_update(dt); if (gm.range) range_update(dt); else train_update(dt); nades_update(dt); if (gm.train) zombie_update(dt); fx_update(dt); hud_update(dt); score_pops_update(dt); return; }
     gm.time += dt; if (gm.over) gm.over_t += dt; if (!gm.demo) { { bool rl = in.reload_p; use(dt); if (two_pads) in.reload_p = rl; } player_update(dt); weapon_update(dt); } if (!diag.run && !gm.demo && !gm.over) rounds(dt); machines(dt); nades_update(dt); flow_update(pl.pos, false); zombie_update(dt); fx_update(dt); hud_update(dt);
 }
 
@@ -91,8 +93,9 @@ void game_update(float dt) {
 static bool pmode; static int pmat;
 static void prop(Mesh *m, const float R[9], vec3 p, float s) { T3DMat4FP *t = gfx_mat(); gfx_trs(t, R, p, s); t3d_matrix_push(t); for (int i = 0; i < m->n; i++) { int k = m->tab[i].mat; if (k != pmat) { rdpq_sync_pipe(); if (matspr[k]) { rdpq_mode_combiner(CB_WORLD); t3d_state_set_drawflags(T3D_FLAG_TEXTURED | T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK); world_bind(k); } else { rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (0,0,0,1))); t3d_state_set_drawflags(T3D_FLAG_SHADED | T3D_FLAG_DEPTH | T3D_FLAG_CULL_BACK); } pmat = k; } rspq_block_run(m->blk[i]); } t3d_matrix_pop(1); }
 static void pbegin(vec3 p) { if (!pmode) { mode_lit(V3(1, 1, 1), V3(0, 0, 0)); pmode = true; pmat = -1; } lit_set(node_light(p)); }
+void game_prop(Mesh *m, const float R[9], vec3 p, int light, vec3 l) { static int lod; pbegin(p); if (light) lit_set(light == 2 ? l : V3(1.15f, 1.15f, 1.15f)); if (lod != world_lod) { lod = world_lod; pmat = -1; } prop(m, R, p, 1/256.f); }
 static void props(void) {
-    pmode = false; float R[9];
+    pmode = false; float R[9]; if (gm.train) { train_draw(); nades_draw(); return; }
     for (int w = 0; w < NWIN; w++) {
         const Window *q = &WIN[w]; vec3 c = q->xaxis ? V3(q->p, 1.55f, q->mid) : V3(q->mid, 1.55f, q->p); if (!gm.planks[w] || !world_visible(vadd(c, V3(q->xaxis ? -q->sign*.4f : 0, 0, q->xaxis ? 0 : -q->sign*.4f)), 1.2f)) continue; if (dist2d(c, cam.pos) > 30) continue; pbegin(V3(node[q->node_in].x/32.f, node[q->node_in].y/32.f, node[q->node_in].z/32.f));
         for (int i = 0; i < gm.planks[w]; i++) { float off = .24f+(i & 1)*.03f, y = .90f+i*.25f; if (i == gm.planks[w]-1) { off += gm.plank_t[w]*3; } vec3 p = q->xaxis ? V3(q->p-q->sign*off, y, q->mid) : V3(q->mid, y, q->p-q->sign*off); gfx_euler(R, q->xaxis ? PI/2 : 0, 0, gm.plank_a[w][i]); prop(m_plank, R, p, 1/256.f); }
@@ -101,11 +104,13 @@ static void props(void) {
     const BoxSpot *b = &BOXSPOT[gm.box_at]; vec3 bp = V3(b->x, b->y, b->z); if (gm.box_state == 3 && gm.box_t > 1) bp.y += sqf(gm.box_t-1)*1.6f;
     if (world_visible(vadd(bp, V3(0, .5f, 0)), 1.4f)) { pbegin(V3(b->x+b->nx*.7f, b->y, b->z+b->nz*.7f)); float a = atan2f(b->nx, b->nz); gfx_rot_y(R, a); prop(m_boxbase, R, bp, 1/256.f); float L[9]; gfx_euler(L, a, -gm.box_lid*1.25f, 0); prop(m_boxlid, L, vadd(bp, V3(-b->nx*.36f, .62f, -b->nz*.36f)), 1/256.f); }
     vec3 pp = POWER_POS; if (world_visible(pp, .6f)) { pbegin(V3(pp.x+.8f, pp.y-1.3f, pp.z)); gfx_euler(R, PI/2, lerpf(-.9f, .9f, leverk), 0); prop(m_lever, R, pp, 1/256.f); }
+    if (gm.range) range_draw();
     nades_draw();
     if (gm.box_state == 1 || gm.box_state == 2) weapon_draw_world(gm.box_gun, vadd(bp, V3(0, .75f+(gm.box_state == 1 ? fminf(1, gm.box_t/2.6f) : 1-gm.box_t/12)*.45f, 0)), atan2f(b->nx, b->nz)+PI/2, 1.25f, false);
     if (gm.charger_state) weapon_draw_world(gm.charger_slot.gun, vadd((vec3)CHARGER_POS, V3(-.35f, 1.35f+.06f*fm_sinf(gm.time*9), 0)), gm.time*3, 1.1f, gm.charger_t > 1.5f);
 }
 static void signs(void) {
+    if (gm.train) return;
     for (int i = 0; i < NWALLBUY; i++) { const WallBuy *w = &WALLBUY[i]; vec3 c = V3(w->x+w->nx*.02f, w->y, w->z+w->nz*.02f); if (!world_visible(vadd(c, V3(w->nx*.3f, 0, w->nz*.3f)), .9f) || dist2d(c, cam.pos) > 22) continue; spr[SP_CUSTOM] = gicon[w->gun]; bb_begin(SP_CUSTOM, BL_WALL); vec3 r = V3(w->nz*.82f, 0, -w->nx*.82f), u = V3(0, .41f, 0); bb_quad(vadd(vsub(c, r), u), vadd(vadd(c, r), u), vsub(vsub(c, r), u), vsub(vadd(c, r), u), RGBA32(255, 250, 236, 255)); bb_end(); }
     bool any = false; for (int i = 0; i < 6; i++) if (dr[i].on && (dr[i].t > 6 || (int)(dr[i].t*6) & 1)) { if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bb_draw(vadd(dr[i].p, V3(0, .95f, 0)), .75f, .75f, 0, RGBA32(80, 255, 120, 210)); }
     for (int i = 0; i < NGLOW; i++) { const Glow *g = &GLOW[i]; vec3 p = V3(g->x, g->y, g->z); float d = vlen(vsub(p, cam.pos)); if (d > 24 || !world_visible(p, .5f)) continue; if (!any) { bb_begin(SP_GLOW, BL_ADD); any = true; } bb_draw(p, .55f, .55f, 0, RGBA32(g->r, g->g, g->b, 130)); }

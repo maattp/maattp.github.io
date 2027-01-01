@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define BUILD 7                     // shown on the title and diagnostics screens: bump it with every released ROM
+#define BUILD 8                     // shown on the title and diagnostics screens: bump it with every released ROM
 #define SCRW 320
 #define SCRH 240
 #define FBS 3
@@ -98,9 +98,9 @@ void world_load(void);
 void world_reset(void);
 void world_see(void);                           // works out which areas are in view: before anything that asks world_visible
 void world_draw(void);
-extern T3DMat4FP *mworld, *mnear;
+extern T3DMat4FP *mworld, *mnear; bool world_hidden(vec3 lo, vec3 hi);
 void world_draw_sky(void);
-void world_bind(int mat);                       // texture for a world material
+extern int world_lod; void world_bind(int mat);                       // texture for a world material
 bool world_visible(vec3 p, float r);            // in a visible cell and on screen
 int cell_at(vec3 p);
 float floor_at(float x, float y, float z);      // highest standable surface not more than a step above y
@@ -127,7 +127,7 @@ void weapon_reset(void);
 void weapon_update(float dt);
 void weapon_draw(void);
 void weapon_draw_world(int gun, vec3 pos, float yaw, float scale, bool oc);
-void weapon_give(int gun);
+void weapon_give(int gun); void weapon_set(int gun, bool oc);      // swaps in a full gun at once
 void weapon_refill(void);
 int weapon_mag(const Slot *s); int weapon_reserve(const Slot *s);
 const char *weapon_name(const Slot *s);
@@ -165,7 +165,7 @@ void zombie_update(float dt);
 void zombie_draw(void);
 void zombie_draw_fx(void);
 int zombie_alive(void);
-Zombie *zombie_spawn(int kind, float hp, float speed);
+Zombie *zombie_spawn(int kind, float hp, float speed); Zombie *zombie_place(int kind, float hp, float speed, vec3 p, int mode, int side);
 typedef struct { int z; float t; int zone; } ZHit;                // zone: 0 legs, 1 body, 2 head
 int zombie_ray(vec3 o, vec3 d, float maxt, ZHit *out, int max);
 void zombie_damage(Zombie *z, float dmg, int zone, vec3 at, vec3 dir, int how);      // how: DM_*
@@ -189,7 +189,7 @@ void fx_chunk(int kind, vec3 p, vec3 v);
 
 // ------------------------------------------------------------------ game.c
 enum { PU_AMMO, PU_INSTA, PU_DOUBLE, PU_NUKE, PU_CARP, NPU };
-typedef struct { int round, left, alive_cap, special; float spawn_t, inter_t, intro_t, time; bool power, over; float insta_t, double_t, over_t; int planks[NWIN]; float plank_t[NWIN], plank_a[NWIN][6]; int box_at, box_state, box_gun, box_uses; float box_t; int charger_state; Slot charger_slot; float charger_t; char prompt[56]; float use_t; int repair_pts, drops, spawned, total, wind_buys, tool; bool demo, boss_due, paused; float box_lid, msg_t; vec3 last_drop; } Game;
+typedef struct { int round, left, alive_cap, special; float spawn_t, inter_t, intro_t, time; bool power, over; float insta_t, double_t, over_t; int planks[NWIN]; float plank_t[NWIN], plank_a[NWIN][6]; int box_at, box_state, box_gun, box_uses; float box_t; int charger_state; Slot charger_slot; float charger_t; char prompt[56]; float use_t; int repair_pts, drops, spawned, total, wind_buys, tool; bool demo, range, train, boss_due, paused; float box_lid, msg_t; vec3 last_drop; } Game;
 extern Game gm;
 extern Mesh *m_plank, *m_shutter, *m_boxbase, *m_boxlid, *m_grenade, *m_lever, *m_gib;
 void game_load(void);
@@ -202,6 +202,17 @@ void game_points(int n);
 void game_killed(Zombie *z, int how, int zone);
 void game_drop(vec3 p, int kind);
 int game_plank_tear(int w, vec3 from);
+
+void game_prop(Mesh *m, const float R[9], vec3 p, int light, vec3 l);      // light: 0 from the floor, 1 bright, 2 = l
+// ------------------------------------------------------------------ train.c
+#define WAGON_Y 1.25f
+enum { TZ_CHASE, TZ_LEAP, TZ_ABOARD, TZ_WAIT, TZ_ROOF };        // what one of the dead is doing on the train, kept in Zombie.win
+void train_load(void); void train_run(void); void train_update(float dt); void train_input(float dt); void train_draw(void); void train_hud(void); vec3 train_light(void);
+float train_floor(float x, float y, float z); float train_cast(vec3 o, vec3 d, float maxt, vec3 *n); void train_killed(Zombie *z, int how, int zone); int train_ray(vec3 o, vec3 d, float maxt, float *t, int *zone); void train_hit(int i); void train_blast(vec3 p, float r);
+void score_popup(vec3 p, int v, color_t c); void score_pops_draw(void); void score_pops_update(float dt); void score_pops_reset(void);
+// ------------------------------------------------------------------ range.c
+void range_load(void); void range_run(bool practice); void range_update(float dt); void range_input(float dt); void range_draw(void); void range_hud(void); void range_shot(void);
+int range_ray(vec3 o, vec3 d, float maxt, float *t, int *zone); void range_hit(int i, int zone, vec3 at); void range_blast(vec3 p, float r); bool range_arc(vec3 from); bool range_aim(int i, vec3 *p);
 
 // ------------------------------------------------------------------ hud.c
 typedef struct { uint8_t c, page, x, y, w; uint16_t adv; } Glyph;
@@ -228,18 +239,18 @@ void hud_reset(void);
 // ------------------------------------------------------------------ audio.c
 enum { S_GUN0, S_OC = S_GUN0+12, S_DRY, S_MAGOUT, S_MAGIN, S_BOLT, S_SHELL, S_PUMP, S_CASING, S_BOOM, S_HIT, S_MARKER, S_HEAD, S_SWING, S_STAB, S_IMPACT, S_STEP0, S_STEP1, S_STEP2, S_LAND, S_PIN, S_BOUNCE,
        S_GROAN0, S_ATK0 = S_GROAN0+6, S_ATK1, S_DIE0, S_DIE1, S_SCREAM, S_BOSS, S_HURT0, S_HURT1, S_HEART, S_BOARD, S_HAMMER, S_DIG, S_CASH, S_DENY, S_DOOR, S_POWER, S_BOX, S_BOXGONE, S_PERK, S_DRINK, S_DROP, S_GRAB, S_UI, S_UIOK, S_CHARGE, S_SIREN,
-       S_VAMMO, S_VINSTA, S_VDOUBLE, S_VNUKE, S_VCARP, S_VOVER, S_VSHIFT, S_START, S_CLEAR, S_COUNT };
+       S_VAMMO, S_VINSTA, S_VDOUBLE, S_VNUKE, S_VCARP, S_VOVER, S_VSHIFT, S_START, S_CLEAR, S_DING, S_HORN, S_CLACK, S_COUNT };
 enum { MUS_NONE = -1, MUS_MENU, MUS_AMB, MUS_HUNT, MUS_OVER };
 void snd_init(void);
 void snd_update(void);
 void snd_play(int id, float vol);
 void snd_at(int id, vec3 p, float vol);         // positioned in the world
-void snd_say(int id, float vol);                // announcer and stingers
+void snd_ding(vec3 p, float pitch); void snd_say(int id, float vol);                // announcer and stingers
 void snd_music(int id);
 void snd_stop_all(void);
 
 // ------------------------------------------------------------------ save.c
-typedef struct { uint32_t magic; uint8_t sens, assist, invert, swap, wide, aa, diag, music, sfx, rumble, cap, autosprint, bright, pad[3]; uint16_t best_round; uint32_t best_points, kills, heads, games; uint32_t check; } Save;
+typedef struct { uint32_t magic; uint8_t sens, assist, invert, swap, wide, aa, diag, music, sfx, rumble, cap, autosprint, bright, pad; uint16_t best_train, best_round, best_range; /* tens of points */ uint32_t best_points, kills, heads, games; uint32_t check; } Save;
 extern Save sv;
 void save_load(void);
 void save_write(void);

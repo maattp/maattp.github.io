@@ -34,6 +34,34 @@ Zombie *zombie_spawn(int kind, float hp, float speed) {
     z->state = ZS_RISE; z->anim = -1; setanim(z, ZA_RISE); snd_at(S_DIG, z->pos, .7f); if (kind == ZK_BOSS) snd_say(S_BOSS, 1); fx_smoke(vadd(z->pos, V3(0, .2f, 0)), .7f, RGBA32(150, 122, 96, 200)); return z;
 }
 
+static void turn(Zombie *z, float to, float k) { z->yaw = wrapa(z->yaw+wrapa(to-z->yaw)*fminf(1, k)); }
+// ------------------------------------------------------------------ aboard the night express: run after the wagon, climb or leap on, go for the player
+Zombie *zombie_place(int kind, float hp, float speed, vec3 p, int mode, int side) {
+    Zombie *z = NULL; for (int i = 0; i < MAXZ && !z; i++) if (zs[i].state == ZS_FREE) z = &zs[i]; if (!z) return NULL; memset(z, 0, sizeof *z); z->kind = kind; z->type = rand() & 7; z->pal = kind == ZK_BOSS ? 1 : kind == ZK_HOUND ? 2 : rand() % 3; z->hp = z->maxhp = hp; z->speed = speed; z->scale = kind == ZK_BOSS ? 1.38f : kind == ZK_HOUND ? .92f : .95f+frand()*.09f;
+    z->pos = z->last = p; z->win = mode; z->node = side; z->state = ZS_WALK; z->anim = -1; setanim(z, mode == TZ_WAIT ? ZA_IDLE : kind == ZK_HOUND ? ZA_GALLOP : ZA_SPRINT); z->voice_t = frand()*3; z->think_t = frand()*6; z->yaw = mode == TZ_WAIT ? -PI/2 : mode == TZ_ROOF ? PI : 0; z->target = V3(side ? side*1.95f : srand1()*1.0f, 0, side ? -2.6f+frand()*4.6f : -5.1f); return z;
+}
+static void leap(Zombie *z, vec3 to) { z->win = TZ_LEAP; z->last = z->pos; z->target = to; z->t = 0; setanim(z, z->kind == ZK_HOUND ? ZA_GALLOP : ZA_CLIMB); z->frame = 0; if (frand() < .6f) snd_at(S_SCREAM, z->pos, .8f); }
+static void train_zombie(Zombie *z, float dt, float *rate) {
+    z->light = train_light(); z->rest_t -= dt; vec3 in_ = V3(CLAMPF(z->pos.x, -1, 1), WAGON_Y, CLAMPF(z->pos.z, -3.9f, 3.2f)); float yd = atan2f(pl.pos.x-z->pos.x, pl.pos.z-z->pos.z);
+    switch (z->win) {
+    case TZ_WAIT: z->pos.z -= 12*dt; z->yaw = yd; *rate = 14; if (z->pos.z < 3.5f && z->pos.z > -3.5f && z->think_t < 4.6f) { leap(z, V3(.6f+frand()*.4f, WAGON_Y, CLAMPF(z->pos.z-2, -3.8f, 3))); break; } if (z->pos.z < -45) z->state = ZS_FREE; break;
+    case TZ_ROOF: z->pos.z -= z->speed*dt; *rate = 26; if (z->pos.z < 5.8f) leap(z, V3(in_.x, WAGON_Y, 2.9f)); break;
+    case TZ_CHASE: {
+        vec3 v = vsub(z->target, z->pos); float l = sqrtf(v.x*v.x+v.z*v.z), sp = z->speed*(z->hit_t > 0 ? .3f : 1); setanim(z, z->kind == ZK_HOUND ? ZA_GALLOP : ZA_SPRINT); *rate = z->kind == ZK_HOUND ? 34 : 30; turn(z, CLAMPF(atan2f(v.x, fmaxf(v.z, 3)), -.5f, .5f), dt*6); float k = z->node && v.z > 4 ? .15f : 1;       // alongside first, then in
+        z->pos.x += v.x/fmaxf(l, .1f)*sp*dt*k; z->pos.z += (v.z > 4 ? 1 : v.z/fmaxf(l, .1f))*sp*dt; for (int i = 0; i < MAXZ; i++) if (&zs[i] != z && zs[i].state == ZS_WALK && zs[i].win == TZ_CHASE) { float dx = z->pos.x-zs[i].pos.x, dz = z->pos.z-zs[i].pos.z, q = dx*dx+dz*dz; if (q < .5f) { z->pos.x += (dx > 0 ? 1 : -1)*dt*1.2f; z->pos.z -= dz < 0 ? dt*1.2f : 0; } }
+        if (l < (z->kind == ZK_HOUND ? 1.6f : .4f)) leap(z, in_);
+    } break;
+    case TZ_LEAP: {
+        bool up = z->last.y > .6f || z->kind == ZK_HOUND; float dur = up ? .55f : z->kind == ZK_BOSS ? 1.3f : .95f, t = fminf(1, z->t/dur), k = smooth(t); *rate = z->kind == ZK_HOUND ? 20 : ZANIM[ZA_CLIMB].n/dur; z->pos.x = lerpf(z->last.x, z->target.x, k); z->pos.z = lerpf(z->last.z, z->target.z, k); z->pos.y = lerpf(z->last.y, z->target.y, k)+(up ? 1.1f*4*t*(1-t) : 0); turn(z, atan2f(z->target.x-z->last.x, z->target.z-z->last.z), dt*12);
+        if (t >= 1) { z->pos = z->target; z->win = TZ_ABOARD; z->t = 0; z->rest_t = .25f; snd_at(S_LAND, z->pos, .8f); if (z->kind == ZK_BOSS) pl.shake = .8f; }
+    } break;
+    default: {
+        float d = dist2d(z->pos, pl.pos), sp = z->kind == ZK_BOSS ? 1.7f : fminf(z->speed*.62f, 3.4f); setanim(z, z->kind == ZK_HOUND ? ZA_GALLOP : sp > 1.9f ? ZA_RUN : ZA_WALKA); if (z->hit_t > 0) sp *= .5f; *rate = 24*CLAMPF(sp/NATURAL[z->anim]/z->scale, .6f, 1.7f); turn(z, yd, dt*8);
+        if (d < (z->kind == ZK_BOSS ? 1.8f : 1.25f)) { if (z->rest_t <= 0 && !gm.over) { z->state = ZS_ATTACK; z->t = 0; z->hitdone = false; setanim(z, z->type & 2 ? ZA_ATTACKA : ZA_ATTACKB); z->frame = 0; snd_at(S_ATK0+(rand() & 1), z->pos, .85f); } return; }
+        z->pos.x += fm_sinf(z->yaw)*sp*dt; z->pos.z += fm_cosf(z->yaw)*sp*dt; for (int i = 0; i < MAXZ; i++) if (&zs[i] != z && zs[i].win == TZ_ABOARD && zs[i].state != ZS_FREE && zs[i].state != ZS_DIE) { float dx = z->pos.x-zs[i].pos.x, dz = z->pos.z-zs[i].pos.z, q = dx*dx+dz*dz; if (q < .3f) { q = sqrtf(q)+.01f; z->pos.x += dx/q*dt*1.5f; z->pos.z += dz/q*dt*1.5f; } } move_circle(&z->pos, .26f, 1.5f, .46f, false); z->pos.y = WAGON_Y;
+    } }
+}
+
 static void think(Zombie *z) {
     z->think_t = .12f+frand()*.08f; z->light = node_light(z->pos); z->cell = cell_at(vadd(z->pos, V3(0, .4f, 0))); vec3 v = vsub(pl.pos, z->pos); float d = sqrtf(v.x*v.x+v.z*v.z); z->direct = false; int n = node_at(z->pos); if (n >= 0) z->node = n; bool ext = node[z->node].cell >= FIRST_EXT;
     if (!ext && d < 5.5f && fabsf(v.y) < .7f) { vec3 e = V3(z->pos.x, z->pos.y+.42f, z->pos.z), u = V3(v.x/fmaxf(d, .01f), 0, v.z/fmaxf(d, .01f)), q; float s = .24f; if (raycast(vadd(e, V3(u.z*s, 0, -u.x*s)), u, d, &q) >= d-.35f && raycast(vadd(e, V3(-u.z*s, 0, u.x*s)), u, d, &q) >= d-.35f) { z->direct = true; z->target = pl.pos; return; } }
@@ -42,19 +70,20 @@ static void think(Zombie *z) {
         z->win = w; z->t = 0; z->state = gm.planks[w] > 0 ? ZS_TEAR : ZS_CLIMB; z->last = z->pos; setanim(z, z->state == ZS_TEAR ? ZA_ATTACKA : ZA_CLIMB); z->hitdone = false; return; } }
     if (!flow_dir(z->node, z->pos, &z->target)) z->target = z->pos;
 }
-static void turn(Zombie *z, float to, float k) { z->yaw = wrapa(z->yaw+wrapa(to-z->yaw)*fminf(1, k)); }
 
 void zombie_update(float dt) {
     for (int i = 0; i < MAXZ; i++) {
         Zombie *z = &zs[i]; if (z->state == ZS_FREE) continue; z->t += dt; z->hit_t -= dt; vec3 v = vsub(pl.pos, z->pos); float d = sqrtf(v.x*v.x+v.z*v.z); int an = z->anim; float rate = 24;
         if (z->state != ZS_DIE) { z->voice_t -= dt; if (z->voice_t < 0) { z->voice_t = (z->speed > 2.5f ? 3.5f : 5.5f)+frand()*6; if (d < 22) snd_at(z->speed > 4 && frand() < .3f ? S_SCREAM : S_GROAN0+rand() % 6, z->pos, .75f); } }
-        switch (z->state) {
+        if (gm.train) { z->think_t += 0; if (z->state == ZS_WALK) train_zombie(z, dt, &rate); else if (z->state == ZS_DIE) { float fl = z->win == TZ_ABOARD || (fabsf(z->pos.x) < 1.5f && fabsf(z->pos.z) < 4.5f && z->pos.y > WAGON_Y-.1f) ? WAGON_Y : z->win == TZ_WAIT ? 1 : 0; z->pos.y = fmaxf(fl, z->pos.y-5*dt); if (fl != WAGON_Y) { z->pos.z -= 12*dt; z->sink = 0; if (z->pos.z < -45) z->state = ZS_FREE; } } }
+        switch (gm.train && z->state == ZS_WALK ? -1 : z->state) {
         case ZS_RISE: rate = z->kind == ZK_BOSS ? 18 : 26+gm.round; if (z->frame >= ZANIM[ZA_RISE].n-1) { z->state = ZS_WALK; z->t = 0; z->think_t = 0; } break;
         case ZS_WALK: {
             z->rest_t -= dt;
             z->think_t -= dt; if (z->think_t <= 0) think(z); if (z->state != ZS_WALK) break; setanim(z, gait(z)); float sp = z->crawler ? fminf(1.1f, z->speed) : z->speed; if (z->hit_t > 0) sp *= .55f; rate = 24*CLAMPF(sp/NATURAL[z->anim]/z->scale, .6f, 1.7f);
             vec3 t = z->direct ? pl.pos : z->target; float tx = t.x-z->pos.x, tz = t.z-z->pos.z, l = sqrtf(tx*tx+tz*tz); if (l > .08f) turn(z, atan2f(tx, tz), dt*(sp > 3 ? 9 : 6)); if (!z->direct && l < .3f && z->think_t > .03f) z->think_t = .02f;
             float reach = z->kind == ZK_BOSS ? 1.9f : 1.25f; bool can = d < reach && fabsf(v.y) < 1.2f && !gm.over && !pl.down && z->rest_t <= 0;
+            if (can && !z->direct) { vec3 q; can = d < .3f || raycast(V3(z->pos.x, z->pos.y+.9f, z->pos.z), V3(v.x/d, 0, v.z/d), d, &q) >= d-.05f; }      // not through a wall
             if (can) { z->state = ZS_ATTACK; z->t = 0; z->hitdone = false; setanim(z, z->crawler ? ZA_CRAWL : z->type & 2 ? ZA_ATTACKA : ZA_ATTACKB); z->frame = 0; snd_at(S_ATK0+(rand() & 1), z->pos, .85f); break; }
             float hold = pl.down && d < 1.7f ? 0 : 1; if (l > .05f) { z->pos.x += (fm_sinf(z->yaw)*.45f+tx/l*.55f)*sp*dt*hold; z->pos.z += (fm_cosf(z->yaw)*.45f+tz/l*.55f)*sp*dt*hold; }
             // keep a body's width between them
@@ -65,7 +94,7 @@ void zombie_update(float dt) {
         } break;
         case ZS_ATTACK: {       // half a second's grace after each blow, or a crowd kills in a blink
             turn(z, atan2f(v.x, v.z), dt*7); int n = ZANIM[z->crawler ? ZA_CRAWL : z->anim].n; rate = z->kind == ZK_BOSS ? 17 : z->kind == ZK_HOUND ? 30 : 21+fminf(8, z->speed); if (z->crawler) n = 16;
-            if (!z->hitdone && z->frame > n*.46f) { z->hitdone = true; float reach = z->kind == ZK_BOSS ? 2.4f : 1.65f; if (d < reach && fabsf(v.y) < 1.4f) player_hurt(z->kind == ZK_BOSS ? 55 : pl.hurt_t < .5f ? 0 : z->kind == ZK_HOUND ? 16+3*(gm.round-5)/6 : 40, z->pos); if (z->kind == ZK_BOSS) { pl.shake = fmaxf(pl.shake, .5f); snd_at(S_LAND, z->pos, 1); } }
+            if (!z->hitdone && z->frame > n*.46f) { z->hitdone = true; float reach = z->kind == ZK_BOSS ? 2.4f : 1.65f; if (d < reach && fabsf(v.y) < 1.4f) player_hurt(z->kind == ZK_BOSS ? 55 : gm.train ? 24 : pl.hurt_t < .5f ? 0 : z->kind == ZK_HOUND ? 16+3*(gm.round-5)/6 : 40, z->pos); if (z->kind == ZK_BOSS) { pl.shake = fmaxf(pl.shake, .5f); snd_at(S_LAND, z->pos, 1); } }
             if (d > .8f && !z->hitdone && z->speed > 2) { z->pos.x += v.x/d*z->speed*.45f*dt; z->pos.z += v.z/d*z->speed*.45f*dt; move_circle(&z->pos, .26f, 1.5f, .46f, false); }
             if (z->frame >= n-1) { z->state = ZS_WALK; z->t = 0; z->think_t = 0; if (z->kind == ZK_HOUND) z->rest_t = 1.2f; }       // a hound draws breath between bites
         } break;
@@ -102,19 +131,19 @@ void zombie_damage(Zombie *z, float dmg, int zone, vec3 at, vec3 dir, int how) {
     if (z->state == ZS_FREE || z->state == ZS_DIE) return; if (gm.insta_t > 0 && z->kind != ZK_BOSS) dmg = 1e6f; z->hp -= dmg; z->hit_t = z->kind == ZK_BOSS ? 0 : .16f;
     if (z->hp > 0) {
         if (how == DM_BULLET) snd_at(S_HIT, at, .5f); if (zone == 0) z->legdmg += dmg;
-        if (z->kind == ZK_WALKER && !z->crawler && (z->state == ZS_WALK || z->state == ZS_ATTACK) && (z->legdmg > z->maxhp*.38f || (how == DM_BLAST && frand() < .45f))) { z->crawler = true; z->state = ZS_WALK; setanim(z, ZA_CRAWL); fx_splat(z->pos, V3(0, 1, 0), .5f, RGBA32(112, 14, 10, 230)); for (int i = 0; i < 2; i++) fx_chunk(CH_GIB, vadd(z->pos, V3(0, .3f, 0)), V3(srand1()*2, 2.5f, srand1()*2)); }
+        if (z->kind == ZK_WALKER && !gm.train && !z->crawler && (z->state == ZS_WALK || z->state == ZS_ATTACK) && (z->legdmg > z->maxhp*.38f || (how == DM_BLAST && frand() < .45f))) { z->crawler = true; z->state = ZS_WALK; setanim(z, ZA_CRAWL); fx_splat(z->pos, V3(0, 1, 0), .5f, RGBA32(112, 14, 10, 230)); for (int i = 0; i < 2; i++) fx_chunk(CH_GIB, vadd(z->pos, V3(0, .3f, 0)), V3(srand1()*2, 2.5f, srand1()*2)); }
         return;
     }
     z->hp = 0; bool climbing = z->state == ZS_CLIMB; z->state = ZS_DIE; z->t = 0; if (climbing) z->pos.y = fmaxf(z->pos.y, floor_at(z->pos.x, z->pos.y+.3f, z->pos.z)); bool front = dir.x*fm_sinf(z->yaw)+dir.z*fm_cosf(z->yaw) < 0; if (!z->crawler) setanim(z, front ? ZA_DEATHA : ZA_DEATHB); else { z->t = 1; }
     if (zone == 2 && how == DM_BULLET && z->kind != ZK_BOSS && (dmg > 110 || frand() < .45f)) { z->headless = true; fx_blood(at, V3(0, 1, 0), 2.6f); for (int i = 0; i < 3; i++) fx_chunk(CH_GIB, at, V3(srand1()*2.4f, 2.4f+frand()*2, srand1()*2.4f)); }
-    if (how == DM_BLAST) for (int i = 0; i < 3; i++) fx_chunk(CH_GIB, vadd(z->pos, V3(0, .9f, 0)), V3(dir.x*3+srand1()*2, 3.5f+frand()*2, dir.z*3+srand1()*2)); snd_at(S_DIE0+(rand() & 1), z->pos, .75f); if (how != DM_ARC) fx_splat(V3(z->pos.x+srand1()*.3f, z->pos.y, z->pos.z+srand1()*.3f), V3(0, 1, 0), .55f+frand()*.35f, RGBA32(112, 14, 10, 230)); game_killed(z, how, zone);
+    if (how == DM_BLAST) for (int i = 0; i < 3; i++) fx_chunk(CH_GIB, vadd(z->pos, V3(0, .9f, 0)), V3(dir.x*3+srand1()*2, 3.5f+frand()*2, dir.z*3+srand1()*2)); snd_at(S_DIE0+(rand() & 1), z->pos, .75f); if (how != DM_ARC && (!gm.train || z->win == TZ_ABOARD)) fx_splat(V3(z->pos.x+srand1()*.3f, z->pos.y, z->pos.z+srand1()*.3f), V3(0, 1, 0), .55f+frand()*.35f, RGBA32(112, 14, 10, 230)); game_killed(z, how, zone);
 }
 
 // ------------------------------------------------------------------ drawing
 static uint8_t seen[MAXZ]; static float zdist[MAXZ];
 void zombie_draw(void) {
     memset(seen, 0, sizeof seen); if (diag.off & DG_ZOMBIES) return; int near = 0, any = 0;
-    for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE) continue; if (!world_visible(vadd(z->pos, V3(0, .9f*z->scale, 0)), 1.1f*z->scale)) continue; zdist[i] = vlen(vsub(z->pos, cam.pos)); seen[i] = 2; any++; }
+    for (int i = 0; i < MAXZ; i++) { Zombie *z = &zs[i]; if (z->state == ZS_FREE) continue; if (!world_visible(vadd(z->pos, V3(0, .9f*z->scale, 0)), 1.1f*z->scale)) continue; { float r = z->state == ZS_DIE || z->crawler || z->kind == ZK_HOUND ? 1.7f : 1.2f*z->scale; if (world_hidden(V3(z->pos.x-r, z->pos.y, z->pos.z-r), V3(z->pos.x+r, z->pos.y+2.3f*z->scale, z->pos.z+r))) continue; } zdist[i] = vlen(vsub(z->pos, cam.pos)); seen[i] = 2; any++; }
     if (!any) return;
     for (;;) { int b = -1; float bd = 5; for (int i = 0; i < MAXZ; i++) if (seen[i] == 2 && zdist[i] < bd) { bd = zdist[i]; b = i; } if (b < 0 || near++ >= 3) break; seen[b] = 1; }       // the nearest few get the full model
     mode_lit(V3(1, 1, 1), V3(0, 0, 0)); static T3DMat4FP *mt[MAXZ];
