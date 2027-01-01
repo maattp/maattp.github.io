@@ -1,0 +1,329 @@
+// Sky, ground, road and scenery. Built once per track or arena, then drawn from recorded command blocks with the depth buffer.
+#include "game.h"
+#include <malloc.h>
+#define P(...) {__VA_ARGS__}
+const Theme THEMES[8] = {       // sky top, sky middle, haze, far hills, nearer hills, tint of the scenery, kart light around, kart light from the sun, where the sun is, its glow, drift of the ground, how far the haze lets you see
+  { P(40,120,224), P(110,186,246), P(200,230,246), P(120,170,190), P(92,150,120), P(255,255,255), P(150,152,166), P(150,140,120), {.45f,.75f,.35f}, 0xFFFBE0FF, 0, 1 },           // farm
+  { P(20,110,214), P(90,196,240), P(206,240,246), P(90,170,180), P(60,150,140), P(255,255,255), P(158,156,160), P(150,140,118), {-.4f,.8f,.3f}, 0xFFFBE0FF, 1.2f, 1 },             // beach
+  { P(56,104,190), P(214,170,140), P(250,212,164), P(200,126,96), P(170,92,70), P(255,246,236), P(156,136,130), P(168,140,104), {.6f,.5f,-.5f}, 0xFFE8B0FF, 0, 1 },                // canyon
+  { P(14,10,44), P(44,26,100), P(92,52,150), P(50,34,100), P(34,24,76), P(255,250,255), P(170,160,200), P(110,110,150), {-.4f,.8f,.3f}, 0xE8E0FFFF, 0, .85f },                     // city at night
+  { P(70,136,206), P(156,204,236), P(228,240,250), P(178,202,226), P(146,178,210), P(246,250,255), P(160,166,184), P(130,128,126), {-.5f,.6f,.5f}, 0xFFFFFFFF, 0, .9f },             // snow
+  { P(70,150,170), P(170,214,180), P(206,226,178), P(96,140,110), P(60,110,80), P(250,255,240), P(144,152,138), P(150,146,108), {.5f,.7f,-.4f}, 0xFFF8C8FF, .7f, .85f },            // jungle
+  { P(40,16,26), P(150,44,26), P(238,118,48), P(94,34,30), P(60,22,24), P(255,236,226), P(170,134,126), P(150,110,86), {.4f,.55f,.6f}, 0xFFA050FF, .8f, .85f },                      // volcano
+  { P(50,70,190), P(150,140,240), P(246,206,240), P(226,206,246), P(206,190,246), P(255,255,255), P(166,160,184), P(140,130,130), {-.3f,.7f,-.5f}, 0xFFF0FFFF, 1.5f, 1.15f },        // above the clouds
+};
+const Theme *th = THEMES; int theme_id;
+typedef struct { const uint8_t *l[3]; const uint16_t *p; } Tx;
+#define T3(n, i) {{n##i##_0, n##i##_1, n##i##_2}, n##i##_p}
+#define T2(n, i) {{n##i##_0, n##i##_1, n##i##_1}, n##i##_p}
+#define T1(n, i) {{n##i##_0, n##i##_0, n##i##_0}, n##i##_p}
+static const Tx ROAD[8] = {T3(tx_road,0), T3(tx_road,1), T3(tx_road,2), T3(tx_road,3), T3(tx_road,4), T3(tx_road,5), T3(tx_road,6), T3(tx_road,7)}, VERGE[8] = {T2(tx_verge,0), T2(tx_verge,1), T2(tx_verge,2), T2(tx_verge,3), T2(tx_verge,4), T2(tx_verge,5), T2(tx_verge,6), T2(tx_verge,7)},
+    WALL[8] = {T2(tx_wall,0), T2(tx_wall,1), T2(tx_wall,2), T2(tx_wall,3), T2(tx_wall,4), T2(tx_wall,5), T2(tx_wall,6), T2(tx_wall,7)}, CLIFF[8] = {T2(tx_cliff,0), T2(tx_cliff,1), T2(tx_cliff,2), T2(tx_cliff,3), T2(tx_cliff,4), T2(tx_cliff,5), T2(tx_cliff,6), T2(tx_cliff,7)},
+    GROUND[8] = {T1(tx_ground,0), T1(tx_ground,1), T1(tx_ground,2), T1(tx_ground,3), T1(tx_ground,4), T1(tx_ground,5), T1(tx_ground,6), T1(tx_ground,7)}, FLOOR[3] = {T1(tx_floor,0), T1(tx_floor,1), T1(tx_floor,2)};
+
+enum { M_ROAD, M_VERGE, M_WALL, M_CLIFF, M_SOLID, M_PROPS, M_SPEC, M_N };         // drawn in this order, one texture each
+#define ROWS 8
+#define MAXC 90
+typedef struct { V3 c, pc; float r, pr; rspq_block_t *b[M_N][3]; uint16_t nt[M_N][3]; } Chunk;
+static Chunk ch[MAXC]; static int nch;
+#define SIDES 12
+static rspq_block_t *dome[SIDES], *cloud[SIDES], *ground, *ground2, *sun; static rspq_block_t *tx_up[M_N][3], *tx_ground; static rspq_block_t *mo_tex, *mo_shade, *mo_decal, *tx_pad, *tx_chk;
+static void *pool[24]; static int npool; static uint8_t *ar; static int ar_left;
+static void *get(int n) {               // vertex and index memory, freed all together
+    n = (n+15) & ~15; if (n > ar_left) { assertf(npool < 24, "world memory"); ar = pool[npool++] = malloc_uncached_aligned(16, ar_left = 65536); assertf(ar, "no memory"); }
+    void *p = ar; ar += n; ar_left -= n; return p;
+}
+static uint32_t rs; static float rn(void) { rs = rs*1664525+1013904223; return (rs>>8)/16777216.f; }
+static uint32_t col(const uint8_t c[3], float k) { return rgba(c[0]*k, c[1]*k, c[2]*k, 255); }
+static uint32_t mix(const uint8_t a[3], const uint8_t b[3], float t, float k) { return rgba(mixf(a[0], b[0], t)*k, mixf(a[1], b[1], t)*k, mixf(a[2], b[2], t)*k, 255); }
+static V3 wu(V3 p) { return mul(p, WU); }
+
+void ci4_tex(const uint8_t *px, int w, int h, const uint16_t *pal, int log, bool mirror) {
+    rdpq_sync_load(); rdpq_sync_tile(); surface_t s = surface_make_linear((void *)px, FMT_CI4, w, h); rdpq_tex_upload(TILE0, &s, &(rdpq_texparms_t){ .s = {.repeats = REPEAT_INFINITE, .mirror = mirror, .scale_log = log}, .t = {.repeats = REPEAT_INFINITE, .scale_log = log} }); rdpq_tex_upload_tlut((uint16_t *)pal, 0, 16);
+}
+void i4_tex(const uint8_t *px) { rdpq_sync_load(); rdpq_sync_tile(); surface_t s = surface_make_linear((void *)px, FMT_I4, 32, 32); rdpq_tex_upload(TILE0, &s, NULL); }
+#define HAZE RDPQ_BLENDER((IN_RGB, SHADE_ALPHA, FOG_RGB, INV_MUX_ALPHA))         // a blend with a fixed colour: rdpq's own fog would take a second cycle
+void mode_tex(bool z, bool decal) {
+    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_persp(true); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); rdpq_mode_antialias(AA_NONE); rdpq_mode_zbuf(z, z && !decal); if (decal) rdpq_mode_zmode(ZMODE_DECAL);
+    rdpq_mode_combiner(RDPQ_COMBINER1((TEX0,0,SHADE,0), (0,0,0,1))); rdpq_mode_tlut(TLUT_RGBA16); rdpq_mode_blender(HAZE); rdpq_mode_end(); t3d_state_set_drawflags(FL_PLAIN | T3D_FLAG_TEXTURED | T3D_FLAG_CULL_BACK | (z ? T3D_FLAG_DEPTH : 0));
+}
+void mode_shade(bool z) {
+    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); rdpq_mode_antialias(AA_NONE); rdpq_mode_zbuf(z, z); rdpq_mode_combiner(RDPQ_COMBINER_SHADE); rdpq_mode_blender(HAZE); rdpq_mode_end(); t3d_state_set_drawflags(FL_PLAIN | T3D_FLAG_CULL_BACK | (z ? T3D_FLAG_DEPTH : 0));
+}
+void mode_blend(bool z, bool tx) {
+    rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_persp(tx); rdpq_mode_filter(FILTER_BILINEAR); rdpq_mode_antialias(AA_NONE); rdpq_mode_zbuf(z, false); if (tx) rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,SHADE), (TEX0,0,SHADE,0))); else rdpq_mode_combiner(RDPQ_COMBINER_SHADE); rdpq_mode_tlut(TLUT_NONE); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_end();
+    t3d_fog_set_enabled(false); t3d_state_set_drawflags(FL_PLAIN | (tx ? T3D_FLAG_TEXTURED : 0) | (z ? T3D_FLAG_DEPTH : 0));
+}
+
+// ---- strips: rows of corners, drawn between pairs of columns
+#define MAXV 66
+typedef struct { T3DVertPacked *v; int nv, rows, cols; int16_t *ix; int n, nt; } Grid;
+static void grid_begin(Grid *g, int rows, int cols) { g->rows = rows; g->cols = cols; g->nv = rows*cols; g->v = get(((g->nv+1)/2)*32); g->ix = get(2*(rows*cols*3+16)); g->n = g->nt = 0; }
+static void grid_strip(Grid *g, int c0, int c1, const bool *skip) {          // c0 on the left, c1 on the right, seen from the side that shows
+    bool open = false;
+    for (int j = 0; j < g->rows-1; j++) { if (skip && skip[j]) { open = false; continue; } if (!open) { g->ix[g->n] = (j*g->cols+c0) | (g->n ? 0x8000 : 0); g->n++; g->ix[g->n++] = j*g->cols+c1; open = true; } g->ix[g->n++] = (j+1)*g->cols+c0; g->ix[g->n++] = (j+1)*g->cols+c1; g->nt += 2; }
+}
+static rspq_block_t *grid_end(Grid *g) { if (!g->n) return NULL; assertf(g->nv <= MAXV, "grid %d", g->nv); rspq_block_begin(); t3d_indexbuffer_convert(g->ix, g->n); t3d_vert_load(g->v, 0, (g->nv+1) & ~1); t3d_tri_draw_strip_and_sync(g->ix, g->n); return rspq_block_end(); }
+
+// ---- free quads in plain colours, for scenery
+#define MAXQ 120
+static T3DVertPacked qb[MAXQ*2] __attribute__((aligned(16))); static int qn; static V3 qlo, qhi;
+static void quad(V3 a, V3 b, V3 c, V3 d, uint32_t ca, uint32_t cb, uint32_t cc, uint32_t cd) {       // two edges: a-b at the bottom left to right, then c-d above it
+    if (qn >= MAXQ) return; V3 p[4] = {a, b, c, d}; uint32_t k[4] = {ca, cb, cc, cd};
+    for (int i = 0; i < 4; i++) { if (!qn && !i) qlo = qhi = a; qlo = v3(fminf(qlo.x, p[i].x), fminf(qlo.y, p[i].y), fminf(qlo.z, p[i].z)); qhi = v3(fmaxf(qhi.x, p[i].x), fmaxf(qhi.y, p[i].y), fmaxf(qhi.z, p[i].z)); vert(qb, qn*4+i, wu(p[i]), 0, 0, k[i]); }
+    qn++;
+}
+static rspq_block_t *quads_end(uint16_t *nt) {
+    if (!qn) return NULL; T3DVertPacked *v = get(qn*64); memcpy(v, qb, qn*64); rspq_block_begin(); for (int i = 0; i < qn; i += 17) { int n = qn-i > 17 ? 17 : qn-i; t3d_vert_load(v+i*2, 0, n*4); t3d_quad_draw_unindexed(0, n); } t3d_tri_sync(); *nt = qn*2; qn = 0; return rspq_block_end();
+}
+static uint32_t dim(uint32_t c, float k) { return rgba((c>>24)*k, (c>>16 & 255)*k, (c>>8 & 255)*k, c & 255); }
+static void block(V3 o, V3 x, V3 y, V3 z, uint32_t lo, uint32_t hi, uint32_t top) {        // o: middle of the base; half extents x, z; full height y
+    V3 e[4] = { sub(sub(o, x), z), sub(add(o, x), z), add(add(o, x), z), add(sub(o, x), z) };
+    for (int i = 0; i < 4; i++) { V3 a = e[(i+1) & 3], b = e[i]; float k = i & 1 ? .74f : i ? .9f : 1; uint32_t l = dim(lo, k), h = dim(hi, k); quad(a, b, add(a, y), add(b, y), l, l, h, h); }
+    if (top) quad(add(e[3], y), add(e[2], y), add(e[0], y), add(e[1], y), top, top, top, top);
+}
+static void spike(V3 o, float r, float h, int n, uint32_t lo, uint32_t lo2, uint32_t hi) {      // a point up (or down, h < 0), two sides to a quad
+    V3 t = add(o, v3(0, h, 0)); for (int i = 0; i < n; i += 2) { V3 q[3]; for (int k = 0; k < 3; k++) { float a = (i+k+.5f)*2*PI/n; q[k] = add(o, v3(cosf(a)*r, 0, sinf(a)*r)); } uint32_t x = i & 2 ? lo2 : lo, y = i & 2 ? lo : lo2; if (h > 0) quad(q[2], q[1], t, q[0], x, y, hi, x); else quad(q[0], q[1], t, q[2], x, y, hi, x); }
+}
+static void cone(V3 o, float r, float h, uint32_t lo, uint32_t lo2, uint32_t hi) { spike(o, r*1.35f, h, 4, lo, lo2, hi); }
+static bool far_;               // building the coarse copy, for a distance
+static void drum(V3 o, float r0, float r1, float h, int n, uint32_t lo, uint32_t hi, uint32_t top) {
+    if (far_) n = n > 6 ? 6 : 4; if (r1 < .25f) { spike(o, r0, h, n & ~1, lo, dim(lo, .85f), hi); return; }
+    for (int i = 0; i < n; i++) { float a = i*2*PI/n, b = (i+1)*2*PI/n, k = .8f+.2f*cosf(a-1); V3 p = add(o, v3(cosf(a)*r0, 0, sinf(a)*r0)), q = add(o, v3(cosf(b)*r0, 0, sinf(b)*r0)), s = add(o, v3(cosf(a)*r1, h, sinf(a)*r1)), t = add(o, v3(cosf(b)*r1, h, sinf(b)*r1)); quad(q, p, t, s, dim(lo, k), dim(lo, k), dim(hi, k), dim(hi, k)); if (top && !(i & 1)) { float c = (i+2)*2*PI/n; V3 m = add(o, v3(0, h, 0)); quad(t, s, add(o, v3(cosf(c)*r1, h, sinf(c)*r1)), m, top, top, top, top); } }
+}
+
+// ---- what stands beside each road
+static uint32_t C(int r, int g, int b) { return rgba(r, g, b, 255); }
+static void palm(V3 o, float h) { V3 b = add(o, v3(rn()*2-1, h, rn()*2-1)); uint32_t t0 = C(130, 92, 60), t1 = C(190, 146, 96); quad(add(o, v3(.35f, 0, 0)), add(o, v3(-.35f, 0, 0)), add(b, v3(.2f, 0, 0)), add(b, v3(-.2f, 0, 0)), t0, t0, t1, t1); quad(add(o, v3(-.35f, 0, 0)), add(o, v3(.35f, 0, 0)), add(b, v3(-.2f, 0, 0)), add(b, v3(.2f, 0, 0)), t0, t0, t1, t1); if (!far_) { quad(add(o, v3(0, 0, .35f)), add(o, v3(0, 0, -.35f)), add(b, v3(0, 0, .2f)), add(b, v3(0, 0, -.2f)), t0, t0, t1, t1); quad(add(o, v3(0, 0, -.35f)), add(o, v3(0, 0, .35f)), add(b, v3(0, 0, -.2f)), add(b, v3(0, 0, .2f)), t0, t0, t1, t1); }
+    for (int i = 0; i < 5; i++) { float a = i*2*PI/5+h; V3 d = v3(cosf(a), 0, sinf(a)), s = v3(-d.z*.8f, 0, d.x*.8f), m = add(mad(b, d, 1.9f), v3(0, .5f, 0)), e = add(mad(b, d, 3.6f), v3(0, -1.1f, 0)); uint32_t g0 = C(60, 160, 60), g1 = C(30, 110, 50); quad(add(m, s), b, e, sub(m, s), g0, g0, g1, g0); if (!far_) quad(b, add(m, s), sub(m, s), e, g1, g1, g1, g1); } }
+static void stem(V3 o, float r, float h, uint32_t lo, uint32_t hi) { spike(add(o, v3(0, -.1f, 0)), r*1.7f, h*1.6f, 4, lo, hi, hi); }
+static void tree(V3 o, float s) { uint32_t tr = C(104, 74, 48), a = C(44, 110, 44), b = C(84, 164, 62), c = C(150, 214, 92); stem(o, .42f*s, 2*s, dim(tr, .7f), tr);
+    if (far_) { spike(add(o, v3(0, 2.6f*s, 0)), 2.7f*s, 3.6f*s, 4, b, dim(b, .85f), c); spike(add(o, v3(0, 2.6f*s, 0)), 2.7f*s, -1.2f*s, 4, b, dim(b, .8f), a); return; } drum(add(o, v3(0, 1.6f*s, 0)), 1.5f*s, 2.5f*s, 1.8f*s, 6, a, b, 0); spike(add(o, v3(0, 3.4f*s, 0)), 2.5f*s, 2.7f*s, 6, b, dim(b, .88f), c); }
+static void pine(V3 o, float s, bool snow) { uint32_t a = C(36, 86, 74), b = C(58, 120, 96), w = snow ? C(244, 250, 255) : C(110, 160, 100); stem(o, .3f*s, 1.5f*s, C(80, 56, 44), C(100, 72, 54)); if (far_) { cone(add(o, v3(0, 1.2f*s, 0)), 2.2f*s, 5.8f*s, a, b, w); return; } cone(add(o, v3(0, 1.2f*s, 0)), 2.3f*s, 4.2f*s, a, b, w); cone(add(o, v3(0, 3.4f*s, 0)), 1.6f*s, 3.6f*s, a, b, w); }
+static void tower(V3 o, float w, float d, float h, V3 rd) { static const uint8_t n[4][3] = {{255,60,170}, {60,210,255}, {255,190,60}, {130,255,160}}; uint32_t k = rs>>20 & 3, lit = col(n[k], .95f), lo = C(44, 38, 84), hi = C(74, 64, 130); V3 X = v3(w, 0, 0), Z = v3(0, 0, d); block(o, X, v3(0, h, 0), Z, lo, hi, C(90, 80, 150));
+    V3 s = v3(-rd.z, 0, rd.x); float e = fabsf(rd.x) > .5f ? w : d, f = fabsf(rd.x) > .5f ? d : w; for (int i = 0; i < 3; i++) { float y = h*(.3f+.2f*i); V3 a = mad(mad(o, rd, e+.15f), v3(0, 1, 0), y); uint32_t c = i == 1 ? lit : C(255, 224, 150); quad(mad(a, s, f*.8f), mad(a, s, -f*.8f), add(mad(a, s, f*.8f), v3(0, 1.6f, 0)), add(mad(a, s, -f*.8f), v3(0, 1.6f, 0)), c, c, c, c); } }
+static bool clear_of_road(V3 p, float r) { for (int q = 0; q < T.nrib; q++) for (int i = 0; i < T.r[q].n; i += 2) { const Smp *s = &T.r[q].s[i]; float dx = s->p.x-p.x, dz = s->p.z-p.z, d = r+s->hw+fmaxf(s->sl, s->sr); if (dx*dx+dz*dz < d*d) return false; } return true; }
+static void scene_prop(V3 o, V3 rd) {          // rd: towards the road, along the nearer axis
+    float z = .8f+rn()*.6f; int k = (int)(rn()*8); V3 s = v3(-rd.z, 0, rd.x);
+    switch (theme_id) {
+        case 0: if (k < 5) tree(o, z*1.2f); else if (k < 7) { block(o, v3(1.1f, 0, 0), v3(0, 1.8f, 0), v3(0, 0, 1.1f), C(214, 176, 80), C(244, 212, 110), C(255, 232, 150)); } else { block(o, v3(4, 0, 0), v3(0, 4.2f, 0), v3(0, 0, 5), C(170, 44, 40), C(210, 60, 50), 0); V3 a = add(o, v3(0, 4.2f, 0)); quad(add(a, v3(4.5f, 0, 5.4f)), add(a, v3(4.5f, 0, -5.4f)), add(a, v3(0, 3, 5.4f)), add(a, v3(0, 3, -5.4f)), C(90, 84, 90), C(90, 84, 90), C(130, 124, 130), C(130, 124, 130)); quad(add(a, v3(-4.5f, 0, -5.4f)), add(a, v3(-4.5f, 0, 5.4f)), add(a, v3(0, 3, -5.4f)), add(a, v3(0, 3, 5.4f)), C(90, 84, 90), C(90, 84, 90), C(130, 124, 130), C(130, 124, 130)); for (int e = -1; e <= 1; e += 2) quad(add(a, v3(-4*e, 0, 5.f*e)), add(a, v3(4*e, 0, 5.f*e)), add(a, v3(0, 3, 5.f*e)), add(a, v3(0, 3, 5.f*e)), C(190, 54, 46), C(190, 54, 46), C(230, 80, 60), C(230, 80, 60)); } break;
+        case 1: if (k < 6) palm(o, 5+z*2); else if (k == 6) { drum(o, .15f, .15f, 2.6f, 4, C(240, 240, 240), C(255, 255, 255), 0); cone(add(o, v3(0, 2.1f, 0)), 1.9f, 1.1f, C(255, 90, 90), C(255, 240, 240), C(255, 255, 255)); } else block(o, v3(1.6f*z, 0, .4f), v3(.3f, 1.5f, 0), v3(-.4f, 0, 1.2f*z), C(140, 130, 120), C(180, 170, 156), C(200, 192, 176)); break;
+        case 2: if (k < 3) { uint32_t g = C(60, 130, 70), h = C(110, 180, 96); block(o, v3(.45f, 0, 0), v3(0, 4*z, 0), v3(0, 0, .45f), g, h, h); block(add(mad(o, s, 1.1f), v3(0, 1.6f, 0)), v3(.3f, 0, 0), v3(0, 1.6f, 0), v3(0, 0, .3f), g, h, h); block(add(mad(o, s, .7f), v3(0, 1.5f, 0)), mul(s, .5f), v3(0, .5f, 0), mul(rd, .28f), g, h, h); } else { float w = 3+rn()*5, h = k < 5 ? 3+rn()*3 : 12+rn()*14; drum(o, w*1.25f, w, h*.6f, 6, C(166, 84, 56), C(206, 116, 76), 0); drum(add(o, v3(0, h*.6f, 0)), w, w*.82f, h*.4f, 6, C(226, 150, 104), C(236, 170, 120), C(244, 190, 140)); } break;
+        case 3: tower(o, 4+rn()*4, 4+rn()*4, 10+rn()*rn()*46, rd); break;
+        case 4: if (k < 6) pine(o, z*1.25f, true); else drum(o, 2.6f*z, 1.2f*z, 2*z, 6, C(150, 180, 214), C(226, 240, 252), C(250, 252, 255)); break;
+        case 5: if (k < 5) { tree(o, z*1.7f); } else if (k == 5) palm(o, 7*z); else { uint32_t a = C(112, 110, 88), b = C(168, 164, 128); block(o, v3(1.3f*z, 0, 0), v3(0, 3.6f*z, 0), v3(0, 0, 1.3f*z), a, b, C(110, 160, 80)); block(add(mad(o, rd, 1.35f*z), v3(0, 1.1f*z, 0)), mul(s, .8f*z), v3(0, .5f*z, 0), mul(rd, .1f), C(50, 46, 36), C(50, 46, 36), 0); for (int e = -1; e <= 1; e += 2) block(add(mad(mad(o, rd, 1.35f*z), s, e*.6f*z), v3(0, 2.2f*z, 0)), mul(s, .3f*z), v3(0, .5f*z, 0), mul(rd, .1f), C(255, 220, 90), C(255, 220, 90), 0); } break;
+        case 6: if (k < 5) cone(o, 2+rn()*3, 5+rn()*9, C(40, 28, 34), C(78, 54, 54), k < 2 ? C(255, 130, 40) : C(130, 96, 90)); else { drum(o, 1.5f, 1.2f, 9*z, 6, C(80, 76, 90), C(120, 114, 124), C(255, 150, 50)); drum(add(o, v3(0, 6*z, 0)), 1.45f, 1.4f, 1, 6, C(250, 190, 30), C(250, 190, 30), 0); } break;
+        default: { static const uint8_t cr[4][3] = {{255,170,220}, {170,210,255}, {255,236,160}, {190,255,214}}; o.y = 4+rn()*24; const uint8_t *q = cr[k & 3]; if (k < 5) { drum(o, .4f*z, 2.2f*z, 1.6f*z, 6, col(q, .75f), col(q, 1), 0); drum(add(o, v3(0, 1.6f*z, 0)), 2.2f*z, .1f, 2.6f*z, 6, col(q, 1), C(255, 255, 255), 0); } else { drum(o, 3.5f*z, 4.5f*z, 1.2f*z, 6, C(226, 226, 250), C(250, 250, 255), 0); drum(add(o, v3(0, 1.2f*z, 0)), 4.5f*z, 2.4f*z, 1.5f*z, 6, C(250, 250, 255), C(255, 255, 255), C(255, 255, 255)); } } break;
+    }
+}
+static void landmark(V3 o, V3 rd) {            // one big thing per track, near the road
+    V3 s = v3(-rd.z, 0, rd.x);
+    switch (theme_id) {
+        case 0: drum(o, 4, 2.6f, 13, 8, C(236, 226, 206), C(255, 250, 236), 0); drum(add(o, v3(0, 13, 0)), 3, .2f, 3.6f, 8, C(190, 60, 50), C(230, 90, 70), 0); { V3 h = add(mad(o, rd, 3.4f), v3(0, 12, 0)); for (int i = 0; i < 4; i++) { float a = .5f+i*PI/2; V3 d = add(mul(s, cosf(a)), v3(0, sinf(a), 0)), p = add(mul(s, -sinf(a)), v3(0, cosf(a), 0)); V3 e = mad(h, d, 9); quad(mad(h, p, .3f), mad(h, p, -1.1f), mad(e, p, .3f), mad(e, p, -1.4f), C(255, 255, 255), C(255, 255, 255), C(230, 80, 70), C(230, 80, 70)); quad(mad(h, p, -1.1f), mad(h, p, .3f), mad(e, p, -1.4f), mad(e, p, .3f), C(255, 255, 255), C(255, 255, 255), C(230, 80, 70), C(230, 80, 70)); } } break;
+        case 1: for (int i = 0; i < 4; i++) drum(add(o, v3(0, i*5.f, 0)), 3.4f-i*.35f, 3.05f-i*.35f, 5, 8, i & 1 ? C(250, 250, 250) : C(226, 60, 56), i & 1 ? C(255, 255, 255) : C(240, 76, 66), 0); drum(add(o, v3(0, 20, 0)), 2.6f, 2.6f, .6f, 8, C(60, 64, 80), C(80, 84, 100), C(90, 94, 110)); drum(add(o, v3(0, 20.6f, 0)), 1.4f, 1.4f, 2.4f, 6, C(255, 244, 160), C(255, 250, 200), 0); drum(add(o, v3(0, 23, 0)), 2, .1f, 1.8f, 6, C(226, 60, 56), C(240, 90, 80), 0); break;
+        case 2: for (int e = -1; e <= 1; e += 2) { V3 b = mad(o, s, e*11.f); drum(b, 5, 3.6f, 14, 6, C(166, 84, 56), C(206, 116, 76), 0); } block(add(o, v3(0, 13, 0)), mul(s, 15), v3(0, 4.5f, 0), mul(rd, 3.4f), C(206, 116, 76), C(236, 170, 120), C(244, 190, 140)); break;
+        case 3: { V3 h = add(o, v3(0, 17, 0)); for (int e = -1; e <= 1; e += 2) quad(mad(o, s, e*7.f+.6f), mad(o, s, e*7.f-.6f), mad(h, s, .6f), mad(h, s, -.6f), C(90, 80, 150), C(90, 80, 150), C(150, 140, 220), C(150, 140, 220)); for (int i = 0; i < 12; i++) { float a = i*PI/6, b = a+PI/6; static const uint8_t n[4][3] = {{255,60,170}, {60,210,255}, {255,190,60}, {130,255,160}}; V3 p = add(mul(s, cosf(a)), v3(0, sinf(a), 0)), q = add(mul(s, cosf(b)), v3(0, sinf(b), 0)); uint32_t c = col(n[i & 3], 1); quad(mad(h, q, 12.5f), mad(h, p, 12.5f), mad(h, q, 14), mad(h, p, 14), c, c, c, c); quad(mad(h, p, 12.5f), mad(h, q, 12.5f), mad(h, p, 14), mad(h, q, 14), c, c, c, c); V3 g = mad(h, p, 13.6f); g.y -= 2.4f; block(g, mul(s, 1.1f), v3(0, 1.8f, 0), mul(rd, 1.1f), c, C(255, 255, 255), c); } } break;
+        case 4: for (int e = -1; e <= 1; e += 2) { V3 b = mad(o, s, e*8.f); drum(b, 3.2f, 2.8f, 15, 8, C(140, 190, 236), C(206, 232, 252), 0); drum(add(b, v3(0, 15, 0)), 3.8f, .1f, 7, 8, C(90, 140, 220), C(230, 244, 255), 0); } block(o, mul(s, 6), v3(0, 9, 0), mul(rd, 2), C(150, 200, 240), C(220, 240, 255), C(240, 250, 255)); block(mad(o, rd, 2.05f), mul(s, 1.8f), v3(0, 4.5f, 0), mul(rd, .1f), C(50, 80, 140), C(60, 96, 160), 0); break;
+        case 5: for (int i = 0; i < 5; i++) { float w = 15-i*2.7f; block(add(o, v3(0, i*3.6f, 0)), v3(w, 0, 0), v3(0, 3.6f, 0), v3(0, 0, w), C(116, 114, 90), C(176, 172, 134), C(128, 164, 90)); } block(mad(o, rd, 13), mul(s, 2.2f), v3(0, 15, 0), mul(rd, 4), C(150, 146, 112), C(206, 200, 160), C(206, 200, 160)); break;
+        case 6: drum(o, 26, 9, 34, 9, C(44, 30, 36), C(110, 70, 62), 0); drum(add(o, v3(0, 33, 0)), 9.6f, 8, 1.5f, 9, C(255, 120, 30), C(255, 220, 90), C(255, 200, 70)); break;
+        default: o.y = 10; block(o, v3(7, 0, 0), v3(0, 9, 0), v3(0, 0, 7), C(226, 206, 250), C(255, 250, 255), C(255, 255, 255)); for (int i = 0; i < 4; i++) { V3 b = add(o, v3(i & 1 ? 7 : -7, 0, i & 2 ? 7 : -7)); drum(b, 2.6f, 2.4f, 14, 6, C(246, 226, 255), C(255, 255, 255), 0); drum(add(b, v3(0, 14, 0)), 3.2f, .1f, 6, 6, C(255, 130, 190), C(255, 200, 230), 0); } drum(add(o, v3(0, 9, 0)), 3.4f, 3, 12, 8, C(246, 226, 255), C(255, 255, 255), 0); drum(add(o, v3(0, 21, 0)), 4, .1f, 8, 8, C(110, 160, 255), C(210, 230, 255), 0); break;
+    }
+}
+
+// ---- chunks of road
+static float shade(V3 n) { return .7f+.32f*fmaxf(0, n.x*th->sund[0]+n.y*th->sund[1]+n.z*th->sund[2]); }
+static bool inside(int rib, V3 p) {             // does this point lie on another road?
+    for (int q = 0; q < T.nrib; q++) { if (q == rib) continue; const Rib *r = &T.r[q]; for (int i = 0; i < r->n; i++) { const Smp *s = &r->s[i]; if (s->fl & F_GAP) continue; V3 d = sub(p, s->p); if (fabsf(d.y) > 2.5f || d.x*d.x+d.z*d.z > 400) continue; float a = dot(d, s->t), l = dot(d, s->r); if (a >= -.5f && a < s[1].s-s->s+.5f && l > -s->hw-s->sl-.1f && l < s->hw+s->sr+.1f) return true; } }
+    return false;
+}
+static uint8_t in_l[NRIB][MAXS+1], in_r[NRIB][MAXS+1], in_c[NRIB][MAXS+1];
+static void chunk_lod(Chunk *c, int rib, int a, int b, int lod) {
+    const Rib *R_ = &T.r[rib]; int row[ROWS+1], nr = 0, step = 1<<lod; float foot = -.6f;
+    for (int i = a; i <= b; i++) if (i == a || i == b || (i-a) % step == 0 || (i > a && ((R_->s[i].fl ^ R_->s[i-1].fl) & (F_GAP | F_W | F_TUN | F_CL | F_BRIDGE | F_MAG))) || in_l[rib][i] != in_l[rib][i-1] || in_r[rib][i] != in_r[rib][i-1]) row[nr++] = i;
+    bool gap[ROWS+1], nowl[ROWS+1], nowr[ROWS+1], nob[ROWS+1], ncl[ROWS+1], ncr[ROWS+1], ntun[ROWS+1], nsl[ROWS+1], nsr[ROWS+1], nvl[ROWS+1], nvr[ROWS+1]; bool anyw = false, anyc = false, anyt = false, anyb = false;
+    for (int j = 0; j < nr; j++) {
+        int i = row[j], f = R_->s[i].fl; gap[j] = f & F_GAP || (rib && in_c[rib][i] && in_c[rib][i+1 <= R_->n ? i+1 : i]); bool G = gap[j];
+        nowl[j] = G || !(f & F_WL) || f & (F_TUN | F_CLL) || in_l[rib][i]; nowr[j] = G || !(f & F_WR) || f & (F_TUN | F_CLR) || in_r[rib][i]; nob[j] = G || !(f & (F_BRIDGE | F_MAG)); ncl[j] = G || !(f & F_CLL) || in_l[rib][i]; ncr[j] = G || !(f & F_CLR) || in_r[rib][i]; ntun[j] = G || !(f & F_TUN); nvl[j] = G || R_->s[i].sl < .3f; nvr[j] = G || R_->s[i].sr < .3f; nsl[j] = G || (lod && !nowl[j]) || f & (F_BRIDGE | F_MAG | F_TUN | F_CLL); nsr[j] = G || (lod && !nowr[j]) || f & (F_BRIDGE | F_MAG | F_TUN | F_CLR);
+        if (j < nr-1) { anyw |= !nowl[j] || !nowr[j]; anyc |= !ncl[j] || !ncr[j]; anyt |= !ntun[j]; anyb |= !nob[j]; }
+    }
+    Grid g; float s0 = floorf(R_->s[a].s/16)*16;
+    #define EACH for (int j = 0; j < nr; j++) { const Smp *s = &R_->s[row[j]]; float k = shade(s->n), t = (s->s-s0)*4, sink = rib && (in_l[rib][row[j]] || in_r[rib][row[j]] || in_c[rib][row[j]]) ? -.09f : 0, el = s->hw+s->sl, er = s->hw+s->sr; (void)t; (void)k; (void)el; (void)er; bool tun = !ntun[j] || (j && !ntun[j-1]); if (tun) k *= row[j] & 2 ? .95f : .62f; int b_ = j*g.cols; V3 p0 = mad(s->p, s->n, sink);
+    #define AT(l, h) wu(mad(mad(p0, s->r, l), s->n, h))
+    grid_begin(&g, nr, 2); EACH int f = s->fl | (row[j] ? R_->s[row[j]-1].fl : 0); uint32_t q = f & F_MAG ? rgba(190*k, 150*k, 255*k, 255) : f & F_ICE ? rgba(150*k, 220*k, 255*k, 255) : f & F_MUD ? rgba(170*k, 130*k, 90*k, 255) : rgba(255*k, 255*k, 255*k, 255); vert(g.v, b_, AT(-s->hw, 0), 0, t, q); vert(g.v, b_+1, AT(s->hw, 0), 128, t, q); }
+    grid_strip(&g, 0, 1, gap); c->nt[M_ROAD][lod] = g.nt; c->b[M_ROAD][lod] = grid_end(&g);
+    grid_begin(&g, nr, 6); EACH uint32_t q = rgba(th->tint[0]*k, th->tint[1]*k, th->tint[2]*k, 255), d = dim(q, .72f); V3 h = norm(v3(s->r.x, 0, s->r.z)); float hl = mad(s->p, s->r, -el).y-foot, hr = mad(s->p, s->r, er).y-foot;
+        vert(g.v, b_, AT(-el, 0), -el*4, t, q); vert(g.v, b_+1, AT(-s->hw, 0), -s->hw*4, t, q); vert(g.v, b_+2, AT(s->hw, 0), s->hw*4, t, q); vert(g.v, b_+3, AT(er, 0), er*4, t, q);
+        V3 l = mad(p0, s->r, -el), r = mad(p0, s->r, er); l = mad(l, h, -2-hl*.55f); l.y = foot; r = mad(r, h, 2+hr*.55f); r.y = foot; vert(g.v, b_+4, wu(l), -el*4-hl*4-8, t, d); vert(g.v, b_+5, wu(r), er*4+hr*4+8, t, d); }
+    grid_strip(&g, 0, 1, nvl); grid_strip(&g, 2, 3, nvr); grid_strip(&g, 4, 0, nsl); grid_strip(&g, 3, 5, nsr); c->nt[M_VERGE][lod] = g.nt; c->b[M_VERGE][lod] = grid_end(&g);
+    if (anyw) { grid_begin(&g, nr, 6); EACH uint32_t q = rgba(255*k, 255*k, 255*k, 255), d = dim(q, .8f); vert(g.v, b_, AT(-el, -.1f), t*.5f, 32, d); vert(g.v, b_+1, AT(-el-.15f, 1.15f), t*.5f, 0, q); vert(g.v, b_+2, AT(-el-.6f, -.3f), t*.5f, 32, d); vert(g.v, b_+3, AT(er, -.1f), t*.5f, 32, d); vert(g.v, b_+4, AT(er+.15f, 1.15f), t*.5f, 0, q); vert(g.v, b_+5, AT(er+.6f, -.3f), t*.5f, 32, d); }
+        grid_strip(&g, 1, 0, nowl); if (!lod) grid_strip(&g, 2, 1, nowl); grid_strip(&g, 3, 4, nowr); if (!lod) grid_strip(&g, 4, 5, nowr); c->nt[M_WALL][lod] = g.nt; c->b[M_WALL][lod] = grid_end(&g); }
+    if (anyc) { grid_begin(&g, nr, 6); EACH float h0 = 11+5*sinf(s->s*.11f)+2.5f*sinf(s->s*.37f), h1 = 11+5*cosf(s->s*.13f)+2.5f*sinf(s->s*.31f+1); uint32_t q = rgba(th->tint[0]*.78f, th->tint[1]*.78f, th->tint[2]*.78f, 255), u = rgba(th->tint[0], th->tint[1], th->tint[2], 255); V3 h = norm(v3(s->r.x, 0, s->r.z)), Y = v3(0, 1, 0), l = mad(p0, s->r, -el), r = mad(p0, s->r, er), lt = mad(mad(l, h, -1.6f), Y, h0), rt = mad(mad(r, h, 1.6f), Y, h1), lf = mad(l, h, -8-h0*.5f), rf = mad(r, h, 8+h1*.5f); lf.y = rf.y = foot;
+        vert(g.v, b_, wu(mad(l, Y, -.3f)), t, 0, q); vert(g.v, b_+1, wu(lt), t, h0*4, u); vert(g.v, b_+2, wu(lf), t, h0*8, q); vert(g.v, b_+3, wu(mad(r, Y, -.3f)), t, 0, q); vert(g.v, b_+4, wu(rt), t, h1*4, u); vert(g.v, b_+5, wu(rf), t, h1*8, q); }
+        grid_strip(&g, 1, 0, ncl); grid_strip(&g, 2, 1, ncl); grid_strip(&g, 3, 4, ncr); grid_strip(&g, 4, 5, ncr); c->nt[M_CLIFF][lod] = g.nt; c->b[M_CLIFF][lod] = grid_end(&g); }
+    else if (anyt) {       // six corners inside, four outside, and a face between them at each end
+        static const float ix[6] = {-1, -1, -.55f, .55f, 1, 1}, iy[6] = {-.2f, 4.2f, 7, 7, 4.2f, -.2f}; grid_begin(&g, nr, 6); EACH float q = row[j] & 2 ? 235 : 130; for (int i = 0; i < 6; i++) vert(g.v, b_+i, AT(ix[i]*(ix[i] < 0 ? el : er), iy[i]), t, i*18, rgba(q*(theme_id == 4 ? .8f : 1), q*.94f, q*(theme_id == 4 ? 1 : .84f), 255)); }
+        for (int i = 0; i < 5; i++) grid_strip(&g, i+1, i, ntun); int nt = g.nt; rspq_block_t *in = grid_end(&g);
+        grid_begin(&g, nr, 4); EACH V3 h = norm(v3(s->r.x, 0, s->r.z)); uint32_t q = rgba(th->tint[0], th->tint[1], th->tint[2], 255), d = dim(q, .7f); V3 l = mad(p0, h, -el-9), r = mad(p0, h, er+9); l.y = r.y = foot; vert(g.v, b_, wu(l), t, 0, d); vert(g.v, b_+1, AT(-el*.6f, 10), t, 50, q); vert(g.v, b_+2, AT(er*.6f, 10), t, 90, q); vert(g.v, b_+3, wu(r), t, 140, d); }
+        grid_strip(&g, 0, 1, ntun); grid_strip(&g, 1, 2, ntun); grid_strip(&g, 2, 3, ntun); nt += g.nt; rspq_block_t *ou = grid_end(&g);
+        rspq_block_t *fa[2] = {0}; for (int e = 0; e < 2; e++) { int i = -1; for (int j = 0; j < nr; j++) { bool T0 = R_->s[row[j]].fl & F_TUN, T1 = (row[j] ? R_->s[row[j]-1].fl : 0) & F_TUN; if (e ? !T0 && T1 : T0 && !T1) i = row[j]; } if (i < 0) continue; const Smp *s = &R_->s[i]; float el = s->hw+s->sl, er = s->hw+s->sr; V3 p0 = s->p, h = norm(v3(s->r.x, 0, s->r.z)); static const float ox[6] = {0, -1.25f, -.6f, .6f, 1.25f, 0}, oy[6] = {0, 6.2f, 10, 10, 6.2f, 0};
+            grid_begin(&g, 6, 2); for (int q = 0; q < 6; q++) { V3 o = q == 0 ? mad(p0, h, -el-9) : q == 5 ? mad(p0, h, er+9) : mad(mad(p0, s->r, ox[q]*(ox[q] < 0 ? el : er)), s->n, oy[q]); if (q == 0 || q == 5) o.y = foot; vert(g.v, q*2, AT(ix[q]*(ix[q] < 0 ? el : er), iy[q]), q*22, 0, rgba(200, 196, 190, 255)); vert(g.v, q*2+1, wu(o), q*22, 30, rgba(255, 250, 240, 255)); } if (e) grid_strip(&g, 0, 1, NULL); else grid_strip(&g, 1, 0, NULL); fa[e] = grid_end(&g); nt += 10; }
+        rspq_block_begin(); rspq_block_run(in); rspq_block_run(ou); for (int e = 0; e < 2; e++) if (fa[e]) rspq_block_run(fa[e]); c->b[M_CLIFF][lod] = rspq_block_end(); c->nt[M_CLIFF][lod] = nt; }
+    if (anyb) { grid_begin(&g, nr, 4); EACH uint32_t q = theme_id == 7 ? rgba(200, 210, 255, 255) : s->fl & F_MAG ? rgba(150, 90, 230, 255) : theme_id == 1 || theme_id == 5 ? rgba(150, 110, 70, 255) : rgba(140, 136, 150, 255); vert(g.v, b_, AT(-el-.5f, -.1f), 0, 0, q); vert(g.v, b_+1, AT(-el+.6f, -1.3f), 0, 0, dim(q, .55f)); vert(g.v, b_+2, AT(er-.6f, -1.3f), 0, 0, dim(q, .55f)); vert(g.v, b_+3, AT(er+.5f, -.1f), 0, 0, q); }
+        grid_strip(&g, 1, 0, nob); if (lod < 2) grid_strip(&g, 2, 1, nob); grid_strip(&g, 3, 2, nob); c->nt[M_SOLID][lod] = g.nt; c->b[M_SOLID][lod] = grid_end(&g); }
+}
+static void chunk_scene(Chunk *c, int rib, int a, int b) {
+    const Rib *R_ = &T.r[rib]; qn = 0; rs = a*7919+rib*99991+T.id*104729+17; for (int i = 0; i < 4; i++) rn();
+    for (int i = a; i < b; i++) {
+        const Smp *s = &R_->s[i]; V3 up = s->n;
+        if (!rib && i == 0) { uint32_t w = C(250, 250, 250), d = C(230, 50, 60); for (int e = -1; e <= 1; e += 2) block(mad(s->p, s->r, e*(s->hw+(e < 0 ? s->sl : s->sr)+.8f)), mul(s->r, .5f), mul(up, 7.6f), mul(s->t, .5f), w, d, 0); float m = (s->sr-s->sl)/2, h = s->hw+(s->sl+s->sr)/2+1.3f; block(mad(mad(s->p, s->r, m), up, 6), mul(s->r, h), mul(up, 1.9f), mul(s->t, .6f), d, C(255, 110, 90), w);
+            for (int q = 0; q < 10; q++) { V3 o = mad(mad(mad(s->p, s->r, m+(q-4.5f)*h*.19f), up, 6.3f+(q & 1)*.65f), s->t, -.68f); quad(mad(o, s->r, -.095f*h), mad(o, s->r, .095f*h), mad(mad(o, s->r, -.095f*h), up, .65f), mad(mad(o, s->r, .095f*h), up, .65f), w, w, w, w); } }
+        if (s->fl & (F_BRIDGE) && !(s->fl & F_GAP) && i % 6 == 3 && s->n.y > .85f && s->p.y > 3 && theme_id != 7) { bool under = false; for (int q = 0; q < T.nrib; q++) for (int k = 0; k < T.r[q].n; k++) { V3 d = sub(s->p, T.r[q].s[k].p); if (d.y > 3 && d.x*d.x+d.z*d.z < 160) under = true; } if (!under) { V3 h = norm(v3(s->t.x, 0, s->t.z)); block(v3(s->p.x, -.6f, s->p.z), v3(-h.z*1.1f, 0, h.x*1.1f), v3(0, s->p.y-.6f, 0), mul(h, .9f), C(90, 84, 90), C(170, 162, 160), 0); } }
+        if (i+1 <= R_->n && R_->s[i+1].fl & F_GAP && !(s->fl & F_GAP)) for (int e = -1; e <= 1; e += 2) { V3 o = mad(s[1].p, s->r, e*(s->hw-.3f)); uint32_t y = C(255, 210, 50); block(o, mul(s->r, .25f), mul(up, 4.5f), mul(s->t, .25f), C(60, 50, 80), y, y); V3 f = mad(o, up, 3); V3 r = mul(s->r, -e*2.2f); quad(e > 0 ? add(f, r) : f, e > 0 ? f : add(f, r), e > 0 ? add(mad(f, up, 1.3f), r) : mad(f, up, 1.3f), e > 0 ? mad(f, up, 1.3f) : add(mad(f, up, 1.3f), r), y, C(255, 120, 40), y, C(255, 120, 40)); }
+        #define BEND(i) (dot(sub(R_->s[(i)+1].t, R_->s[(i)-1].t), R_->s[i].r)/(R_->s[(i)+1].s-R_->s[(i)-1].s))
+        if (i > 2 && i < R_->n-2 && i % 3 == 0 && !(s->fl & (F_GAP | F_TUN | F_CL)) && s->n.y > .8f) { float k = BEND(i); if (fabsf(k) > .019f && !in_l[rib][i] && !in_r[rib][i]) {         // arrows on the outside of a hard bend
+            float sd = k > 0 ? -1 : 1, d = -sd; V3 o = mad(mad(s->p, s->r, sd*(s->hw+(sd < 0 ? s->sl : s->sr)+1.1f)), up, 1.1f); uint32_t dk = C(40, 36, 64), ye = C(255, 220, 50);
+            #define BA(x, y) mad(mad(o, s->r, x), up, y)
+            quad(BA(-1.5f, 0), BA(1.5f, 0), BA(-1.5f, 2), BA(1.5f, 2), dk, dk, dk, dk); o = mad(o, s->t, -.07f); float x0 = -d*.6f, x1 = d*.7f, w = .45f; quad(BA(x0-w, .25f), BA(x0+w, .25f), BA(x1-w, 1), BA(x1+w, 1), ye, ye, ye, ye); quad(BA(x1-w, 1), BA(x1+w, 1), BA(x0-w, 1.75f), BA(x0+w, 1.75f), ye, ye, ye, ye); } }
+    }
+    for (int i = a; i < b; i++) for (int q = 0; q < T.nobj; q++) if (T.o[q].kind == O_RAMP && T.o[q].rib == rib && T.o[q].idx == i) { const Obj *o = &T.o[q]; V3 p[4]; for (int k = 0; k < 4; k++) p[k] = rib_at(rib, o->s+(k & 2 ? 4.2f : 0), o->lat+(k & 1 ? 2.1f : -2.1f), k & 2 ? 1.15f : .02f); V3 l2 = rib_at(rib, o->s+4.2f, o->lat-2.1f, -.1f), r2 = rib_at(rib, o->s+4.2f, o->lat+2.1f, -.1f); uint32_t x = C(60, 150, 255), y = C(190, 240, 255); quad(p[0], p[1], p[2], p[3], x, x, y, y); for (int k = 0; k < 2; k++) { V3 A = lerp3(p[0], p[2], .25f+k*.38f), B = lerp3(p[1], p[3], .25f+k*.38f), D = lerp3(p[0], p[2], .42f+k*.38f), F = lerp3(p[1], p[3], .42f+k*.38f); V3 n = mul(T.r[rib].s[i].n, .06f); quad(add(A, n), add(B, n), add(D, n), add(F, n), C(255, 255, 255), C(255, 255, 255), C(255, 255, 255), C(255, 255, 255)); } quad(l2, p[0], p[2], p[0], x, x, y, x); quad(p[1], r2, p[1], p[3], x, x, x, y); quad(r2, l2, p[3], p[2], dim(x, .6f), dim(x, .6f), dim(y, .6f), dim(y, .6f)); }
+    c->b[M_SOLID][1] = c->b[M_SOLID][1]; static rspq_block_t *near_; uint16_t nn = 0; near_ = quads_end(&nn); c->b[M_PROPS][0] = near_; c->nt[M_PROPS][0] = nn; if (nn) { c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; } V3 lo = qlo, hi = qhi; bool had = nn;
+    uint32_t seed = rs; for (int pass = 0; pass < 2; pass++) { rs = seed; far_ = pass;
+    static const uint8_t WANT[8] = {5, 5, 4, 5, 6, 6, 4, 4}; int want = rib ? 2 : WANT[theme_id];
+    for (int k = 0; k < want*5 && want && qn < MAXQ-24; k++) {
+        const Smp *s = &R_->s[a+(int)(rn()*(b-a))]; float side = rn() < .5f ? -1 : 1, d = s->hw+s->sl+6+rn()*rn()*52; V3 h = norm(v3(-s->t.z, 0, s->t.x)), o = mad(s->p, h, side*d); o.y = -.5f;
+        float skirt = s->hw+fmaxf(s->sl, s->sr)+2+s->p.y*.55f; if (!(s->fl & (F_BRIDGE | F_MAG | F_GAP | F_CL | F_TUN)) && d < skirt) o.y = fmaxf(-.5f, s->p.y*(1-(d-s->hw-s->sl)/(skirt-s->hw-s->sl))-.8f); if (s->fl & (F_CL | F_TUN) && d < s->hw+20) continue;
+        if (!clear_of_road(o, theme_id == 3 ? 9 : theme_id == 2 ? 7 : 3.5f)) continue;
+        V3 q = mul(h, -side); q = fabsf(q.x) > fabsf(q.z) ? v3(q.x > 0 ? 1 : -1, 0, 0) : v3(0, 0, q.z > 0 ? 1 : -1); scene_prop(o, q); want--;
+    }
+    nn = 0; c->b[M_PROPS][1+pass] = quads_end(&nn); c->nt[M_PROPS][1+pass] = nn; if (nn && !pass) { if (had) { qlo = v3(fminf(lo.x, qlo.x), fminf(lo.y, qlo.y), fminf(lo.z, qlo.z)); qhi = v3(fmaxf(hi.x, qhi.x), fmaxf(hi.y, qhi.y), fmaxf(hi.z, qhi.z)); } c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; }
+    } far_ = false;
+}
+static void pad_block(Chunk *c, int rib, int a, int b) {
+    T3DVertPacked *v = get(64*9); int n = 0, chk = 0;
+    for (int q = 0; q < T.nobj && n < 8; q++) { const Obj *o = &T.o[q]; if (o->kind != O_PAD || o->rib != rib || o->idx < a || o->idx >= b) continue; for (int k = 0; k < 4; k++) vert(v, n*4+k, wu(rib_at(rib, o->s+(k & 2 ? 5 : 0), o->lat+(k & 1 ? 2 : -2), .03f)), k & 1 ? 32 : 0, k & 2 ? 48 : 0, 0xFFFFFFFF); n++; }
+    if (!rib && a == 0) { const Smp *s = &T.r[0].s[0]; for (int k = 0; k < 4; k++) vert(v, 32+k, wu(mad(mad(mad(s->p, s->r, k & 1 ? s->hw-.9f : -s->hw+.9f), s->t, k & 2 ? 2 : 0), s->n, .03f)), k & 1 ? 128 : 0, k & 2 ? 16 : 0, 0xFFFFFFFF); chk = 1; }
+    if (!n && !chk) return; rspq_block_begin(); if (n) { rspq_block_run(tx_pad); t3d_vert_load(v, 0, n*4); t3d_quad_draw_unindexed(0, n); t3d_tri_sync(); } if (chk) { rspq_block_run(tx_chk); t3d_vert_load(v+16, 0, 4); t3d_quad_draw_unindexed(0, 1); t3d_tri_sync(); } c->b[M_SPEC][0] = rspq_block_end(); c->nt[M_SPEC][0] = (n+chk)*2;
+}
+
+// ---- sky and ground
+static void build_sky(void) {
+    float top = 0; if (AR) top = 8; else for (int i = 0; i < T.r[0].n; i++) top = fmaxf(top, T.r[0].s[i].p.y);
+    float el[] = {-fmaxf(4, atanf((top+14)/470)*(180/PI)+1), 6, 24, 88}, D = 420; uint32_t c[4] = { col(th->fog, 1), mix(th->fog, th->mid, .7f, 1), mix(th->mid, th->sky, .5f, 1), col(th->sky, 1) };
+    float hill[SIDES*4+1]; rs = 99+theme_id; for (int i = 0; i < SIDES*4; i++) hill[i] = 1+rn()*rn()*(theme_id == 7 ? 5 : 9)*(i & 1 ? 1 : .35f); hill[SIDES*4] = hill[0];
+    for (int i = 0; i < SIDES; i++) {
+        T3DVertPacked *v = get(64*16); int n = 0; float a0 = i*2*PI/SIDES, a1 = (i+1)*2*PI/SIDES;
+        for (int r = 0; r < 4; r++) for (int k = 0; k < 2; k++) { float a = k ? a1 : a0, e = el[r]*(PI/180); vert(v, n++, wu(v3(sinf(a)*cosf(e)*D, sinf(e)*D, cosf(a)*cosf(e)*D)), 0, 0, c[r]); }
+        for (int k = 0; k < 4; k++) for (int q = 0; q < 4; q++) { float a = a0+(a1-a0)*(k+(q & 1))/4, e = (q & 2 ? hill[i*4+k+(q & 1)] : -.8f)*(PI/180); vert(v, n++, wu(v3(sinf(a)*D, tanf(e)*D, cosf(a)*D)), 0, 0, q & 2 ? mix(th->fog, th->hill, .85f, 1) : mix(th->fog, th->hill2, .5f, 1)); }
+        int ex = 0;
+        if (theme_id == 3) for (; ex < 5; ex++) { float a = a0+(a1-a0)*rn(), e = .2f+rn()*.9f, z = .7f+rn()*.6f; V3 o = v3(sinf(a)*cosf(e)*D, sinf(e)*D, cosf(a)*cosf(e)*D), x = v3(cosf(a)*z, 0, -sinf(a)*z), y = v3(0, z, 0); for (int q = 0; q < 4; q++) vert(v, n++, wu(add(o, add(mul(x, q & 1 ? 1 : -1), mul(y, q & 2 ? 1 : -1)))), 0, 0, 0xFFF4D0FF); }
+        else if (theme_id != 6) for (; ex < 3; ex++) { float a = a0+(a1-a0)*(ex+rn())/3, e = .16f+rn()*.3f, w = 22+rn()*26, h = 3+rn()*4; V3 o = v3(sinf(a)*cosf(e)*D, sinf(e)*D, cosf(a)*cosf(e)*D), x = v3(cosf(a), 0, -sinf(a)); uint32_t lo = mix(th->mid, (uint8_t[]){255,255,255}, .45f, 1), hi = mix(th->mid, (uint8_t[]){255,255,255}, theme_id == 2 ? .6f : .9f, 1); vert(v, n++, wu(mad(o, x, -w)), 0, 0, lo); vert(v, n++, wu(mad(o, x, w)), 0, 0, lo); vert(v, n++, wu(add(mad(o, x, -w*.5f), v3(0, h*2, 0))), 0, 0, hi); vert(v, n++, wu(add(mad(o, x, w*.6f), v3(0, h*1.6f, 0))), 0, 0, hi); }
+        rspq_block_begin(); t3d_vert_load(v, 0, 24); for (int r = 0; r < 3; r++) { int a = r*2; t3d_tri_draw(a, a+1, a+2); t3d_tri_draw(a+2, a+1, a+3); } t3d_quad_draw_unindexed(8, 4); t3d_tri_sync(); dome[i] = rspq_block_end(); if (ex) { rspq_block_begin(); t3d_vert_load(v+12, 0, ex*4); t3d_quad_draw_unindexed(0, ex); t3d_tri_sync(); cloud[i] = rspq_block_end(); }
+    }
+    for (int z = 0; z < 2; z++) {          // moves with the camera, so its haze can be painted on; z: coarser, for quarter screens
+        static const float G[2][6] = {{-470, -140, -32, 32, 140, 470}, {-470, -60, 60, 470}}; const float *g = G[z]; const int N = z ? 4 : 6; T3DVertPacked *v = get(36*16); int16_t *ix = get(2*5*16+16); int n = 0;
+        for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { float d = sqrtf(g[i]*g[i]+g[j]*g[j]); vert(v, j*N+i, wu(v3(g[i], 0, g[j])), g[i]*2, g[j]*2, 0xFFFFFF00 | (int)(255*(1-smooth((d-30)/300)))); }
+        rspq_block_begin(); t3d_vert_load(v, 0, N*N); for (int j = 0; j < N-1; j++) { int m = n; for (int i = 0; i < N; i++) { ix[n++] = j*N+i; ix[n++] = (j+1)*N+i; } t3d_indexbuffer_convert(ix+m, N*2); t3d_tri_draw_strip(ix+m, N*2); n = (n+3) & ~3; } t3d_tri_sync(); if (z) ground2 = rspq_block_end(); else ground = rspq_block_end();
+    }
+    V3 s = norm(v3(th->sund[0], th->sund[1]*.55f, th->sund[2])), x = norm(cross(s, v3(0, 1, 0))), y = cross(x, s); T3DVertPacked *v = get(8*16);
+    for (int q = 0; q < 8; q++) { float z = q < 4 ? 70 : 30; vert(v, q, wu(add(mul(s, D), add(mul(x, q & 1 ? z : -z), mul(y, q & 2 ? z : -z)))), q & 1 ? 32 : 0, q & 2 ? 0 : 32, q < 4 ? (th->sunc & 0xFFFFFF00) | 150 : 0xFFFFFFFF); }
+    rspq_block_begin(); t3d_vert_load(v, 0, 8); t3d_quad_draw_unindexed(0, 2); t3d_tri_sync(); sun = rspq_block_end();
+}
+static void drop(rspq_block_t **b) { if (*b) { rspq_block_free(*b); *b = NULL; } }
+static int loaded = -1;
+static void clear_world(void) {
+    rspq_wait(); for (int i = 0; i < nch; i++) for (int m = 0; m < M_N; m++) for (int l = 0; l < 3; l++) { if (l && ch[i].b[m][l] == ch[i].b[m][0]) ch[i].b[m][l] = NULL; drop(&ch[i].b[m][l]); }
+    for (int i = 0; i < SIDES; i++) drop(&dome[i]), drop(&cloud[i]); drop(&ground); drop(&ground2); drop(&sun); for (int m = 0; m < M_N; m++) for (int l = 0; l < 3; l++) drop(&tx_up[m][l]); drop(&tx_ground);
+    for (int i = 0; i < npool; i++) free_uncached(pool[i]); npool = ar_left = nch = 0; memset(ch, 0, sizeof ch);
+    if (!mo_tex) { rspq_block_begin(); mode_tex(true, false); mo_tex = rspq_block_end(); rspq_block_begin(); mode_shade(true); mo_shade = rspq_block_end(); rspq_block_begin(); mode_tex(true, true); mo_decal = rspq_block_end(); rspq_block_begin(); ci4_tex(tx_boost_0, 32, 32, tx_boost_p, 0, false); tx_pad = rspq_block_end(); rspq_block_begin(); ci4_tex(tx_check_0, 32, 32, tx_check_p, 0, false); tx_chk = rspq_block_end(); }
+}
+static void textures(void) {
+    for (int l = 0; l < 3; l++) { rspq_block_begin(); if (AR) ci4_tex(FLOOR[R.track % 3].l[0], 32, 32, FLOOR[R.track % 3].p, 0, false); else ci4_tex(ROAD[theme_id].l[l], 64>>l, 64>>l, ROAD[theme_id].p, l, true); tx_up[M_ROAD][l] = rspq_block_end();
+        int k = l > 1 ? 1 : l; rspq_block_begin(); ci4_tex(VERGE[theme_id].l[k], 32>>k, 32>>k, VERGE[theme_id].p, k, false); tx_up[M_VERGE][l] = rspq_block_end(); rspq_block_begin(); if (AR && AR->tint) ci4_tex(FLOOR[0].l[0], 32, 32, FLOOR[0].p, 0, false); else ci4_tex(WALL[theme_id].l[k], 32>>k, 32>>k, WALL[theme_id].p, k, false); tx_up[M_WALL][l] = rspq_block_end(); rspq_block_begin(); ci4_tex(CLIFF[theme_id].l[k], 32>>k, 32>>k, CLIFF[theme_id].p, k, false); tx_up[M_CLIFF][l] = rspq_block_end(); }
+    rspq_block_begin(); ci4_tex(GROUND[theme_id].l[0], 32, 32, GROUND[theme_id].p, 0, false); tx_ground = rspq_block_end();
+}
+static float mnx, mnz, mnk; uint8_t mini_px[64*64] __attribute__((aligned(16)));
+void mini_pos(V3 p, float *x, float *y) { *x = (p.x-mnx)*mnk+4; *y = (p.z-mnz)*mnk+4; }
+static void mini_build(void) {
+    float a = 1e9f, b = -1e9f, c = 1e9f, d = -1e9f; memset(mini_px, 0, sizeof mini_px);
+    if (AR) { a = c = -GRID*TILE/2; b = d = -a; } else for (int q = 0; q < T.nrib; q++) for (int i = 0; i < T.r[q].n; i++) { V3 p = T.r[q].s[i].p; a = fminf(a, p.x); b = fmaxf(b, p.x); c = fminf(c, p.z); d = fmaxf(d, p.z); }
+    float e = fmaxf(b-a, d-c); mnk = 55/e; mnx = (a+b)/2-e/2; mnz = (c+d)/2-e/2;
+    if (AR) { for (int t = 0; t < GRID*GRID; t++) { float x, y; V3 m = arena_mid(arena_deck(t) > 0 ? t+GRID*GRID : t); mini_pos(m, &x, &y); int h = m.y/STOREY+.5f; for (int i = -2; i < 2; i++) for (int j = -2; j < 2; j++) if (x+i >= 0 && x+i < 64 && y+j >= 0 && y+j < 64) mini_px[(int)(y+j)*64+(int)(x+i)] = (6+h*4 > 15 ? 15 : 6+h*4)<<4 | 9; } }
+    else for (int pass = 0; pass < 2; pass++) for (int q = T.nrib-1; q >= 0; q--) for (int i = 0; i < T.r[q].n*4; i++) { const Smp *s = &T.r[q].s[i>>2]; float x, y; mini_pos(lerp3(s->p, s[1].p, (i & 3)/4.f), &x, &y); int r = pass ? 1 : 2; for (int u = -r; u <= r-(pass ? 1 : 0); u++) for (int w = -r; w <= r-(pass ? 1 : 0); w++) { int X = x+u, Y_ = y+w; if (X < 0 || Y_ < 0 || X > 63 || Y_ > 63) continue; if (!pass) { if (!mini_px[Y_*64+X]) mini_px[Y_*64+X] = 0x1C; } else mini_px[Y_*64+X] = s->fl & F_GAP ? 0x7F : q ? 0xAF : 0xFF; } }
+    data_cache_hit_writeback(mini_px, sizeof mini_px);
+}
+void world_preview(int id, bool a) { rspq_wait(); if (a) arena_build(id); else track_build(id); mini_build(); }
+void world_load_track(int id) {
+    if (loaded == id && !AR) { track_build(id); mini_build(); return; } loaded = id; clear_world(); track_build(id); theme_id = TRACKS[id].theme; th = &THEMES[theme_id]; textures();
+    for (int q = 0; q < T.nrib; q++) for (int i = 0; i <= T.r[q].n; i++) { const Smp *s = &T.r[q].s[i]; in_l[q][i] = T.nrib > 1 && inside(q, mad(s->p, s->r, -s->hw-s->sl-.3f)); in_r[q][i] = T.nrib > 1 && inside(q, mad(s->p, s->r, s->hw+s->sr+.3f)); in_c[q][i] = q && in_l[q][i] && in_r[q][i] && inside(q, s->p); }
+    int mark = T.r[0].n*(theme_id == 5 ? .30f : theme_id == 6 ? .42f : .1f);
+    for (int q = 0; q < T.nrib; q++) for (int i = 0; i < T.r[q].n; i += ROWS) {
+        assertf(nch < MAXC, "chunks"); Chunk *c = &ch[nch++]; int b = i+ROWS < T.r[q].n ? i+ROWS : T.r[q].n; V3 lo = T.r[q].s[i].p, hi = lo; float w = 0; for (int j = i; j <= b; j++) { const Smp *s = &T.r[q].s[j]; lo = v3(fminf(lo.x, s->p.x), fminf(lo.y, s->p.y), fminf(lo.z, s->p.z)); hi = v3(fmaxf(hi.x, s->p.x), fmaxf(hi.y, s->p.y), fmaxf(hi.z, s->p.z)); w = fmaxf(w, s->hw+fmaxf(s->sl, s->sr)+(s->fl & (F_TUN | F_CL) ? 16 : 4)); }
+        c->c = lerp3(lo, hi, .5f); c->r = len(sub(hi, lo))*.5f+w; c->pc = c->c; for (int l = 0; l < 3; l++) chunk_lod(c, q, i, b, l); chunk_scene(c, q, i, b); pad_block(c, q, i, b);
+        if (!q && mark >= i && mark < b) {          // the landmark gets a chunk of its own
+            Chunk *m = &ch[nch]; const Smp *s = &T.r[0].s[mark]; V3 h = norm(v3(-s->t.z, 0, s->t.x)), o; bool ok = false; float cl = theme_id == 6 ? 30 : theme_id == 5 || theme_id == 2 ? 17 : 12; for (int k = 0; k < 24 && !ok; k++) { o = mad(s->p, h, (k & 1 ? 1 : -1)*(22+k*3.f)); o.y = -.5f; ok = clear_of_road(o, cl); }
+            if (ok && nch < MAXC) { V3 f = mul(sub(s->p, o), 1); f.y = 0; qn = 0; landmark(o, norm(f)); uint16_t nt = 0; m->b[M_PROPS][1] = quads_end(&nt); m->nt[M_PROPS][1] = nt; m->c = m->pc = lerp3(qlo, qhi, .5f); m->r = m->pr = len(sub(qhi, qlo))*.5f; nch++; }
+        }
+    }
+    build_sky(); mini_build(); rspq_flush(); struct mallinfo mi = mallinfo(); debugf("track %d: %d chunks, heap %d K\n", id, nch, mi.uordblks/1024);
+}
+void world_load_arena(int id) {
+    if (loaded == 100+id && AR) { arena_build(id); mini_build(); return; } loaded = 100+id; clear_world(); arena_build(id); theme_id = AR->theme; th = &THEMES[theme_id]; textures();
+    for (int cz = 0; cz < 4; cz++) for (int cx = 0; cx < 4; cx++) {
+        Chunk *c = &ch[nch++]; T3DVertPacked *v = get(128*16), *w = get(64*160), *e = get(64*20); int nw = 0, n = 0, ne = 0;
+        for (int j = cz*4; j < cz*4+4; j++) for (int i = cx*4; i < cx*4+4; i++) {
+            int t = j*GRID+i; V3 m = arena_mid(t); float h = TILE/2, in = TILE*.498f; char k = AR->k[j][i]; V3 nn; arena_h(m.x, m.z, -99, &nn); float sh = shade(nn)*(.86f+.07f*(AR->h[j][i]-'0')); static const float TINT[5][3] = {{1, 1, 1}, {1, .5f, .44f}, {.46f, .68f, 1}, {.52f, .95f, .5f}, {1, .86f, .38f}}; const float *tn = TINT[AR->tint && AR->h[j][i] > '0' ? 1+(i >= GRID/2)+2*(j >= GRID/2) : 0]; uint32_t q = rgba(255*sh*tn[0], 255*sh*tn[1], 255*sh*tn[2], 255);
+            #define CY(ax, az) arena_h(m.x+(ax)*in, m.z+(az)*in, -99, NULL)
+            // corners, left to right away from the eye: -x is left when looking along -z
+            V3 p[4] = { v3(m.x-h, CY(-1, 1), m.z+h), v3(m.x+h, CY(1, 1), m.z+h), v3(m.x-h, CY(-1, -1), m.z-h), v3(m.x+h, CY(1, -1), m.z-h) }; for (int a = 0; a < 4; a++) vert(v, n*4+a, wu(p[a]), a & 1 ? 64 : 0, a & 2 ? 0 : 64, q); n++;
+            if (k == '=') { for (int a = 0; a < 4; a++) vert(e, ne*4+a, wu(add(lerp3(m, p[a], .55f), v3(0, .04f, 0))), a & 1 ? 32 : 0, a & 2 ? 32 : 0, 0xFFFFFFFF); ne++; }
+            static const int DX[] = {1, -1, 0, 0}, DZ[] = {0, 0, 1, -1};
+            for (int d = 0; d < 4; d++) {          // where the neighbour is lower there is a face, and round the outside a wall
+                int x = i+DX[d], z = j+DZ[d]; V3 s = v3(DZ[d] ? DZ[d] : 0, 0, DX[d] ? -DX[d] : 0);       // to the right, seen from outside looking in
+                V3 a = add(add(m, v3(DX[d]*h, 0, DZ[d]*h)), mul(s, -h)), b = add(add(m, v3(DX[d]*h, 0, DZ[d]*h)), mul(s, h)); V3 ai = add(add(m, v3(DX[d]*in, 0, DZ[d]*in)), mul(s, -in)), bi = add(add(m, v3(DX[d]*in, 0, DZ[d]*in)), mul(s, in)); float ya = arena_h(ai.x, ai.z, -99, NULL), yb = arena_h(bi.x, bi.z, -99, NULL), la, lb; float k2 = d < 2 ? .78f : .95f; uint32_t f = rgba(255*k2*tn[0], 255*k2*tn[1], 255*k2*tn[2], 255); assertf(nw < 158, "walls");
+                if (x < 0 || z < 0 || x >= GRID || z >= GRID) { V3 a0 = v3(a.x, ya, a.z), b0 = v3(b.x, yb, b.z), u = v3(0, 4.5f, 0); vert(w, nw*4, wu(b0), 0, 32, f); vert(w, nw*4+1, wu(a0), 64, 32, f); vert(w, nw*4+2, wu(add(b0, u)), 0, 0, f); vert(w, nw*4+3, wu(add(a0, u)), 64, 0, f); nw++; continue; }
+                V3 ao = add(ai, v3(DX[d]*.1f, 0, DZ[d]*.1f)), bo = add(bi, v3(DX[d]*.1f, 0, DZ[d]*.1f)); la = arena_h(ao.x, ao.z, -99, NULL); lb = arena_h(bo.x, bo.z, -99, NULL); if (ya-la < .15f && yb-lb < .15f) continue; la = fminf(la, ya); lb = fminf(lb, yb);
+                vert(w, nw*4, wu(v3(a.x, la, a.z)), 0, (ya-la)*8, f); vert(w, nw*4+1, wu(v3(b.x, lb, b.z)), 64, (yb-lb)*8, f); vert(w, nw*4+2, wu(v3(a.x, ya, a.z)), 0, 0, f); vert(w, nw*4+3, wu(v3(b.x, yb, b.z)), 64, 0, f); nw++;
+            }
+            float dk = arena_deck(t); if (dk < 0) continue; const float TH = .5f; uint32_t lit = AR->tint ? rgba(255, 236, 190, 255) : dk > 1.5f*STOREY ? rgba(150, 232, 236, 255) : rgba(255, 214, 140, 255), und = rgba(96, 98, 118, 255);          // a deck: top, underside, and an edge where it ends
+            for (int a = 0; a < 4; a++) { V3 o = v3(m.x+(a & 1 ? h : -h), dk, m.z+(a & 2 ? -h : h)); vert(v, n*4+a, wu(o), a & 1 ? 64 : 0, a & 2 ? 0 : 64, lit); vert(w, nw*4+a, wu(v3(o.x, dk-TH, m.z+(a & 2 ? h : -h))), a & 1 ? 64 : 0, a & 2 ? 0 : 64, und); } n++; nw++;
+            for (int d = 0; d < 4; d++) {
+                int x = i+DX[d], z = j+DZ[d]; if (x < 0 || z < 0 || x >= GRID || z >= GRID || fabsf(arena_deck(z*GRID+x)-dk) < .1f) continue; V3 s = v3(DZ[d] ? DZ[d] : 0, 0, DX[d] ? -DX[d] : 0), c0 = v3(m.x+DX[d]*h, dk, m.z+DZ[d]*h); V3 oo = add(c0, v3(DX[d]*.1f, 0, DZ[d]*.1f)); if (fabsf(arena_h(oo.x, oo.z, -99, NULL)-dk) < .3f) continue;
+                V3 a = mad(c0, s, -h), b = mad(c0, s, h), u = v3(0, -TH, 0); uint32_t f = AR->tint ? rgba(255, 236, 190, 255) : rgba(255, 190, 90, 255); vert(w, nw*4, wu(add(a, u)), 0, 6, f); vert(w, nw*4+1, wu(add(b, u)), 64, 6, f); vert(w, nw*4+2, wu(a), 0, 0, f); vert(w, nw*4+3, wu(b), 64, 0, f); nw++;
+            }
+        }
+        rspq_block_begin(); for (int a = 0; a < n; a += 16) { int q = n-a > 16 ? 16 : n-a; t3d_vert_load(v+a*2, 0, q*4); t3d_quad_draw_unindexed(0, q); } t3d_tri_sync(); c->b[M_ROAD][0] = rspq_block_end(); c->nt[M_ROAD][0] = n*2; for (int l = 1; l < 3; l++) { c->b[M_ROAD][l] = c->b[M_ROAD][0]; c->nt[M_ROAD][l] = n*2; }
+        if (nw) { rspq_block_begin(); for (int a = 0; a < nw; a += 17) { int q = nw-a > 17 ? 17 : nw-a; t3d_vert_load(w+a*2, 0, q*4); t3d_quad_draw_unindexed(0, q); } t3d_tri_sync(); c->b[M_WALL][0] = rspq_block_end(); for (int l = 0; l < 3; l++) { c->b[M_WALL][l] = c->b[M_WALL][0]; c->nt[M_WALL][l] = nw*2; } }
+        if (ne) { rspq_block_begin(); rspq_block_run(tx_pad); t3d_vert_load(e, 0, ne*4); t3d_quad_draw_unindexed(0, ne); t3d_tri_sync(); c->b[M_SPEC][0] = rspq_block_end(); c->nt[M_SPEC][0] = ne*2; }
+        c->c = v3((cx-1.5f)*4*TILE, 4, (cz-1.5f)*4*TILE); c->r = 28; rs = cz*77+cx*13+id*991+5; rn(); rn(); rn(); qn = 0; if (cx == 0 || cx == 3 || cz == 0 || cz == 3) for (int k = 0; k < 2; k++) { V3 o = v3((cx-1.5f)*4*TILE, -.5f, (cz-1.5f)*4*TILE), d = norm(v3(cx == 0 ? -1 : cx == 3 ? 1 : 0, 0, cz == 0 ? -1 : cz == 3 ? 1 : 0)); o = add(mad(o, d, 38+rn()*16), v3((rn()-.5f)*24, 0, (rn()-.5f)*24)); if (fabsf(o.x) < 84 && fabsf(o.z) < 84) continue; V3 q = fabsf(d.x) > .5f ? v3(-d.x, 0, 0) : v3(0, 0, -d.z); scene_prop(o, norm(q)); }
+        uint16_t nt = 0; c->b[M_PROPS][1] = quads_end(&nt); c->nt[M_PROPS][1] = nt; if (nt) { c->pc = lerp3(qlo, qhi, .5f); c->pr = len(sub(qhi, qlo))*.5f; }
+    }
+    build_sky(); mini_build(); rspq_flush();
+}
+
+int cnt[8];
+static V3 vf, vr, vu; static float tx, ty, kx, ky;
+static inline bool seen(V3 d, float r) { float z = dot(d, vf); return z > -r && fabsf(dot(d, vr)) < z*tx+r*kx && fabsf(dot(d, vu)) < z*ty+r*ky; }         // is a ball in the picture? d is from the camera
+void world_draw(void) {
+    V3 X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1), f = norm(sub(CAM.at, CAM.pos)); bool sp = nviews > 1; float far = (nviews > 2 ? mixf(68, 190, detail) : sp ? mixf(100, 250, detail) : mixf(160, 360, detail))*th->far, ls = nviews > 2 ? .4f : sp ? .62f : 1;
+    if (!(off & OFF_SKY)) {
+        rdpq_sync_pipe(); rdpq_mode_begin(); rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_SHADE); rdpq_mode_dithering(DITHER_SQUARE_SQUARE); rdpq_mode_zbuf(false, false); rdpq_mode_end(); t3d_fog_set_enabled(false); t3d_state_set_drawflags(FL_PLAIN); t3d_matrix_push(gfx_mat(X, Y, Z, CAM.pos, 1));
+        float fh = sqrtf(f.x*f.x+f.z*f.z), lim = fh > .9f && CAM.up.y > .85f ? cosf(fminf(PI, atanf(tanf(CAM.fov*(PI/360))*vw->asp)*1.12f+PI/SIDES+.06f)) : -2;
+        for (int i = 0; i < SIDES; i++) { float a = (i+.5f)*2*PI/SIDES; if (fm_sinf(a)*f.x+fm_cosf(a)*f.z >= lim*fh) { rspq_block_run(dome[i]); stat_tris += 14; if (cloud[i] && nviews < 3) { rspq_block_run(cloud[i]); stat_tris += 6; } } }
+        V3 sd = norm(v3(th->sund[0], th->sund[1]*.55f, th->sund[2])); if (dot(sd, f) > .35f) { mode_blend(false, true); i4_tex(tx_glow); rspq_block_run(sun); }
+        float fl = frame_no*(1/30.f)*th->flow; t3d_matrix_set(gfx_mat(X, Y, Z, v3(floorf(CAM.pos.x/16)*16+fmodf(fl, 16), -.3f, floorf(CAM.pos.z/16)*16+fmodf(fl*.6f, 16)), 1), true); rdpq_set_fog_color(RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); mode_tex(false, false); t3d_fog_set_enabled(false); rspq_block_run(tx_ground); rspq_block_run(nviews > 2 ? ground2 : ground); stat_tris += nviews > 2 ? 18 : 50; t3d_matrix_pop(1);
+    } else { gfx_full(); gfx_view(vw->id); hud_mode(); fill(vw->x0, vw->y0, vw->x1, vw->y1, RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); rdpq_set_fog_color(RGBA32(th->fog[0], th->fog[1], th->fog[2], 255)); }
+    sec(SEC_SKY);
+    rspq_flush(); vf = f; vr = norm(cross(f, CAM.up)); vu = cross(vr, f); ty = tanf(CAM.fov*(PI/360)); tx = ty*vw->asp; kx = sqrtf(1+tx*tx); ky = sqrtf(1+ty*ty);
+    static struct { float d; int16_t i; uint8_t l, road, prop; } it[MAXC]; int n = 0; float pfar = nviews > 2 ? 8+67*detail : far*(nviews > 1 ? .25f+.42f*detail : .42f+.28f*detail);
+    for (int i = 0; i < nch; i++) {
+        Chunk *c = &ch[i]; V3 d = sub(c->c, CAM.pos); float q = sqrtf(dot(d, d)); if (q > far+c->r+40) continue; bool road = q < far+c->r && seen(d, c->r); int prop = 0; if (!(off & OFF_SCENE) && c->pr > 0 && (nviews > 2 ? q-14 : q-c->r) < pfar && seen(sub(c->pc, CAM.pos), c->pr)) prop = (q-c->pr < (nviews > 2 ? -30 : (12+43*detail)*ls) || !c->b[M_PROPS][2] ? 2 : 4) | (q-c->r < 70*ls); if (!road && !prop) continue;
+        float e = fmaxf(0, q-c->r); it[n].d = q; it[n].i = i; it[n].l = e < (12+20*detail)*ls ? 0 : e < (40+55*detail)*ls ? 1 : 2; it[n].road = road; it[n++].prop = prop;
+    }
+    for (int i = 1; i < n; i++) { __typeof__(it[0]) a = it[i]; int k = i; while (k && it[k-1].d > a.d) { it[k] = it[k-1]; k--; } it[k] = a; }        // near first: what is hidden costs less
+    t3d_fog_set_range(far*.45f*WU, far*.97f*WU); T3DMat4FP *m0 = gfx_mat(X, Y, Z, v3(0, 0, 0), 1); t3d_matrix_push(m0); rspq_block_run(mo_tex); t3d_fog_set_enabled(true);
+    for (int m = 0; m < M_SOLID; m++) { int last = -1; for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; int l = it[k].l; if (!it[k].road || !c->b[m][l]) continue; if (l != last) { rspq_block_run(tx_up[m][l]); last = l; } rspq_block_run(c->b[m][l]); stat_tris += c->nt[m][l]; cnt[m] += c->nt[m][l]; } }
+    rspq_block_run(mo_shade);
+    for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; int l = it[k].l; if (it[k].road && c->b[M_SOLID][l]) { rspq_block_run(c->b[M_SOLID][l]); stat_tris += c->nt[M_SOLID][l]; cnt[4] += c->nt[M_SOLID][l]; } if (it[k].prop & 2 && c->b[M_PROPS][1]) { rspq_block_run(c->b[M_PROPS][1]); stat_tris += c->nt[M_PROPS][1]; cnt[5] += c->nt[M_PROPS][1]; } if (it[k].prop & 4 && c->b[M_PROPS][2]) { rspq_block_run(c->b[M_PROPS][2]); stat_tris += c->nt[M_PROPS][2]; cnt[5] += c->nt[M_PROPS][2]; } if (it[k].prop & 1 && c->b[M_PROPS][0]) { rspq_block_run(c->b[M_PROPS][0]); stat_tris += c->nt[M_PROPS][0]; cnt[6] += c->nt[M_PROPS][0]; } }
+    rspq_block_run(mo_decal); for (int k = 0; k < n; k++) { Chunk *c = &ch[it[k].i]; if (it[k].road && c->b[M_SPEC][0] && it[k].d < far*.6f) rspq_block_run(c->b[M_SPEC][0]); }
+    t3d_matrix_pop(1); sec(SEC_TRACK);
+}
