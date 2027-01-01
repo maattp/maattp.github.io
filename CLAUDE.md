@@ -332,6 +332,22 @@ room on the worker — no worker changes needed).
 **`apps/pwa/CAPABILITIES.md` records what the iPhone PWA can do, with measured
 numbers — read it before building a performance-sensitive game or app here.**
 
+## Hyperline 64 (N64 game)
+
+### Version Management
+
+**IMPORTANT:** Increment `BUILD` in `/n64/hyperline/src/game.h` with every ROM
+handed over, and commit the rebuilt ROM with it. `make` names it
+`hyperline-vN.z64` after `BUILD`; remove the previous one.
+
+A Trackmania-style time-trial racer for a real Nintendo 64 (libdragon + Tiny3D),
+**locked 60 fps, 16:9 TV, NTSC with 8 MB only** (don't spend effort on 4 MB or
+PAL). Not part of the website. The benchmark on the title
+screen is how it is tuned: Matt photographs the results page from the real
+console, and only those numbers count, never an emulator's. After any change to
+physics or tracks run `tools/sim.sh check`, `opt 9000` and `laps`, and bump
+`PHYS_VER`. Read `n64/hyperline/README.md` first.
+
 ## Photos App
 
 ### Known Limitations
